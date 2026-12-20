@@ -255,7 +255,7 @@ for(let q=0;q<SP2.length;q++){const ph=(i*.62+q*.31+.5)%1,tw=Math.pow(Math.max(0
 drawStar4(ax+SP2[q][0]*aw,ay+SP2[q][1]*ah,(4.5+3.5*(q%3))*tw*Math.max(.6,t/220),.6*tw,q*.5+i*.3);}
 }
 else if(mode===6){
-if(!n&&L==="hvView"&&window.__ZQPB7){zqTouch();if(window.__ZQPB7.worker){if(zqDraw(l)){l.restore();return;}}} /* v10t: start workers only while the cracked ice view is drawn */
+/* YDTB-147: main-thread only. cracked ice + diagonal is always drawn live by k1; no playback workers, no watch interval */
 const __P0=performance.now();
 // v123icediag v2: CRACKED ICE + DIAGONAL test on Mona Lisa (local test copy only)
 // Artwork is never repainted: every holo part is drawn on top as a separate layer, clipped to the art window.

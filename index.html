@@ -8148,7 +8148,41 @@ function getTimeInfo(forceNightFlag) {
   const azim = lerp(0.28, -0.34, clamp(sunPhase, 0, 1));
   const sLen = Math.hypot(0.82, elev, azim) || 1;
   const sunDir = [0.82 / sLen, elev / sLen, azim / sLen];
-  return { hour, dayMix, duskMix, isNight: dayMix < 0.35, weather, sunDir };
+  const base = { hour, dayMix, duskMix, isNight: dayMix < 0.35, weather, sunDir };
+  // Pass 6: while the Day/Night button animation runs, drive lighting from the
+  // animation progress (solarU) instead of the raw clock hour, so the sweep never
+  // sits in the dead night-hour plateau and keeps evolving until 100%.
+  if (solarAnim && !(testOverride && typeof testOverride.hour === "number")) return solarCycleTime(base, weather);
+  return base;
+}
+
+// Arc position s in [0,1]: 0 = deep night, 1 = full midday (hour 12.75).
+// Night->Day: pre-dawn (s=0.05) -> sunrise -> morning -> midday.
+// Day->Night: midday -> afternoon -> sunset -> blue hour -> night (s=0).
+const DAY_END_MIX = 0.9864; // dayMix at the daytime endpoint hour 13.5 (exact match, no end snap)
+function solarArcState(s, toDay) {
+  s = clamp(s, 0, 1);
+  const hour = toDay ? 4.6 + 8.15 * s : 12.75 + 8.65 * (1 - s);
+  const dayMix = DAY_END_MIX * s; // linear in arc position: constant rate, no flattening near midday
+  const duskMix = Math.pow(Math.sin(Math.PI * s), 1.4);
+  const elev = 0.16 + 0.5515 * s; // 0.7115 = elevation at endpoint hour 13.5
+  const azim = toDay ? lerp(0.28, -0.0645, s) : lerp(-0.0645, -0.34, 1 - s);
+  const sLen = Math.hypot(0.82, elev, azim) || 1;
+  return { hour, dayMix, duskMix, isNight: dayMix < 0.35, sunDir: [0.82 / sLen, elev / sLen, azim / sLen] };
+}
+function solarCycleTime(base, weather) {
+  const A = solarAnim;
+  const u = clamp(A.t / A.T, 0, 1);
+  const e = u; // linear progress: constant lighting velocity right up to 100% (no ease-out hang)
+  const arc = solarArcState(lerp(A.s0, A.s1, e), A.toDay);
+  // Cross-fade from the exact lighting at click time into the arc over the first 12%
+  const k = clamp(u / 0.12, 0, 1), kw = k * k * (3 - 2 * k);
+  const F = A.from;
+  const dayMix = lerp(F.dayMix, arc.dayMix, kw);
+  const duskMix = lerp(F.duskMix, arc.duskMix, kw);
+  const sd = [0, 1, 2].map(i => lerp(F.sunDir[i], arc.sunDir[i], kw));
+  const sl = Math.hypot(sd[0], sd[1], sd[2]) || 1;
+  return { hour: arc.hour, dayMix, duskMix, isNight: dayMix < 0.35, weather, sunDir: [sd[0] / sl, sd[1] / sl, sd[2] / sl] };
 }
 
 // ---------- Audio Helpers (using game's own sound engine, ZERO bulb hum) ----------
@@ -9710,8 +9744,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   if (solarAnim) {
     solarAnim.t += dt;
     const su = Math.min(1, solarAnim.t / solarAnim.T);
-    const se = easeIO(su);
-    solarHour = (solarAnim.fromH + (solarAnim.toH - solarAnim.fromH) * se) % 24;
+    const se = su * su * (3 - 2 * su);
+    solarHour = solarArcState(lerp(solarAnim.s0, solarAnim.s1, se), solarAnim.toDay).hour % 24;
     if (su >= 1) { solarHour = solarAnim.toH % 24; solarAnim = null; }
   }
   updateProj();
@@ -9959,7 +9993,13 @@ function toggleSunCycle() {
   const startH = ti.hour;
   const targetH = ti.isNight ? (startH > 14 ? 24 + 13.5 : 13.5) : 23.0;
   solarHour = startH;
-  solarAnim = { t: 0, T: 6.0, fromH: startH, toH: targetH };
+  const toDay = ti.isNight;
+  // start arc position matching the current dayMix (inverse of dayMix = s^1.15)
+  const sCur = clamp(ti.dayMix / DAY_END_MIX, 0, 1);
+  const from = { dayMix: ti.dayMix, duskMix: ti.duskMix, sunDir: ti.sunDir.slice() };
+  solarAnim = toDay
+    ? { t: 0, T: 6.0, fromH: startH, toH: targetH, toDay, s0: Math.min(sCur, 0.97), s1: 1.0, from }
+    : { t: 0, T: 6.0, fromH: startH, toH: targetH, toDay, s0: Math.max(sCur, 0.97), s1: 0.0, from };
   sndTink(0.55);
   return true;
 }

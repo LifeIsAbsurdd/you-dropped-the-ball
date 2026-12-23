@@ -1787,11 +1787,11 @@ const BC_IMG={};for(const k in BC_SRC){const im=new Image;im.src=BC_SRC[k];BC_IM
 const BC_L={hdr:0,hdrH:42,ban:50,banH:140,flt:198,fltH:30,c0:238,cH:184,gap:10,pullH:112,footH:34};
 BC_L.pull=BC_L.c0+5*BC_L.cH+4*BC_L.gap+10;
 const BC_H=BC_L.pull+BC_L.pullH+BC_L.footH;
-const bcMaxScroll=()=>Math.max(0,BC_H-(X-Te));
+const bcMaxScroll=()=>Math.max(0,BC_H-(X-BC_TOP));
 const bcMax=(t,pg)=>t==="packs"?(pg==="list"?bcMaxScroll():0):$a();
 let bcLastOrder={q:1,total:10};
 function bcTextAlign(t,x,cy,font,col,align){a.save();a.font=font;a.fillStyle=col;a.textAlign=align;a.textBaseline="alphabetic";const m=a.measureText(t);let asc=m.actualBoundingBoxAscent,dsc=m.actualBoundingBoxDescent;if(!(asc>0)){asc=parseFloat(font.match(/([\d.]+)px/)[1])*.72;dsc=0}a.fillText(t,x,cy+(asc-dsc)/2);a.restore();return m.width}
-function bcChrome(urlStr,cn){const e=Ti.packs;a.fillStyle="#0F1116";a.fillRect(0,0,S,44);const BF=(wt,px)=>wt+" "+px+"px "+BC_FONT;bcPlate(6,6,44,18,4,"#181F22","#2E4240",1);bcText("BACK",6+22,6+9,BF(700,9),"#F0FDF8");bcPush(6,6,44,18,"back","BACK");bcPlate(56,6,176,18,4,"#141B1E","#2E4240",1);bcText(e.name,56+88,6+9,BF(700,9.5),"#F0FDF8");bcPlate(S-26,6,20,18,4,"#B92D2D","#DC4444",1);bcText("\u00D7",S-26+10,6+9,BF(700,13),"#FFFFFF");bcPush(S-26,6,20,18,"close","X");bcPlate(6,27,232,14,4,"#101618","#10B981",1.5);bcTextAlign(urlStr,12,27+7,BF(500,8),"#D1FAE5","left");bcPlate(242,27,40,14,4,"#10B981","#34D399",1);bcText("CART "+cn,242+20,27+7,BF(700,8),"#0A1612");bcPush(242,27,40,14,"cart","CART "+cn)}
+const BC_TOP=53;/* v127 bony polish: taller Bony Cards browser bar (was Te=44) */function bcChrome(urlStr,cn){const e=Ti.packs;a.fillStyle="#0F1116";a.fillRect(0,0,S,BC_TOP);const BF=(wt,px)=>wt+" "+px+"px "+BC_FONT;bcPlate(6,6,50,22,5,"#181F22","#2E4240",1);bcText("BACK",6+25,6+11,BF(700,11.5),"#F0FDF8");bcPush(6,6,50,22,"back","BACK");bcPlate(62,6,194,22,5,"#141B1E","#2E4240",1);bcText(e.name,62+97,6+11,BF(700,12),"#F0FDF8");bcPlate(S-30,6,24,22,5,"#B92D2D","#DC4444",1);bcText("×",S-30+12,6+11,BF(700,16),"#FFFFFF");bcPush(S-30,6,24,22,"close","X");bcPlate(6,32,224,17,5,"#101618","#10B981",1.5);bcTextAlign(urlStr,13,32+8.5,BF(500,10.5),"#D1FAE5","left");bcPlate(234,32,48,17,5,"#10B981","#34D399",1);bcText("CART "+cn,234+24,32+8.5,BF(700,10.5),"#0A1612");bcPush(234,32,48,17,"cart","CART "+cn)}
 function bcRR(x,y,w,h,r){a.beginPath();if(a.roundRect)a.roundRect(x,y,w,h,r);else a.rect(x,y,w,h)}
 function bcText(t,cx,cy,font,col){a.save();a.font=font;a.fillStyle=col;a.textAlign="center";a.textBaseline="alphabetic";const m=a.measureText(t);let asc=m.actualBoundingBoxAscent,dsc=m.actualBoundingBoxDescent;if(!(asc>0)){asc=parseFloat(font.match(/([\d.]+)px/)[1])*.72;dsc=0}a.fillText(t,cx,cy+(asc-dsc)/2);a.restore();return m.width}
 function bcImg(im,cx,cy,maxW,maxH){if(!im||!(im.naturalWidth||im.width))return;const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,k=Math.min(maxW/iw,maxH/ih),dw=iw*k,dh=ih*k;const s=a.imageSmoothingEnabled,q=a.imageSmoothingQuality;a.imageSmoothingEnabled=!0;a.imageSmoothingQuality="high";a.drawImage(im,cx-dw/2,cy-dh/2,dw,dh);a.imageSmoothingEnabled=s;a.imageSmoothingQuality=q}
@@ -1802,13 +1802,13 @@ function bcBtn(act,x,y,w,h,lab,fill,col,font){bcRR(x,y,w,h,6);a.fillStyle=fill;a
 function bcPush(x,y,ww,hh,act,lab){(w.webBtns=w.webBtns||[]).push({x:x,y:y,w:ww,h:hh,act:act,lab:lab,off:!1})}
 let bonyBannerScrollX=0;const BC_BAN={max:0,rect:null,track:null};
 function bcBannerMax(){return BC_BAN.max}
-function bcBannerHit(p){const r=BC_BAN.rect;return !!r&&L==="cardshop"&&ne==="list"&&p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h&&p.y>=Te}
+function bcBannerHit(p){const r=BC_BAN.rect;return !!r&&L==="cardshop"&&ne==="list"&&p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h&&p.y>=BC_TOP}
 function bcBannerMove(nt,o){if(nt.bcBan==null){nt.bcBan=bcBannerHit(nt.g);nt.bcAxis=null;nt.bcBS=bonyBannerScrollX}if(!nt.bcBan)return !1;const dx=o.x-nt.g.x,dy=o.y-nt.g.y;if(nt.bcAxis==null&&Math.max(Math.abs(dx),Math.abs(dy))>=6)nt.bcAxis=Math.abs(dx)>Math.abs(dy)?"h":"v";if(nt.bcAxis==="h"){bonyBannerScrollX=at(nt.bcBS-dx,0,BC_BAN.max);return !0}return !1}
 function bcRRB(x,y,w,h,r){bcRR(x,y,w,h,r)}
 function bcPlate(x,y,w,h,r,fill,stroke,lw){bcRR(x+.0,y,w,h,r);a.fillStyle=fill;a.fill();if(stroke){const q=lw/2;bcRR(x+q,y+q,w-lw,h-lw,Math.max(0,r-q));a.strokeStyle=stroke;a.lineWidth=lw;a.stroke()}}
 function bcStore(){const t="packs",e=Ti[t],n=e.item;w.webBtns=[];w.webSite=t;w.webPage=ne;const mx=bcMaxScroll();_n[t]=at(_n[t]||0,0,mx);
 a.fillStyle="#0F1115";a.fillRect(-4,-4,S+8,X+8);
-a.save();a.beginPath();a.rect(0,Te,S,X-Te);a.clip();const i=Te-_n[t];
+a.save();a.beginPath();a.rect(0,BC_TOP,S,X-BC_TOP);a.clip();const i=BC_TOP-_n[t];
 const F=(wt,px)=>wt+" "+px+"px "+BC_FONT;
 const WH="#F8FAFC",MU="#94A3B8",BD="#2B303B";
 /* header */
@@ -1861,7 +1861,7 @@ bcBtn("buynow",rx0+pad,yy,bw,25,"BUY NOW","#2563EB","#FFFFFF",F(800,11.5));
 }else{const tot=19+15+22+8+24;let yy=y+(ch-tot)/2;
 bcText(c.name,rcx,yy+8,F(800,15),WH);yy+=19;
 bcText(c.sub,rcx,yy+6,F(500,10.5),MU);yy+=16;
-bcText(c.price+" "+De,rcx,yy+11,F(800,16),WH);yy+=30;
+bcText(c.price+" "+De,rcx,yy+11,F(800,16),"#FACC15");yy+=30;
 a.save();a.font=F(800,10.5);const sw=a.measureText("SOLD OUT").width+26;a.restore();bcRR(rcx-sw/2,yy,sw,24,12);a.fillStyle="#2A1A1F";a.fill();a.strokeStyle="rgba(239,68,68,0.55)";a.lineWidth=1;a.stroke();bcText("SOLD OUT",rcx,yy+12,F(800,10.5),"#EF4444")}});
 /* pull rates */
 {const x=8,y=i+BC_L.pull,cw=S-16,ch=BC_L.pullH;bcRR(x,y,cw,ch,10);a.fillStyle="#1A1D24";a.fill();a.strokeStyle=BD;a.lineWidth=1;a.stroke();
@@ -1872,23 +1872,23 @@ w.webPull={tiers:Gs.slice(),odds:N0.slice(),colors:Gs.map(m=>v2[m])}}
 /* footer */
 bcText("Bony Cards TCG \u00B7 Sealed Marketplace",S/2,i+BC_L.pull+BC_L.pullH+BC_L.footH/2,F(500,10),"#64748B");
 /* scrollbar */
-if(mx>0&&_n[t]>0){const vh=X-Te,th=Math.max(24,vh*vh/BC_H),ty=Te+(vh-th)*_n[t]/mx;bcRR(S-4,ty,2.5,th,1.25);a.fillStyle="rgba(148,163,184,0.55)";a.fill()}
+if(mx>0&&_n[t]>0){const vh=X-BC_TOP,th=Math.max(24,vh*vh/BC_H),ty=BC_TOP+(vh-th)*_n[t]/mx;bcRR(S-4,ty,2.5,th,1.25);a.fillStyle="rgba(148,163,184,0.55)";a.fill()}
 a.restore();
 /* browser chrome (Bony Cards: Emerald dark bar, Option D) */
 bcChrome(e.url,cd(t));
 wf()}
-function bcCheckout(){const t="packs",e=Ti[t],n=e.item,q=cd(t),total=Hb(t),canAfford=ht>=total;w.webBtns=[];w.webSite=t;w.webPage="checkout";w.coInfo={q:q,total:total,balance:ht,item:n.name};
+function bcCheckout(){const t="packs",e=Ti[t],n=e.item,q=cd(t),total=Hb(t),canAfford=ht>=total,DY=BC_TOP-Te;w.webBtns=[];w.webSite=t;w.webPage="checkout";w.coInfo={q:q,total:total,balance:ht,item:n.name};
 a.fillStyle="#0F1115";a.fillRect(-4,-4,S+8,X+8);
 const F=(wt,px)=>wt+" "+px+"px "+BC_FONT;
 const WH="#F8FAFC",MU="#94A3B8",BD="#2B303B";
 /* sub-header */
-a.fillStyle="#14171D";a.fillRect(0,Te,S,42);a.fillStyle=BD;a.fillRect(0,Te+41,S,1);
-{const cy=Te+21;bcCardIcon(19,cy);bcTextAlign("CHECKOUT",33,cy,F(800,15),WH,"left");
+a.fillStyle="#14171D";a.fillRect(0,BC_TOP,S,42);a.fillStyle=BD;a.fillRect(0,BC_TOP+41,S,1);
+{const cy=BC_TOP+21;bcCardIcon(19,cy);bcTextAlign("CHECKOUT",33,cy,F(800,15),WH,"left");
 const pillTxt=q>0?(q+(q===1?" PACK":" PACKS")):"EMPTY";a.save();a.font=F(700,9);const pw=a.measureText(pillTxt).width+16;a.restore();
 const px=S-10-pw,py=cy-10;bcPlate(px,py,pw,20,10,"#1E222B",q>0?"#10B981":BD,1);bcText(pillTxt,px+pw/2,cy,F(700,9),q>0?"#34D399":MU)}
 if(q<=0){
 /* empty cart card */
-const x=16,y=136,cw=S-32,ch=196;bcPlate(x,y,cw,ch,12,"#1A1D24",BD,1);
+const x=16,y=136+DY,cw=S-32,ch=196;bcPlate(x,y,cw,ch,12,"#1A1D24",BD,1);
 a.fillStyle="#1E222B";a.beginPath();a.arc(S/2,y+48,22,0,6.2832);a.fill();a.strokeStyle=BD;a.lineWidth=1;a.stroke();
 bcCartIcon(S/2,y+48,"#94A3B8");
 bcText("YOUR CART IS EMPTY",S/2,y+94,F(800,14),WH);
@@ -1896,7 +1896,7 @@ bcText("Add booster packs to checkout",S/2,y+115,F(500,10.5),MU);
 bcBtn("list",x+28,y+138,cw-56,36,"BACK TO SHOP","#2563EB","#FFFFFF",F(800,12));
 }else{
 /* order summary product card */
-{const x=8,y=96,cw=S-16,ch=132;bcPlate(x,y,cw,ch,10,"#1A1D24",BD,1);
+{const x=8,y=96+DY,cw=S-16,ch=132;bcPlate(x,y,cw,ch,10,"#1A1D24",BD,1);
 const sx=x+92;a.save();bcRR(x,y,cw,ch,10);a.clip();a.fillStyle="#14171D";a.fillRect(x,y,sx-x,ch);a.restore();a.fillStyle=BD;a.fillRect(sx,y+1,1,ch-2);
 bcImg(BC_IMG.newp,(x+sx)/2,y+ch/2,sx-x-16,ch-18);
 const rx0=sx+1,rx1=x+cw,rw=rx1-rx0,rcx=(rx0+rx1)/2,pad=10,bw=rw-2*pad;
@@ -1909,43 +1909,43 @@ const qx=x0+sb+4;bcPlate(qx,yy,qb,bh,6,"#0F1115",BD,1);bcText("QTY "+q,qx+qb/2,y
 const px2=qx+qb+4;bcPlate(px2,yy,sb,bh,6,"#1E222B",BD,1);bcText("+",px2+sb/2,yy+bh/2,F(700,15),WH);bcPush(px2,yy,sb,bh,"coPlus","+")}
 {const rw2=72,rh2=18,rx2=rcx-rw2/2,ry2=y+104;bcPlate(rx2,ry2,rw2,rh2,9,"#2A1A1F","rgba(239,68,68,0.45)",1);bcText("REMOVE",rcx,ry2+rh2/2,F(700,8.5),"#EF4444");bcPush(rx2,ry2,rw2,rh2,"coRemove","REMOVE")}}
 /* price breakdown card */
-{const x=8,y=238,cw=S-16,ch=134;bcPlate(x,y,cw,ch,10,"#1A1D24",BD,1);
+{const x=8,y=238+DY,cw=S-16,ch=134;bcPlate(x,y,cw,ch,10,"#1A1D24",BD,1);
 bcText("ORDER SUMMARY",x+cw/2,y+15,F(800,10.5),MU);
 a.fillStyle=BD;a.fillRect(x+12,y+27,cw-24,1);
 const lx=x+14,rx=x+cw-14;
-bcTextAlign("Subtotal ("+q+"x "+n.price+" "+De+")",lx,y+43,F(500,11),"#CBD5E1","left");bcTextAlign(total+" "+De,rx,y+43,F(700,11.5),WH,"right");
+{const s1="Subtotal ("+q+"x ",s2=n.price+" "+De;let sx=lx;sx+=bcTextAlign(s1,sx,y+43,F(500,11),"#CBD5E1","left");sx+=bcTextAlign(s2,sx,y+43,F(700,11),"#FACC15","left");bcTextAlign(")",sx,y+43,F(500,11),"#CBD5E1","left")}bcTextAlign(total+" "+De,rx,y+43,F(700,11.5),"#FACC15","right");
 bcTextAlign("Shipping",lx,y+63,F(500,11),"#CBD5E1","left");bcTextAlign("FREE",rx,y+63,F(800,11),"#10B981","right");
 a.fillStyle=BD;a.fillRect(x+12,y+76,cw-24,1);
 bcTextAlign("Total",lx,y+94,F(800,13.5),WH,"left");bcTextAlign(total+" "+De,rx,y+94,F(800,15),"#FACC15","right");
 bcTextAlign("Your Balance",lx,y+117,F(600,11),MU,"left");bcTextAlign(ht+" "+De,rx,y+117,F(700,11.5),canAfford?"#22C55E":"#EF4444","right")}
 /* warning + CTAs */
-let by=384;
-if(!canAfford){bcPlate(8,380,S-16,22,6,"#2A1A1F","rgba(239,68,68,0.55)",1);bcText("INSUFFICIENT FUNDS \u00B7 NEED "+(total-ht)+" "+De,S/2,391,F(700,9.5),"#EF4444");by=410}
+let by=384+DY;
+if(!canAfford){bcPlate(8,380+DY,S-16,22,6,"#2A1A1F","rgba(239,68,68,0.55)",1);bcText("INSUFFICIENT FUNDS · NEED "+(total-ht)+" "+De,S/2,391+DY,F(700,9.5),"#EF4444");by=410}
 bcBtn("placeOrder",8,by,S-16,36,"PLACE ORDER \u00B7 "+total+" "+De,canAfford?"#FACC15":"#2B303B",canAfford?"#111827":"#64748B",F(800,12.5));
 {const sy=by+44;bcPlate(8,sy,S-16,30,6,"#1E222B",BD,1);bcText("CONTINUE SHOPPING",S/2,sy+15,F(700,11),WH);bcPush(8,sy,S-16,30,"list","CONTINUE SHOPPING")}
-if(canAfford)bcText("Bony Cards TCG \u00B7 Instant Digital Delivery",S/2,494,F(500,9.5),"#64748B")}
+if(canAfford)bcText("Bony Cards TCG \u00B7 Instant Digital Delivery",S/2,494+DY,F(500,9.5),"#64748B")}
 bcChrome("www.bonycards.home/checkout",q);
 wf()}
-function bcDone(){const t="packs";w.webBtns=[];w.webSite=t;w.webPage="done";
+function bcDone(){const t="packs",DY=BC_TOP-Te;w.webBtns=[];w.webSite=t;w.webPage="done";
 a.fillStyle="#0F1115";a.fillRect(-4,-4,S+8,X+8);
 const F=(wt,px)=>wt+" "+px+"px "+BC_FONT;
 const WH="#F8FAFC",MU="#94A3B8",BD="#2B303B";
 /* sub-header */
-a.fillStyle="#14171D";a.fillRect(0,Te,S,42);a.fillStyle=BD;a.fillRect(0,Te+41,S,1);
-{const cy=Te+21;bcCardIcon(19,cy);bcTextAlign("ORDER CONFIRMED",33,cy,F(800,14),WH,"left")}
+a.fillStyle="#14171D";a.fillRect(0,BC_TOP,S,42);a.fillStyle=BD;a.fillRect(0,BC_TOP+41,S,1);
+{const cy=BC_TOP+21;bcCardIcon(19,cy);bcTextAlign("ORDER CONFIRMED",33,cy,F(800,14),WH,"left")}
 /* confirmation card */
-{const x=12,y=98,cw=S-24,ch=266;bcPlate(x,y,cw,ch,12,"#1A1D24","#10B981",1.2);
+{const x=12,y=98+DY,cw=S-24,ch=266;bcPlate(x,y,cw,ch,12,"#1A1D24","#10B981",1.2);
 const ccx=S/2,ccy=y+34;a.fillStyle="rgba(16,185,129,0.16)";a.beginPath();a.arc(ccx,ccy,17,0,6.2832);a.fill();a.strokeStyle="#10B981";a.lineWidth=1.6;a.stroke();
 a.strokeStyle="#10B981";a.lineWidth=2.4;a.lineCap="round";a.lineJoin="round";a.beginPath();a.moveTo(ccx-7,ccy+.5);a.lineTo(ccx-2,ccy+5.5);a.lineTo(ccx+7.5,ccy-5);a.stroke();
 bcText("ORDER PLACED!",S/2,y+68,F(800,15),"#10B981");
 bcImg(BC_IMG.newp,S/2,y+122,56,74);
 bcText(bcLastOrder.q+"\u00D7 DTB Booster Pack",S/2,y+174,F(800,13.5),WH);
 bcText("Total Paid: "+bcLastOrder.total+" "+De,S/2,y+195,F(700,11.5),"#FACC15");
-bcText("Packs Owned: "+_e+"  \u00B7  Balance: "+ht+" "+De,S/2,y+215,F(600,10),MU);
+{const b1="Packs Owned: "+_e+"  ·  Balance: ",b2=ht+" "+De;a.save();a.font=F(600,10);const q1=a.measureText(b1).width,q2=a.measureText(b2).width;a.restore();const bx0=S/2-(q1+q2)/2;bcTextAlign(b1,bx0,y+215,F(600,10),MU,"left");bcTextAlign(b2,bx0+q1,y+215,F(700,10),"#22C55E","left")}
 {const pw=112,ph=22,px=S/2-pw/2,py=y+232;bcPlate(px,py,pw,ph,11,"rgba(16,185,129,0.14)","rgba(16,185,129,0.5)",1);bcText("READY TO OPEN",S/2,py+ph/2,F(700,9.5),"#34D399")}}
-bcBtn("openPacks",12,378,S-24,36,"OPEN PACKS","#10B981","#0A1612",F(800,13));
-{const sy=424;bcPlate(12,sy,S-24,30,6,"#1E222B",BD,1);bcText("BACK TO SHOP",S/2,sy+15,F(700,11),WH);bcPush(12,sy,S-24,30,"list","BACK TO SHOP")}
-bcText("Thank you for shopping at Bony Cards",S/2,486,F(500,9.5),"#64748B");
+bcBtn("openPacks",12,378+DY,S-24,36,"OPEN PACKS","#10B981","#0A1612",F(800,13));
+{const sy=424+DY;bcPlate(12,sy,S-24,30,6,"#1E222B",BD,1);bcText("BACK TO SHOP",S/2,sy+15,F(700,11),WH);bcPush(12,sy,S-24,30,"list","BACK TO SHOP")}
+bcText("Thank you for shopping at Bony Cards",S/2,486+DY,F(500,9.5),"#64748B");
 bcChrome("www.bonycards.home/checkout",cd(t));
 wf()}
 

@@ -6455,7 +6455,7 @@ float computeRoomAO(vec3 p, vec3 N) {
     float dDesk = length(vec2(dDeskX, dDeskZ));
     ao *= mix(0.34, 1.0, smoothstep(0.0, 0.38, dDesk));
 
-    float dStool = length(p.xz - vec2(1.71, 2.70));
+    float dStool = length(p.xz - vec2(1.71, 3.24)); // Pass 5: stool moved to window center z=3.24
     ao *= mix(0.34, 1.0, smoothstep(0.08, 0.40, dStool));
 
     float dCat = length(p.xz - uCatPos.xz);
@@ -6659,6 +6659,8 @@ void main() {
   float bulbAtt = 1.0 / (1.0 + 0.42 * bulbDist + 0.62 * bulbDist * bulbDist);
   float nightWarmth = mix(2.55, 0.96, uDayMix);
   vec3 bulbRad = vec3(3.35, 2.15, 1.02) * uLightMix * bulbAtt * nightWarmth * (0.985 + 0.015 * sin(uTime * 19.0));
+  // Pass 5: at night the tungsten pool falls off faster with distance so corners/floor edges sink into shadow
+  bulbRad *= mix(1.0, 1.30 / (1.0 + 0.42 * bulbDist * bulbDist), 1.0 - uDayMix);
   if (vPos.y < 0.76 && vPos.x < -1.32 && vPos.z > 1.98 && vPos.z < 3.62) {
     bulbRad *= 0.18;
   }
@@ -6712,12 +6714,24 @@ void main() {
   float nightAmt = 1.0 - uDayMix;
   vec3 ambWarm = vec3(0.18, 0.13, 0.08) * (0.24 + 0.76 * uLightMix) * mix(1.0, 0.08, nightAmt);
   vec3 ambDay  = vec3(0.14, 0.13, 0.11) * (0.15 + 0.85 * uDayMix) * mix(1.0, 0.30, nightAmt);
-  vec3 ambNight = vec3(0.030, 0.040, 0.080) * nightAmt;
+  vec3 ambNight = vec3(0.016, 0.022, 0.046) * nightAmt; // Pass 5: lower cool night fill
   vec3 ambient = (ambWarm + ambDay + ambNight) * albedo * ao;
   // Pass 4: slightly deeper night floor so the Edison pool, moonlit window & CRT spill read moodier
-  if (mat == 1 && vPos.y < 0.05) ambient *= mix(1.0, 0.66, nightAmt);
+  if (mat == 1 && vPos.y < 0.05) ambient *= mix(1.0, 0.50, nightAmt);
+  ambient *= mix(1.0, 0.55, nightAmt); // Pass 5: deeper night ambient everywhere (day unchanged)
 
-  vec3 color = ambient + Lo * (0.30 + 0.70 * ao) + emissive;
+  // Pass 5: night mood - deepen shadows in room corners, along baseboards, and under the desk (scaled by nightAmt only)
+  float nightShade = 1.0;
+  if (nightAmt > 0.001) {
+    float dWX = 2.05 - abs(vPos.x);
+    float dZE = min(vPos.z, 5.45 - vPos.z);
+    float cornerD = min(dWX, dZE);
+    nightShade *= mix(0.42, 1.0, smoothstep(0.0, 0.95, cornerD));
+    nightShade *= mix(0.50, 1.0, smoothstep(0.0, 0.38, vPos.y));
+    float dDeskN = length(vec2(max(0.0, vPos.x - (-1.36)), max(0.0, max(2.02 - vPos.z, vPos.z - 3.58))));
+    if (vPos.x < -1.30 || dDeskN < 0.6) nightShade *= mix(0.55, 1.0, smoothstep(0.0, 0.55, dDeskN + (vPos.y > 0.80 ? 1.0 : 0.0)));
+  }
+  vec3 color = (ambient + Lo * (0.30 + 0.70 * ao)) * mix(1.0, nightShade, nightAmt) + emissive;
   color *= 1.15;
   color = acesFilm(color);
   color = pow(color, vec3(1.0 / 2.2));
@@ -6735,7 +6749,7 @@ window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC };
 
 const XW = 2.05, ZF = 0.0, ZCH = 4.25, XB = 0.85, ZB = 5.45, YC = 3.00;
 const WIN = { z1: 2.40, z2: 4.08, y1: 1.02, y2: 2.38, depth: 0.28 };
-const STOOL = { x: XW - 0.34, z: 2.70, r: 0.21, h: 0.81 };
+const STOOL = { x: XW - 0.34, z: (WIN.z1 + WIN.z2) / 2, r: 0.21, h: 0.81 }; // Pass 5: centered under window (z = 3.24)
 const DESK = { z1: 2.05, z2: 3.55, w: 0.68, h: 0.78 };
 const BULB = { x: 0, y: 2.24, z: 2.75 };
 
@@ -7916,8 +7930,8 @@ const ROOM_CAM = { x: 0, y: 1.48, z: 0.10, yaw: 0, pitch: -5 * Math.PI / 180 };
 const WIN = { z1: 2.40, z2: 4.08, y1: 1.02, y2: 2.38, depth: 0.28 };
 const WIN_MID_Z = (WIN.z1 + WIN.z2) / 2;
 const WIN_CAM = { x: 1.06, y: 1.74, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -6.5 * Math.PI / 180 };
-const PC_CAM = { x: -1.280, y: 1.121, z: 2.78, yaw: -Math.PI / 2, pitch: -0.01 };
-const STOOL = { x: XW - 0.34, z: 2.70, r: 0.21, h: 0.81 };
+const PC_CAM = { x: -1.140, y: 1.121, z: 2.78, yaw: -Math.PI / 2, pitch: -0.01 }; // Pass 5: pulled back 0.14 m so the full 3D CRT bezel is framed
+const STOOL = { x: XW - 0.34, z: WIN_MID_Z, r: 0.21, h: 0.81 }; // Pass 5: centered under window (WIN_MID_Z = 3.24)
 const DESK = { z1: 2.05, z2: 3.55, w: 0.68, h: 0.78 };
 const BULB = { x: 0, y: 2.24, z: 2.75 };
 const LW = 288, LH = 512;
@@ -10119,6 +10133,11 @@ function drawPcOsOnGlass(alpha) {
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     const rx = Math.min(...xs), ry = Math.min(...ys);
     osHits[key] = { x: rx, y: ry, w: Math.max(...xs) - rx, h: Math.max(...ys) - ry, lab };
+    if (key === "pcClose") {
+      // Pass 5: the pulled-back PC_CAM shrinks the X; pad its tap target (invisible) so it stays easy to tap on phones
+      const c = osHits[key], padX = Math.max(0, (22 - c.w) / 2), padY = Math.max(0, (22 - c.h) / 2);
+      osHits[key] = { x: c.x - padX, y: c.y - padY, w: c.w + 2 * padX, h: c.h + 2 * padY, lab };
+    }
   }
 }
 function osHighlight(r, isPressed, rad) {

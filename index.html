@@ -4078,18 +4078,195 @@ Sk = function(){
     c += 46;
   });
 };
+// === v127 WIP YDTB-230: STORES = code-drawn DTB browser search page (Google-style, scrollable store links) ===
+const SB = { scroll: 0, max: 0, vel: 0, last: 0, was: false, fromDesk: false, contentH: 0, top: 38, rows: [] };
+const SB_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, "Helvetica Neue", sans-serif';
+const SB_RESULTS = [
+  { id: "furn",  letter: "F", col: "#262a2f", site: "Forma Home",      crumb: "www.formahome.home \u203A boxes",    title: "FORMA HOME \u2014 Modern Furniture",   snip: ["Upgraded egg boxes and modern apartment", "furnishings. Delivered straight to your room."], lab: "FORMA HOME" },
+  { id: "packs", letter: "B", col: "#2c1256", site: "Bony Cards",      crumb: "www.bonycards.home \u203A packs",    title: "BONY CARDS \u2014 Trading Card Shop",    snip: ["Fresh booster packs, rare holos, and", "collectible card drops. Pull something wild."], lab: "BONY CARDS" },
+  { id: "pet",   letter: "P", col: "#5a3a26", site: "Paws & Co.",      crumb: "www.pawsandco.home \u203A eggs",     title: "PAWS & CO. \u2014 Cozy Pet Boutique",    snip: ["Mystery pet eggs to hatch at home.", "Keep your egg warm \u2014 one egg at a time."], lab: "PAWS & CO." },
+  { id: "homes", letter: "N", col: "#13213a", site: "NestQuest Homes", crumb: "www.nestquest.home \u203A listings", title: "NESTQUEST HOMES \u2014 Home Listings",   snip: ["Browse new rooms and apartment upgrades.", "Cabin, Future, Underwater, and more."], lab: "NESTQUEST HOMES" },
+  { id: "row",   letter: "G", col: "#7a1c22", site: "Gamblers Row",    crumb: "www.gamblersrow.home",               title: "GAMBLERS ROW \u2014 Slots & Roulette",   snip: ["High-stakes slot machines and roulette", "tables. Bets use your worth only."], lab: "GAMBLERS ROW" }
+];
+function sbRR(x, y, w_, h_, r){ r = Math.min(r, w_/2, h_/2); a.beginPath(); if (a.roundRect) a.roundRect(x, y, w_, h_, r); else { a.moveTo(x+r, y); a.arcTo(x+w_, y, x+w_, y+h_, r); a.arcTo(x+w_, y+h_, x, y+h_, r); a.arcTo(x, y+h_, x, y, r); a.arcTo(x, y, x+w_, y, r); a.closePath(); } }
+/* text helper: y is the vertical CENTER; glyph ink box is optically centered with actualBoundingBox metrics */
+function sbT(txt, x, cy, px, color, align, weight){
+  txt = String(txt);
+  a.save();
+  a.font = (weight || "400") + " " + px + "px " + SB_FONT;
+  const m = a.measureText(txt);
+  const asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
+  a.textAlign = align || "left"; a.textBaseline = "alphabetic";
+  a.fillStyle = color;
+  a.fillText(txt, x, cy + (asc - desc) / 2);
+  a.restore();
+  return m.width;
+}
+function sbW(txt, px, weight){ a.save(); a.font = (weight || "400") + " " + px + "px " + SB_FONT; const w_ = a.measureText(String(txt)).width; a.restore(); return w_; }
+function sbClampScroll(v){ return Math.max(0, Math.min(SB.max, v)); }
 Mk = function(){
-  dtbWindow("STORES");
-  const t = [["furn","FURNITURE SHOP",!1],["packs","PACK SHOP",!1],["pet","PET SHOP",!1],["homes","NESTQUEST HOMES",!1],["row","GAMBLERS ROW",!1]];
+  if (!SB.was) { SB.was = true; if (SB.fromDesk) { SB.scroll = 0; SB.fromDesk = false; } SB.vel = 0; SB.last = performance.now(); }
+  const now = performance.now(), dtm = Math.min(64, now - SB.last); SB.last = now;
+  if (SB.vel && !SB.drag) { SB.scroll = sbClampScroll(SB.scroll + SB.vel * dtm / 16.67); SB.vel *= Math.pow(0.92, dtm / 16.67); if (Math.abs(SB.vel) < 0.05 || SB.scroll <= 0 || SB.scroll >= SB.max) SB.vel = 0; }
+  const cx = S / 2, TOP = SB.top, VH = X - TOP;
+  a.save();
+  /* ---------- page content (scrolls) ---------- */
+  a.fillStyle = "#ffffff"; a.fillRect(-4, -4, S + 8, X + 8);
+  a.save(); a.beginPath(); a.rect(0, TOP, S, VH); a.clip();
+  const Y = cy0 => TOP + cy0 - SB.scroll;
+  /* DTB wordmark */
+  const logoPx = 46, letters = [["D", "#4285F4"], ["T", "#EA4335"], ["B", "#34A853"]];
+  a.save(); a.font = "700 " + logoPx + "px " + SB_FONT;
+  const lw = letters.map(l => a.measureText(l[0]).width), lsp = -1.5;
+  const total = lw[0] + lw[1] + lw[2] + 2 * lsp;
+  let lx = cx - total / 2;
+  const lcy = Y(62);
+  letters.forEach((l, i) => { const m = a.measureText(l[0]); a.textAlign = "left"; a.textBaseline = "alphabetic"; a.fillStyle = l[1]; a.fillText(l[0], lx, lcy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); lx += lw[i] + lsp; });
+  a.restore();
+  SB.logo = { x: cx - total / 2, w: total, cy: 62 };
+  /* search pill */
+  const pw = 236, ph = 32, px0 = cx - pw / 2, pcy = 116, py0 = pcy - ph / 2;
+  a.save(); a.shadowColor = "rgba(32,33,36,0.22)"; a.shadowBlur = 5; a.shadowOffsetY = 1.5;
+  sbRR(px0, Y(py0), pw, ph, ph / 2); a.fillStyle = "#ffffff"; a.fill(); a.restore();
+  sbRR(px0, Y(py0), pw, ph, ph / 2); a.strokeStyle = "#dfe1e5"; a.lineWidth = 1; a.stroke();
+  /* magnifier, optically centered: circle + handle bounding box centered on pill center */
+  const mr = 4.2, mcx = px0 + 18, mcy = Y(pcy) - 1.2;
+  a.save(); a.strokeStyle = "#9aa0a6"; a.lineWidth = 1.5; a.lineCap = "round";
+  a.beginPath(); a.arc(mcx, mcy, mr, 0, Math.PI * 2); a.stroke();
+  a.beginPath(); a.moveTo(mcx + mr * 0.72, mcy + mr * 0.72); a.lineTo(mcx + mr * 0.72 + 4.2, mcy + mr * 0.72 + 4.2); a.stroke();
+  a.restore();
+  sbT("stores", px0 + 34, Y(pcy) + 1.05, 12, "#202124", "left", "400");
+  /* filter strip */
+  const tabs = [["All", true], ["Shops", false], ["Web", false]];
+  let tx = 18; const tcy = 154;
+  SB.tabs = [];
+  tabs.forEach(t => { const wdt = sbT(t[0], tx, Y(tcy), 10.5, t[1] ? "#1a73e8" : "#5f6368", "left", t[1] ? "500" : "400"); if (t[1]) { a.fillStyle = "#1a73e8"; a.fillRect(tx, Y(tcy + 11), wdt, 2); } SB.tabs.push({ lab: t[0], x: tx, w: wdt }); tx += wdt + 20; });
+  a.fillStyle = "#ebebeb"; a.fillRect(0, Y(168), S, 1);
+  sbT("About 5 results (0.04 s)", 18, Y(181), 9, "#70757a", "left", "400");
+  /* results */
+  const RH = 88, R0 = 196;
+  SB.rows = [];
   w.storeRows = [];
-  t.forEach((e, n) => {
-    const l = 80 + n*52, o = 24, i = 240, c = 42;
-    rowPlate(o, l, i, c);
-    G(e[1], S/2, l+10, 1.5, GOLD, 1, "T", i-12);
-    G(e[2] ? "COMING SOON" : "VISIT SHOP", S/2, l+26, 1.2, e[2] ? "rgba(127,227,255,0.7)" : PALE, 1);
-    w.storeRows.push({ x: o, y: l, w: i, h: c, id: e[0], soon: e[2], lab: e[1] });
+  SB_RESULTS.forEach((r, i) => {
+    const ry = R0 + i * RH, top = Y(ry);
+    if (top + RH < TOP - 2 || top > X + 2) { SB.rows.push(null); return; }
+    const bcx = 30, bcy = top + 17, br = 11;
+    a.beginPath(); a.arc(bcx, bcy, br, 0, Math.PI * 2); a.fillStyle = r.col; a.fill();
+    sbT(r.letter, bcx, bcy - 0.5, 11.5, "#ffffff", "center", "700");
+    sbT(r.site, 48, top + 11.5, 10, "#202124", "left", "400");
+    sbT(r.crumb, 48, top + 22.5, 8.5, "#4d5156", "left", "400");
+    sbT(r.title, 18, top + 42, 13.5, "#1a0dab", "left", "400");
+    sbT(r.snip[0], 18, top + 59, 10, "#4d5156", "left", "400");
+    sbT(r.snip[1], 18, top + 72.5, 10, "#4d5156", "left", "400");
+    a.fillStyle = "#f1f3f4"; a.fillRect(18, top + RH - 0.5, S - 36, 1);
+    SB.rows.push({ id: r.id, y: ry });
+    /* clipped hitbox: only the part visible inside the scroll viewport below the fixed chrome */
+    const hy0 = Math.max(top, TOP), hy1 = Math.min(top + RH, X);
+    if (hy1 - hy0 > 6) w.storeRows.push({ x: 0, y: hy0, w: S, h: hy1 - hy0, id: r.id, soon: false, lab: r.lab });
   });
+  /* footer */
+  const fy = R0 + 5 * RH;
+  a.fillStyle = "#f8f9fa"; a.fillRect(0, Y(fy), S, 400);
+  a.fillStyle = "#ebebeb"; a.fillRect(0, Y(fy), S, 1);
+  const fcy = fy + 34;
+  /* footer group (DTB wordmark + 5 pagination dots) centered as one group on cx */
+  const fw = sbW("DTB", 15, "700"), fgap = 12, dspan = 4 * 11, gW = fw + fgap + dspan, gx = cx - gW / 2 - 1.46;
+  sbT("DTB", gx, Y(fcy), 15, "#9aa0a6", "left", "700");
+  for (let k = 0; k < 5; k++) { const dxp = gx + fw + fgap + k * 11; a.beginPath(); a.arc(dxp, Y(fcy), k === 0 ? 3.2 : 2.4, 0, Math.PI * 2); a.fillStyle = k === 0 ? "#4285F4" : "#dadce0"; a.fill(); }
+  sbT("End of results", cx, Y(fy + 60), 9.5, "#70757a", "center", "400");
+  SB.contentH = fy + 86;
+  SB.max = Math.max(0, SB.contentH - VH);
+  if (SB.scroll > SB.max) SB.scroll = SB.max;
+  a.restore();
+  /* scrollbar indicator */
+  if (SB.max > 0) {
+    const th = Math.max(22, VH * VH / SB.contentH), ty = TOP + (VH - th) * (SB.scroll / SB.max);
+    sbRR(S - 4.5, ty + 1, 3, th - 2, 1.5); a.fillStyle = "rgba(95,99,104,0.45)"; a.fill();
+  }
+  /* ---------- fixed browser chrome ---------- */
+  a.fillStyle = "#f1f3f4"; a.fillRect(-4, -4, S + 8, TOP + 4);
+  a.fillStyle = "#dadce0"; a.fillRect(0, TOP - 1, S, 1);
+  const abx = 8, aby = 7, abw = 238, abh = 24, abcy = aby + abh / 2;
+  sbRR(abx, aby, abw, abh, abh / 2); a.fillStyle = "#ffffff"; a.fill();
+  /* padlock */
+  const lkx = abx + 15;
+  a.save(); a.strokeStyle = "#5f6368"; a.lineWidth = 1.1;
+  a.beginPath(); a.arc(lkx, abcy - 1.6, 2.3, Math.PI, 0); a.stroke();
+  a.fillStyle = "#5f6368"; sbRR(lkx - 3.4, abcy - 1.6, 6.8, 5.2, 1); a.fill();
+  a.restore();
+  sbT("dtb.home/search?q=stores", lkx + 10, abcy, 10, "#202124", "left", "400");
+  /* close button */
+  const cb = { x: 254, y: 5, w: 28, h: 28 }, ccx = cb.x + cb.w / 2, ccy = cb.y + cb.h / 2;
+  const pr = !!(typeof Zr !== "undefined" && Zr && Zr.key === "pcClose" && performance.now() - Zr.t < 220);
+  a.beginPath(); a.arc(ccx, ccy, 12, 0, Math.PI * 2); a.fillStyle = pr ? "#f6c9c5" : "#fce8e6"; a.fill();
+  a.save(); a.strokeStyle = "#d93025"; a.lineWidth = 1.8; a.lineCap = "round";
+  a.beginPath(); a.moveTo(ccx - 4, ccy - 4); a.lineTo(ccx + 4, ccy + 4); a.moveTo(ccx + 4, ccy - 4); a.lineTo(ccx - 4, ccy + 4); a.stroke();
+  a.restore();
+  const cf = { x: cb.x - 2, y: 0, w: cb.w + 6, h: TOP - 1, lab: "X" };
+  w.pcClose = cf; w.back = cf; w.playBack = cf;
+  a.restore();
 };
+function sbHit(r, t, e){ return r && t >= r.x && t <= r.x + r.w && e >= r.y && e <= r.y + r.h; }
+function sbActive(){ return L === "pcstores" && !ee; }
+let sbDown = null;
+addEventListener("pointerdown", ev => {
+  if (L === "pc") { const p = lc(ev); if (w.pcStores && p.x >= w.pcStores.x && p.x <= w.pcStores.x + w.pcStores.w && p.y >= w.pcStores.y && p.y <= w.pcStores.y + w.pcStores.h) SB.fromDesk = true; }
+  if (L === "pcstores" && ee) { if (typeof ad === "function" && !Ae) { ad(); typeof ft === "function" && ft(); } }
+  if (L !== "pcstores") return;
+  SB.vel = 0;
+  sbDown = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, sy: lc(ev).y, s0: SB.scroll, moved: false, ly: ev.clientY, lt: performance.now(), vy: 0 };
+  ev.stopImmediatePropagation(); ev.preventDefault();
+}, true);
+addEventListener("pointermove", ev => {
+  if (!sbDown || sbDown.id !== ev.pointerId || L !== "pcstores") return;
+  ev.stopImmediatePropagation(); ev.preventDefault();
+  if (ee) return;
+  const d = lc(ev).y - sbDown.sy;
+  if (Math.abs(ev.clientY - sbDown.y) > 6 || Math.abs(ev.clientX - sbDown.x) > 10) sbDown.moved = true;
+  if (sbDown.moved && SB.max > 0) {
+    SB.drag = true;
+    SB.scroll = sbClampScroll(sbDown.s0 - d);
+    const t = performance.now(), dtp = Math.max(1, t - sbDown.lt), k = X / It.getBoundingClientRect().height;
+    const inst = -(ev.clientY - sbDown.ly) * k / dtp * 16.67;
+    sbDown.vy = sbDown.vy * 0.4 + inst * 0.6; sbDown.ly = ev.clientY; sbDown.lt = t;
+  }
+}, true);
+function sbRelease(ev, cancel){
+  if (!sbDown || sbDown.id !== ev.pointerId) { if (L === "pcstores") ev.stopImmediatePropagation(); return; }
+  const dn = sbDown; sbDown = null; SB.drag = false;
+  if (L !== "pcstores") return;
+  ev.stopImmediatePropagation(); ev.preventDefault();
+  if (cancel) return;
+  if (dn.moved) { if (performance.now() - dn.lt < 80) SB.vel = Math.max(-40, Math.min(40, dn.vy)); return; }
+  if (ee || Math.hypot(ev.clientX - dn.x, ev.clientY - dn.y) > 14) return;
+  const p = lc(ev);
+  if ((w.back && sbHit(w.back, p.x, p.y)) || (w.pcClose && sbHit(w.pcClose, p.x, p.y))) {
+    Zr = { key: "pcClose", t: performance.now() };
+    const l = Le || "pc"; SB.was = false; SB.scroll = 0; SB.vel = 0; Le = null; gl(l); Xn(); (R.menu = R.menu || []).push("pcstores>" + l); return;
+  }
+  if (p.y < SB.top) return;
+  const n = (w.storeRows || []).find(l => sbHit(l, p.x, p.y));
+  if (n && (n.id === "furn" || n.id === "pet" || n.id === "packs" || n.id === "row" || n.id === "homes")) {
+    SB.was = false; SB.vel = 0; uf = null; Le = "pcstores"; dt += 1; Cr("mouse", .9); (R.v121snd = R.v121snd || []).push("mouse:stores-row");
+    const l = n.id === "packs" ? "cardshop" : n.id === "row" ? "rowsite" : n.id;
+    Wl("iris", l, { dir: "in", bell: !0, focus: n });
+  }
+}
+addEventListener("pointerup", ev => sbRelease(ev, false), true);
+addEventListener("pointercancel", ev => sbRelease(ev, true), true);
+addEventListener("wheel", ev => {
+  if (L !== "pcstores" || ee) return;
+  ev.preventDefault();
+  SB.vel = 0;
+  SB.scroll = sbClampScroll(SB.scroll + ev.deltaY * 0.3);
+}, { passive: false, capture: true });
+const _ftSB = ft;
+ft = function(){
+  const r = _ftSB.apply(this, arguments);
+  if (L !== "pcstores" && !ee) SB.was = false;
+  return r;
+};
+try { window.__SB = SB; } catch (_) {}
 Tk = function(){
   dtbWindow("DATA");
   const t = typeof qs === "function" && qs() || "";

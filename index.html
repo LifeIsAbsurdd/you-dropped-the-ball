@@ -4726,6 +4726,7 @@ function perfScreenKey(name){
     const f = FS;
     parts.push(f.view, f.set, f.inspect, f.popup, f.card, f.flipped, f.holo, f.flipT);
     try { const sets = setsData(); parts.push(sets.map(s => s.owned + "/" + s.total + ":" + s.cards.map(c => (c.owned ? 1 : 0) + "" + (c.h > 0 ? "h" : "") + "" + c.n).join("")).join(",")); } catch (_) {}
+    try { const arr = window.__perfCards || []; let n = 0; for (const im of arr) if (im.complete && im.naturalWidth) n++; parts.push("cimg" + n + "/" + arr.length); } catch (_) {}
   } else if (name === "pcbank") {
     const B6 = window.__DTB6.bank(); parts.push(B6.view, B6.scroll);
     try { parts.push(vn(ht)); } catch (_) {}
@@ -4926,11 +4927,74 @@ function fsBar(x, y, w_, h_, frac, done){
   rrFill(x + ins, y + ins, fw, h_ - 2*ins, (h_ - 2*ins)/2, g);
   a.save(); rr(x + ins, y + ins, fw, (h_ - 2*ins)*0.45, (h_ - 2*ins)/2); a.clip(); a.fillStyle = "rgba(255,255,255,0.28)"; a.fillRect(x, y, w_, h_); a.restore();
 }
+/* ==== v127 WIP: Card Sets crisp thumbnails (cached stepped-halving downscale + subtle unsharp mask) ==== */
+const CS_THUMB_CACHE = new Map();
+const CS_THUMB_MAX = 80;
+const CS_SHARPEN_K = 0.32; /* gentle 3x3 unsharp: center 1+4k, 4-neighbours -k */
+window.__csThumb = { builds: 0, hits: 0, steps: 0, lastMs: 0, cache: CS_THUMB_CACHE };
+function csCrispThumb(id, im, tw, th){
+  const key = id + "@" + tw + "x" + th;
+  let c = CS_THUMB_CACHE.get(key);
+  if (c) { CS_THUMB_CACHE.delete(key); CS_THUMB_CACHE.set(key, c); window.__csThumb.hits++; return c; }
+  const t0 = performance.now();
+  let src = im, sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+  /* stepped halving while the current source is still more than 1.8x the target */
+  while (sw > tw * 1.8 && sh > th * 1.8) {
+    const nw = Math.max(tw, Math.round(sw / 2)), nh = Math.max(th, Math.round(sh / 2));
+    if (nw >= sw) break;
+    const t = document.createElement("canvas"); t.width = nw; t.height = nh;
+    const tg = t.getContext("2d");
+    tg.imageSmoothingEnabled = true; tg.imageSmoothingQuality = "high";
+    tg.drawImage(src, 0, 0, sw, sh, 0, 0, nw, nh);
+    src = t; sw = nw; sh = nh; window.__csThumb.steps++;
+  }
+  c = document.createElement("canvas"); c.width = tw; c.height = th;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.drawImage(src, 0, 0, sw, sh, 0, 0, tw, th);
+  /* subtle unsharp mask on RGB only; alpha untouched so transparent rounded corners stay clean */
+  try {
+    const img = g.getImageData(0, 0, tw, th), d = img.data;
+    const o = new Uint8ClampedArray(d);
+    const k = CS_SHARPEN_K, ctr = 1 + 4 * k;
+    for (let y = 1; y < th - 1; y++) {
+      for (let x = 1; x < tw - 1; x++) {
+        const i = (y * tw + x) * 4;
+        if (o[i + 3] === 0) continue;
+        const l = i - 4, r = i + 4, u = i - tw * 4, dn = i + tw * 4;
+        if (o[l + 3] === 0 || o[r + 3] === 0 || o[u + 3] === 0 || o[dn + 3] === 0) continue; /* skip edge pixels next to transparency: no halos */
+        for (let ch = 0; ch < 3; ch++) d[i + ch] = ctr * o[i + ch] - k * (o[l + ch] + o[r + ch] + o[u + ch] + o[dn + ch]);
+      }
+    }
+    g.putImageData(img, 0, 0);
+  } catch (_) {}
+  while (CS_THUMB_CACHE.size >= CS_THUMB_MAX) CS_THUMB_CACHE.delete(CS_THUMB_CACHE.keys().next().value);
+  CS_THUMB_CACHE.set(key, c);
+  window.__csThumb.builds++; window.__csThumb.lastMs = performance.now() - t0;
+  return c;
+}
+/* returns true if the crisp thumbnail (and holo overlay, same as poolCard) was drawn; false -> caller falls back to poolCard */
+function csDrawCrisp(id, holo, x, y, w_, h_){
+  try {
+    const im = S2(id, false);
+    if (!im) return false;
+    const m = a.getTransform(), k = perfK();
+    const sc = Math.hypot(m.a, m.b) / k; /* extra scale from any local transform (normally 1) */
+    const tw = Math.max(1, Math.round(w_ * k * sc)), th = Math.max(1, Math.round(h_ * k * sc));
+    const c = csCrispThumb(id, im, tw, th);
+    const s = a.imageSmoothingEnabled, q = a.imageSmoothingQuality;
+    a.imageSmoothingEnabled = true; a.imageSmoothingQuality = "high";
+    a.drawImage(c, x, y, w_, h_);
+    a.imageSmoothingEnabled = s; a.imageSmoothingQuality = q;
+    if (holo && typeof V122HB !== "undefined" && V122HB.complete && V122HB.naturalWidth) M2(V122HB, x, y, w_, h_);
+    return true;
+  } catch (_) { return false; }
+}
 /* card from the shared pool with cream frame; missing = darkened + desaturated art with MISSING pill */
-function fsCard(id, holo, x, y, w_, h_, r, missing){
+function fsCard(id, holo, x, y, w_, h_, r, missing, crisp){
   a.save(); rr(x, y, w_, h_, r); a.clip();
   if (missing) a.filter = "brightness(0.62) saturate(0.55)";
-  poolCard(id, holo && !missing, x, y, w_, h_);
+  if (!(crisp && csDrawCrisp(id, holo && !missing, x, y, w_, h_))) poolCard(id, holo && !missing, x, y, w_, h_);
   a.filter = "none";
   if (missing) { a.fillStyle = "rgba(6,10,34,0.18)"; a.fillRect(x, y, w_, h_); }
   a.restore();
@@ -4967,9 +5031,9 @@ function fsOverview(sets){
     const cy = y0 + 4 + cht/2;
     const cA = s.cards[1] || s.cards[0], cB = s.cards[0];
     a.save(); a.translate(ccx - cwd*0.13, cy + 1.5); a.rotate(-0.13); a.shadowColor = "rgba(0,0,0,0.55)"; a.shadowBlur = 4; a.shadowOffsetY = 2;
-    fsCard(cA.id, false, -cwd/2, -cht/2, cwd, cht, 3, false); a.restore();
+    fsCard(cA.id, false, -cwd/2, -cht/2, cwd, cht, 3, false, true); a.restore();
     a.save(); a.translate(ccx + cwd*0.13, cy); a.rotate(0.09); a.shadowColor = "rgba(0,0,0,0.55)"; a.shadowBlur = 4; a.shadowOffsetY = 2;
-    fsCard(cB.id, false, -cwd/2, -cht/2, cwd, cht, 3, false); a.restore();
+    fsCard(cB.id, false, -cwd/2, -cht/2, cwd, cht, 3, false, true); a.restore();
     if (s.done) fsCheck(ccx + cwd*0.13 + cwd*0.47, cy - cht/2 + 1.5, 6.6);
     csT(s.name.toUpperCase(), ccx, y0 + zone * 0.80, 6.2, "#ffffff", "center", F_PX, false, 1, S/2 - 16);
     const c2 = s.owned + "/" + s.total, c2w = csW(c2, 6, F_PX);
@@ -5011,7 +5075,7 @@ function fsDetail(sets){
     const rowW = inRow * cwd + (inRow - 1) * gapx;
     const x = (S - rowW)/2 + col * (cwd + gapx), y = y0 + row * rowh;
     a.save(); a.shadowColor = "rgba(0,0,0,0.55)"; a.shadowBlur = 4; a.shadowOffsetY = 2;
-    fsCard(c.id, c.h > 0 && c.n === 0, x, y, cwd, cht, 3.4, !c.owned); a.restore();
+    fsCard(c.id, c.h > 0 && c.n === 0, x, y, cwd, cht, 3.4, !c.owned, true); a.restore();
     if (c.owned) {
       fsCheck(x + cwd - 1, y + 1, 6.2);
       if (c.h > 0) {

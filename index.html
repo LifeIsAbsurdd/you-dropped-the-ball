@@ -2275,7 +2275,7 @@ const APTV4=(()=>{
     if(p>0.0005){
       const fl=0.985+0.010*Math.sin(t*17.3)+0.005*Math.sin(t*41.7);
       const flick=Math.max(0.97,Math.min(1.0,fl));
-      if(fullOn){ ctx.globalAlpha=1; v126DrawOn(ctx,onC,night); /* flicker as a dark overlay on top, never by letting unshifted offC show through */ ctx.globalAlpha=1-flick; ctx.globalCompositeOperation='source-over'; ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); ctx.globalAlpha=1; litAmount=flick; }
+      if(fullOn){ ctx.globalAlpha=1; v126DrawOn(ctx,onC,night); ctx.globalAlpha=1; litAmount=flick; }
       else { buildRevealMask(p); onX.save(); onX.globalCompositeOperation='destination-in'; onX.drawImage(maskC,0,0); onX.restore(); ctx.globalAlpha=flick; v126DrawOn(ctx,onC,night); litAmount=p*flick; }
       ctx.globalAlpha=1;
     }
@@ -2307,6 +2307,7 @@ const APTV4=(()=>{
       ctx.restore();
     }
     drawFrontCutout(night,p); /* hallway fix: foreground cutout on top of curtain, before the animated cord */
+    if(fullOn && litAmount<0.9999){ ctx.save(); ctx.globalAlpha=1-litAmount; ctx.globalCompositeOperation='source-over'; ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); ctx.restore(); }
     {
       let tugY=0, swayRad=0;
       if(st.cordTugTime>=0 && st.cordTugTime<1.8){ const ct=st.cordTugTime;

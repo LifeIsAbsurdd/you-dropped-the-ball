@@ -1817,12 +1817,12 @@ const cn=cd(t);w.webCartIcon={x:bx,y:by,w:44,h:28,n:cn};if(cn>0){const gx=bx+44-
 {const x=8,y=i+BC_L.ban,bw=S-16,bh=BC_L.banH;const g=a.createLinearGradient(0,y,0,y+bh);g.addColorStop(0,"#171A21");g.addColorStop(1,"#111318");bcRR(x,y,bw,bh,10);a.fillStyle=g;a.fill();a.strokeStyle=BD;a.lineWidth=1;a.stroke();
 a.save();a.font=F(700,9);const pw=a.measureText("DTB SERIES").width+16;a.restore();bcRR(x+8,y+7,pw,16,8);a.fillStyle="#1E222B";a.fill();a.strokeStyle=BD;a.stroke();bcText("DTB SERIES",x+8+pw/2,y+15,F(700,9),"#CBD5E1");
 const keys=["newp","classic","frost","vault","ember"];
-const ix0=x+2,ix1=x+bw-2,iw=ix1-ix0,slot=iw/3.65,total=slot*keys.length;
+const ix0=x+2,ix1=x+bw-2,iw=ix1-ix0,slot=iw/4.55,total=slot*keys.length;
 BC_BAN.max=Math.max(0,total-iw);bonyBannerScrollX=at(bonyBannerScrollX,0,BC_BAN.max);
 BC_BAN.rect={x:x,y:y,w:bw,h:bh};
 const pTop=y+27,pBot=y+bh-13;
 a.save();a.beginPath();a.rect(ix0,y+2,iw,bh-4);a.clip();
-keys.forEach((k,q)=>bcImg(BC_IMG[k],ix0+slot*(q+.5)-bonyBannerScrollX,(pTop+pBot)/2,slot-12,pBot-pTop));
+keys.forEach((k,q)=>bcImg(BC_IMG[k],ix0+slot*(q+.5)-bonyBannerScrollX,(pTop+pBot)/2,slot-6,pBot-pTop));
 a.restore();
 /* horizontal scroll track */
 {const tx=x+12,tw=bw-24,ty=y+bh-8,th=3;bcRR(tx,ty,tw,th,th/2);a.fillStyle="#232833";a.fill();

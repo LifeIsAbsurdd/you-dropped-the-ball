@@ -2205,7 +2205,7 @@ const APTV4=(()=>{
      antialiased column beside the curtain. The curtain sprite is opaque there and the right jamb starts at x~430, so clipping the
      curtain to a polygon whose right edge is x=429.6 lets the curtain cover that column. Only used when the hallway layer is active. */
   function traceHallDoorPoly(c){c.beginPath(); c.moveTo(HALL_DOOR_POLY[0][0],HALL_DOOR_POLY[0][1]); c.lineTo(HALL_DOOR_POLY[1][0],HALL_DOOR_POLY[1][1]); c.lineTo(HALL_DOOR_POLY[2][0],HALL_DOOR_POLY[2][1]); c.lineTo(HALL_DOOR_POLY[3][0],HALL_DOOR_POLY[3][1]); c.closePath();}
-  function drawRoomPass(c,baseImg,doorImg){
+  function drawRoomPass(c,baseImg,doorImg,frontImg){
     c.globalCompositeOperation='source-over'; c.globalAlpha=1; c.drawImage(baseImg,0,0);
     drawHallwayLayer(c,baseImg);
     const openEased=easeDoor(st.doorProgress, st.doorDir || (st.doorTarget?1:-1));
@@ -2237,6 +2237,7 @@ const APTV4=(()=>{
       c.restore();
       fixHallRightEdge(c,baseImg,doorImg,yDraw,skew);
     }
+    if(frontImg){ c.save(); c.beginPath(); c.rect(282,342,170,368); c.clip(); c.drawImage(frontImg,0,0); c.restore(); }
     return openEased;
   }
   function buildRevealMask(p){
@@ -2267,8 +2268,9 @@ const APTV4=(()=>{
     const baseOff=night?IMG.night_base_off:IMG.day_base_off, baseOn=night?IMG.night_base_on:IMG.day_base_on;
     const doorOff=night?IMG.night_door_off:IMG.day_door_off, doorOn=night?IMG.night_door_on:IMG.day_door_on;
     const fullOn=(p>=0.9995); /* v126 light-fix: fully ON -> draw ONLY the aligned lit pass */
-    if(!fullOn) drawRoomPass(offX,baseOff,doorOff);
-    if(p>0.0005) drawRoomPass(onX,baseOn,doorOn);
+    const fPre=night?'night_':'day_';
+    if(!fullOn) drawRoomPass(offX,baseOff,doorOff,frontReady?FRONT[fPre+'off']:null);
+    if(p>0.0005) drawRoomPass(onX,baseOn,doorOn,frontReady?FRONT[fPre+'on']:null);
     ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1;
     if(!fullOn) ctx.drawImage(offC,0,0); else { ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); }
     let litAmount=0;
@@ -2306,7 +2308,7 @@ const APTV4=(()=>{
       ctx.fillStyle=gCore; ctx.fillRect(BULB_POS.cx-coreR,BULB_POS.cy-coreR,coreR*2,coreR*2);
       ctx.restore();
     }
-    drawFrontCutout(night,p); /* hallway fix: foreground cutout on top of curtain, before the animated cord */
+    /* doorframe trim now composited inside drawRoomPass (clipped to doorway) so radial light reveal & pull-cord have zero lagging rectangle */
     if(fullOn && litAmount<0.9999){ ctx.save(); ctx.globalAlpha=1-litAmount; ctx.globalCompositeOperation='source-over'; ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); ctx.restore(); }
     {
       let tugY=0, swayRad=0;

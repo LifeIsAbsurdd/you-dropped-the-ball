@@ -6190,7 +6190,14 @@ void evalPlasterAndBrick(vec3 pos, vec3 N0, vec2 wallUv, float patchMode, out ve
     float drip = smoothstep(0.74, 0.94, vnoise2(vec2(wallUv.x * 16.0, pos.y * 1.8)));
     pCol *= (1.0 - drip * 0.12 * smoothstep(0.5, 2.6, pos.y));
   } else {
-    pCol *= vec3(0.90, 0.83, 0.73);
+    // Ceiling: finer aged sepia plaster — tone down oversized blotches, keep grit + subtle damp rings
+    vec3 fineCeil = mix(plasterClean, plasterAged, 0.30 + (nTrowel - 0.5) * 0.38 + (nGrit - 0.5) * 0.18);
+    float ceilDamp = smoothstep(0.60, 0.70, nStain);
+    fineCeil = mix(fineCeil, plasterDamp, ceilDamp * 0.34);
+    float ceilRing = exp(-pow((nStain - 0.62) * 36.0, 2.0));
+    fineCeil *= (1.0 - ceilRing * 0.16);
+    fineCeil *= (0.90 + 0.12 * nGrit + 0.08 * nMicro);
+    pCol = fineCeil * vec3(0.93, 0.86, 0.75);
   }
 
   // Baseboard & crown grime gradient
@@ -6649,8 +6656,8 @@ void main() {
   vec3 toBulb = uBulbPos - vPos;
   float bulbDist = length(toBulb);
   vec3 Lb = toBulb / max(bulbDist, 0.001);
-  float bulbAtt = 1.0 / (1.0 + 0.20 * bulbDist + 0.16 * bulbDist * bulbDist);
-  float nightWarmth = mix(1.28, 0.96, uDayMix);
+  float bulbAtt = 1.0 / (1.0 + 0.42 * bulbDist + 0.62 * bulbDist * bulbDist);
+  float nightWarmth = mix(2.55, 0.96, uDayMix);
   vec3 bulbRad = vec3(3.35, 2.15, 1.02) * uLightMix * bulbAtt * nightWarmth * (0.985 + 0.015 * sin(uTime * 19.0));
   if (vPos.y < 0.76 && vPos.x < -1.32 && vPos.z > 1.98 && vPos.z < 3.62) {
     bulbRad *= 0.18;
@@ -6664,7 +6671,7 @@ void main() {
   vec3 sunCol = mix(vec3(0.16, 0.26, 0.50), vec3(4.35, 3.35, 2.05), uDayMix);
   sunCol = mix(sunCol, vec3(3.8, 1.85, 0.78), uDuskMix * 0.75);
   sunCol *= (1.0 - uRainMix * 0.72);
-  Lo += pbrLight(N, V, sunDir, sunCol * sMask * (0.12 + 0.88 * uDayMix), albedo, rough, metal);
+  Lo += pbrLight(N, V, sunDir, sunCol * sMask * (0.05 + 0.95 * uDayMix), albedo, rough, metal);
 
   // 3. Soft Window Skylight Fill
   vec3 winCenter = vec3(2.05, 1.70, 3.24);
@@ -6672,7 +6679,7 @@ void main() {
   float winDist = length(toWin);
   vec3 Lw = toWin / max(winDist, 0.001);
   float winAtt = 1.0 / (1.0 + 0.22 * winDist + 0.12 * winDist * winDist);
-  vec3 skyFill = mix(vec3(0.12, 0.20, 0.40), vec3(0.95, 1.08, 1.28), uDayMix);
+  vec3 skyFill = mix(vec3(0.022, 0.038, 0.095), vec3(0.95, 1.08, 1.28), uDayMix);
   skyFill = mix(skyFill, vec3(1.15, 0.68, 0.44), uDuskMix * 0.65);
   if (vPos.z > 5.48) skyFill *= 0.15;
   Lo += pbrLight(N, V, Lw, skyFill * winAtt, albedo, rough, metal);
@@ -6702,9 +6709,10 @@ void main() {
     Lo += pbrLight(N, V, Lh, vec3(1.85, 1.52, 1.05) * hAtt * spill, albedo, rough, metal);
   }
 
-  vec3 ambWarm = vec3(0.18, 0.13, 0.08) * (0.24 + 0.76 * uLightMix);
-  vec3 ambDay  = vec3(0.14, 0.13, 0.11) * (0.15 + 0.85 * uDayMix);
-  vec3 ambNight = vec3(0.028, 0.038, 0.075) * (1.0 - uDayMix);
+  float nightAmt = 1.0 - uDayMix;
+  vec3 ambWarm = vec3(0.18, 0.13, 0.08) * (0.24 + 0.76 * uLightMix) * mix(1.0, 0.08, nightAmt);
+  vec3 ambDay  = vec3(0.14, 0.13, 0.11) * (0.15 + 0.85 * uDayMix) * mix(1.0, 0.30, nightAmt);
+  vec3 ambNight = vec3(0.030, 0.040, 0.080) * nightAmt;
   vec3 ambient = (ambWarm + ambDay + ambNight) * albedo * ao;
 
   vec3 color = ambient + Lo * (0.30 + 0.70 * ao) + emissive;
@@ -6725,7 +6733,7 @@ window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC };
 
 const XW = 2.05, ZF = 0.0, ZCH = 4.25, XB = 0.85, ZB = 5.45, YC = 3.00;
 const WIN = { z1: 2.40, z2: 4.08, y1: 1.02, y2: 2.38, depth: 0.28 };
-const STOOL = { x: XW - 0.34, z: 2.70, r: 0.21, h: 0.56 };
+const STOOL = { x: XW - 0.34, z: 2.70, r: 0.21, h: 0.81 };
 const DESK = { z1: 2.05, z2: 3.55, w: 0.68, h: 0.78 };
 const BULB = { x: 0, y: 2.24, z: 2.75 };
 
@@ -7320,34 +7328,34 @@ function buildStaticScene() {
   m.addBox(-XW + 0.17, by1, 2.66, -XW + 0.39, by1 + 0.016, 2.90, 3, darkBeige); // Swivel base plate
   m.addBox(-XW + 0.21, by1 + 0.016, 2.70, -XW + 0.35, by1 + 0.042, 2.86, 3, charcoal); // Tilt neck
   // Tapered CRT rear shell + main front housing
-  m.addBox(-XW + 0.06, by1 + 0.075, 2.58, -XW + 0.22, by1 + 0.355, 2.98, 3, warmBeige); // Rear CRT tube housing
-  m.addBox(-XW + 0.20, by1 + 0.042, 2.53, -XW + 0.475, by1 + 0.395, 3.03, 3, beige); // Main front monitor box
+  m.addBox(-XW + 0.06, by1 + 0.075, 2.58, -XW + 0.22, by1 + 0.400, 2.98, 3, warmBeige); // Rear CRT tube housing
+  m.addBox(-XW + 0.20, by1 + 0.030, 2.53, -XW + 0.475, by1 + 0.432, 3.03, 3, beige); // Main front monitor box
   // Top cooling vents
   for (let vi = 0; vi < 6; vi++) {
     const vz = 2.62 + vi * 0.055;
-    m.addBox(-XW + 0.25, by1 + 0.393, vz, -XW + 0.42, by1 + 0.399, vz + 0.022, 5, darkSlot);
+    m.addBox(-XW + 0.25, by1 + 0.430, vz, -XW + 0.42, by1 + 0.436, vz + 0.022, 5, darkSlot);
   }
   // 4-piece deep stepped front bezel framing recessed CRT glass
   const fX0 = -XW + 0.472, fX1 = -XW + 0.514;
-  m.addBox(fX0, by1 + 0.042, 2.53, fX1, by1 + 0.095, 3.03, 3, beige); // Lower chin bar (houses controls!)
-  m.addBox(fX0, by1 + 0.355, 2.53, fX1, by1 + 0.395, 3.03, 3, beige); // Top bezel
-  m.addBox(fX0, by1 + 0.095, 2.53, fX1, by1 + 0.355, 2.585, 3, beige); // Left bezel
-  m.addBox(fX0, by1 + 0.095, 2.975, fX1, by1 + 0.355, 3.03, 3, beige); // Right bezel
+  m.addBox(fX0, by1 + 0.030, 2.53, fX1, by1 + 0.076, 3.03, 3, beige); // Lower chin bar (houses controls!)
+  m.addBox(fX0, by1 + 0.378, 2.53, fX1, by1 + 0.432, 3.03, 3, beige); // Top bezel
+  m.addBox(fX0, by1 + 0.076, 2.53, fX1, by1 + 0.378, 2.585, 3, beige); // Left bezel
+  m.addBox(fX0, by1 + 0.076, 2.975, fX1, by1 + 0.378, 3.03, 3, beige); // Right bezel
   // Dark inner chamfer recess framing the glass
-  m.addBox(-XW + 0.486, by1 + 0.095, 2.585, -XW + 0.506, by1 + 0.106, 2.975, 5, charcoal);
-  m.addBox(-XW + 0.486, by1 + 0.344, 2.585, -XW + 0.506, by1 + 0.355, 2.975, 5, charcoal);
-  m.addBox(-XW + 0.486, by1 + 0.106, 2.585, -XW + 0.506, by1 + 0.344, 2.596, 5, charcoal);
-  m.addBox(-XW + 0.486, by1 + 0.106, 2.964, -XW + 0.506, by1 + 0.344, 2.975, 5, charcoal);
+  m.addBox(-XW + 0.486, by1 + 0.076, 2.585, -XW + 0.506, by1 + 0.086, 2.975, 5, charcoal);
+  m.addBox(-XW + 0.486, by1 + 0.366, 2.585, -XW + 0.506, by1 + 0.378, 2.975, 5, charcoal);
+  m.addBox(-XW + 0.486, by1 + 0.086, 2.585, -XW + 0.506, by1 + 0.366, 2.596, 5, charcoal);
+  m.addBox(-XW + 0.486, by1 + 0.086, 2.964, -XW + 0.506, by1 + 0.366, 2.975, 5, charcoal);
   // Front chin details: vintage metallic badge, brightness/contrast rotary dials, power switch & green LED
-  m.addBox(fX1 - 0.002, by1 + 0.060, 2.565, fX1 + 0.005, by1 + 0.080, 2.635, 5, [0.24, 0.23, 0.22, 0]); // Brand badge
-  m.addCyl([fX1, by1 + 0.068, 2.86], [fX1 + 0.012, by1 + 0.068, 2.86], 0.010, 0.009, 8, 5, charcoal); // Brightness dial
-  m.addCyl([fX1, by1 + 0.068, 2.895], [fX1 + 0.012, by1 + 0.068, 2.895], 0.010, 0.009, 8, 5, charcoal); // Contrast dial
-  m.addBox(fX1 - 0.002, by1 + 0.063, 2.935, fX1 + 0.006, by1 + 0.074, 2.948, 6, [1,1,1,0]); // Monitor power LED
-  m.addBox(fX1 - 0.002, by1 + 0.056, 2.965, fX1 + 0.011, by1 + 0.081, 3.005, 3, keyGrey); // Monitor power button
+  m.addBox(fX1 - 0.002, by1 + 0.044, 2.565, fX1 + 0.005, by1 + 0.064, 2.635, 5, [0.24, 0.23, 0.22, 0]); // Brand badge
+  m.addCyl([fX1, by1 + 0.053, 2.86], [fX1 + 0.012, by1 + 0.053, 2.86], 0.010, 0.009, 8, 5, charcoal); // Brightness dial
+  m.addCyl([fX1, by1 + 0.053, 2.895], [fX1 + 0.012, by1 + 0.053, 2.895], 0.010, 0.009, 8, 5, charcoal); // Contrast dial
+  m.addBox(fX1 - 0.002, by1 + 0.047, 2.935, fX1 + 0.006, by1 + 0.058, 2.948, 6, [1,1,1,0]); // Monitor power LED
+  m.addBox(fX1 - 0.002, by1 + 0.040, 2.965, fX1 + 0.011, by1 + 0.065, 3.005, 3, keyGrey); // Monitor power button
   // Glowing green CRT screen recessed inside dark bezel, facing +X into room (exact natural 3D angle!)
   m.addQuad(
-    [-XW + 0.492, by1 + 0.105, 2.595], [-XW + 0.492, by1 + 0.105, 2.965],
-    [-XW + 0.492, by1 + 0.345, 2.965], [-XW + 0.492, by1 + 0.345, 2.595],
+    [-XW + 0.492, by1 + 0.085, 2.595], [-XW + 0.492, by1 + 0.085, 2.965],
+    [-XW + 0.492, by1 + 0.367, 2.965], [-XW + 0.492, by1 + 0.367, 2.595],
     [0, 0], [1, 0], [1, 1], [0, 1], 6, [1,1,1,0], [1,0,0]
   );
 
@@ -7406,19 +7414,38 @@ function buildStaticScene() {
   m.addBox(-XW + 0.546, DESK.h + 0.023, 3.147, -XW + 0.578, DESK.h + 0.027, 3.172, 3, keyCream); // Right click button
   m.addCyl([-XW + 0.545, DESK.h + 0.012, 3.145], [bx1, DESK.h + 0.020, 3.08], 0.0035, 0.0035, 5, 5, charcoal); // Mouse cable
 
-  // --- 16. Turned Wooden Stool (STOOL = { x: XW - 0.34, z: 2.70, r: 0.21, h: 0.56 }) ---
+  // --- 16. Taller Vintage Wooden Counter/Bar Stool (seat top STOOL.h; cat standing on it sees over the sill) ---
   const stCol = [0.46, 0.30, 0.17, 0];
-  m.addCyl([STOOL.x, STOOL.h - 0.045, STOOL.z], [STOOL.x, STOOL.h, STOOL.z], STOOL.r, STOOL.r * 0.98, 16, 2, stCol);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const pTop = [STOOL.x + ca * (STOOL.r * 0.56), STOOL.h - 0.04, STOOL.z + sa * (STOOL.r * 0.56)];
-    const pBot = [STOOL.x + ca * (STOOL.r * 0.94), 0, STOOL.z + sa * (STOOL.r * 0.94)];
-    m.addCyl(pBot, pTop, 0.017, 0.022, 8, 2, [0.38, 0.24, 0.14, 0]);
+  const legCol = [0.38, 0.24, 0.14, 0];
+  const rungCol = [0.35, 0.22, 0.13, 0];
+  const seatT = 0.048;
+  // Seat: slightly dished round top with a turned lower rim
+  m.addCyl([STOOL.x, STOOL.h - seatT, STOOL.z], [STOOL.x, STOOL.h - 0.012, STOOL.z], STOOL.r * 1.0, STOOL.r * 1.0, 20, 2, [0.40, 0.25, 0.14, 0]);
+  m.addCyl([STOOL.x, STOOL.h - 0.014, STOOL.z], [STOOL.x, STOOL.h, STOOL.z], STOOL.r * 0.99, STOOL.r * 0.94, 20, 2, stCol);
+  // Turned center post (vintage counter-stool column) with rings
+  m.addCyl([STOOL.x, 0.02, STOOL.z], [STOOL.x, STOOL.h - seatT, STOOL.z], 0.034, 0.030, 12, 2, legCol);
+  for (const ry of [0.10, 0.30, STOOL.h * 0.62]) {
+    m.addCyl([STOOL.x, ry, STOOL.z], [STOOL.x, ry + 0.035, STOOL.z], 0.046, 0.046, 12, 2, [0.42, 0.27, 0.15, 0]);
   }
-  // Cross stretchers
-  m.addCyl([STOOL.x - 0.13, 0.19, STOOL.z - 0.13], [STOOL.x + 0.13, 0.19, STOOL.z + 0.13], 0.011, 0.011, 6, 2, [0.35, 0.22, 0.13, 0]);
-  m.addCyl([STOOL.x - 0.13, 0.19, STOOL.z + 0.13], [STOOL.x + 0.13, 0.19, STOOL.z - 0.13], 0.011, 0.011, 6, 2, [0.35, 0.22, 0.13, 0]);
+  // 4 splayed legs joined to the column by stretchers (bar-stool stance)
+  const legTopY = 0.30, rTop = STOOL.r * 0.50, rBot = STOOL.r * 1.02;
+  const legAt = (a, y) => {
+    const t = 1 - y / legTopY;
+    const rr = rTop + (rBot - rTop) * t;
+    return [STOOL.x + Math.cos(a) * rr, y, STOOL.z + Math.sin(a) * rr];
+  };
+  const legAng = [0, 1, 2, 3].map(i => (i / 4) * Math.PI * 2 + Math.PI / 4);
+  for (const a of legAng) {
+    m.addCyl(legAt(a, 0), legAt(a, legTopY), 0.018, 0.023, 8, 2, legCol);
+    // stretcher from column to leg
+    const lp = legAt(a, 0.27);
+    m.addCyl([STOOL.x, 0.27, STOOL.z], lp, 0.012, 0.012, 6, 2, rungCol);
+  }
+  // Footrest ring segments between adjacent legs
+  for (let i = 0; i < 4; i++) {
+    const p0 = legAt(legAng[i], 0.24), p1 = legAt(legAng[(i + 1) % 4], 0.24);
+    m.addCyl(p0, p1, 0.013, 0.013, 6, 2, rungCol);
+  }
 
   // --- 17. Edison Hanging Ceiling Canopy + Braided Cord + Brass Socket ---
   m.addCyl([BULB.x, YC - 0.03, BULB.z], [BULB.x, YC, BULB.z], 0.075, 0.08, 14, 5, [0.16, 0.14, 0.12, 0]);
@@ -7887,8 +7914,8 @@ const ROOM_CAM = { x: 0, y: 1.48, z: 0.10, yaw: 0, pitch: -5 * Math.PI / 180 };
 const WIN = { z1: 2.40, z2: 4.08, y1: 1.02, y2: 2.38, depth: 0.28 };
 const WIN_MID_Z = (WIN.z1 + WIN.z2) / 2;
 const WIN_CAM = { x: 1.06, y: 1.74, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -6.5 * Math.PI / 180 };
-const PC_CAM = { x: -1.16, y: 1.09, z: 2.78, yaw: -Math.PI / 2, pitch: -0.01 };
-const STOOL = { x: XW - 0.34, z: 2.70, r: 0.21, h: 0.56 };
+const PC_CAM = { x: -1.280, y: 1.121, z: 2.78, yaw: -Math.PI / 2, pitch: -0.01 };
+const STOOL = { x: XW - 0.34, z: 2.70, r: 0.21, h: 0.81 };
 const DESK = { z1: 2.05, z2: 3.55, w: 0.68, h: 0.78 };
 const BULB = { x: 0, y: 2.24, z: 2.75 };
 const LW = 288, LH = 512;
@@ -9969,6 +9996,7 @@ window.REAL_APT = {
   zoomWindow,
   stepBack,
   toggleSunCycle,
+  placeCatOnStool: () => { cat.x = STOOL.x; cat.z = STOOL.z; cat.y = STOOL.h; cat.onStool = true; cat.st = "stand"; cat.jump = null; cat.yaw = Math.PI / 2; cat.until = performance.now() + 60000; },
   zoomPc,
   returnFromPc,
   previewPcZoom,

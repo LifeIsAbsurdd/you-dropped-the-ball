@@ -5817,6 +5817,8 @@ uniform sampler2D uTexPainting;
 uniform sampler2D uTexProps;
 uniform sampler2D uTexCalendar;
 uniform sampler2D uTexCorkboard;
+uniform sampler2D uTexDoor;
+uniform sampler2D uTexPlaque;
 
 out vec4 fragColor;
 
@@ -5960,15 +5962,28 @@ void evalPlasterAndBrick(vec3 pos, vec3 N0, vec2 wallUv, float patchMode, out ve
     float jagged = j1 * 0.52 + j2 * 0.24 + j3 * 0.09;
 
     float dPatch = 99.0;
+    float wrapBlend = 0.0;   // Pass 10: left-of-door brick patch wrapping around the back-left corner
+    float sWrap = pos.x;     // continuous horizontal wall coordinate (arc length across the corner)
     if (patchMode < 1.5) {
       vec2 q1 = (pos.xy - vec2(0.56, 2.30)) * vec2(1.15, 2.25);
       float d1 = mix(max(abs(q1.x), abs(q1.y)), length(q1), 0.45) + jagged;
       vec2 q2 = (pos.xy - vec2(-0.68, 1.12)) * vec2(1.35, 1.05);
       float d2 = mix(max(abs(q2.x), abs(q2.y)), length(q2), 0.45) + jagged;
       dPatch = min(d1, d2);
+      wrapBlend = 1.0;
     } else if (patchMode < 2.5) {
       vec2 q1 = (vec2(wallUv.x, pos.y) - vec2(0.58, 0.78)) * vec2(0.95, 1.30);
       dPatch = mix(max(abs(q1.x), abs(q1.y)), length(q1), 0.40) + jagged;
+      // Pass 10: continue the left-of-door patch (patchMode 1, q2) past the corner seam at x = -0.85
+      // onto the back-left chamfer, using arc length from the seam so the torn-plaster edge stays organic.
+      float chamLenBL = 1.6970563; // hypot(XW - XB, ZB - ZCH) = hypot(1.2, 1.2)
+      sWrap = -0.85 - (chamLenBL - wallUv.x);
+      vec2 q2w = (vec2(sWrap, pos.y) - vec2(-0.68, 1.12)) * vec2(1.35, 1.05);
+      float d2w = mix(max(abs(q2w.x), abs(q2w.y)), length(q2w), 0.45) + jagged;
+      // only continue it a natural bit past the seam; never bleed into the chamfer's own patch
+      d2w += smoothstep(0.22, 0.40, chamLenBL - wallUv.x) * 2.0;
+      wrapBlend = step(d2w, dPatch);
+      dPatch = min(dPatch, d2w);
     } else if (patchMode < 3.5) {
       vec2 q1 = (vec2(wallUv.x, pos.y) - vec2(0.92, 1.32)) * vec2(0.85, 0.92);
       dPatch = mix(max(abs(q1.x), abs(q1.y)), length(q1), 0.40) + jagged;
@@ -5998,7 +6013,9 @@ void evalPlasterAndBrick(vec3 pos, vec3 N0, vec2 wallUv, float patchMode, out ve
     }
 
     if (edgeDist < 0.010) {
-      vec2 bCoord = vec2(wallUv.x / 0.21, pos.y / 0.072);
+      // wrapped continuation uses the back wall's own brick coordinate (wallUv.x = pos.x + 0.85) for aligned courses & joints
+      float bU = mix(wallUv.x, sWrap + 0.85, wrapBlend * step(1.5, patchMode) * step(patchMode, 2.5));
+      vec2 bCoord = vec2(bU / 0.21, pos.y / 0.072);
       float row = floor(bCoord.y);
       bCoord.x += mod(row, 2.0) * 0.5;
       vec2 bId = floor(bCoord);
@@ -6386,6 +6403,39 @@ void main() {
     float grain = (vnoise2(vUv * vec2(220.0, 160.0)) - 0.5) * 0.028;
     albedo = clamp(tex.rgb + vec3(grain), 0.0, 1.0);
     rough = 0.88;
+  } else if (mat == 13) {
+    // Pass 10: high-res door face (rgb = albedo, a = height -> crisp derived normal)
+    vec4 td = texture(uTexDoor, vUv);
+    albedo = td.rgb;
+    float hx = texture(uTexDoor, vUv + vec2(1.0 / 1024.0, 0.0)).a - texture(uTexDoor, vUv - vec2(1.0 / 1024.0, 0.0)).a;
+    float hy = texture(uTexDoor, vUv + vec2(0.0, 1.0 / 2048.0)).a - texture(uTexDoor, vUv - vec2(0.0, 1.0 / 2048.0)).a;
+    vec3 Td = normalize(cross(vec3(0.0, 1.0, 0.0), N));
+    vec3 Bd = normalize(cross(N, Td));
+    // texture v runs downward, so flip B
+    N = normalize(N - Td * hx * 7.0 + Bd * hy * 7.0);
+    float worn = smoothstep(0.0, 0.12, vUv.y) ;
+    rough = clamp(0.46 + (1.0 - td.a) * 0.22 + (1.0 - worn) * 0.18, 0.30, 0.90);
+  } else if (mat == 14) {
+    // Pass 10: crisp brass PLAY nameplate
+    vec4 tp = texture(uTexPlaque, vUv);
+    albedo = tp.rgb;
+    rough = 0.34;
+    metal = 0.82;
+  } else if (mat == 15) {
+    // Pass 10: crisp brass door hardware — polished brass with a darker rim for definition
+    float brush = vnoise2(vUv * vec2(10.0, 50.0));
+    albedo = vExtra.rgb * (0.92 + 0.16 * brush);
+    rough = 0.30;
+    metal = 0.35;
+    float rimH = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    albedo *= (1.0 - rimH * 0.45);
+    // extra.w = 1 marks hinge parts: shade from albedo-tinted ambient/diffuse only (an unidentified green
+    // cast hit the middle hinge leaf under the lit PBR path), keeping every hinge the same brass tone.
+    if (vExtra.w > 0.5) {
+      float lam = 0.55 + 0.45 * max(dot(N, normalize(uCamPos - vPos + vec3(0.0, 1.5, -1.0))), 0.0);
+      emissive = albedo * lam * (0.42 + 0.30 * uDayMix) * (0.55 + 0.45 * uLightMix) * vec3(1.0, 0.97, 0.92);
+      albedo = vec3(0.0);
+    }
   } else if (mat == 9) {
     float fur = vnoise2(vUv * vec2(55.0, 34.0));
     float stripe = smoothstep(0.45, 0.65, sin(vUv.y * 22.0 + fbm2(vUv * 8.0) * 3.0) * 0.5 + 0.5);
@@ -7285,6 +7335,28 @@ function buildStaticScene() {
   m.addBox(DX, 0, ZB - 0.04, DX + jW, DY + jW, ZB + jD, 2, dfCol);   // Right jamb
   m.addBox(-DX - jW, DY, ZB - 0.04, DX + jW, DY + jW, ZB + jD, 2, dfCol); // Top lintel
 
+  // --- 9b. Pass 10: protruding wooden casing / architrave molding around the PLAY door frame ---
+  const csCol = [0.40, 0.27, 0.15, 0];
+  const csHi = [0.48, 0.33, 0.19, 0];
+  const csIn = DX + jW, csW = 0.052;
+  // flat casing boards (proud of the wall by 0.022)
+  m.addBox(-csIn - csW, 0, ZB - 0.022, -csIn, DY + jW + csW, ZB, 2, csCol);
+  m.addBox(csIn, 0, ZB - 0.022, csIn + csW, DY + jW + csW, ZB, 2, csCol);
+  m.addBox(-csIn - csW, DY + jW, ZB - 0.022, csIn + csW, DY + jW + csW, ZB, 2, csCol);
+  // raised outer bead + inner fillet strips for a molded profile
+  m.addBox(-csIn - csW, 0, ZB - 0.032, -csIn - csW + 0.014, DY + jW + csW, ZB - 0.022, 2, csHi);
+  m.addBox(csIn + csW - 0.014, 0, ZB - 0.032, csIn + csW, DY + jW + csW, ZB - 0.022, 2, csHi);
+  m.addBox(-csIn - csW, DY + jW + csW - 0.014, ZB - 0.032, csIn + csW, DY + jW + csW, ZB - 0.022, 2, csHi);
+  m.addBox(-csIn - 0.012, 0, ZB - 0.030, -csIn, DY + jW + 0.012, ZB - 0.022, 2, csHi);
+  m.addBox(csIn, 0, ZB - 0.030, csIn + 0.012, DY + jW + 0.012, ZB - 0.022, 2, csHi);
+  m.addBox(-csIn - 0.012, DY + jW, ZB - 0.030, csIn + 0.012, DY + jW + 0.012, ZB - 0.022, 2, csHi);
+  // header cap (cornice) projecting further, with a shadow lip underneath
+  m.addBox(-csIn - csW - 0.018, DY + jW + csW, ZB - 0.040, csIn + csW + 0.018, DY + jW + csW + 0.030, ZB, 2, csHi);
+  m.addBox(-csIn - csW - 0.010, DY + jW + csW - 0.010, ZB - 0.030, csIn + csW + 0.010, DY + jW + csW, ZB - 0.022, 2, [0.30, 0.20, 0.11, 0]);
+  // plinth blocks at the base of each casing leg
+  m.addBox(-csIn - csW - 0.008, 0, ZB - 0.030, -csIn + 0.004, 0.20, ZB, 2, csHi);
+  m.addBox(csIn - 0.004, 0, ZB - 0.030, csIn + csW + 0.008, 0.20, ZB, 2, csHi);
+
   // --- 10. Gritty 3B Indoor Hallway Behind Doorway ---
   const HZ1 = ZB + 0.10, HZ2 = ZB + 2.30, HX = 1.65;
   // Hallway tiled floor (MAT 3, w=1)
@@ -7692,22 +7764,252 @@ function buildStaticScene() {
   return m.toFloat32();
 }
 
+
+// =========================================================================
+// Pass 10: Dedicated high-resolution procedural front door texture (1024x2048)
+//   R,G,B = albedo, A = height (for shader-derived crisp normal map)
+//   Door slab local: x 0..1.10, y 0..2.20  ->  u = x/1.10, v = 1 - y/2.20
+// =========================================================================
+function makeDoorCanvas() {
+  const W = 1024, H = 2048;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  let seed = 1337;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const X = (x) => x / 1.10 * W;
+  const Y = (y) => (1 - y / 2.20) * H;
+
+  // Base stain
+  g.fillStyle = "#6b4526";
+  g.fillRect(0, 0, W, H);
+
+  // Vertical planks (6) with per-plank tone variation
+  const nPlanks = 6;
+  for (let p = 0; p < nPlanks; p++) {
+    const x0 = (p / nPlanks) * W, x1 = ((p + 1) / nPlanks) * W;
+    const tone = 0.86 + rnd() * 0.26;
+    g.fillStyle = "rgb(" + Math.round(112 * tone) + "," + Math.round(72 * tone) + "," + Math.round(40 * tone) + ")";
+    g.fillRect(x0, 0, x1 - x0 + 1, H);
+    // long flowing grain lines
+    for (let i = 0; i < 70; i++) {
+      const gx = x0 + rnd() * (x1 - x0);
+      const dark = rnd() > 0.35;
+      g.strokeStyle = dark ? "rgba(48,28,14," + (0.10 + rnd() * 0.22).toFixed(3) + ")" : "rgba(196,146,92," + (0.06 + rnd() * 0.12).toFixed(3) + ")";
+      g.lineWidth = 0.8 + rnd() * 2.2;
+      g.beginPath();
+      const ph = rnd() * 6.28, amp = 1.5 + rnd() * 5, freq = 0.002 + rnd() * 0.004;
+      g.moveTo(gx, 0);
+      for (let y = 0; y <= H; y += 24) g.lineTo(gx + Math.sin(y * freq + ph) * amp + Math.sin(y * 0.021 + ph * 2) * 0.8, y);
+      g.stroke();
+    }
+    // fine hairline grain
+    for (let i = 0; i < 160; i++) {
+      const gx = x0 + rnd() * (x1 - x0);
+      g.strokeStyle = "rgba(36,20,10," + (0.05 + rnd() * 0.10).toFixed(3) + ")";
+      g.lineWidth = 0.6;
+      g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx + (rnd() - 0.5) * 6, H); g.stroke();
+    }
+    // occasional knots
+    if (p % 2 === 1) {
+      const kx = x0 + (x1 - x0) * (0.3 + rnd() * 0.4), ky = H * (0.15 + rnd() * 0.7);
+      for (let r = 26; r > 2; r -= 3) {
+        g.strokeStyle = "rgba(40,22,10," + (0.10 + (26 - r) * 0.012).toFixed(3) + ")";
+        g.lineWidth = 1.6;
+        g.beginPath(); g.ellipse(kx, ky, r * 0.55, r, 0.1, 0, Math.PI * 2); g.stroke();
+      }
+    }
+  }
+  // Plank seams: dark groove + lit edge on the right
+  for (let p = 1; p < nPlanks; p++) {
+    const sx = (p / nPlanks) * W;
+    g.fillStyle = "rgba(18,10,5,0.85)"; g.fillRect(sx - 2.5, 0, 5, H);
+    g.fillStyle = "rgba(210,160,104,0.30)"; g.fillRect(sx + 2.5, 0, 2.5, H);
+    g.fillStyle = "rgba(20,11,5,0.30)"; g.fillRect(sx - 6, 0, 3.5, H);
+  }
+
+  // Recessed panels: crisp bevel grooves (shadow top/left, highlight bottom/right) + inner field slightly darker
+  const panel = (x0, y0, x1, y1) => {
+    const px0 = X(x0), px1 = X(x1), py0 = Y(y1), py1 = Y(y0);
+    const bw = 22; // bevel width px
+    // recessed field
+    g.fillStyle = "rgba(30,16,8,0.16)";
+    g.fillRect(px0 + bw, py0 + bw, px1 - px0 - 2 * bw, py1 - py0 - 2 * bw);
+    // outer groove line
+    g.strokeStyle = "rgba(16,8,4,0.75)"; g.lineWidth = 3;
+    g.strokeRect(px0, py0, px1 - px0, py1 - py0);
+    // bevel bands
+    const band = (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill(); };
+    band([[px0, py0], [px1, py0], [px1 - bw, py0 + bw], [px0 + bw, py0 + bw]], "rgba(14,7,3,0.55)");        // top bevel in shadow
+    band([[px0, py0], [px0, py1], [px0 + bw, py1 - bw], [px0 + bw, py0 + bw]], "rgba(20,10,5,0.42)");       // left bevel
+    band([[px0, py1], [px1, py1], [px1 - bw, py1 - bw], [px0 + bw, py1 - bw]], "rgba(214,164,108,0.34)");   // bottom bevel lit
+    band([[px1, py0], [px1, py1], [px1 - bw, py1 - bw], [px1 - bw, py0 + bw]], "rgba(204,154,100,0.26)");   // right bevel lit
+    // inner crisp lip lines
+    g.strokeStyle = "rgba(12,6,3,0.65)"; g.lineWidth = 2.5;
+    g.strokeRect(px0 + bw, py0 + bw, px1 - px0 - 2 * bw, py1 - py0 - 2 * bw);
+    g.strokeStyle = "rgba(222,172,116,0.22)"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(px0 + bw + 3, py1 - bw - 3); g.lineTo(px1 - bw - 3, py1 - bw - 3); g.stroke();
+    // raised molding bead just outside the panel
+    g.strokeStyle = "rgba(226,176,120,0.20)"; g.lineWidth = 3;
+    g.strokeRect(px0 - 12, py0 - 12, px1 - px0 + 24, py1 - py0 + 24);
+    g.strokeStyle = "rgba(18,9,4,0.40)"; g.lineWidth = 2.5;
+    g.strokeRect(px0 - 16, py0 - 16, px1 - px0 + 32, py1 - py0 + 32);
+  };
+  panel(0.15, 1.50, 0.95, 2.04);  // upper panel (PLAY plaque sits centered on it)
+  panel(0.15, 0.30, 0.95, 1.36);  // lower panel
+
+  // Kick area wear & scuffs at the bottom
+  const kickTop = Y(0.26);
+  const kg = g.createLinearGradient(0, H, 0, kickTop);
+  kg.addColorStop(0, "rgba(24,16,10,0.55)");
+  kg.addColorStop(1, "rgba(24,16,10,0)");
+  g.fillStyle = kg; g.fillRect(0, kickTop, W, H - kickTop);
+  for (let i = 0; i < 90; i++) {
+    const sx = rnd() * W, sy = kickTop + rnd() * (H - kickTop);
+    const len = 20 + rnd() * 120, ang = (rnd() - 0.5) * 0.5;
+    g.strokeStyle = rnd() > 0.5 ? "rgba(196,160,118," + (0.08 + rnd() * 0.16).toFixed(3) + ")" : "rgba(20,12,6," + (0.10 + rnd() * 0.2).toFixed(3) + ")";
+    g.lineWidth = 1 + rnd() * 2.5;
+    g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len); g.stroke();
+  }
+  // scuffs around the latch side at hand height
+  for (let i = 0; i < 26; i++) {
+    const sx = X(0.80) + rnd() * X(0.26), sy = Y(1.25) + rnd() * (Y(0.75) - Y(1.25));
+    g.strokeStyle = "rgba(30,18,9," + (0.08 + rnd() * 0.14).toFixed(3) + ")";
+    g.lineWidth = 1 + rnd() * 2;
+    g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + (rnd() - 0.5) * 40, sy + (rnd() - 0.5) * 30); g.stroke();
+  }
+
+  // Height in alpha: planks flat, seams & panel grooves lowered, bevels sloped
+  const img = g.getImageData(0, 0, W, H);
+  const d = img.data;
+  const hgt = new Float32Array(W * H).fill(0.8);
+  const setRect = (x0, y0, x1, y1, fn) => {
+    for (let y = Math.max(0, Math.floor(y0)); y < Math.min(H, Math.ceil(y1)); y++)
+      for (let x = Math.max(0, Math.floor(x0)); x < Math.min(W, Math.ceil(x1)); x++) hgt[y * W + x] = fn(x, y, hgt[y * W + x]);
+  };
+  for (let p = 1; p < nPlanks; p++) { const sx = (p / nPlanks) * W; setRect(sx - 3, 0, sx + 3, H, () => 0.45); }
+  const hPanel = (x0, y0, x1, y1) => {
+    const px0 = X(x0), px1 = X(x1), py0 = Y(y1), py1 = Y(y0), bw = 22;
+    setRect(px0 - 16, py0 - 16, px1 + 16, py1 + 16, (x, y, h) => {
+      const dl = x - px0, dr = px1 - x, dt = y - py0, db = py1 - y;
+      const dm = Math.min(dl, dr, dt, db);
+      if (dm < -16) return h;
+      if (dm < -11) return 0.86;                // raised molding bead
+      if (dm < 0) return h;
+      if (dm < bw) return 0.8 - 0.42 * (dm / bw); // sloping bevel down into recess
+      return 0.36;                               // recessed field
+    });
+  };
+  hPanel(0.15, 1.50, 0.95, 2.04);
+  hPanel(0.15, 0.30, 0.95, 1.36);
+  for (let i = 0; i < W * H; i++) {
+    const grain = (d[i * 4] / 255 - 0.4) * 0.06;
+    d[i * 4 + 3] = Math.round(Math.max(0, Math.min(1, hgt[i] + grain)) * 255);
+  }
+  g.putImageData(img, 0, 0);
+  return cv;
+}
+
+// Pass 10: crisp PLAY nameplate texture (1024x384) — aged brass plate, beveled rim, centered engraved PLAY, corner screws
+function makePlayPlaqueCanvas() {
+  const W = 1024, H = 384;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  // plate body
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#c9a256");
+  bg.addColorStop(0.45, "#b48a3e");
+  bg.addColorStop(1, "#8e6a2c");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // brushed metal streaks
+  let seed = 77;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 420; i++) {
+    const y = rnd() * H;
+    g.strokeStyle = rnd() > 0.5 ? "rgba(255,236,180,0.07)" : "rgba(60,40,12,0.07)";
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(W, y + (rnd() - 0.5) * 3); g.stroke();
+  }
+  // beveled rim
+  g.fillStyle = "rgba(255,232,170,0.55)"; g.fillRect(0, 0, W, 14); g.fillRect(0, 0, 14, H);
+  g.fillStyle = "rgba(50,32,8,0.55)"; g.fillRect(0, H - 14, W, 14); g.fillRect(W - 14, 0, 14, H);
+  g.strokeStyle = "rgba(40,26,8,0.9)"; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6);
+  g.strokeStyle = "rgba(70,46,14,0.75)"; g.lineWidth = 4; g.strokeRect(34, 34, W - 68, H - 68);
+  // corner screws
+  for (const [sx, sy] of [[58, 58], [W - 58, 58], [58, H - 58], [W - 58, H - 58]]) {
+    const rg = g.createRadialGradient(sx - 5, sy - 5, 2, sx, sy, 18);
+    rg.addColorStop(0, "#f2dc9c"); rg.addColorStop(0.6, "#a9843c"); rg.addColorStop(1, "#5a3e14");
+    g.fillStyle = rg; g.beginPath(); g.arc(sx, sy, 18, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(40,26,8,0.9)"; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(sx - 12, sy + 4); g.lineTo(sx + 12, sy - 4); g.stroke();
+  }
+  // centered engraved PLAY
+  g.font = "bold 210px Georgia, 'Times New Roman', serif";
+  g.textAlign = "center";
+  g.textBaseline = "alphabetic";
+  let m = g.measureText("PLAY");
+  let asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
+  const baseY = H / 2 + (asc - desc) / 2;
+  g.fillStyle = "rgba(255,238,190,0.55)";
+  g.fillText("PLAY", W / 2 + 3, baseY + 4);
+  g.fillStyle = "#2a1c0a";
+  g.fillText("PLAY", W / 2, baseY);
+  g.fillStyle = "rgba(90,60,18,0.55)";
+  g.fillText("PLAY", W / 2 - 1.5, baseY - 2);
+  g.fillStyle = "#2a1c0a";
+  g.fillText("PLAY", W / 2, baseY);
+  return cv;
+}
+
 // =========================================================================
 // Dynamic Swinging 3D PLAY Door Mesh (in Door Local Space, Hinge at (0,0,0))
 // =========================================================================
 function buildDoorMesh() {
   const m = new MeshBuilder();
   const W = 1.10, H = 2.20, T = 0.055;
-  // Main planked wooden door slab (MAT 2, plankMode = 1)
-  m.addBox(0, 0, -T/2, W, H, T/2, 2, [0.42, 0.28, 0.16, 1]);
-  // Nailed PLAY wooden sign on front face (z = -T/2 - 0.016)
-  m.addBox(0.16, 1.14, -T/2 - 0.016, 0.94, 1.44, -T/2, 2, [0.56, 0.41, 0.24, 0]);
-  m.addQuad([0.16, 1.14, -T/2 - 0.018], [0.94, 1.14, -T/2 - 0.018], [0.94, 1.44, -T/2 - 0.018], [0.16, 1.44, -T/2 - 0.018],
-    [0.01, 0.49], [0.49, 0.49], [0.49, 0.01], [0.01, 0.01], 7, [1,1,1,0], [0,0,-1]);
-  // Brass handle backplate & lever on right side (near x = 0.94)
-  m.addBox(0.90, 0.88, -T/2 - 0.012, 0.98, 1.12, -T/2, 5, [0.82, 0.65, 0.30, 0]);
-  m.addCyl([0.94, 1.00, -T/2 - 0.045], [0.94, 1.00, -T/2 - 0.01], 0.014, 0.014, 8, 5, [0.88, 0.72, 0.34, 0]);
-  m.addEllipsoid(0.94, 1.00, -T/2 - 0.055, 0.028, 0.028, 0.022, 10, 8, 5, [0.90, 0.74, 0.36, 0]);
+  const F = -T / 2; // front face z (toward room)
+  // Main door slab: edges/back stay procedural plank wood (MAT 2)
+  m.addBox(0, 0, -T/2, W, H, T/2, 2, [0.40, 0.26, 0.15, 1]);
+  // Pass 10: dedicated high-res door face texture (MAT 13 -> uTexDoor, alpha = height)
+  m.addQuad([0, 0, F - 0.0012], [W, 0, F - 0.0012], [W, H, F - 0.0012], [0, H, F - 0.0012],
+    [0, 1], [1, 1], [1, 0], [0, 0], 13, [1, 1, 1, 0], [0, 0, -1]);
+
+  // --- Crisp 3D PLAY nameplate: brass plate mounted proud of the door, razor-sharp centered lettering (MAT 14) ---
+  const px0 = 0.17, px1 = 0.93, py0 = 1.655, py1 = 1.935;
+  const plateBack = F - 0.003, plateFront = F - 0.014;
+  m.addBox(px0 - 0.008, py0 - 0.008, plateFront + 0.006, px1 + 0.008, py1 + 0.008, plateBack, 3, [0.20, 0.13, 0.06, 0]);
+  m.addBox(px0, py0, plateFront, px1, py1, plateBack, 5, [0.62, 0.45, 0.20, 0]);
+  m.addQuad([px0, py0, plateFront - 0.0008], [px1, py0, plateFront - 0.0008], [px1, py1, plateFront - 0.0008], [px0, py1, plateFront - 0.0008],
+    [0, 1], [1, 1], [1, 0], [0, 0], 14, [1, 1, 1, 0], [0, 0, -1]);
+
+  // --- Brass hardware (Pass 10: MAT 3 tinted brass - crisp, no green CRT-bounce cast on small metal parts) ---
+  const brass = [0.80, 0.62, 0.28, 0], brassDk = [0.62, 0.46, 0.20, 0], brassHi = [0.92, 0.76, 0.38, 0];
+  const outline = [0.24, 0.16, 0.07, 1];
+  const hingeBrass = [0.80, 0.62, 0.28, 1], hingeHi = [0.92, 0.76, 0.38, 1], hingeDk = [0.62, 0.46, 0.20, 1];
+  const HB = 15; // Pass 10 brass hardware material (crisp, defined)
+  // Doorknob backplate (rectangular rose) + knob
+  m.addBox(0.872, 0.867, F - 0.004, 1.008, 1.133, F - 0.0014, HB, outline); // dark rim for crisp silhouette
+  m.addBox(0.880, 0.875, F - 0.011, 1.000, 1.125, F - 0.0015, HB, brassDk);
+  m.addBox(0.890, 0.885, F - 0.014, 0.990, 1.115, F - 0.010, HB, brass);
+  m.addCyl([0.94, 1.00, F - 0.014], [0.94, 1.00, F - 0.046], 0.021, 0.017, 16, HB, brassDk);
+  m.addEllipsoid(0.94, 1.00, F - 0.058, 0.037, 0.037, 0.028, 18, 12, HB, brassHi);
+  // Deadbolt lock above the knob: rectangular escutcheon + round cylinder + thumb-turn
+  m.addBox(0.876, 1.192, F - 0.004, 1.004, 1.328, F - 0.0014, HB, outline);
+  m.addBox(0.884, 1.200, F - 0.010, 0.996, 1.320, F - 0.0015, HB, brassDk);
+  m.addCyl([0.94, 1.26, F - 0.010], [0.94, 1.26, F - 0.024], 0.038, 0.036, 20, HB, brass);
+  m.addEllipsoid(0.94, 1.26, F - 0.026, 0.026, 0.026, 0.008, 14, 8, HB, brassHi);
+  m.addBox(0.933, 1.232, F - 0.036, 0.947, 1.288, F - 0.024, HB, brassDk);
+  // Small brass peephole near upper center (above the PLAY plaque)
+  m.addCyl([0.55, 1.995, F - 0.0015], [0.55, 1.995, F - 0.011], 0.019, 0.015, 18, HB, brass);
+  m.addCyl([0.55, 1.995, F - 0.011], [0.55, 1.995, F - 0.013], 0.008, 0.008, 12, HB, [0.08, 0.09, 0.12, 0]);
+  // Subtle brass hinges on the hinge edge (left): leaf + knuckle barrel + two screw heads
+  for (const hy of [0.34, 1.08, 1.84]) {
+    m.addBox(0.000, hy - 0.064, F - 0.0032, 0.058, hy + 0.064, F - 0.0014, HB, outline);
+    m.addBox(0.003, hy - 0.058, F - 0.005, 0.052, hy + 0.058, F - 0.0015, HB, hingeBrass);
+    m.addCyl([0.006, hy - 0.066, F - 0.009], [0.006, hy + 0.066, F - 0.009], 0.0095, 0.0095, 10, HB, hingeHi);
+    for (const sy of [hy - 0.034, hy + 0.034]) m.addEllipsoid(0.032, sy, F - 0.0055, 0.0055, 0.0055, 0.0022, 8, 5, HB, hingeDk);
+  }
   return m.toFloat32();
 }
 
@@ -7818,7 +8120,7 @@ function buildCatMesh(cat, now) {
   }
 
   // Curving animated tail (lifts & swishes happily when petted!)
-  const wagFreq = 0.0038 + pet * 0.0055;
+  const wagFreq = (0.0038 + pet * 0.0055) * 0.5; // Pass 10: tail wag speed cut by 50% (idle + petting)
   const wagAmp = 0.055 + pet * 0.055;
   const wag = Math.sin(now * wagFreq) * wagAmp;
   const tailLift = pet * 0.045;
@@ -7835,6 +8137,8 @@ window.REAL_APT_SCENE = {
   makePaintingCanvas,
   makeCorkboardCanvas,
   makePropsAtlas,
+  makeDoorCanvas,
+  makePlayPlaqueCanvas,
   buildStaticScene,
   buildDoorMesh,
   buildBulbAndSunbeams,
@@ -7861,6 +8165,7 @@ let vaoDyn = null, vboDyn = null, dynCap = 0, dynCount = 0;
 let lastDynShow = null, lastDynJig = null;
 let vaoCat = null, vboCat = null, catCap = 0;
 let texPainting = null, texProps = null, texCalendar = null, texCorkboard = null, pendingCalCanvas = null;
+let texDoor = null, texPlaque = null;
 let ready = false, initTried = false;
 
 // Reusable scratch matrices (zero per-frame Float32Array GC churn)
@@ -7911,6 +8216,12 @@ function createStaticMesh(data) {
   return { vao, vbo, count: data.length / 13 };
 }
 
+// Pass 10: anisotropic filtering (up to 16x) for crisp oblique/zoomed text & materials
+let anisoExt = null, anisoMax = 0;
+function applyAniso() {
+  if (anisoExt && anisoMax > 1) gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, anisoMax));
+}
+
 function createCanvasTex(cv) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -7918,6 +8229,7 @@ function createCanvasTex(cv) {
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  applyAniso();
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return tex;
@@ -7989,6 +8301,8 @@ function init() {
     canvas.height = RH;
     gl = canvas.getContext("webgl2", { antialias: true, alpha: false, depth: true, preserveDrawingBuffer: true });
     if (!gl) { console.warn("WebGL2 unavailable"); return false; }
+    anisoExt = gl.getExtension("EXT_texture_filter_anisotropic");
+    anisoMax = anisoExt ? gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 0;
 
     const vs = compileShader(gl.VERTEX_SHADER, window.REAL_APT_SHADERS.VERT_SRC);
     const fs = compileShader(gl.FRAGMENT_SHADER, window.REAL_APT_SHADERS.FRAG_SRC);
@@ -8006,7 +8320,7 @@ function init() {
     const uNames = [
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg",
-      "uRainMix", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard"
+      "uRainMix", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque"
     ];
     for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
 
@@ -8037,6 +8351,8 @@ function init() {
     texProps = createCanvasTex(S.makePropsAtlas());
     texCalendar = pendingCalCanvas ? createCanvasTex(pendingCalCanvas) : createPlaceholderTex();
     texCorkboard = S.makeCorkboardCanvas ? createCanvasTex(S.makeCorkboardCanvas()) : createPlaceholderTex();
+    texDoor = S.makeDoorCanvas ? createCanvasTex(S.makeDoorCanvas()) : createPlaceholderTex();
+    texPlaque = S.makePlayPlaqueCanvas ? createCanvasTex(S.makePlayPlaqueCanvas()) : createPlaceholderTex();
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -8093,6 +8409,17 @@ function render(params) {
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, texCorkboard);
     gl.uniform1i(locs.uTexCorkboard, 3);
+  }
+
+  if (texDoor) {
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, texDoor);
+    gl.uniform1i(locs.uTexDoor, 4);
+  }
+  if (texPlaque) {
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, texPlaque);
+    gl.uniform1i(locs.uTexPlaque, 5);
   }
 
   gl.disable(gl.BLEND);
@@ -8184,6 +8511,7 @@ function updateCalendarTexture(cv) {
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  applyAniso();
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
@@ -8717,39 +9045,7 @@ function drawPetEffects(dt) {
   cat.petAmt += (cat.petTarget - cat.petAmt) * Math.min(1, dt * k);
   if (cat.petAmt < 0.002 && !petGrab) cat.petAmt = 0;
 
-  // Update & draw warm sliding-down stroke shimmer trail
-  if (petTrail.length > 0) {
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    for (let i = petTrail.length - 1; i >= 0; i--) {
-      petTrail[i].life += dt;
-      if (petTrail[i].life >= petTrail[i].maxLife) petTrail.splice(i, 1);
-    }
-    for (let i = 1; i < petTrail.length; i++) {
-      const a = petTrail[i - 1], b = petTrail[i];
-      const u = 1 - b.life / b.maxLife;
-      if (u <= 0) continue;
-      // Soft outer golden-peach glow
-      ctx.strokeStyle = "rgba(255, 206, 134, " + (u * 0.48).toFixed(3) + ")";
-      ctx.lineWidth = b.w * (0.75 + 0.65 * u) * 2.2;
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      // Warm inner silk ribbon
-      ctx.strokeStyle = "rgba(255, 248, 224, " + (u * 0.82).toFixed(3) + ")";
-      ctx.lineWidth = b.w * (0.55 + 0.55 * u);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    }
-    if (petGrab && petTrail.length > 0) {
-      const tip = petTrail[petTrail.length - 1];
-      const rg = ctx.createRadialGradient(tip.x, tip.y, 1, tip.x, tip.y, 15);
-      rg.addColorStop(0, "rgba(255, 246, 224, 0.58)");
-      rg.addColorStop(0.5, "rgba(255, 206, 146, 0.24)");
-      rg.addColorStop(1, "rgba(255, 196, 130, 0)");
-      ctx.fillStyle = rg;
-      ctx.beginPath(); ctx.arc(tip.x, tip.y, 15, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-  }
+  // Pass 10: petting stroke-trail effect removed (motes, cat response & real purr kept)
 
   // Update & draw subtle warm floating hearts & sparkles
   if (petMotes.length > 0) {
@@ -10346,6 +10642,9 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   // Pass 4: live DTB OS desktop on the 3D CRT glass (fades in over the last 20% of the PC zoom)
   drawPcOsOnGlass(pcUiAlpha());
 
+  // Pass 10: crisp native-DPI calendar composite while zoomed into the calendar
+  if (glCanvas) drawSharpCalendar(ti, lightMix);
+
   // Centered STEP BACK button (top-left in window zoom so it never overlaps the cat or stool!); centered Solar-Cycle button in room HUD
   stepBackRect = null;
   sunCycleRect = null;
@@ -10801,7 +11100,8 @@ const CAL_MONTH_NAMES = [
 const CAL_MONTH_SHORT = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 const CAL_WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-const CAL_W = 768, CAL_H = 1200;
+const CAL_W = 768, CAL_H = 1200;          // calendar layout units (hit-testing & drawing coordinates)
+const CAL_TEX_SCALE = 1.5;                 // Pass 10: 1152x1800 texture for razor-sharp text
 const calInitDate = new Date();
 let calYear = calInitDate.getFullYear();
 let calMonth = calInitDate.getMonth(); // 0..11
@@ -11013,10 +11313,13 @@ function drawGenericMonthArt(g, m, x, y, w, h) {
 function renderCalendarCanvas() {
   if (!calCanvas) {
     calCanvas = document.createElement("canvas");
-    calCanvas.width = CAL_W;
-    calCanvas.height = CAL_H;
+    calCanvas.width = Math.round(CAL_W * CAL_TEX_SCALE);
+    calCanvas.height = Math.round(CAL_H * CAL_TEX_SCALE);
   }
   const g = calCanvas.getContext("2d");
+  g.setTransform(CAL_TEX_SCALE, 0, 0, CAL_TEX_SCALE, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
 
   // Matte heavy cream paper background
   g.fillStyle = "#f2ead8";
@@ -11318,6 +11621,148 @@ function calStateSig() {
   } catch (_) {}
   const sel = calSelected ? (calSelected.y + "-" + calSelected.m + "-" + calSelected.d) : "";
   return calYear + "|" + calMonth + "|" + sel + "|" + rp + "|" + ep + "|" + td;
+}
+
+
+// ---------- Pass 10: razor-sharp native-DPI calendar composite when zoomed into the calendar ----------
+let calSharpCv = null;
+function calPageQuad(y0w, y1w, off) {
+  const { u0, u1 } = CAL;
+  const pts = [blPt(u0, y1w, off), blPt(u1, y1w, off), blPt(u1, y0w, off), blPt(u0, y0w, off)]; // tl, tr, br, bl
+  const out = [];
+  for (const p of pts) {
+    const c = camSpace(p);
+    if (c[2] < NEAR) return null;
+    const q = projC(c);
+    out.push([q.x, q.y]);
+  }
+  return out;
+}
+// Map source triangle (s) onto destination triangle (d) with an affine transform (clip expanded to hide seams)
+function calTri(img, s, d) {
+  const [x0, y0] = s[0], [x1, y1] = s[1], [x2, y2] = s[2];
+  const [u0, v0] = d[0], [u1, v1] = d[1], [u2, v2] = d[2];
+  const den = x0 * (y1 - y2) + x1 * (y2 - y0) + x2 * (y0 - y1);
+  if (Math.abs(den) < 1e-9) return;
+  const a = (u0 * (y1 - y2) + u1 * (y2 - y0) + u2 * (y0 - y1)) / den;
+  const b = (v0 * (y1 - y2) + v1 * (y2 - y0) + v2 * (y0 - y1)) / den;
+  const c = (u0 * (x2 - x1) + u1 * (x0 - x2) + u2 * (x1 - x0)) / den;
+  const dd = (v0 * (x2 - x1) + v1 * (x0 - x2) + v2 * (x1 - x0)) / den;
+  const e = (u0 * (x1 * y2 - x2 * y1) + u1 * (x2 * y0 - x0 * y2) + u2 * (x0 * y1 - x1 * y0)) / den;
+  const f = (v0 * (x1 * y2 - x2 * y1) + v1 * (x2 * y0 - x0 * y2) + v2 * (x0 * y1 - x1 * y0)) / den;
+  const cx = (u0 + u1 + u2) / 3, cy = (v0 + v1 + v2) / 3;
+  const ex = (p) => { const dx = p[0] - cx, dy = p[1] - cy, l = Math.hypot(dx, dy) || 1; return [p[0] + dx / l * 0.5, p[1] + dy / l * 0.5]; };
+  const e0 = ex(d[0]), e1 = ex(d[1]), e2 = ex(d[2]);
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(e0[0], e0[1]); ctx.lineTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]); ctx.closePath(); ctx.clip();
+  ctx.transform(a, b, c, dd, e, f);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+function calPathQuad(q) {
+  ctx.beginPath();
+  ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[1][0], q[1][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.lineTo(q[3][0], q[3][1]);
+  ctx.closePath();
+}
+function drawSharpCalendar(ti, lightMix) {
+  if (view !== "calendar" || camAnim || !calCanvas) return;
+  updateProj();
+  const { yBot, yMid, yTop } = CAL;
+  const upQ = calPageQuad(yMid + 0.005, yTop, CAL.offTop);
+  const loQ = calPageQuad(yBot, yMid - 0.005, CAL.offBot);
+  if (!upQ || !loQ) return;
+
+  // 1. Rasterize the calendar art at the device-pixel density of the main canvas
+  const m = ctx.getTransform();
+  const devScale = Math.max(0.5, Math.hypot(m.a, m.b) || 1);
+  const pageWs = Math.max(Math.hypot(upQ[1][0] - upQ[0][0], upQ[1][1] - upQ[0][1]), Math.hypot(loQ[1][0] - loQ[0][0], loQ[1][1] - loQ[0][1]));
+  const k = Math.min(CAL_TEX_SCALE, Math.max(1, (pageWs * devScale) / CAL_W * 1.02));
+  const SW = Math.round(CAL_W * k), SH = Math.round(CAL_H * k);
+  if (!calSharpCv) calSharpCv = document.createElement("canvas");
+  if (calSharpCv.width !== SW || calSharpCv.height !== SH) { calSharpCv.width = SW; calSharpCv.height = SH; }
+  const sg = calSharpCv.getContext("2d");
+  sg.setTransform(1, 0, 0, 1, 0, 0);
+  sg.imageSmoothingEnabled = true;
+  sg.imageSmoothingQuality = "high";
+  sg.clearRect(0, 0, SW, SH);
+  sg.drawImage(calCanvas, 0, 0, SW, SH);
+
+  // 2. Subtle lighting tint matching live day/night room light (keeps it part of the 3D scene)
+  const day = clamp(ti.dayMix, 0, 1), dusk = clamp(ti.duskMix || 0, 0, 1), lit = clamp(lightMix, 0, 1);
+  let tr = lerp(0.80, 1.0, day), tg = lerp(0.72, 0.985, day), tb = lerp(0.62, 0.955, day);
+  tr = lerp(tr, 1.0, dusk * 0.5); tg = lerp(tg, 0.90, dusk * 0.5); tb = lerp(tb, 0.80, dusk * 0.5);
+  const dim = lerp(0.46, 1.0, lit);
+  tr *= dim; tg *= dim; tb *= dim;
+  sg.save();
+  sg.globalCompositeOperation = "multiply";
+  sg.fillStyle = "rgb(" + Math.round(tr * 255) + "," + Math.round(tg * 255) + "," + Math.round(tb * 255) + ")";
+  sg.fillRect(0, 0, SW, SH);
+  sg.restore();
+
+  // 3. Project each page onto its exact 3D bounds
+  const hTop = SH * 0.5;
+  const upS = [[0, 0], [SW, 0], [SW, hTop], [0, hTop]];
+  const loS = [[0, hTop], [SW, hTop], [SW, SH], [0, SH]];
+  for (const [S, Q] of [[upS, upQ], [loS, loQ]]) {
+    calTri(calSharpCv, [S[0], S[1], S[2]], [Q[0], Q[1], Q[2]]);
+    calTri(calSharpCv, [S[0], S[2], S[3]], [Q[0], Q[2], Q[3]]);
+  }
+
+  // 4. Gentle paper shading: soft edge falloff + warm bulb-side gradient so it never reads as a flat sticker
+  ctx.save();
+  for (const Q of [upQ, loQ]) {
+    calPathQuad(Q);
+    ctx.save();
+    ctx.clip();
+    const topY = Math.min(Q[0][1], Q[1][1]), botY = Math.max(Q[2][1], Q[3][1]);
+    const grd = ctx.createLinearGradient(0, topY, 0, botY);
+    grd.addColorStop(0, "rgba(255,236,200," + (0.05 * lit + 0.02).toFixed(3) + ")");
+    grd.addColorStop(0.55, "rgba(0,0,0,0)");
+    grd.addColorStop(1, "rgba(40,26,14," + (0.07 + 0.05 * (1 - day)).toFixed(3) + ")");
+    ctx.fillStyle = grd;
+    ctx.fillRect(-4, topY - 2, LW + 8, botY - topY + 4);
+    ctx.restore();
+    // thin inner edge shading (paper thickness shadow)
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = "rgba(60,42,26,0.22)";
+    ctx.lineWidth = 1.2;
+    calPathQuad(Q);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // 5. Re-draw the 3D wire-O spiral binding on top (14 twin-loop steel rings across the fold)
+  const { u0, u1 } = CAL;
+  ctx.save();
+  ctx.lineCap = "round";
+  for (let ci = 0; ci < 14; ci++) {
+    const cu = u0 + 0.022 + (u1 - u0 - 0.044) * (ci / 13);
+    const pT = proj(blPt(cu, yMid + 0.012, CAL.offTop + 0.001));
+    const pM = proj(blPt(cu, yMid, CAL.offBot + 0.011));
+    const pB = proj(blPt(cu, yMid - 0.012, CAL.offBot + 0.001));
+    if (pT.d < NEAR || pB.d < NEAR) continue;
+    const wpx = Math.max(1.2, Math.abs(proj(blPt(cu + 0.004, yMid, CAL.offBot + 0.011)).x - pM.x) * 1.6);
+    const path = () => {
+      ctx.beginPath();
+      ctx.moveTo(pT.x - wpx * 0.9, pT.y);
+      ctx.bezierCurveTo(pT.x - wpx * 1.2, pM.y - (pM.y - pT.y) * 0.2, pM.x - wpx * 2.2, pM.y - wpx * 0.6, pM.x - wpx * 1.4, pM.y + wpx * 0.4);
+      ctx.bezierCurveTo(pM.x - wpx * 0.6, pM.y + wpx * 1.2, pB.x + wpx * 0.4, (pM.y + pB.y) / 2, pB.x + wpx * 0.6, pB.y);
+    };
+    ctx.strokeStyle = "rgba(30,30,34,0.55)";
+    ctx.lineWidth = wpx * 1.55;
+    ctx.beginPath(); ctx.moveTo(pT.x + 0.6, pT.y + 0.5); ctx.lineTo(pB.x + 0.6, pB.y + 0.5); ctx.stroke();
+    ctx.strokeStyle = "rgb(118,122,128)";
+    ctx.lineWidth = wpx * 1.25;
+    ctx.beginPath(); ctx.moveTo(pT.x, pT.y); ctx.quadraticCurveTo(pM.x - wpx * 1.6, pM.y, pB.x, pB.y); ctx.stroke();
+    ctx.strokeStyle = "rgba(214,218,224,0.85)";
+    ctx.lineWidth = wpx * 0.42;
+    ctx.beginPath(); ctx.moveTo(pT.x - wpx * 0.3, pT.y); ctx.quadraticCurveTo(pM.x - wpx * 1.9, pM.y, pB.x - wpx * 0.3, pB.y); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function ensureCalendarTexture(force) {

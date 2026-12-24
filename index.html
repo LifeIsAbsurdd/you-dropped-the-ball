@@ -7304,8 +7304,12 @@ function buildStaticScene() {
   const bbTop = [0.28, 0.19, 0.12, 0];
   m.addBox(-XW, 0, ZF, -XW + 0.032, 0.115, ZCH, 2, bbCol);
   m.addBox(XW - 0.032, 0, ZF, XW, 0.115, ZCH, 2, bbCol);
-  m.addBox(-XB, 0, ZB - 0.032, -DX - 0.04, 0.115, ZB, 2, bbCol);
-  m.addBox(DX + 0.04, 0, ZB - 0.032, XB, 0.115, ZB, 2, bbCol);
+  // Pass 13: baseboards run right up to (and 0.006 into) the door casing plinth blocks.
+  // Before, they stopped at +/-(DX + 0.04) = +/-0.59 while the plinth outer face is at +/-(DX + jW + csW + 0.008)
+  // = +/-0.675 and the plinth is only 0.030 proud, so a ~0.085 gap showed the dark AO-shadowed wall/jamb side
+  // as a dark notch beside each plinth.
+  m.addBox(-XB, 0, ZB - 0.032, -DX - 0.109, 0.115, ZB, 2, bbCol);
+  m.addBox(DX + 0.109, 0, ZB - 0.032, XB, 0.115, ZB, 2, bbCol);
   // Back-left 45-deg chamfer baseboard (front face + top ledge)
   const blB0 = [-XW + nBL[0]*0.032, 0, ZCH + nBL[2]*0.032];
   const blB1 = [-XB + nBL[0]*0.032, 0, ZB + nBL[2]*0.032];
@@ -7352,6 +7356,16 @@ function buildStaticScene() {
   // plinth blocks at the base of each casing leg
   m.addBox(-csIn - csW - 0.008, 0, ZB - 0.030, -csIn + 0.004, 0.20, ZB, 2, csHi);
   m.addBox(csIn - 0.004, 0, ZB - 0.030, csIn + csW + 0.008, 0.20, ZB, 2, csHi);
+
+  // Pass 13: recessed door threshold / weatherstrip along y = 0 under the closed PLAY door.
+  // Sits in the doorway opening between the jambs, from just in front of the door slab's room-side face back
+  // into the jamb reveal, slightly raised (8 mm) with a darker rubber seal line where the door meets it.
+  {
+    const thZ0 = ZB - 0.050, thZ1 = ZB + 0.075;
+    m.addBox(-DX + 0.002, 0, thZ0, DX - 0.002, 0.009, thZ1, 2, [0.33, 0.23, 0.13, 0]);          // oak threshold body
+    m.addBox(-DX + 0.002, 0.009, thZ0, DX - 0.002, 0.0105, thZ0 + 0.009, 2, [0.44, 0.32, 0.19, 0]); // worn front lip highlight
+    m.addBox(-DX + 0.002, 0.008, ZB - 0.006, DX - 0.002, 0.0105, ZB + 0.004, 5, [0.07, 0.055, 0.045, 0]); // rubber seal under door
+  }
 
   // --- 10. Gritty 3B Indoor Hallway Behind Doorway ---
   const HZ1 = ZB + 0.10, HZ2 = ZB + 2.30, HX = 1.65;
@@ -7867,6 +7881,40 @@ function makeDoorCanvas() {
     g.lineWidth = 1 + rnd() * 2.5;
     g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len); g.stroke();
   }
+  // Pass 13: the bottom rail (below the lower panel, y < 0.30) becomes continuous solid wood.
+  // Root cause of the "floor grout bleeding onto the door": the 6 door planks are 1.10/6 = 0.1833 m wide, so the
+  // seams at door-local 1/6, 3/6, 5/6 land at world x = -0.367, 0, +0.367, i.e. exactly on the floor grout lines at
+  // x = -0.36, 0, +0.36 (tileSize 0.36). Darkened by the kick gradient, those 3 seams read as the grout continuing
+  // up the door. Here the seams (and their grooves in the height map) are erased on the bottom rail only, with the
+  // plank tone/grain of each seam's neighbourhood copied across and a short feathered transition at the rail top.
+  {
+    const railTopY = Y(0.315), railFullY = Y(0.285);
+    const src = g.getImageData(0, 0, W, H);
+    const sd = src.data;
+    const out = g.createImageData(W, H);
+    out.data.set(sd);
+    const od = out.data;
+    const seamHalf = 9; // px covered on each side of a seam
+    for (let y = Math.floor(railTopY); y < H; y++) {
+      const t = Math.min(1, Math.max(0, (y - railTopY) / Math.max(1, railFullY - railTopY)));
+      const k = t * t * (3 - 2 * t);
+      if (k <= 0) continue;
+      for (let p = 1; p < nPlanks; p++) {
+        const sx = (p / nPlanks) * W;
+        const xa = Math.round(sx - seamHalf - 3), xb = Math.round(sx + seamHalf + 3);
+        for (let x = xa; x <= xb; x++) {
+          const u = (x - xa) / (xb - xa);
+          const iL = (y * W + xa) * 4, iR = (y * W + xb) * 4, i = (y * W + x) * 4;
+          for (let c = 0; c < 3; c++) {
+            const fill = sd[iL + c] * (1 - u) + sd[iR + c] * u;
+            od[i + c] = Math.round(sd[i + c] * (1 - k) + fill * k);
+          }
+        }
+      }
+    }
+    g.putImageData(out, 0, 0);
+  }
+
   // scuffs around the latch side at hand height
   for (let i = 0; i < 26; i++) {
     const sx = X(0.80) + rnd() * X(0.26), sy = Y(1.25) + rnd() * (Y(0.75) - Y(1.25));
@@ -7883,7 +7931,8 @@ function makeDoorCanvas() {
     for (let y = Math.max(0, Math.floor(y0)); y < Math.min(H, Math.ceil(y1)); y++)
       for (let x = Math.max(0, Math.floor(x0)); x < Math.min(W, Math.ceil(x1)); x++) hgt[y * W + x] = fn(x, y, hgt[y * W + x]);
   };
-  for (let p = 1; p < nPlanks; p++) { const sx = (p / nPlanks) * W; setRect(sx - 3, 0, sx + 3, H, () => 0.45); }
+  // Pass 13: seam grooves stop at the bottom rail (rail is one continuous solid board at the bottom)
+  for (let p = 1; p < nPlanks; p++) { const sx = (p / nPlanks) * W; setRect(sx - 3, 0, sx + 3, Y(0.30), () => 0.45); }
   const hPanel = (x0, y0, x1, y1) => {
     const px0 = X(x0), px1 = X(x1), py0 = Y(y1), py1 = Y(y0), bw = 22;
     setRect(px0 - 16, py0 - 16, px1 + 16, py1 + 16, (x, y, h) => {

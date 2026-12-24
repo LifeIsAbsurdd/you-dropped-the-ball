@@ -9218,7 +9218,7 @@ const STOOL = { x: XW - 0.34, z: (WIN.z1 + WIN.z2) / 2, r: 0.21, h: 0.81 }; // P
 const DESK = { z1: 2.05, z2: 3.55, w: 0.68, h: 0.78 };
 const BULB = { x: 0, y: 2.24, z: 2.75 };
 const CAL = { u0: 0.36, u1: 0.76, yBot: 1.12, yMid: 1.65, yTop: 2.18 };
-const CORK = { u0: 0.14, u1: 0.86, yBot: 1.24, yTop: 2.08 };
+const CORK = { u0: 0.14, u1: 0.86, yBot: 1.10, yTop: 2.18 };
 
 function v3Sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
 function v3Cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
@@ -9439,392 +9439,627 @@ function makePaintingCanvas() {
   return cv;
 }
 
-// 1b. Redesigned High-Res Corkboard Canvas (1024x704, uploaded once at boot -> mat 12)
-function makeCorkboardCanvas() {
-  const W = 1024, H = 704;
-  const RES = 2; // Pass 17: 2x texel density for crisp zoomed notes/pins
+// 1b. Pass 22 Showcase High-Res Interactive Corkboard Canvas (1024x896 @ 2x = 2048x1792, live state -> mat 12)
+const CORK_W = 1024, CORK_H = 896;
+const CORK_LAYOUT = {
+  W: CORK_W,
+  H: CORK_H,
+  hands: [
+    { id: "light",  name: "LIGHT",  x: 46,  y: 166, w: 146, h: 214, rot: -0.042 },
+    { id: "brown",  name: "BROWN",  x: 206, y: 162, w: 146, h: 214, rot:  0.022 },
+    { id: "yellow", name: "YELLOW", x: 366, y: 168, w: 146, h: 214, rot: -0.032 }
+  ],
+  notes: {
+    card:   { id: "card",   label: "REPORT CARD", x: 548, y: 100, w: 438, h: 296, rot:  0.016 },
+    tasks:  { id: "tasks",  label: "TASKS",       x: 40,  y: 424, w: 446, h: 274, rot: -0.014 },
+    goals:  { id: "goals",  label: "GOALS",       x: 512, y: 426, w: 230, h: 266, rot:  0.026 },
+    quests: { id: "quests", label: "QUESTS",      x: 764, y: 428, w: 222, h: 264, rot: -0.020 }
+  },
+  perks: [
+    { i: 0, cx: 298, cy: 798, r: 44 },
+    { i: 1, cx: 420, cy: 798, r: 44 },
+    { i: 2, cx: 542, cy: 798, r: 44 },
+    { i: 3, cx: 664, cy: 798, r: 44 },
+    { i: 4, cx: 786, cy: 798, r: 44 },
+    { i: 5, cx: 908, cy: 798, r: 44 }
+  ]
+};
+
+let corkBaseCache = null;
+function getCorkBaseCanvas() {
+  if (corkBaseCache) return corkBaseCache;
+  const W = CORK_W, H = CORK_H, RES = 2;
   const cv = document.createElement("canvas");
   cv.width = W * RES; cv.height = H * RES;
   const g = cv.getContext("2d");
   g.scale(RES, RES);
 
-  // Deterministic PRNG so cork grain & wear are crisp and identical across boots
   let seed = 90421;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
-  // Rich warm natural cork base gradient
+  // Warm multi-tone natural cork base gradient
   const bg = g.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#b18250");
-  bg.addColorStop(0.5, "#a07140");
-  bg.addColorStop(1, "#8d6033");
+  bg.addColorStop(0, "#b88652");
+  bg.addColorStop(0.45, "#a67543");
+  bg.addColorStop(1, "#8f6033");
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
-  // Subtle warm mottling blotches
-  for (let i = 0; i < 90; i++) {
-    const x = rnd() * W, y = rnd() * H, r = 28 + rnd() * 72;
-    const gr = g.createRadialGradient(x, y, 2, x, y, r);
-    const dark = rnd() > 0.45;
-    gr.addColorStop(0, dark ? "rgba(72,44,20,0.10)" : "rgba(222,182,126,0.09)");
-    gr.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = gr;
+  // Broad organic cork mottling patches
+  for (let i = 0; i < 160; i++) {
+    const x = rnd() * W, y = rnd() * H, r = 24 + rnd() * 72;
+    const warm = rnd() > 0.45;
+    const rg = g.createRadialGradient(x, y, 2, x, y, r);
+    rg.addColorStop(0, warm ? "rgba(218,174,116,0.16)" : "rgba(62,36,15,0.15)");
+    rg.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = rg;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
 
-  // Multi-scale speckled natural cork flakes & pores
+  // Multi-scale natural cork granules & flakes
   const corkTones = [
-    "rgba(64,39,18,0.42)", "rgba(86,54,26,0.38)", "rgba(126,86,44,0.35)",
-    "rgba(196,154,102,0.32)", "rgba(218,178,124,0.26)", "rgba(50,30,13,0.45)"
+    "rgba(58,34,15,0.40)", "rgba(84,52,24,0.36)", "rgba(128,88,46,0.34)",
+    "rgba(202,158,104,0.32)", "rgba(226,186,130,0.26)", "rgba(44,26,11,0.44)"
   ];
-  for (let i = 0; i < 5200; i++) {
+  for (let i = 0; i < 5600; i++) {
     const x = rnd() * W, y = rnd() * H;
-    const rw = 2 + rnd() * 9, rh = 1.5 + rnd() * 5.5;
+    const rw = 1.8 + rnd() * 8.5, rh = 1.4 + rnd() * 5.2;
     g.fillStyle = corkTones[(rnd() * corkTones.length) | 0];
     g.save();
     g.translate(x, y);
     g.rotate(rnd() * Math.PI);
-    g.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
-    // Pass 17: tactile depth — highlight on the upper-left lip, shadow in the lower-right crevice
-    g.fillStyle = "rgba(236,200,146,0.16)";
-    g.fillRect(-rw * 0.5, -rh * 0.5 - 0.8, rw * 0.8, 0.9);
-    g.fillStyle = "rgba(40,22,8,0.20)";
-    g.fillRect(-rw * 0.3, rh * 0.5, rw * 0.8, 0.9);
+    g.beginPath();
+    g.roundRect(-rw * 0.5, -rh * 0.5, rw, rh, 1.4);
+    g.fill();
     g.restore();
   }
-  // Pass 17: fine cork fibre strands
-  for (let i = 0; i < 900; i++) {
-    const x = rnd() * W, y = rnd() * H, a = rnd() * Math.PI, l = 4 + rnd() * 12;
-    g.strokeStyle = rnd() > 0.5 ? "rgba(58,34,14,0.22)" : "rgba(214,176,120,0.18)";
-    g.lineWidth = 0.6 + rnd() * 0.6;
+
+  // Fine fibrous cork strands
+  for (let i = 0; i < 1100; i++) {
+    const x = rnd() * W, y = rnd() * H, a = rnd() * Math.PI, l = 4 + rnd() * 13;
+    g.strokeStyle = rnd() > 0.5 ? "rgba(232,194,142,0.18)" : "rgba(48,28,12,0.22)";
+    g.lineWidth = 0.7 + rnd() * 0.8;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
   }
-  // Fine dark cork pores + occasional old pinholes
-  g.fillStyle = "rgba(38,22,9,0.52)";
-  for (let i = 0; i < 1200; i++) {
-    const x = rnd() * W, y = rnd() * H, r = 0.7 + rnd() * 1.4;
+
+  // Micro-pores & subtle worn pinhole clusters
+  g.fillStyle = "rgba(34,19,8,0.52)";
+  for (let i = 0; i < 1500; i++) {
+    const x = rnd() * W, y = rnd() * H, r = 0.55 + rnd() * 1.3;
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   }
-  for (let i = 0; i < 24; i++) {
-    const x = 60 + rnd() * (W - 120), y = 60 + rnd() * (H - 120);
-    g.fillStyle = "rgba(28,16,7,0.65)";
-    g.beginPath(); g.arc(x, y, 2.6, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 36; i++) {
+    const x = 40 + rnd() * (W - 80), y = 40 + rnd() * (H - 80);
+    g.fillStyle = "rgba(26,14,6,0.72)";
+    g.beginPath(); g.arc(x, y, 2.0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "rgba(234,196,144,0.24)";
+    g.beginPath(); g.arc(x + 1.1, y + 1.1, 1.6, 0, Math.PI * 2); g.fill();
   }
 
-  // Pass 17: subtle paper fibre grain inside a note rectangle (local coords)
-  function paperFibre(x0, y0, w, h, amt) {
-    g.save();
-    g.beginPath(); g.rect(x0, y0, w, h); g.clip();
-    for (let i = 0; i < Math.round(w * h / 38); i++) {
-      const x = x0 + rnd() * w, y = y0 + rnd() * h;
-      g.fillStyle = rnd() > 0.5 ? "rgba(90,70,45," + (amt * rnd()).toFixed(3) + ")" : "rgba(255,255,255," + (amt * 1.4 * rnd()).toFixed(3) + ")";
-      g.fillRect(x, y, 1 + rnd() * 2.2, 0.8 + rnd() * 0.8);
-    }
-    g.restore();
-  }
+  // Recessed wooden-frame inner ambient occlusion shadow (stronger top & left)
+  const shT = g.createLinearGradient(0, 0, 0, 44);
+  shT.addColorStop(0, "rgba(24,13,5,0.68)"); shT.addColorStop(1, "rgba(24,13,5,0)");
+  g.fillStyle = shT; g.fillRect(0, 0, W, 44);
+  const shB = g.createLinearGradient(0, H, 0, H - 34);
+  shB.addColorStop(0, "rgba(24,13,5,0.52)"); shB.addColorStop(1, "rgba(24,13,5,0)");
+  g.fillStyle = shB; g.fillRect(0, H - 34, W, 34);
+  const shL = g.createLinearGradient(0, 0, 44, 0);
+  shL.addColorStop(0, "rgba(24,13,5,0.62)"); shL.addColorStop(1, "rgba(24,13,5,0)");
+  g.fillStyle = shL; g.fillRect(0, 0, 44, H);
+  const shR = g.createLinearGradient(W, 0, W - 34, 0);
+  shR.addColorStop(0, "rgba(24,13,5,0.48)"); shR.addColorStop(1, "rgba(24,13,5,0)");
+  g.fillStyle = shR; g.fillRect(W - 34, 0, 34, H);
 
-  // Helper: 3D-shaded pushpin with soft directional cast shadow
-  function drawPushpin(x, y, color, rimColor) {
+  corkBaseCache = cv;
+  return cv;
+}
+
+function makeCorkboardCanvas(state) {
+  const W = CORK_W, H = CORK_H, RES = 2;
+  const cv = document.createElement("canvas");
+  cv.width = W * RES; cv.height = H * RES;
+  const g = cv.getContext("2d");
+
+  // 1. Blit pre-rendered 2048x1792 natural cork base
+  g.drawImage(getCorkBaseCanvas(), 0, 0);
+  g.scale(RES, RES);
+
+  // Pull live game state safely (or fallback defaults at early boot)
+  const st = state || {};
+  const hands = Array.isArray(st.hands) && st.hands.length ? st.hands : [
+    { id: "light", name: "LIGHT" },
+    { id: "brown", name: "BROWN" },
+    { id: "yellow", name: "YELLOW" }
+  ];
+  const activeHandId = st.activeHandId || "light";
+  const rank = st.rank != null ? st.rank : 0;
+  const title = st.title || "ROOKIE";
+  const bosses = st.bosses != null ? st.bosses : rank;
+  const checkpoint = st.checkpoint != null ? st.checkpoint : 1;
+  const worthText = st.worthText || "W0";
+  const goals = Array.isArray(st.goals) && st.goals.length ? st.goals : ["BEAT LEVEL 1", "BOSS AT LEVEL 10", "RANK 1 NEXT"];
+  const tasks = Array.isArray(st.tasks) && st.tasks.length ? st.tasks : [
+    ["BEAT LEVEL 1", false],
+    ["COLLECT A CARD", false],
+    ["BEAT A BOSS", false],
+    ["SAVE 100 WORTH", false]
+  ];
+  const getHandImg = typeof st.getHandImg === "function" ? st.getHandImg : (() => null);
+
+  const fElite = '"Cork Elite", "Courier New", monospace';
+  const fKalam = '"Cork Kalam", "Comic Sans MS", cursive';
+  const fPat   = '"Cork Patrick", "Trebuchet MS", sans-serif';
+
+  // Helper: 3D-shaded pushpin with cast shadow & specular highlight
+  const drawPin = (x, y, col, rim, size) => {
+    const r = size || 11.5;
     g.save();
-    // Pass 17: soft blurred drop shadow (offset down-right from the bulb light)
-    g.save();
-    g.shadowColor = "rgba(14,8,3,0.55)"; g.shadowBlur = 7; g.shadowOffsetX = 6; g.shadowOffsetY = 8;
-    g.fillStyle = "rgba(14,8,3,0.40)";
-    g.beginPath(); g.ellipse(x + 2, y + 2, 12, 10, 0.3, 0, Math.PI * 2); g.fill();
-    g.restore();
-    // thin metal collar ring
-    g.fillStyle = "rgba(225,228,232,0.85)";
-    g.beginPath(); g.arc(x, y, 13.6, 0, Math.PI * 2); g.fill();
-    // Steel needle glint
-    g.strokeStyle = "rgba(195,200,205,0.75)";
+    // Cast shadow on paper/cork
+    g.fillStyle = "rgba(18,10,4,0.44)";
+    g.beginPath(); g.ellipse(x + r * 0.48, y + r * 0.72, r * 1.05, r * 0.72, 0.25, 0, Math.PI * 2); g.fill();
+    // Metallic pin shaft glint
+    g.strokeStyle = "rgba(65,68,74,0.75)";
     g.lineWidth = 2.4;
-    g.beginPath(); g.moveTo(x, y + 3); g.lineTo(x + 4, y + 8); g.stroke();
-    // Lower flange
-    g.fillStyle = rimColor;
-    g.beginPath(); g.arc(x, y, 12.5, 0, Math.PI * 2); g.fill();
-    // Rounded plastic/brass dome
-    const gr = g.createRadialGradient(x - 4, y - 4, 1.5, x, y, 11.5);
-    gr.addColorStop(0, "#ffffff");
-    gr.addColorStop(0.22, color);
-    gr.addColorStop(1, rimColor);
-    g.fillStyle = gr;
-    g.beginPath(); g.arc(x - 1, y - 1, 10.5, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(x + 1, y + r * 0.35); g.lineTo(x + r * 0.32, y + r * 0.68); g.stroke();
+    // Pin head body
+    const pg = g.createRadialGradient(x - r * 0.32, y - r * 0.34, r * 0.14, x, y, r);
+    pg.addColorStop(0, rim || "#ff9b8f");
+    pg.addColorStop(0.55, col || "#c82d24");
+    pg.addColorStop(1, "rgba(28,12,8,0.92)");
+    g.fillStyle = pg;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    // Crisp specular dot
+    g.fillStyle = "rgba(255,255,255,0.68)";
+    g.beginPath(); g.arc(x - r * 0.30, y - r * 0.32, r * 0.26, 0, Math.PI * 2); g.fill();
     g.restore();
-  }
+  };
 
-  // Helper: soft paper drop shadow
-  function setPaperShadow(blur, ox, oy) {
-    g.shadowColor = "rgba(22,12,5,0.46)";
-    g.shadowBlur = blur;
-    g.shadowOffsetX = ox;
-    g.shadowOffsetY = oy;
-  }
-  function clearShadow() {
-    g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
-  }
+  // Helper: translucent masking tape strip with torn ends
+  const drawTape = (cx, cy, w, h, rot) => {
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(rot || 0);
+    g.fillStyle = "rgba(28,18,8,0.14)";
+    g.fillRect(-w * 0.5 + 2, -h * 0.5 + 3, w, h);
+    g.fillStyle = "rgba(244,231,196,0.72)";
+    g.beginPath();
+    g.moveTo(-w * 0.5, -h * 0.5);
+    g.lineTo(w * 0.5, -h * 0.5);
+    g.lineTo(w * 0.48, -h * 0.16);
+    g.lineTo(w * 0.51, h * 0.18);
+    g.lineTo(w * 0.49, h * 0.5);
+    g.lineTo(-w * 0.5, h * 0.5);
+    g.lineTo(-w * 0.48, h * 0.16);
+    g.lineTo(-w * 0.51, -h * 0.18);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = "rgba(182,160,118,0.38)";
+    g.lineWidth = 1;
+    g.stroke();
+    g.restore();
+  };
 
-  // === 1. Top-Left: BILLS / RENT Memo Sheet ===
-  const pinBills = { x: 185, y: 78 };
+  // Helper: fit text cleanly inside maxW
+  const fitText = (txt, maxW, px, fontSpec) => {
+    let sz = px;
+    g.font = fontSpec(sz);
+    const mw = g.measureText(txt).width;
+    if (mw > maxW && mw > 0) {
+      sz = Math.max(10, sz * (maxW / mw));
+      g.font = fontSpec(sz);
+    }
+    return sz;
+  };
+
+  // === 0. TOP HEADER BANNER: APT 3B • PLAYER BOARD ===
   g.save();
-  g.translate(192, 215);
-  g.rotate(-0.044);
-  setPaperShadow(14, 6, 8);
-  g.fillStyle = "#efe6d2";
-  g.fillRect(-130, -150, 260, 295);
-  clearShadow();
-  paperFibre(-130, -150, 260, 295, 0.10);
-  // Subtle paper aging + ruled lines
-  g.strokeStyle = "rgba(120,142,168,0.34)";
-  g.lineWidth = 1.6;
-  for (let ly = -82; ly <= 122; ly += 26) {
-    g.beginPath(); g.moveTo(-114, ly); g.lineTo(114, ly); g.stroke();
-  }
-  // Red vertical margin rule + header band
-  g.fillStyle = "#9d2d24";
-  g.fillRect(-130, -150, 260, 44);
-  g.fillStyle = "#f7eedc";
-  g.font = "bold 24px monospace";
+  const bx = 262, by = 22, bw = 500, bh = 54;
+  g.shadowColor = "rgba(20,11,4,0.44)"; g.shadowBlur = 12; g.shadowOffsetX = 3; g.shadowOffsetY = 5;
+  const banG = g.createLinearGradient(bx, by, bx, by + bh);
+  banG.addColorStop(0, "#3a2515");
+  banG.addColorStop(1, "#26170c");
+  g.fillStyle = banG;
+  g.beginPath(); g.roundRect(bx, by, bw, bh, 6); g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+  g.strokeStyle = "#c89d54";
+  g.lineWidth = 2.6;
+  g.beginPath(); g.roundRect(bx + 3, by + 3, bw - 6, bh - 6, 4); g.stroke();
+  g.fillStyle = "#f6e7c6";
   g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText("BILLS & RENT", 0, -128);
-  // Handwritten-style entries
-  g.textAlign = "left";
-  g.fillStyle = "#2b2119";
-  g.font = "bold 19px monospace";
-  g.fillText("RENT   - 1ST", -104, -68);
-  g.fillText("ELEC   - 15TH", -104, -42);
-  g.fillStyle = "#3c5439";
-  g.fillText("WATER  - PAID", -104, -16);
-  g.fillStyle = "#2b2119";
-  g.font = "17px monospace";
-  g.fillText("LANDLORD: #3B", -104, 36);
-  g.fillStyle = "#a32922";
-  g.font = "bold 18px monospace";
-  g.fillText("DON'T BE LATE!", -104, 88);
-  // Subtle red underline
-  g.strokeStyle = "#a32922"; g.lineWidth = 2.5;
-  g.beginPath(); g.moveTo(-104, 100); g.lineTo(62, 100); g.stroke();
+  fitText("APT 3B  •  PLAYER BOARD", bw - 48, 28, (s) => "700 " + s.toFixed(1) + "px " + fElite);
+  g.fillText("APT 3B  •  PLAYER BOARD", bx + bw * 0.5, by + bh * 0.5 + 1);
+  g.restore();
+  drawPin(bx + 18, by + bh * 0.5, "#c99638", "#ffe7a3", 8.5);
+  drawPin(bx + bw - 18, by + bh * 0.5, "#c99638", "#ffe7a3", 8.5);
+
+  // === 1. TOP-LEFT SECTION: CHOOSE YOUR HAND (Direct 1-Tap Polaroids!) ===
+  // Kraft header strip above the 3 Polaroids
+  g.save();
+  const hx = 44, hy = 98, hw = 472, hh = 52;
+  g.shadowColor = "rgba(22,12,5,0.38)"; g.shadowBlur = 10; g.shadowOffsetX = 3; g.shadowOffsetY = 5;
+  g.fillStyle = "#f1e3c4";
+  g.beginPath(); g.roundRect(hx, hy, hw, hh, 4); g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+  g.strokeStyle = "rgba(120,86,48,0.45)"; g.lineWidth = 1.6;
+  g.strokeRect(hx + 4, hy + 4, hw - 8, hh - 8);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#2b160b";
+  g.font = "700 23px " + fElite;
+  g.fillText("CHOOSE YOUR HAND", hx + hw * 0.5, hy + 21);
+  g.fillStyle = "#5c2512";
+  g.font = "700 16px " + fPat;
+  g.fillText("TAP ANY PHOTO TO EQUIP", hx + hw * 0.5, hy + 41);
+  g.restore();
+  drawTape(hx + 34, hy + 2, 54, 18, -0.22);
+  drawTape(hx + hw - 34, hy + 2, 54, 18, 0.20);
+
+  // Draw the 3 interactive Hand Polaroids
+  for (let i = 0; i < CORK_LAYOUT.hands.length; i++) {
+    const slot = CORK_LAYOUT.hands[i];
+    const hObj = hands.find((x) => x.id === slot.id) || hands[i] || { id: slot.id, name: slot.name };
+    const isSel = hObj.id === activeHandId;
+    const cx = slot.x + slot.w * 0.5, cy = slot.y + slot.h * 0.5;
+    const pw = slot.w, ph = slot.h;
+    const pad = 11, winW = pw - pad * 2, winH = 136;
+
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(slot.rot);
+
+    // Selected golden halo behind Polaroid
+    if (isSel) {
+      g.shadowColor = "rgba(255,196,72,0.82)";
+      g.shadowBlur = 20;
+      g.fillStyle = "rgba(255,214,108,0.45)";
+      g.beginPath(); g.roundRect(-pw * 0.5 - 5, -ph * 0.5 - 5, pw + 10, ph + 10, 6); g.fill();
+    }
+
+    // Polaroid cast shadow & cream paper stock
+    g.shadowColor = "rgba(18,10,4,0.48)"; g.shadowBlur = 14; g.shadowOffsetX = 4; g.shadowOffsetY = 7;
+    g.fillStyle = isSel ? "#fffaf0" : "#efe6d4";
+    g.beginPath(); g.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 3); g.fill();
+    g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+
+    // Crisp Polaroid border (crimson-gold accent when active)
+    g.strokeStyle = isSel ? "#c63226" : "rgba(110,88,62,0.34)";
+    g.lineWidth = isSel ? 3.4 : 1.4;
+    g.strokeRect(-pw * 0.5 + 1.5, -ph * 0.5 + 1.5, pw - 3, ph - 3);
+
+    // Photo window backdrop
+    const wx = -pw * 0.5 + pad, wy = -ph * 0.5 + pad + 4;
+    const bgP = g.createLinearGradient(wx, wy, wx, wy + winH);
+    bgP.addColorStop(0, isSel ? "#506478" : "#5e646c");
+    bgP.addColorStop(1, isSel ? "#2c3a49" : "#3a3e44");
+    g.fillStyle = bgP;
+    g.fillRect(wx, wy, winW, winH);
+
+    // Subtle studio vignette inside photo window
+    const img = getHandImg(hObj);
+    if (img && img.width && img.height) {
+      g.save();
+      g.beginPath(); g.rect(wx, wy, winW, winH); g.clip();
+      const sc = Math.min(winW / (img.width * 0.52), winH / (img.height * 0.52)) * 0.94;
+      const dw = img.width * 0.52 * sc, dh = img.height * 0.52 * sc;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, wx + (winW - dw) * 0.5, wy + winH - dh - winH * 0.08, dw, dh);
+      g.restore();
+    } else {
+      // Clean stylized hand silhouette fallback if sprite hasn't loaded yet
+      const skinFill = hObj.id === "brown" ? "#8c5638" : hObj.id === "yellow" ? "#e8bd46" : "#e5b89a";
+      g.fillStyle = skinFill;
+      g.beginPath(); g.roundRect(wx + winW * 0.30, wy + winH * 0.34, winW * 0.40, winH * 0.48, 12); g.fill();
+    }
+    g.strokeStyle = "rgba(0,0,0,0.28)"; g.lineWidth = 1.5;
+    g.strokeRect(wx, wy, winW, winH);
+
+    // Polaroid bottom caption (centered horizontally & vertically in chin)
+    const chinY0 = wy + winH;
+    const chinH = (ph * 0.5) - chinY0;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "#1c1008";
+    const capTxt = hObj.name + " HAND";
+    fitText(capTxt, pw - 16, 20, (s) => "700 " + s.toFixed(1) + "px " + fPat);
+    g.fillText(capTxt, 0, chinY0 + (isSel ? chinH * 0.34 : chinH * 0.52));
+
+    if (isSel) {
+      // Unmistakable ACTIVE pill badge in lower chin
+      const bw2 = 104, bh2 = 25;
+      g.fillStyle = "#be281d";
+      g.beginPath(); g.roundRect(-bw2 * 0.5, chinY0 + chinH * 0.62 - bh2 * 0.5 + 2, bw2, bh2, 12); g.fill();
+      g.fillStyle = "#fff9ed";
+      g.font = "700 15px " + fElite;
+      g.fillText("★ ACTIVE", 0, chinY0 + chinH * 0.62 + 3);
+    }
+
+    g.restore();
+
+    // Pushpin at top center of each Polaroid (crimson for active, brass for unselected)
+    const pinX = cx + Math.sin(slot.rot) * (ph * 0.46);
+    const pinY = cy - Math.cos(slot.rot) * (ph * 0.46) + 2;
+    drawPin(pinX, pinY, isSel ? "#d42b22" : "#b88a38", isSel ? "#ff9e92" : "#ffe6a6", isSel ? 12 : 10);
+  }
+
+  // === 2. TOP-RIGHT SECTION: REPORT CARD (Live Typewriter Index Card) ===
+  const rc = CORK_LAYOUT.notes.card;
+  const rcCx = rc.x + rc.w * 0.5, rcCy = rc.y + rc.h * 0.5;
+  g.save();
+  g.translate(rcCx, rcCy);
+  g.rotate(rc.rot);
+  g.shadowColor = "rgba(18,10,4,0.46)"; g.shadowBlur = 16; g.shadowOffsetX = 5; g.shadowOffsetY = 8;
+  const rcBg = g.createLinearGradient(-rc.w * 0.5, -rc.h * 0.5, rc.w * 0.5, rc.h * 0.5);
+  rcBg.addColorStop(0, "#fbf5e6");
+  rcBg.addColorStop(1, "#ede1c6");
+  g.fillStyle = rcBg;
+  g.beginPath(); g.roundRect(-rc.w * 0.5, -rc.h * 0.5, rc.w, rc.h, 4); g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+
+  // Classic index card top crimson double-rule + pale blue horizontal lines
+  g.strokeStyle = "rgba(196,64,54,0.68)"; g.lineWidth = 2.2;
+  g.beginPath(); g.moveTo(-rc.w * 0.5 + 18, -rc.h * 0.5 + 62); g.lineTo(rc.w * 0.5 - 18, -rc.h * 0.5 + 62); g.stroke();
+  g.lineWidth = 1;
+  g.beginPath(); g.moveTo(-rc.w * 0.5 + 18, -rc.h * 0.5 + 67); g.lineTo(rc.w * 0.5 - 18, -rc.h * 0.5 + 67); g.stroke();
+  g.strokeStyle = "rgba(74,118,166,0.25)"; g.lineWidth = 1.2;
+  for (let ly = -rc.h * 0.5 + 106; ly < rc.h * 0.5 - 14; ly += 42) {
+    g.beginPath(); g.moveTo(-rc.w * 0.5 + 18, ly); g.lineTo(rc.w * 0.5 - 18, ly); g.stroke();
+  }
+  g.strokeStyle = "rgba(130,104,70,0.34)"; g.lineWidth = 1.5;
+  g.strokeRect(-rc.w * 0.5 + 1, -rc.h * 0.5 + 1, rc.w - 2, rc.h - 2);
+
+  // Header + Rank Title Stamp
+  g.textAlign = "left"; g.textBaseline = "middle";
+  g.fillStyle = "#26140a";
+  g.font = "700 28px " + fElite;
+  g.fillText("REPORT CARD", -rc.w * 0.5 + 24, -rc.h * 0.5 + 36);
+
+  // Crimson stamped title pill on top-right
+  const pillW = 136, pillH = 32, pillX = rc.w * 0.5 - pillW - 18, pillY = -rc.h * 0.5 + 19;
+  g.strokeStyle = "#9c1e15"; g.lineWidth = 2.8;
+  g.fillStyle = "rgba(184,46,36,0.14)";
+  g.beginPath(); g.roundRect(pillX, pillY, pillW, pillH, 5); g.fill(); g.stroke();
+  g.textAlign = "center"; g.fillStyle = "#8e1911";
+  fitText(String(title).toUpperCase(), pillW - 14, 18.5, (s) => "700 " + s.toFixed(1) + "px " + fElite);
+  g.fillText(String(title).toUpperCase(), pillX + pillW * 0.5, pillY + pillH * 0.5 + 1);
+
+  // Live stats rows
+  const rows = [
+    ["RANK", "RANK " + rank],
+    ["BOSSES BEATEN", String(bosses)],
+    ["CHECKPOINT", "LV " + checkpoint],
+    ["TOTAL WORTH", String(worthText).replace(/₩/g, "W")]
+  ];
+  let ry = -rc.h * 0.5 + 92;
+  for (const [k, v] of rows) {
+    g.textAlign = "left"; g.fillStyle = "#523826";
+    g.font = "700 20px " + fElite;
+    g.fillText(k, -rc.w * 0.5 + 24, ry);
+    g.textAlign = "right"; g.fillStyle = "#1b0e06";
+    g.font = "700 24px " + fElite;
+    g.fillText(v, rc.w * 0.5 - 24, ry);
+    ry += 42;
+  }
+
+  // Crisp bottom tap hint
+  g.textAlign = "center"; g.fillStyle = "#5c3f28";
+  g.font = "700 15.5px " + fPat;
+  g.fillText("TAP ANY CARD TO ZOOM IN", 0, rc.h * 0.5 - 16);
   g.restore();
 
-  // === 2. Center-Top: TO-DO Notepad Sheet ===
+  const rcPinX = rcCx, rcPinY = rc.y + 8;
+  drawPin(rcPinX, rcPinY, "#c82c24", "#ff9e90", 11.5);
+  drawTape(rc.x + rc.w - 30, rc.y + 12, 56, 18, 0.58);
+
+  // === 3. MIDDLE-LEFT SECTION: TASKS (Live Checklist Notepad) ===
+  const tk = CORK_LAYOUT.notes.tasks;
+  const tkCx = tk.x + tk.w * 0.5, tkCy = tk.y + tk.h * 0.5;
   g.save();
-  g.translate(495, 212);
-  g.rotate(0.032);
-  setPaperShadow(13, 5, 7);
-  g.fillStyle = "#f3efe4";
-  g.fillRect(-118, -142, 236, 272);
-  clearShadow();
-  paperFibre(-118, -142, 236, 272, 0.10);
-  // Gummed kraft top binding strip
-  g.fillStyle = "#7a5332";
-  g.fillRect(-118, -142, 236, 24);
-  g.fillStyle = "#28221c";
-  g.font = "bold 24px monospace";
+  g.translate(tkCx, tkCy);
+  g.rotate(tk.rot);
+  g.shadowColor = "rgba(18,10,4,0.44)"; g.shadowBlur = 15; g.shadowOffsetX = 4; g.shadowOffsetY = 7;
+  const tkBg = g.createLinearGradient(-tk.w * 0.5, -tk.h * 0.5, -tk.w * 0.5, tk.h * 0.5);
+  tkBg.addColorStop(0, "#fdf6dc");
+  tkBg.addColorStop(1, "#f2e5ba");
+  g.fillStyle = tkBg;
+  g.beginPath(); g.roundRect(-tk.w * 0.5, -tk.h * 0.5, tk.w, tk.h, 4); g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+
+  // Notepad header bar
+  g.fillStyle = "#325278";
+  g.beginPath(); g.roundRect(-tk.w * 0.5, -tk.h * 0.5, tk.w, 48, [4, 4, 0, 0]); g.fill();
   g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText("TO-DO", 0, -96);
-  g.strokeStyle = "#3d332a"; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(-88, -80); g.lineTo(88, -80); g.stroke();
-  const todos = [
-    [true,  "Feed cat"],
-    [true,  "Check mail"],
-    [false, "Fix squeak"],
-    [false, "Pay rent"],
-    [false, "Groceries"],
-  ];
-  g.textAlign = "left";
-  g.font = "18px monospace";
-  todos.forEach(([done, label], idx) => {
-    const ty = -52 + idx * 36;
-    g.strokeStyle = "#3a3128"; g.lineWidth = 2;
-    g.strokeRect(-96, ty - 10, 18, 18);
+  g.fillStyle = "#faf5e6";
+  g.font = "700 26px " + fKalam;
+  g.fillText("TASKS CHECKLIST", 0, -tk.h * 0.5 + 25);
+
+  // Ruled lines & 4 live tasks
+  g.strokeStyle = "rgba(80,114,154,0.22)"; g.lineWidth = 1.2;
+  for (let i = 0; i < 4; i++) {
+    const ly = -tk.h * 0.5 + 100 + i * 44;
+    g.beginPath(); g.moveTo(-tk.w * 0.5 + 22, ly); g.lineTo(tk.w * 0.5 - 22, ly); g.stroke();
+  }
+  tasks.slice(0, 4).forEach(([txt, done], idx) => {
+    const iy = -tk.h * 0.5 + 80 + idx * 44;
+    const bx0 = -tk.w * 0.5 + 28;
+    // Checkbox
+    g.strokeStyle = done ? "#26703d" : "#4a3828";
+    g.lineWidth = 2.4;
+    g.fillStyle = done ? "rgba(44,148,76,0.16)" : "rgba(255,255,255,0.55)";
+    g.beginPath(); g.roundRect(bx0, iy - 12, 24, 24, 4); g.fill(); g.stroke();
     if (done) {
-      g.strokeStyle = "#2f6b3c"; g.lineWidth = 3;
-      g.beginPath(); g.moveTo(-93, ty - 1); g.lineTo(-87, ty + 5); g.lineTo(-76, ty - 8); g.stroke();
+      g.strokeStyle = "#1f6e38"; g.lineWidth = 3.6; g.lineCap = "round"; g.lineJoin = "round";
+      g.beginPath(); g.moveTo(bx0 + 4, iy + 1); g.lineTo(bx0 + 10, iy + 8); g.lineTo(bx0 + 21, iy - 8); g.stroke();
     }
-    g.fillStyle = done ? "#6b6154" : "#251f19";
-    g.fillText(label, -68, ty);
+    g.textAlign = "left"; g.textBaseline = "middle";
+    g.fillStyle = done ? "#4e5d4f" : "#1c120a";
+    fitText(String(txt), tk.w - 86, 23, (s) => "700 " + s.toFixed(1) + "px " + fKalam);
+    g.fillText(String(txt), bx0 + 38, iy + 1);
+  });
+  g.strokeStyle = "rgba(120,96,60,0.34)"; g.lineWidth = 1.5;
+  g.strokeRect(-tk.w * 0.5 + 1, -tk.h * 0.5 + 1, tk.w - 2, tk.h - 2);
+  g.restore();
+  drawPin(tk.x + 26, tk.y + 22, "#2f64a8", "#9bc4f8", 9.5);
+  drawPin(tk.x + tk.w - 26, tk.y + 22, "#2f64a8", "#9bc4f8", 9.5);
+
+  // === 4. MIDDLE-CENTER: GOALS (Warm Canary Sticky Note) ===
+  const gl = CORK_LAYOUT.notes.goals;
+  const glCx = gl.x + gl.w * 0.5, glCy = gl.y + gl.h * 0.5;
+  g.save();
+  g.translate(glCx, glCy);
+  g.rotate(gl.rot);
+  g.shadowColor = "rgba(18,10,4,0.44)"; g.shadowBlur = 14; g.shadowOffsetX = 4; g.shadowOffsetY = 8;
+  const glBg = g.createLinearGradient(-gl.w * 0.5, -gl.h * 0.5, gl.w * 0.5, gl.h * 0.5);
+  glBg.addColorStop(0, "#ffe885");
+  glBg.addColorStop(1, "#f2ce58");
+  g.fillStyle = glBg;
+  g.beginPath(); g.roundRect(-gl.w * 0.5, -gl.h * 0.5, gl.w, gl.h, 3); g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+  // Sticky top glue strip tint
+  g.fillStyle = "rgba(196,154,32,0.22)";
+  g.fillRect(-gl.w * 0.5, -gl.h * 0.5, gl.w, 34);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#3a1e08";
+  g.font = "700 28px " + fKalam;
+  g.fillText("GOALS", 0, -gl.h * 0.5 + 48);
+  g.strokeStyle = "rgba(128,74,18,0.45)"; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(-gl.w * 0.36, -gl.h * 0.5 + 66); g.lineTo(gl.w * 0.36, -gl.h * 0.5 + 66); g.stroke();
+
+  goals.slice(0, 3).forEach((line, idx) => {
+    const gy = -gl.h * 0.5 + 106 + idx * 50;
+    g.fillStyle = "#261204";
+    fitText("• " + String(line), gl.w - 26, 21.5, (s) => "700 " + s.toFixed(1) + "px " + fKalam);
+    g.fillText("• " + String(line), 0, gy);
   });
   g.restore();
+  const glPinX = glCx, glPinY = gl.y + 12;
+  drawPin(glPinX, glPinY, "#cf3428", "#ff9e92", 10.5);
 
-  // === 3. Right-Upper: Vintage Polaroid Snapshot ("APT 3B") ===
-  const pinPhoto = { x: 812, y: 84 };
+  // === 5. MIDDLE-RIGHT: QUESTS (Mint Memo Card) ===
+  const qs = CORK_LAYOUT.notes.quests;
+  const qsCx = qs.x + qs.w * 0.5, qsCy = qs.y + qs.h * 0.5;
   g.save();
-  g.translate(815, 224);
-  g.rotate(-0.075);
-  setPaperShadow(16, 7, 10);
-  g.fillStyle = "#f2eee6";
-  g.fillRect(-118, -142, 236, 276);
-  clearShadow();
-  // Photo interior (warm dusk rooftop skyline)
-  const px = -100, py = -124, pw = 200, ph = 188;
-  const sky = g.createLinearGradient(px, py, px, py + ph);
-  sky.addColorStop(0, "#3d465c");
-  sky.addColorStop(0.55, "#b36c49");
-  sky.addColorStop(1, "#e2a96a");
-  g.fillStyle = sky;
-  g.fillRect(px, py, pw, ph);
-  // Warm setting sun disc
-  g.fillStyle = "rgba(255,228,170,0.82)";
-  g.beginPath(); g.arc(px + 132, py + 92, 22, 0, Math.PI * 2); g.fill();
-  // Rooftop & water-tower silhouette
-  g.fillStyle = "#231e24";
-  g.fillRect(px, py + 128, 56, 60);
-  g.fillRect(px + 48, py + 102, 44, 86);
-  g.fillRect(px + 88, py + 136, 52, 52);
-  g.fillRect(px + 136, py + 112, 64, 76);
-  // Tiny lit windows in buildings
-  g.fillStyle = "#f2cf7e";
-  for (const [wx, wy] of [[58,116],[72,116],[58,134],[150,126],[168,126],[168,144],[18,144]]) {
-    g.fillRect(px + wx, py + wy, 8, 11);
+  g.translate(qsCx, qsCy);
+  g.rotate(qs.rot);
+  g.shadowColor = "rgba(18,10,4,0.44)"; g.shadowBlur = 14; g.shadowOffsetX = 4; g.shadowOffsetY = 8;
+  const qsBg = g.createLinearGradient(-qs.w * 0.5, -qs.h * 0.5, qs.w * 0.5, qs.h * 0.5);
+  qsBg.addColorStop(0, "#e3f0e8");
+  qsBg.addColorStop(1, "#cde0d5");
+  g.fillStyle = qsBg;
+  g.beginPath(); g.roundRect(-qs.w * 0.5, -qs.h * 0.5, qs.w, qs.h, 3); g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+  g.strokeStyle = "rgba(48,96,74,0.34)"; g.lineWidth = 1.6;
+  g.strokeRect(-qs.w * 0.5 + 8, -qs.h * 0.5 + 8, qs.w - 16, qs.h - 16);
+
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#173428";
+  g.font = "700 28px " + fKalam;
+  g.fillText("QUESTS", 0, -qs.h * 0.5 + 48);
+  g.strokeStyle = "rgba(42,96,72,0.42)"; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(-qs.w * 0.34, -qs.h * 0.5 + 66); g.lineTo(qs.w * 0.34, -qs.h * 0.5 + 66); g.stroke();
+
+  g.fillStyle = "#1d382c";
+  g.font = "700 21px " + fKalam;
+  g.fillText("COMING SOON", 0, -6);
+  g.fillStyle = "#3b564a";
+  g.font = "700 18px " + fKalam;
+  g.fillText("NO QUESTS YET", 0, 28);
+
+  // Subtle STANDBY rubber stamp
+  g.save();
+  g.translate(0, 74);
+  g.rotate(-0.08);
+  g.strokeStyle = "rgba(42,98,74,0.72)"; g.lineWidth = 2.2;
+  g.strokeRect(-58, -15, 116, 30);
+  g.fillStyle = "rgba(42,98,74,0.82)";
+  g.font = "700 15px " + fElite;
+  g.fillText("STANDBY", 0, 1);
+  g.restore();
+  g.restore();
+  drawPin(qsCx, qs.y + 12, "#2f8a5b", "#9ef0c2", 10.5);
+
+  // === 6. SUBTLE DRAPED RED TWINE (Top Banner Tacks -> Side Framing, Zero Text Overlap!) ===
+  g.save();
+  g.lineCap = "round";
+  const twL = [bx + 18, by + bh * 0.5], twR = [bx + bw - 18, by + bh * 0.5];
+  g.strokeStyle = "rgba(24,11,5,0.32)"; g.lineWidth = 4.0;
+  g.beginPath(); g.moveTo(46, 54); g.quadraticCurveTo(150, 80, twL[0], twL[1] + 4); g.stroke();
+  g.beginPath(); g.moveTo(twR[0], twR[1] + 4); g.quadraticCurveTo(874, 80, 978, 54); g.stroke();
+  g.strokeStyle = "#b82a22"; g.lineWidth = 2.6;
+  g.beginPath(); g.moveTo(44, 50); g.quadraticCurveTo(150, 76, twL[0], twL[1]); g.stroke();
+  g.beginPath(); g.moveTo(twR[0], twR[1]); g.quadraticCurveTo(874, 76, 976, 50); g.stroke();
+  g.restore();
+  drawPin(44, 50, "#c82c24", "#ff9e90", 8.5);
+  drawPin(976, 50, "#c82c24", "#ff9e90", 8.5);
+
+  // === 7. BOTTOM STRIP: PERKS ENAMEL PIN BAR (6 Interactive Slots!) ===
+  g.save();
+  const px0 = 40, py0 = 728, pw0 = 944, ph0 = 136;
+  g.shadowColor = "rgba(18,10,4,0.48)"; g.shadowBlur = 14; g.shadowOffsetX = 3; g.shadowOffsetY = 6;
+  const barBg = g.createLinearGradient(px0, py0, px0, py0 + ph0);
+  barBg.addColorStop(0, "#332216");
+  barBg.addColorStop(1, "#22150d");
+  g.fillStyle = barBg;
+  g.beginPath(); g.roundRect(px0, py0, pw0, ph0, 10); g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+
+  // Stitched warm tan border
+  g.strokeStyle = "rgba(210,168,106,0.45)";
+  g.lineWidth = 2;
+  g.setLineDash([7, 5]);
+  g.beginPath(); g.roundRect(px0 + 8, py0 + 8, pw0 - 16, ph0 - 16, 6); g.stroke();
+  g.setLineDash([]);
+
+  // Left brass PERKS nameplate
+  const npX = px0 + 26, npY = py0 + 30, npW = 186, npH = 76;
+  const npG = g.createLinearGradient(npX, npY, npX, npY + npH);
+  npG.addColorStop(0, "#d7ad5c");
+  npG.addColorStop(0.5, "#b68838");
+  npG.addColorStop(1, "#8e6624");
+  g.fillStyle = npG;
+  g.beginPath(); g.roundRect(npX, npY, npW, npH, 6); g.fill();
+  g.strokeStyle = "#f7dc9b"; g.lineWidth = 1.8;
+  g.strokeRect(npX + 3, npY + 3, npW - 6, npH - 6);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#221409";
+  g.font = "700 29px " + fElite;
+  g.fillText("PERKS", npX + npW * 0.5, npY + 30);
+  g.font = "700 15.5px " + fPat;
+  g.fillText("TAP SLOT FOR INFO", npX + npW * 0.5, npY + 57);
+
+  // 6 circular enamel/brass Perk Badges
+  for (const pk of CORK_LAYOUT.perks) {
+    const { cx, cy, r, i } = pk;
+    g.save();
+    // Drop shadow
+    g.fillStyle = "rgba(0,0,0,0.42)";
+    g.beginPath(); g.arc(cx + 2, cy + 4, r, 0, Math.PI * 2); g.fill();
+    // Outer brass bezel
+    const bzg = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    bzg.addColorStop(0, "#e6c37a");
+    bzg.addColorStop(0.5, "#a77b34");
+    bzg.addColorStop(1, "#6b4a1a");
+    g.fillStyle = bzg;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    // Recessed dark enamel center
+    const eng = g.createRadialGradient(cx - 8, cy - 10, 4, cx, cy, r - 6);
+    eng.addColorStop(0, "#3d4654");
+    eng.addColorStop(1, "#1e242e");
+    g.fillStyle = eng;
+    g.beginPath(); g.arc(cx, cy, r - 6, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(255,228,162,0.45)"; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(cx, cy, r - 9, 0, Math.PI * 2); g.stroke();
+    // Centered Perk slot number
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "#f4e6c6";
+    g.font = "700 30px " + fElite;
+    g.fillText(String(i + 1), cx, cy - 4);
+    // Crisp LOCKED label
+    g.fillStyle = "#e8cb8e";
+    g.font = "700 12.5px " + fPat;
+    g.fillText("LOCKED", cx, cy + 21);
+    g.restore();
   }
-  // Pass 17: photo realism — corner vignette, diagonal glossy sheen, thin photo edge
-  const pv = g.createRadialGradient(px + pw / 2, py + ph / 2, ph * 0.30, px + pw / 2, py + ph / 2, pw * 0.72);
-  pv.addColorStop(0, "rgba(0,0,0,0)"); pv.addColorStop(1, "rgba(10,6,12,0.42)");
-  g.fillStyle = pv; g.fillRect(px, py, pw, ph);
-  const ps = g.createLinearGradient(px, py, px + pw, py + ph);
-  ps.addColorStop(0, "rgba(255,255,255,0.16)"); ps.addColorStop(0.38, "rgba(255,255,255,0.03)");
-  ps.addColorStop(0.55, "rgba(255,255,255,0)"); ps.addColorStop(1, "rgba(255,255,255,0.05)");
-  g.fillStyle = ps; g.fillRect(px, py, pw, ph);
-  g.strokeStyle = "rgba(40,32,28,0.55)"; g.lineWidth = 1.4; g.strokeRect(px + 0.7, py + 0.7, pw - 1.4, ph - 1.4);
-  g.strokeStyle = "rgba(180,170,155,0.7)"; g.lineWidth = 1.2; g.strokeRect(-117, -141, 234, 274);
-  // Polaroid bottom caption
-  g.fillStyle = "#2e2823";
-  g.font = "italic bold 22px serif";
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText("APT 3B", 0, 98);
   g.restore();
-
-  // === 4. Bottom-Left: Warm Yellow Sticky Note (with curled corner) ===
-  g.save();
-  g.translate(182, 514);
-  g.rotate(0.065);
-  // Curled corner shadow
-  setPaperShadow(12, 6, 8);
-  g.fillStyle = "#f0d466";
-  g.beginPath();
-  g.moveTo(-92, -88); g.lineTo(92, -88); g.lineTo(92, 72);
-  g.quadraticCurveTo(72, 86, 56, 88); g.lineTo(-92, 88); g.closePath();
-  g.fill();
-  clearShadow();
-  // Subtle top adhesive tint + corner curl highlight
-  g.fillStyle = "rgba(186,148,30,0.16)";
-  g.fillRect(-92, -88, 184, 24);
-  g.fillStyle = "#d9ba4c";
-  g.beginPath(); g.moveTo(56, 88); g.lineTo(74, 68); g.lineTo(92, 72); g.closePath(); g.fill();
-  g.fillStyle = "#312714";
-  g.font = "bold 22px monospace";
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText("BUY CAT", 0, -14);
-  g.fillText("FOOD!!", 0, 18);
-  g.font = "16px monospace";
-  g.fillText("(tuna)", 0, 50);
-  g.restore();
-
-  // === 5. Center-Bottom: Pale Mint Sticky Note ===
-  g.save();
-  g.translate(468, 524);
-  g.rotate(-0.052);
-  setPaperShadow(11, 5, 7);
-  g.fillStyle = "#c8e0c9";
-  g.fillRect(-94, -84, 188, 168);
-  clearShadow();
-  paperFibre(-94, -84, 188, 168, 0.10);
-  g.fillStyle = "rgba(92,136,96,0.16)";
-  g.fillRect(-94, -84, 188, 22);
-  g.fillStyle = "#223324";
-  g.font = "bold 20px monospace";
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText("SPARE KEY", 0, -16);
-  g.fillText("UNDER MAT", 0, 14);
-  g.font = "15px monospace";
-  g.fillStyle = "#3c543f";
-  g.fillText("don't lose it", 0, 46);
-  g.restore();
-
-  // === 6. Right-Lower: Business Card + Pinned Grocery Receipt ===
-  // Business card tucked behind-left
-  g.save();
-  g.translate(694, 492);
-  g.rotate(-0.09);
-  setPaperShadow(9, 4, 6);
-  g.fillStyle = "#e8dfd0";
-  g.fillRect(-68, -42, 136, 84);
-  clearShadow();
-  g.strokeStyle = "#5c4230"; g.lineWidth = 2.5;
-  g.strokeRect(-60, -34, 120, 68);
-  g.fillStyle = "#3a281c";
-  g.font = "bold 15px serif";
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText("AL'S REPAIR", 0, -10);
-  g.font = "13px monospace";
-  g.fillText("555-0148", 0, 14);
-  g.restore();
-
-  // Thermal grocery receipt
-  g.save();
-  g.translate(838, 520);
-  g.rotate(0.055);
-  setPaperShadow(11, 5, 7);
-  g.fillStyle = "#edeae2";
-  g.fillRect(-62, -112, 124, 224);
-  clearShadow();
-  paperFibre(-62, -112, 124, 224, 0.08);
-  // Faint receipt lines
-  g.fillStyle = "#48443e";
-  g.font = "bold 15px monospace";
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText("CORNER MART", 0, -82);
-  g.font = "13px monospace";
-  g.textAlign = "left";
-  g.fillText("MILK     3.49", -50, -48);
-  g.fillText("BREAD    2.89", -50, -24);
-  g.fillText("TUNA x3  5.97", -50, 0);
-  g.fillText("TAX      2.47", -50, 24);
-  g.strokeStyle = "#6e6860"; g.lineWidth = 1.5;
-  g.beginPath(); g.moveTo(-50, 44); g.lineTo(50, 44); g.stroke();
-  g.font = "bold 15px monospace";
-  g.fillText("TOT    14.82", -50, 68);
-  g.restore();
-
-  // === 7. Subtle Draped Red Twine Connecting Bills Pin -> Polaroid Pin ===
-  g.save();
-  // Twine shadow on cork/notes
-  g.strokeStyle = "rgba(25,12,6,0.34)";
-  g.lineWidth = 4.2;
-  g.beginPath();
-  g.moveTo(pinBills.x + 5, pinBills.y + 8);
-  g.quadraticCurveTo(498, 114, pinPhoto.x + 5, pinPhoto.y + 8);
-  g.stroke();
-  // Red twine cord
-  g.strokeStyle = "#9c251f";
-  g.lineWidth = 3.2;
-  g.beginPath();
-  g.moveTo(pinBills.x, pinBills.y);
-  g.quadraticCurveTo(495, 106, pinPhoto.x, pinPhoto.y);
-  g.stroke();
-  g.restore();
-
-  // === 8. Colored 3D-Shaded Pushpins ===
-  drawPushpin(pinBills.x, pinBills.y, "#d63229", "#781510");  // Red (Bills)
-  drawPushpin(496, 86, "#d9b14a", "#785a16");                  // Brass (To-Do)
-  drawPushpin(pinPhoto.x, pinPhoto.y, "#d63229", "#781510");   // Red (Polaroid)
-  drawPushpin(188, 442, "#3973b8", "#183963");                 // Blue (Yellow sticky)
-  drawPushpin(464, 456, "#e3bc3b", "#826612");                 // Yellow (Mint sticky)
-  drawPushpin(696, 462, "#c99e42", "#6b4f15");                 // Brass (Card)
-  drawPushpin(842, 424, "#3973b8", "#183963");                 // Blue (Receipt)
-
-  // === 9. Inner Frame Recess Ambient-Occlusion Shadow ===
-  const edgeW = 46; // Pass 17: deeper recessed vignette
-  const gTop = g.createLinearGradient(0, 0, 0, edgeW);
-  gTop.addColorStop(0, "rgba(22,12,5,0.58)"); gTop.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = gTop; g.fillRect(0, 0, W, edgeW);
-  const gBot = g.createLinearGradient(0, H, 0, H - edgeW);
-  gBot.addColorStop(0, "rgba(22,12,5,0.42)"); gBot.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = gBot; g.fillRect(0, H - edgeW, W, edgeW);
-  const gL = g.createLinearGradient(0, 0, edgeW, 0);
-  gL.addColorStop(0, "rgba(22,12,5,0.50)"); gL.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = gL; g.fillRect(0, 0, edgeW, H);
-  const gR = g.createLinearGradient(W, 0, W - edgeW, 0);
-  gR.addColorStop(0, "rgba(22,12,5,0.45)"); gR.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = gR; g.fillRect(W - edgeW, 0, edgeW, H);
+  drawPin(px0 + 18, py0 + 16, "#c99638", "#ffe7a3", 8);
+  drawPin(px0 + pw0 - 18, py0 + 16, "#c99638", "#ffe7a3", 8);
 
   return cv;
 }
@@ -10543,6 +10778,31 @@ function buildStaticScene() {
     addMiterBar(oTR, oTL, iTL, iTR); // Top miter bar
     addMiterBar(oTL, oBL, iBL, iTL); // Left miter bar
     addMiterBar(oBR, oTR, iTR, iBR); // Right miter bar
+
+    // 4. Brushed-brass L-shaped corner brackets & rivets at all 4 miter corners
+    const brassCol = [0.78, 0.62, 0.30, 0];
+    const brkOff = fOff + 0.004;
+    const armU = 0.078 / wallLen, armY = 0.078, thU = 0.022 / wallLen, thY = 0.022;
+    const addCornerBracket = (cu, cy, su, sy) => {
+      // Horizontal arm
+      const uA = cu, uB = cu + su * armU, yA = cy, yB = cy + sy * thY;
+      const p0 = brPt(Math.min(uA, uB), Math.min(yA, yB), brkOff);
+      const p1 = brPt(Math.max(uA, uB), Math.min(yA, yB), brkOff);
+      const p2 = brPt(Math.max(uA, uB), Math.max(yA, yB), brkOff);
+      const p3 = brPt(Math.min(uA, uB), Math.max(yA, yB), brkOff);
+      m.addQuad(p0, p1, p2, p3, [0,0],[1,0],[1,1],[0,1], 5, brassCol, nBR);
+      // Vertical arm
+      const vuA = cu, vuB = cu + su * thU, vyA = cy, vyB = cy + sy * armY;
+      const q0 = brPt(Math.min(vuA, vuB), Math.min(vyA, vyB), brkOff);
+      const q1 = brPt(Math.max(vuA, vuB), Math.min(vyA, vyB), brkOff);
+      const q2 = brPt(Math.max(vuA, vuB), Math.max(vyA, vyB), brkOff);
+      const q3 = brPt(Math.min(vuA, vuB), Math.max(vyA, vyB), brkOff);
+      m.addQuad(q0, q1, q2, q3, [0,0],[1,0],[1,1],[0,1], 5, brassCol, nBR);
+    };
+    addCornerBracket(u0, yBot,  1,  1);
+    addCornerBracket(u1, yBot, -1,  1);
+    addCornerBracket(u0, yTop,  1, -1);
+    addCornerBracket(u1, yTop, -1, -1);
   }
 
   // --- 15. Wooden Desk + Glowing Retro CRT Monitor + Keyboard + PC Tower ---
@@ -11234,6 +11494,7 @@ function buildCatMesh(cat, now) {
 window.REAL_APT_SCENE = {
   makePaintingCanvas,
   makeCorkboardCanvas,
+  CORK_LAYOUT,
   makePropsAtlas,
   makeDoorCanvas,
   makePlayPlaqueCanvas,
@@ -11729,7 +11990,23 @@ function updateCalendarTexture(cv) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
 
-window.REAL_APT_GL = { render, updateCalendarTexture, isReady: () => ready,
+function updateCorkboardTexture(cv) {
+  if (!cv || !ready || !gl) return;
+  if (!texCorkboard) {
+    texCorkboard = createCanvasTex(cv);
+    return;
+  }
+  gl.bindTexture(gl.TEXTURE_2D, texCorkboard);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  applyAniso();
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+
+window.REAL_APT_GL = { render, updateCalendarTexture, updateCorkboardTexture, isReady: () => ready,
   size: () => ({ w: RW, h: RH, scale: resScale, avgMs: +perfAvg.toFixed(2), steps: perfSteps }),
   markDirty };
 })();
@@ -14378,7 +14655,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   // Pass 17: weather seen through the 3D window glass — rain streaks + pane droplets / drifting snow + frost haze
   if (glCanvas && (rainMix > 0.5 || snowMix > 0.5)) drawWindowWeather(now, ti, rainMix, snowMix);
 
-  // Pass 17: crisp native-DPI corkboard composite while zoomed into the corkboard
+  // Pass 22: keep 3D wall corkboard synced + crisp native-DPI interactive composite while zoomed
+  ensureCorkboardTexture(false);
   if (glCanvas) drawSharpCorkboard(ti, lightMix);
 
   // Pass 10: crisp native-DPI calendar composite while zoomed into the calendar
@@ -14394,7 +14672,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     calHits = computeCalendarHits();
     stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
   } else if (view === "corkboard" && !camAnim) {
-    stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
+    if (!corkNoteZoom) stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
   } else if (view === "room" && !camAnim) {
     const lbl = solarAnim ? "CYCLING" : (ti.isNight ? "TO DAY" : "TO NIGHT");
     sunCycleRect = drawCenteredButton(LW - 76, 10, 68, 22, lbl, true);
@@ -14466,7 +14744,11 @@ function onPointerDown(ev, p) {
     return false;
   }
   if (view === "calendar") return false;
-  if (view === "corkboard") return false;
+  if (view === "corkboard") {
+    if (!corkNoteZoom && stepBackRect && hitRect(stepBackRect, p)) return false;
+    corkBoardPress = { id: ev.pointerId, x: p.x, y: p.y };
+    return true;
+  }
   if (!camAnim && hitCat(p)) {
     const fs = catFootScreen();
     const wasAir = cat.st === "air" || cat.air;
@@ -14557,6 +14839,16 @@ function onPointerMove(ev, p) {
 function onPointerUp(ev) {
   if (winLookDrag && winLookDrag.id === ev.pointerId) {
     winLookDrag = null;
+    corkNoteZoom = null;
+    corkToast = null;
+    corkBoardPress = null;
+    try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
+    return true;
+  }
+  if (corkBoardPress && corkBoardPress.id === ev.pointerId) {
+    const bp = corkBoardPress;
+    corkBoardPress = null;
+    handleCorkboardTap(bp);
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;
   }
@@ -14920,6 +15212,9 @@ function zoomCalendar() {
 // ---------- Pass 17: corkboard zoom (tap the corkboard on the back-right chamfer wall) ----------
 function zoomCorkboard() {
   if (view === "room" && !camAnim) {
+    corkNoteZoom = null;
+    corkToast = null;
+    ensureCorkboardTexture(true);
     sndTink(0.5);
     startCam(CORK_CAM, "corkboard");
     return true;
@@ -15829,8 +16124,8 @@ function calStateSig() {
 
 
 
-// ---------- Pass 17: corkboard geometry on the back-right 45-deg chamfer wall ----------
-const CORK = { u0: 0.14, u1: 0.86, yBot: 1.24, yTop: 2.08 };
+// ---------- Pass 22: Showcase Interactive Corkboard (back-right 45-deg chamfer wall) ----------
+const CORK = { u0: 0.14, u1: 0.86, yBot: 1.10, yTop: 2.18 };
 const CORK_N = [-Math.SQRT1_2, 0, -Math.SQRT1_2];
 function brPt(u, y, off) {
   return [XB + (XW - XB) * u + CORK_N[0] * (off || 0), y, ZB + (ZCH - ZB) * u + CORK_N[2] * (off || 0)];
@@ -15838,15 +16133,90 @@ function brPt(u, y, off) {
 const CORK_MID_U = (CORK.u0 + CORK.u1) * 0.5;
 const CORK_CX = XB + (XW - XB) * CORK_MID_U + CORK_N[0] * 0.02;
 const CORK_CZ = ZB + (ZCH - ZB) * CORK_MID_U + CORK_N[2] * 0.02;
-const CORK_CAM = { x: CORK_CX + CORK_N[0] * 0.78, y: (CORK.yBot + CORK.yTop) * 0.5 + 0.02, z: CORK_CZ + CORK_N[2] * 0.78, yaw: Math.PI / 4, pitch: 0 };
+const CORK_CAM = { x: CORK_CX + CORK_N[0] * 0.89, y: (CORK.yBot + CORK.yTop) * 0.5 - 0.03, z: CORK_CZ + CORK_N[2] * 0.89, yaw: Math.PI / 4, pitch: 0 };
 let corkTap = null;
+let corkNoteZoom = null;
+let corkToast = null;
+let corkBoardPress = null;
 function hitCorkboard(p) {
-  const sp = screenPoly([brPt(CORK.u0, CORK.yBot, 0.036), brPt(CORK.u1, CORK.yBot, 0.036), brPt(CORK.u1, CORK.yTop, 0.036), brPt(CORK.u0, CORK.yTop, 0.036)]);
+  const sp = screenPoly([brPt(CORK.u0, CORK.yBot, 0.038), brPt(CORK.u1, CORK.yBot, 0.038), brPt(CORK.u1, CORK.yTop, 0.038), brPt(CORK.u0, CORK.yTop, 0.038)]);
   return !!(sp && pointInPoly(p.x, p.y, sp));
 }
 
-// ---------- Pass 17: crisp native-DPI corkboard composite while zoomed into the corkboard ----------
-let corkTexCv = null, corkSharpCv = null;
+// Live game-state bridge for the corkboard (100% parity with legacy profile corkboard)
+function getCorkboardLiveState() {
+  let hands = [{ id: "light", name: "LIGHT" }, { id: "brown", name: "BROWN" }, { id: "yellow", name: "YELLOW" }];
+  let activeHandId = "light";
+  let rank = 0, title = "ROOKIE", bosses = 0, checkpoint = 1, worthText = "W0";
+  let goals = ["BEAT LEVEL 1", "BOSS AT LEVEL 10", "RANK 1 NEXT"];
+  let tasks = [["BEAT LEVEL 1", false], ["COLLECT A CARD", false], ["BEAT A BOSS", false], ["SAVE 100 WORTH", false]];
+  let getHandImg = () => null;
+  let loadedHands = 0;
+  try { if (typeof Oo !== "undefined" && Array.isArray(Oo) && Oo.length) hands = Oo; } catch (_) {}
+  try { if (typeof xl !== "undefined" && xl) activeHandId = xl; } catch (_) {}
+  try { if (typeof Vn !== "undefined") { rank = Vn | 0; bosses = Vn | 0; } } catch (_) {}
+  try { if (typeof wc === "function") title = String(wc() || "ROOKIE"); } catch (_) {}
+  try { if (typeof Ke !== "undefined") checkpoint = (Ke | 0) + 1; } catch (_) {}
+  try { if (typeof ht !== "undefined" && typeof vn === "function") worthText = String(vn(ht)).replace(/₩/g, "W"); } catch (_) {}
+  try { if (typeof v8 === "function") goals = v8(); } catch (_) {}
+  try { if (typeof w8 === "function") tasks = w8(); } catch (_) {}
+  try {
+    if (typeof yb === "function") {
+      getHandImg = (h) => {
+        try {
+          // Ensure recolored ramp cache H0 is warmed if B0 hasn't been called for this skin yet
+          if (h && h.ramp && typeof H0 !== "undefined" && !H0[h.id] && typeof nk === "function" && typeof j !== "undefined" && j && j.hand_held) {
+            const base = (typeof Ga !== "undefined" && Ga && Ga.hand_held) ? Ga.hand_held : j.hand_held;
+            if (base && base.width) {
+              H0[h.id] = H0[h.id] || {};
+              H0[h.id].hand_held = nk(base, h.ramp);
+            }
+          }
+          const im = yb(h);
+          return (im && im.width && im.height) ? im : null;
+        } catch (_) { return null; }
+      };
+      for (const h of hands) {
+        const im = getHandImg(h);
+        if (im && im.width) loadedHands++;
+      }
+    }
+  } catch (_) {}
+  const sig = activeHandId + "|" + rank + "|" + title + "|" + checkpoint + "|" + worthText + "|" + loadedHands + "|" + tasks.map((t) => (t[1] ? "1" : "0")).join("") + "|" + goals.join(",");
+  return { hands, activeHandId, rank, title, bosses, checkpoint, worthText, goals, tasks, getHandImg, sig };
+}
+
+let corkTexCv = null, corkSharpCv = null, lastCorkSig = "";
+function ensureCorkboardTexture(force) {
+  const S0 = window.REAL_APT_SCENE;
+  if (!S0 || !S0.makeCorkboardCanvas) return null;
+  const st = getCorkboardLiveState();
+  if (!force && corkTexCv && st.sig === lastCorkSig) return corkTexCv;
+  corkTexCv = S0.makeCorkboardCanvas(st);
+  lastCorkSig = st.sig;
+  if (window.REAL_APT_GL && window.REAL_APT_GL.updateCorkboardTexture) {
+    window.REAL_APT_GL.updateCorkboardTexture(corkTexCv);
+  }
+  return corkTexCv;
+}
+
+function selectCorkHand(id) {
+  const st = getCorkboardLiveState();
+  const h = st.hands.find((x) => x.id === id);
+  if (!h) return false;
+  try {
+    if (typeof B0 === "function") B0(id);
+  } catch (err) { console.error("cork B0", err); }
+  try {
+    if (typeof nd === "function") nd("cardPlace", "coin");
+    else sndTink(0.65);
+  } catch (_) { sndTink(0.65); }
+  try { if (typeof R !== "undefined" && R) (R.menu = R.menu || []).push("cork>hand:" + id); } catch (_) {}
+  corkToast = { txt: "HAND: " + h.name, t0: performance.now() };
+  ensureCorkboardTexture(true);
+  return true;
+}
+
 function corkQuad(off) {
   const fw = 0.044, wallLen = Math.hypot(XW - XB, ZCH - ZB), du = fw / wallLen;
   const ua = CORK.u0 + du, ub = CORK.u1 - du, ya = CORK.yBot + fw, yb = CORK.yTop - fw;
@@ -15860,31 +16230,105 @@ function corkQuad(off) {
   }
   return out;
 }
+
+function corkBoardToScreenRect(rx, ry, rw, rh) {
+  const Q = corkQuad(0.0145);
+  const S0 = window.REAL_APT_SCENE;
+  if (!Q || !S0 || !S0.CORK_LAYOUT) return null;
+  const L0 = S0.CORK_LAYOUT;
+  const u0 = rx / L0.W, u1 = (rx + rw) / L0.W;
+  const v0 = ry / L0.H, v1 = (ry + rh) / L0.H;
+  const x0 = Q[0][0] + (Q[1][0] - Q[0][0]) * u0;
+  const x1 = Q[0][0] + (Q[1][0] - Q[0][0]) * u1;
+  const y0 = Q[0][1] + (Q[2][1] - Q[0][1]) * v0;
+  const y1 = Q[0][1] + (Q[2][1] - Q[0][1]) * v1;
+  return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+}
+
+function getCorkboardHits() {
+  updateProj();
+  const Q = corkQuad(0.0145);
+  const S0 = window.REAL_APT_SCENE;
+  if (!Q || !S0 || !S0.CORK_LAYOUT) return null;
+  const L0 = S0.CORK_LAYOUT;
+  const hands = L0.hands.map((h) => ({ id: h.id, name: h.name, rect: corkBoardToScreenRect(h.x, h.y, h.w, h.h) }));
+  const notes = {};
+  for (const k in L0.notes) {
+    const n = L0.notes[k];
+    notes[k] = { id: n.id, label: n.label, rect: corkBoardToScreenRect(n.x, n.y, n.w, n.h) };
+  }
+  const perks = L0.perks.map((pk) => ({ i: pk.i, rect: corkBoardToScreenRect(pk.cx - pk.r, pk.cy - pk.r, pk.r * 2, pk.r * 2) }));
+  return { quad: Q, hands, notes, perks, stepBack: stepBackRect ? { ...stepBackRect } : null };
+}
+
+function handleCorkboardTap(p) {
+  if (view !== "corkboard" || camAnim) return false;
+  if (corkNoteZoom) {
+    corkNoteZoom = null;
+    try { if (typeof nd === "function") nd("cardPlace"); else sndTink(0.45); } catch (_) { sndTink(0.45); }
+    return true;
+  }
+  updateProj();
+  const Q = corkQuad(0.0145);
+  const S0 = window.REAL_APT_SCENE;
+  if (!Q || !S0 || !S0.CORK_LAYOUT) return false;
+  if (!pointInPoly(p.x, p.y, Q)) return false;
+  const L0 = S0.CORK_LAYOUT;
+  const u = (p.x - Q[0][0]) / Math.max(1e-4, Q[1][0] - Q[0][0]);
+  const v = (p.y - Q[0][1]) / Math.max(1e-4, Q[2][1] - Q[0][1]);
+  const cx = u * L0.W, cy = v * L0.H;
+
+  // 1. Hand selection Polaroids (1-tap equip!)
+  for (const h of L0.hands) {
+    if (cx >= h.x - 6 && cx <= h.x + h.w + 6 && cy >= h.y - 8 && cy <= h.y + h.h + 6) {
+      return selectCorkHand(h.id);
+    }
+  }
+  // 2. Perk slots 1..6
+  for (const pk of L0.perks) {
+    if (Math.hypot(cx - pk.cx, cy - pk.cy) <= pk.r + 10) {
+      corkToast = { txt: "PERK SLOT " + (pk.i + 1) + ": LOCKED - PERKS COMING SOON", t0: performance.now() };
+      sndTink(0.5);
+      return true;
+    }
+  }
+  // 3. Inspectable notes (Report Card, Tasks, Goals, Quests)
+  for (const k in L0.notes) {
+    const n = L0.notes[k];
+    if (cx >= n.x && cx <= n.x + n.w && cy >= n.y && cy <= n.y + n.h) {
+      corkNoteZoom = { id: n.id, label: n.label, rect: n, t0: performance.now() };
+      corkToast = null;
+      try { if (typeof nd === "function") nd("cardPick"); else sndTink(0.55); } catch (_) { sndTink(0.55); }
+      return true;
+    }
+  }
+  return false;
+}
+
 function drawSharpCorkboard(ti, lightMix) {
   if (view !== "corkboard" || camAnim) return;
-  const S0 = window.REAL_APT_SCENE;
-  if (!S0 || !S0.makeCorkboardCanvas) return;
-  if (!corkTexCv) corkTexCv = S0.makeCorkboardCanvas();
+  const cv = ensureCorkboardTexture(false);
+  if (!cv) return;
   updateProj();
   const Q = corkQuad(0.0145);
   if (!Q) return;
   const m = ctx.getTransform();
   const devScale = Math.max(0.5, Math.hypot(m.a, m.b) || 1);
   const qw = Math.hypot(Q[1][0] - Q[0][0], Q[1][1] - Q[0][1]);
-  const k = Math.min(1, Math.max(0.25, (qw * devScale) / corkTexCv.width * 1.02));
-  const SW = Math.max(2, Math.round(corkTexCv.width * k)), SH = Math.max(2, Math.round(corkTexCv.height * k));
+  const k = Math.min(1, Math.max(0.25, (qw * devScale) / cv.width * 1.06));
+  const SW = Math.max(2, Math.round(cv.width * k)), SH = Math.max(2, Math.round(cv.height * k));
   if (!corkSharpCv) corkSharpCv = document.createElement("canvas");
   if (corkSharpCv.width !== SW || corkSharpCv.height !== SH) { corkSharpCv.width = SW; corkSharpCv.height = SH; }
   const sg = corkSharpCv.getContext("2d");
   sg.setTransform(1, 0, 0, 1, 0, 0);
   sg.imageSmoothingEnabled = true; sg.imageSmoothingQuality = "high";
   sg.clearRect(0, 0, SW, SH);
-  sg.drawImage(corkTexCv, 0, 0, SW, SH);
-  // lighting tint matching live room light (same model as the calendar composite)
+  sg.drawImage(cv, 0, 0, SW, SH);
+  // Crisp readable lighting tint (slightly brighter minimum floor so zoomed text stays effortlessly legible even at night)
   const day = clamp(ti.dayMix, 0, 1), dusk = clamp(ti.duskMix || 0, 0, 1), lit = clamp(lightMix, 0, 1);
-  let tr = lerp(0.80, 1.0, day), tg = lerp(0.72, 0.985, day), tb = lerp(0.62, 0.955, day);
-  tr = lerp(tr, 1.0, dusk * 0.5); tg = lerp(tg, 0.90, dusk * 0.5); tb = lerp(tb, 0.80, dusk * 0.5);
-  const dim = lerp(0.46, 1.0, lit);
+  let tr = lerp(0.84, 1.0, day), tg = lerp(0.78, 0.99, day), tb = lerp(0.70, 0.97, day);
+  tr = lerp(tr, 1.0, dusk * 0.45); tg = lerp(tg, 0.92, dusk * 0.45); tb = lerp(tb, 0.84, dusk * 0.45);
+  const dim = lerp(0.62, 1.0, lit);
   tr *= dim; tg *= dim; tb *= dim;
   sg.save();
   sg.globalCompositeOperation = "multiply";
@@ -15894,6 +16338,78 @@ function drawSharpCorkboard(ti, lightMix) {
   const Sq = [[0, 0], [SW, 0], [SW, SH], [0, SH]];
   calTri(corkSharpCv, [Sq[0], Sq[1], Sq[2]], [Q[0], Q[1], Q[2]]);
   calTri(corkSharpCv, [Sq[0], Sq[2], Sq[3]], [Q[0], Q[2], Q[3]]);
+
+  // Draw close-up note zoom overlay if active
+  if (corkNoteZoom && corkTexCv) {
+    const S0 = window.REAL_APT_SCENE;
+    const L0 = S0 && S0.CORK_LAYOUT;
+    const nr = corkNoteZoom.rect;
+    if (L0 && nr) {
+      const p = clamp((performance.now() - corkNoteZoom.t0) / 220, 0, 1);
+      const e = 1 - Math.pow(1 - p, 3);
+      ctx.save();
+      ctx.fillStyle = "rgba(6,8,14," + (0.82 * e).toFixed(3) + ")";
+      ctx.fillRect(0, 0, LW, LH);
+      const pad = 14;
+      const sx = Math.max(0, (nr.x - pad) * (corkTexCv.width / L0.W));
+      const sy = Math.max(0, (nr.y - pad) * (corkTexCv.height / L0.H));
+      const sw = Math.min(corkTexCv.width - sx, (nr.w + pad * 2) * (corkTexCv.width / L0.W));
+      const sh = Math.min(corkTexCv.height - sy, (nr.h + pad * 2) * (corkTexCv.height / L0.H));
+      const maxW = LW - 24, maxH = LH - 120;
+      const sc = Math.min(maxW / (nr.w + pad * 2), maxH / (nr.h + pad * 2));
+      const dw = (nr.w + pad * 2) * sc * (0.86 + 0.14 * e);
+      const dh = (nr.h + pad * 2) * sc * (0.86 + 0.14 * e);
+      const dx = (LW - dw) * 0.5, dy = (LH - dh) * 0.5 - 10;
+      ctx.shadowColor = "rgba(0,0,0,0.65)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(corkTexCv, sx, sy, sw, sh, dx, dy, dw, dh);
+      ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      if (p >= 0.85) {
+        const bw = 184, bh = 24, bx = LW * 0.5 - bw * 0.5, by = Math.min(LH - 42, dy + dh + 14);
+        ctx.fillStyle = "rgba(22,16,12,0.92)";
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 5); ctx.fill();
+        ctx.strokeStyle = "rgba(232,196,128,0.85)"; ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = "#f7ead0";
+        ctx.font = 'bold 8.5px "Silkscreen", monospace';
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("TAP ANYWHERE TO CLOSE", LW * 0.5, by + bh * 0.5 + 0.5);
+      }
+      ctx.restore();
+    }
+  }
+
+  // Draw crisp centered feedback toast (Hand changed / Perk locked)
+  if (corkToast) {
+    const dtMs = performance.now() - corkToast.t0;
+    if (dtMs > 3400) {
+      corkToast = null;
+    } else {
+      const alpha = dtMs > 3000 ? clamp(1 - (dtMs - 3000) / 400, 0, 1) : 1;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const maxTw = LW - 24;
+      let fsz = 8.5;
+      ctx.font = 'bold ' + fsz + 'px "Silkscreen", monospace';
+      let tw = ctx.measureText(corkToast.txt).width;
+      if (tw > maxTw - 20) {
+        fsz = Math.max(5.8, fsz * ((maxTw - 20) / tw));
+        ctx.font = 'bold ' + fsz.toFixed(2) + 'px "Silkscreen", monospace';
+        tw = ctx.measureText(corkToast.txt).width;
+      }
+      const pw = Math.min(maxTw, Math.ceil(tw + 22));
+      const ph = 26;
+      const px = Math.round((LW - pw) * 0.5), py = 18;
+      ctx.fillStyle = "rgba(26,18,12,0.94)";
+      ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 6); ctx.fill();
+      ctx.strokeStyle = "#e8c272"; ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = "#fff4dc";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(corkToast.txt, LW * 0.5, py + ph * 0.5 + 0.5);
+      ctx.restore();
+    }
+  }
 }
 
 // ---------- Pass 18: fine realistic glass water beads + subtle vertical wet rivulets ----------
@@ -16238,6 +16754,12 @@ function onCalendarClick(p) {
 // Escape closes zoomed-in Calendar or zoomed-in DTB OS desktop cleanly
 addEventListener("keydown", (ev) => {
   if (ev.key !== "Escape") return;
+  if (view === "corkboard" && !camAnim && corkNoteZoom) {
+    corkNoteZoom = null;
+    sndTink(0.45);
+    ev.preventDefault();
+    return;
+  }
   if ((view === "calendar" || view === "corkboard") && !camAnim) {
     stepBack();
     ev.preventDefault();
@@ -16269,6 +16791,14 @@ window.REAL_APT = {
   zoomWindow,
   zoomCalendar,
   zoomCorkboard,
+  getCorkboardState: () => {
+    const st = getCorkboardLiveState();
+    return { activeHandId: st.activeHandId, hands: st.hands.map((h) => ({ id: h.id, name: h.name })), rank: st.rank, title: st.title, bosses: st.bosses, checkpoint: st.checkpoint, worthText: st.worthText, goals: st.goals, tasks: st.tasks, noteZoom: corkNoteZoom ? corkNoteZoom.id : null, toast: corkToast ? corkToast.txt : null };
+  },
+  getCorkboardHits,
+  selectCorkHand,
+  isCamAnim: () => !!camAnim,
+  getView: () => view,
   onCalendarClick,
   stepBack,
   CALENDAR_MONTH_IMAGES,

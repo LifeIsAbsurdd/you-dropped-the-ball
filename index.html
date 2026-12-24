@@ -6309,8 +6309,8 @@ void main() {
     vec3 skyHorDay  = vec3(0.74, 0.85, 0.96);
     vec3 skyTopDusk = vec3(0.16, 0.16, 0.42);
     vec3 skyHorDusk = vec3(0.96, 0.46, 0.24);
-    vec3 skyTopNite = vec3(0.014, 0.026, 0.072);
-    vec3 skyHorNite = vec3(0.055, 0.080, 0.145);
+    vec3 skyTopNite = vec3(0.008, 0.015, 0.044);
+    vec3 skyHorNite = vec3(0.036, 0.054, 0.104);
 
     vec3 topCol = mix(skyTopNite, skyTopDay, uDayMix);
     vec3 horCol = mix(skyHorNite, skyHorDay, uDayMix);
@@ -6327,10 +6327,9 @@ void main() {
       horCol = mix(horCol, gHor * dayScale, stormMix);
     }
 
-    // Smooth moon direction: consistent with silver-blue moonlight streaming in from +X/+Y/+Z
-    // Gently shifts azimuth with uCamPos.z (ROOM_CAM z=0.10 -> WIN_CAM z=3.24) while remaining 100% rigid during window tilt/pan!
-    float camWinT = clamp((uCamPos.z - 0.10) / 3.14, 0.0, 1.0);
-    vec3 moonDir = normalize(vec3(mix(0.62, 0.94, camWinT), mix(0.22, 0.225, camWinT), mix(0.75, 0.25, camWinT)));
+    // Pass 23: True world-space high night moon (sits naturally above normal window sightline;
+    // clearly visible when leaning up close to the window and looking UP!)
+    vec3 moonDir = normalize(vec3(0.74, 0.54, 0.28));
     vec3 extSunDir = normalize(vec3(0.62, 0.56, 0.54));
 
     // ---- MAT 8: 3D Sky Dome + Stars + Crisp Cratered Moon + Multi-Layer Drifting Clouds ----
@@ -6351,48 +6350,64 @@ void main() {
         col = mix(col, abyssCol, smoothstep(-0.02, -0.26, elev));
       }
 
-      // Clear Night Stars (multi-scale sharp pinpoints + gentle twinkle)
-      float starVis = smoothstep(0.45, 0.02, uDayMix) * (1.0 - stormMix * 0.92) * smoothstep(0.02, 0.22, elev);
+      // Pass 23: Crisp Multi-Scale Night Starfield (clearly visible through window, zero washout)
+      float starVis = smoothstep(0.42, 0.02, uDayMix) * (1.0 - stormMix * 0.92) * smoothstep(0.01, 0.16, elev);
       if (starVis > 0.01) {
         vec2 sUv = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0)));
-        for (int sl = 0; sl < 2; sl++) {
-          float scale = sl == 0 ? 115.0 : 210.0;
+        // Suppress faint stars right inside the lunar disc
+        float moonAng = acos(clamp(dot(dir, moonDir), -1.0, 1.0));
+        float awayMoon = smoothstep(0.042, 0.085, moonAng);
+        for (int sl = 0; sl < 3; sl++) {
+          float scale = (sl == 0) ? 54.0 : ((sl == 1) ? 105.0 : 175.0);
+          float thresh = (sl == 0) ? 0.935 : ((sl == 1) ? 0.918 : 0.910);
           vec2 g = sUv * scale;
           vec2 id = floor(g);
           vec2 f = fract(g) - 0.5;
-          float rnd = hash12(id + float(sl) * 17.3);
-          if (rnd > 0.962) {
-            vec2 off = (vec2(hash12(id + 3.1), hash12(id + 9.7)) - 0.5) * 0.55;
+          float rnd = hash12(id + float(sl) * 19.7);
+          if (rnd > thresh) {
+            vec2 off = (vec2(hash12(id + 3.1), hash12(id + 9.7)) - 0.5) * 0.56;
             float d = length(f - off);
-            float core = smoothstep(0.16, 0.02, d);
-            float tw = 0.68 + 0.32 * sin(uTime * (1.6 + rnd * 3.0) + rnd * 62.8);
-            vec3 sCol = mix(vec3(0.82, 0.88, 1.0), vec3(1.0, 0.92, 0.78), hash12(id + 21.4));
-            col += sCol * core * tw * starVis * (sl == 0 ? 0.95 : 0.55);
+            float rad = (sl == 0) ? 0.22 : ((sl == 1) ? 0.20 : 0.17);
+            float core = smoothstep(rad, rad * 0.12, d);
+            float glow = (sl == 0) ? exp(-d * 7.5) * 0.32 : 0.0;
+            float tw = 0.72 + 0.28 * sin(uTime * (1.4 + rnd * 2.8) + rnd * 62.8);
+            vec3 sCol = mix(vec3(0.76, 0.86, 1.0), vec3(0.98, 0.97, 0.92), hash12(id + 21.4));
+            float gain = (sl == 0) ? 1.35 : ((sl == 1) ? 0.92 : 0.58);
+            col += sCol * (core + glow) * tw * starVis * awayMoon * gain;
           }
         }
       }
 
-      // Crisp Glowing Moon with Crater Detail & Silver-Blue Atmospheric Corona
-      float moonVis = smoothstep(0.55, 0.04, uDayMix) * (1.0 - uDuskMix * 0.45) * (1.0 - stormMix * 0.82);
+      // Pass 23: Realistic Cool Silver-White Cratered Moon (never golden/sun-like, non-clipping)
+      float moonVis = smoothstep(0.42, 0.02, uDayMix) * (1.0 - uDuskMix * 0.50) * (1.0 - stormMix * 0.84);
       if (moonVis > 0.01) {
         float cosA = dot(dir, moonDir);
         float ang = acos(clamp(cosA, -1.0, 1.0));
-        // Soft outer atmospheric halo + tight bright corona
-        float haloOuter = exp(-ang * 7.5) * 0.28 + exp(-ang * 22.0) * 0.48;
-        col += vec3(0.46, 0.60, 0.92) * haloOuter * moonVis;
-        // Crisp lunar disc (radius ~0.036 rad ≈ 2.1 deg for clear artistic readability)
-        float discR = 0.044;
-        float disc = smoothstep(discR + 0.0025, discR - 0.0025, ang);
+        // Delicate cool silver-blue atmospheric glow (no blazing sun-flare!)
+        float haloOuter = exp(-ang * 13.5) * 0.14 + exp(-ang * 36.0) * 0.22;
+        col += vec3(0.42, 0.54, 0.82) * haloOuter * moonVis;
+        // Crisp lunar disc with dark maria, subtle craters & gentle 3D gibbous shading
+        float discR = 0.038;
+        float disc = smoothstep(discR + 0.0022, discR - 0.0022, ang);
         if (disc > 0.001) {
           vec3 mRight = normalize(cross(vec3(0.0, 1.0, 0.0), moonDir));
           vec3 mUp = cross(moonDir, mRight);
           vec2 mUv = vec2(dot(dir, mRight), dot(dir, mUp)) / discR;
-          float maria = fbm2(mUv * 3.2 + vec2(1.7, 2.4));
-          float micro = vnoise2(mUv * 9.5);
-          float limb = smoothstep(1.02, 0.35, length(mUv));
-          vec3 lunarCol = mix(vec3(0.76, 0.82, 0.92), vec3(1.05, 1.06, 1.02), smoothstep(0.32, 0.68, maria) * 0.72 + micro * 0.14);
-          lunarCol *= (0.78 + 0.26 * limb);
-          col = mix(col, lunarCol * 1.85, disc * moonVis);
+          float r2 = dot(mUv, mUv);
+          float sphereZ = sqrt(max(0.0, 1.0 - r2));
+          vec3 mNorm = normalize(vec3(mUv.x, mUv.y, sphereZ));
+          // Waxing gibbous illumination from upper-left so it reads unmistakably as a 3D moon
+          float lunarLight = smoothstep(-0.32, 0.58, dot(mNorm, normalize(vec3(-0.48, 0.34, 0.81))));
+          float maria = fbm2(mUv * 2.8 + vec2(1.4, 2.7));
+          float craters = fbm2(mUv * 8.5 + vec2(5.2, 1.9));
+          float mareMask = smoothstep(0.36, 0.62, maria);
+          vec3 darkMare = vec3(0.34, 0.39, 0.48);
+          vec3 brightHighland = vec3(0.82, 0.86, 0.93);
+          vec3 lunarCol = mix(darkMare, brightHighland, mareMask);
+          lunarCol *= (0.86 + 0.22 * craters);
+          // Cool earthshine on shaded limb + crisp silver-white sunlit side (kept below ACES sun-clip!)
+          lunarCol *= mix(0.20, 1.05, lunarLight);
+          col = mix(col, lunarCol, disc * moonVis);
         }
       }
 
@@ -6406,7 +6421,8 @@ void main() {
 
         float clearMask = smoothstep(0.49, 0.74, cNoise) * cElevFade;
         float stormDeck = smoothstep(0.24, 0.72, cNoise) * smoothstep(-0.02, 0.10, elev);
-        float cMask = mix(clearMask * 0.72, stormDeck * 0.92, stormMix);
+        float clearOpacity = mix(0.34, 0.72, uDayMix);
+        float cMask = mix(clearMask * clearOpacity, stormDeck * 0.92, stormMix);
 
         // Cloud shading: bright warm tops in day, silver moon-lit wisps at night, layered slate in storm
         float cTop = smoothstep(0.40, 0.78, c2);
@@ -6560,14 +6576,17 @@ void main() {
 
         if (inWin > 0.5) {
           vec2 localW = vec2((wF.x - xPad) / (1.0 - 2.0 * xPad), (wF.y - yBot) / (yTop - yBot));
-          float bSeed = floor(vPos.x * 0.7) * 13.7 + floor(vPos.z * 0.12) * 5.3;
+          // Pass 23: use ONLY the wall-normal plane coordinate so bSeed is 100% constant across the entire wall face
+          // (fixes Pass 21/22 bug where floor(vPos.z * 0.12) changed mid-window and split windows half-lit / half-dark!)
+          float facePlane = (abs(N.x) > 0.5) ? floor(vPos.x * 0.5 + 0.25) : floor(vPos.z * 0.5 + 0.25);
+          float bSeed = facePlane * 13.7 + float(style) * 31.1;
           float rnd = hash12(wId + vec2(bSeed, 2.9));
           float rnd2 = hash12(wId + vec2(bSeed + 9.1, 7.3));
 
-          // Window muntin crossbars
+          // Crisp window muntin crossbars
           float muntin = max(
-            smoothstep(0.06, 0.02, abs(localW.y - 0.52)),
-            smoothstep(0.05, 0.015, abs(localW.x - 0.50)) * (style == 0 ? 1.0 : 0.45)
+            smoothstep(0.055, 0.018, abs(localW.y - 0.50)),
+            smoothstep(0.048, 0.015, abs(localW.x - 0.50)) * (style == 0 ? 1.0 : 0.45)
           );
 
           // Dark reflective exterior glass by day (reflects subtle sky tint!)
@@ -6576,23 +6595,22 @@ void main() {
           baseCol = mix(glassNite, glassDay, uDayMix);
           extRough = 0.18;
 
-          // Lit interior windows at night / dusk / rainy day (varied warm tungsten, amber, cozy peach, subtle cool TV-lit)
-          float litProb = (style == 3) ? 0.52 : 0.44;
+          // Fully-lit edge-to-edge interior windows (zero half-split or half-blind clipping!)
+          float litProb = (style == 3) ? 0.56 : 0.52;
           float isLit = step(1.0 - litProb, rnd);
-          float litStrength = mix(0.05 + uRainMix * 0.28 + uOverMix * 0.10, 1.0, max(nightAmt, uDuskMix * 0.75));
+          float litStrength = mix(0.08 + uRainMix * 0.30 + uOverMix * 0.12, 1.0, max(nightAmt, uDuskMix * 0.78));
           if (isLit > 0.5) {
-            vec3 roomCol = (rnd2 < 0.56) ? vec3(1.18, 0.78, 0.36)
-                         : (rnd2 < 0.82) ? vec3(1.12, 0.90, 0.58)
-                         : (rnd2 < 0.93) ? vec3(1.05, 0.62, 0.32)
-                                         : vec3(0.46, 0.72, 1.05); // subtle cool TV/monitor glow
-            // Subtle upper curtain/blind & warm interior vertical gradient
-            float blind = (rnd2 > 0.35 && rnd2 < 0.55) ? smoothstep(0.72, 0.62, localW.y) : 1.0;
-            float depthGrad = 0.55 + 0.45 * (1.0 - localW.y * 0.55);
-            float dimVar = 0.55 + 0.55 * hash12(wId + 41.2);
-            extEmissive = roomCol * depthGrad * blind * dimVar * litStrength * (1.0 - muntin * 0.85);
+            vec3 roomCol = (rnd2 < 0.56) ? vec3(1.22, 0.82, 0.40)
+                         : (rnd2 < 0.84) ? vec3(1.16, 0.94, 0.62)
+                         : (rnd2 < 0.94) ? vec3(1.08, 0.66, 0.34)
+                                         : vec3(0.50, 0.76, 1.08); // subtle cool TV/monitor glow
+            // Full edge-to-edge warm interior glow behind crisp mullions
+            float depthGrad = 0.80 + 0.20 * (1.0 - localW.y * 0.40);
+            float dimVar = 0.72 + 0.38 * hash12(wId + vec2(bSeed + 41.2, 11.7));
+            extEmissive = roomCol * depthGrad * dimVar * litStrength * (1.0 - muntin * 0.88);
           }
-          // Darken window sash/muntins over glass
-          baseCol = mix(baseCol, vec3(0.06, 0.06, 0.07) * (0.3 + 0.7 * uDayMix), muntin * 0.85);
+          // Darken window sash/muntins cleanly over glass
+          baseCol = mix(baseCol, vec3(0.06, 0.06, 0.07) * (0.3 + 0.7 * uDayMix), muntin * 0.88);
         }
       }
     } else if (style == 4) {
@@ -6671,7 +6689,7 @@ void main() {
   // Material 10: Emissive Edison Bulb Glass & Soft Volumetric Sunbeams
   if (mat == 10) {
     if (vExtra.w > 0.5) {
-      float beamAlpha = vExtra.x * uDayMix * (1.0 - clamp(max(uRainMix, max(uSnowMix, uOverMix)), 0.0, 1.0));
+      float beamAlpha = vExtra.x * smoothstep(0.28, 0.68, uDayMix) * (1.0 - clamp(max(uRainMix, max(uSnowMix, uOverMix)), 0.0, 1.0));
       vec3 beamCol = vec3(1.0, 0.90, 0.66) * 0.34;
       float fade = smoothstep(0.0, 0.34, vUv.x) * smoothstep(1.0, 0.66, vUv.x) * smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.24, vUv.y);
       fragColor = vec4(beamCol, clamp(beamAlpha * fade, 0.0, 0.18));
@@ -6830,19 +6848,22 @@ void main() {
   if (vPos.z > 5.48) bulbRad *= (0.18 + 0.45 * uDoorProg);
   Lo += pbrLight(N, V, Lb, bulbRad, albedo, rough, metal);
 
-  // 2. Direct Window Sunlight
-  vec3 sunDir = normalize(uSunDir);
-  float sMask = windowSunMask(vPos);
-  vec3 sunCol = mix(vec3(0.16, 0.26, 0.50), vec3(4.35, 3.35, 2.05), uDayMix);
-  sunCol = mix(sunCol, vec3(3.8, 1.85, 0.78), uDuskMix * 0.75);
-  // Pass 17: diffuse storm/overcast/snow light — no hard directional sun patch through the window
+  // 2. Direct Window Sunlight (Pass 23: fades cleanly to EXACT 0.0 before moonlight rises — zero daytime wall glow at night!)
   float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, uOverMix * 0.85)), 0.0, 1.0);
-  sunCol *= (1.0 - stormMix * 0.94);
-  sunCol = mix(sunCol, vec3(dot(sunCol, vec3(0.33))) * vec3(0.86, 0.92, 1.06), stormMix);
-  Lo += pbrLight(N, V, sunDir, sunCol * sMask * (0.05 + 0.95 * uDayMix), albedo, rough, metal);
+  float sunVis = smoothstep(0.28, 0.68, uDayMix);
+  if (sunVis > 0.001) {
+    vec3 sunDir = normalize(uSunDir);
+    float sMask = windowSunMask(vPos);
+    vec3 sunCol = vec3(4.35, 3.35, 2.05);
+    sunCol = mix(sunCol, vec3(3.8, 1.85, 0.78), uDuskMix * 0.75);
+    // Pass 17: diffuse storm/overcast/snow light — no hard directional sun patch through the window
+    sunCol *= (1.0 - stormMix * 0.94);
+    sunCol = mix(sunCol, vec3(dot(sunCol, vec3(0.33))) * vec3(0.86, 0.92, 1.06), stormMix);
+    Lo += pbrLight(N, V, sunDir, sunCol * sMask * sunVis, albedo, rough, metal);
+  }
 
-  // 2b. Pass 18: Cool Silver-Blue Night Moonlight through the Window
-  float moonAmt = smoothstep(0.45, 0.0, uDayMix) * (1.0 - uDuskMix * 0.65) * mix(1.0, 0.28, stormMix);
+  // 2b. Pass 18/23: Cool Silver-Blue Night Moonlight through the Window (cleanly handed off after sunlight reaches 0)
+  float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.60) * mix(1.0, 0.28, stormMix);
   vec3 moonDir = normalize(vec3(0.76, 0.56, -0.18));
   float mMask = 0.0;
   if (moonAmt > 0.005) {
@@ -6858,8 +6879,8 @@ void main() {
   float winDist = length(toWin);
   vec3 Lw = toWin / max(winDist, 0.001);
   float winAtt = 1.0 / (1.0 + 0.22 * winDist + 0.12 * winDist * winDist);
-  vec3 skyFill = mix(vec3(0.022, 0.038, 0.095), vec3(0.95, 1.08, 1.28), uDayMix);
-  skyFill = mix(skyFill, vec3(1.15, 0.68, 0.44), uDuskMix * 0.65);
+  vec3 skyFill = mix(vec3(0.018, 0.032, 0.082), vec3(0.95, 1.08, 1.28), smoothstep(0.08, 0.95, uDayMix));
+  skyFill = mix(skyFill, vec3(1.15, 0.68, 0.44), uDuskMix * 0.65 * smoothstep(0.14, 0.48, uDayMix));
   if (vPos.z > 5.48) skyFill *= 0.15;
   // Pass 17: storm light is dimmer & cooler; snow bounce is slightly brighter/cooler
   skyFill *= (1.0 - stormMix * 0.42) * (1.0 + uSnowMix * 0.18 * uDayMix);
@@ -9444,10 +9465,9 @@ const CORK_W = 1024, CORK_H = 896;
 const CORK_LAYOUT = {
   W: CORK_W,
   H: CORK_H,
+  handStack: { x: 156, y: 156, w: 248, h: 244, rot: -0.024 },
   hands: [
-    { id: "light",  name: "LIGHT",  x: 46,  y: 166, w: 146, h: 214, rot: -0.042 },
-    { id: "brown",  name: "BROWN",  x: 206, y: 162, w: 146, h: 214, rot:  0.022 },
-    { id: "yellow", name: "YELLOW", x: 366, y: 168, w: 146, h: 214, rot: -0.032 }
+    { id: "light",  name: "LIGHT",  x: 156, y: 156, w: 248, h: 244, rot: -0.024 }
   ],
   notes: {
     card:   { id: "card",   label: "REPORT CARD", x: 548, y: 100, w: 438, h: 296, rot:  0.016 },
@@ -9672,10 +9692,14 @@ function makeCorkboardCanvas(state) {
   drawPin(bx + 18, by + bh * 0.5, "#c99638", "#ffe7a3", 8.5);
   drawPin(bx + bw - 18, by + bh * 0.5, "#c99638", "#ffe7a3", 8.5);
 
-  // === 1. TOP-LEFT SECTION: CHOOSE YOUR HAND (Direct 1-Tap Polaroids!) ===
-  // Kraft header strip above the 3 Polaroids
+  // === 1. TOP-LEFT SECTION: CHOOSE YOUR HAND (Pass 23: Scalable Featured Polaroid Stack -> Full-Screen Picker!) ===
+  const activeIdx = Math.max(0, hands.findIndex((x) => x.id === activeHandId));
+  const activeHand = hands[activeIdx] || hands[0] || { id: "light", name: "LIGHT" };
+  const totalHands = Math.max(1, hands.length);
+
+  // Kraft header strip above the Polaroid stack
   g.save();
-  const hx = 44, hy = 98, hw = 472, hh = 52;
+  const hx = 44, hy = 98, hw = 472, hh = 50;
   g.shadowColor = "rgba(22,12,5,0.38)"; g.shadowBlur = 10; g.shadowOffsetX = 3; g.shadowOffsetY = 5;
   g.fillStyle = "#f1e3c4";
   g.beginPath(); g.roundRect(hx, hy, hw, hh, 4); g.fill();
@@ -9684,100 +9708,117 @@ function makeCorkboardCanvas(state) {
   g.strokeRect(hx + 4, hy + 4, hw - 8, hh - 8);
   g.textAlign = "center"; g.textBaseline = "middle";
   g.fillStyle = "#2b160b";
-  g.font = "700 23px " + fElite;
-  g.fillText("CHOOSE YOUR HAND", hx + hw * 0.5, hy + 21);
+  g.font = "700 22px " + fElite;
+  g.fillText("CHOOSE YOUR HAND", hx + hw * 0.5, hy + 20);
   g.fillStyle = "#5c2512";
-  g.font = "700 16px " + fPat;
-  g.fillText("TAP ANY PHOTO TO EQUIP", hx + hw * 0.5, hy + 41);
+  g.font = "700 15.5px " + fPat;
+  g.fillText("TAP PHOTO TO BROWSE ALL (" + totalHands + ")", hx + hw * 0.5, hy + 39);
   g.restore();
   drawTape(hx + 34, hy + 2, 54, 18, -0.22);
   drawTape(hx + hw - 34, hy + 2, 54, 18, 0.20);
 
-  // Draw the 3 interactive Hand Polaroids
-  for (let i = 0; i < CORK_LAYOUT.hands.length; i++) {
-    const slot = CORK_LAYOUT.hands[i];
-    const hObj = hands.find((x) => x.id === slot.id) || hands[i] || { id: slot.id, name: slot.name };
-    const isSel = hObj.id === activeHandId;
-    const cx = slot.x + slot.w * 0.5, cy = slot.y + slot.h * 0.5;
-    const pw = slot.w, ph = slot.h;
-    const pad = 11, winW = pw - pad * 2, winH = 136;
-
+  // Scalable Polaroid Stack: 2 fanned backing Polaroids behind the featured active Polaroid
+  const stk = CORK_LAYOUT.handStack;
+  const scx = stk.x + stk.w * 0.5, scy = stk.y + stk.h * 0.5;
+  const pw = 196, ph = 228;
+  const backCards = [
+    { dx: -44, dy: 6, rot: -0.155, col: "#e4d8c2" },
+    { dx:  46, dy: 8, rot:  0.145, col: "#ebe0cc" }
+  ];
+  for (const bc of backCards) {
     g.save();
-    g.translate(cx, cy);
-    g.rotate(slot.rot);
-
-    // Selected golden halo behind Polaroid
-    if (isSel) {
-      g.shadowColor = "rgba(255,196,72,0.82)";
-      g.shadowBlur = 20;
-      g.fillStyle = "rgba(255,214,108,0.45)";
-      g.beginPath(); g.roundRect(-pw * 0.5 - 5, -ph * 0.5 - 5, pw + 10, ph + 10, 6); g.fill();
-    }
-
-    // Polaroid cast shadow & cream paper stock
-    g.shadowColor = "rgba(18,10,4,0.48)"; g.shadowBlur = 14; g.shadowOffsetX = 4; g.shadowOffsetY = 7;
-    g.fillStyle = isSel ? "#fffaf0" : "#efe6d4";
-    g.beginPath(); g.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 3); g.fill();
+    g.translate(scx + bc.dx, scy + bc.dy);
+    g.rotate(bc.rot);
+    g.shadowColor = "rgba(18,10,4,0.42)"; g.shadowBlur = 12; g.shadowOffsetX = 3; g.shadowOffsetY = 6;
+    g.fillStyle = bc.col;
+    g.beginPath(); g.roundRect(-pw * 0.46, -ph * 0.46, pw * 0.92, ph * 0.92, 3); g.fill();
     g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
-
-    // Crisp Polaroid border (crimson-gold accent when active)
-    g.strokeStyle = isSel ? "#c63226" : "rgba(110,88,62,0.34)";
-    g.lineWidth = isSel ? 3.4 : 1.4;
-    g.strokeRect(-pw * 0.5 + 1.5, -ph * 0.5 + 1.5, pw - 3, ph - 3);
-
-    // Photo window backdrop
-    const wx = -pw * 0.5 + pad, wy = -ph * 0.5 + pad + 4;
-    const bgP = g.createLinearGradient(wx, wy, wx, wy + winH);
-    bgP.addColorStop(0, isSel ? "#506478" : "#5e646c");
-    bgP.addColorStop(1, isSel ? "#2c3a49" : "#3a3e44");
-    g.fillStyle = bgP;
-    g.fillRect(wx, wy, winW, winH);
-
-    // Subtle studio vignette inside photo window
-    const img = getHandImg(hObj);
-    if (img && img.width && img.height) {
-      g.save();
-      g.beginPath(); g.rect(wx, wy, winW, winH); g.clip();
-      const sc = Math.min(winW / (img.width * 0.52), winH / (img.height * 0.52)) * 0.94;
-      const dw = img.width * 0.52 * sc, dh = img.height * 0.52 * sc;
-      g.imageSmoothingEnabled = false;
-      g.drawImage(img, wx + (winW - dw) * 0.5, wy + winH - dh - winH * 0.08, dw, dh);
-      g.restore();
-    } else {
-      // Clean stylized hand silhouette fallback if sprite hasn't loaded yet
-      const skinFill = hObj.id === "brown" ? "#8c5638" : hObj.id === "yellow" ? "#e8bd46" : "#e5b89a";
-      g.fillStyle = skinFill;
-      g.beginPath(); g.roundRect(wx + winW * 0.30, wy + winH * 0.34, winW * 0.40, winH * 0.48, 12); g.fill();
-    }
-    g.strokeStyle = "rgba(0,0,0,0.28)"; g.lineWidth = 1.5;
-    g.strokeRect(wx, wy, winW, winH);
-
-    // Polaroid bottom caption (centered horizontally & vertically in chin)
-    const chinY0 = wy + winH;
-    const chinH = (ph * 0.5) - chinY0;
-    g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillStyle = "#1c1008";
-    const capTxt = hObj.name + " HAND";
-    fitText(capTxt, pw - 16, 20, (s) => "700 " + s.toFixed(1) + "px " + fPat);
-    g.fillText(capTxt, 0, chinY0 + (isSel ? chinH * 0.34 : chinH * 0.52));
-
-    if (isSel) {
-      // Unmistakable ACTIVE pill badge in lower chin
-      const bw2 = 104, bh2 = 25;
-      g.fillStyle = "#be281d";
-      g.beginPath(); g.roundRect(-bw2 * 0.5, chinY0 + chinH * 0.62 - bh2 * 0.5 + 2, bw2, bh2, 12); g.fill();
-      g.fillStyle = "#fff9ed";
-      g.font = "700 15px " + fElite;
-      g.fillText("★ ACTIVE", 0, chinY0 + chinH * 0.62 + 3);
-    }
-
+    g.strokeStyle = "rgba(105,82,56,0.38)"; g.lineWidth = 1.4;
+    g.strokeRect(-pw * 0.46 + 1, -ph * 0.46 + 1, pw * 0.92 - 2, ph * 0.92 - 2);
+    g.fillStyle = "#3f4650";
+    g.fillRect(-pw * 0.46 + 11, -ph * 0.46 + 12, pw * 0.92 - 22, ph * 0.54);
     g.restore();
-
-    // Pushpin at top center of each Polaroid (crimson for active, brass for unselected)
-    const pinX = cx + Math.sin(slot.rot) * (ph * 0.46);
-    const pinY = cy - Math.cos(slot.rot) * (ph * 0.46) + 2;
-    drawPin(pinX, pinY, isSel ? "#d42b22" : "#b88a38", isSel ? "#ff9e92" : "#ffe6a6", isSel ? 12 : 10);
   }
+
+  // Top Featured Active Hand Polaroid
+  g.save();
+  g.translate(scx, scy);
+  g.rotate(stk.rot);
+
+  // Subtle golden halo behind featured Polaroid
+  g.shadowColor = "rgba(255,196,72,0.78)";
+  g.shadowBlur = 22;
+  g.fillStyle = "rgba(255,214,108,0.42)";
+  g.beginPath(); g.roundRect(-pw * 0.5 - 5, -ph * 0.5 - 5, pw + 10, ph + 10, 6); g.fill();
+
+  // Cream Polaroid stock
+  g.shadowColor = "rgba(18,10,4,0.52)"; g.shadowBlur = 16; g.shadowOffsetX = 4; g.shadowOffsetY = 8;
+  g.fillStyle = "#fffaf0";
+  g.beginPath(); g.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 4); g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+
+  // Crimson frame highlight
+  g.strokeStyle = "#c63226";
+  g.lineWidth = 3.4;
+  g.strokeRect(-pw * 0.5 + 1.5, -ph * 0.5 + 1.5, pw - 3, ph - 3);
+
+  // Photo window
+  const pad = 13, winW = pw - pad * 2, winH = 138;
+  const wx = -pw * 0.5 + pad, wy = -ph * 0.5 + pad + 2;
+  const bgP = g.createLinearGradient(wx, wy, wx, wy + winH);
+  bgP.addColorStop(0, "#4f667c");
+  bgP.addColorStop(1, "#2a3848");
+  g.fillStyle = bgP;
+  g.fillRect(wx, wy, winW, winH);
+
+  const img = getHandImg(activeHand);
+  if (img && img.width && img.height) {
+    g.save();
+    g.beginPath(); g.rect(wx, wy, winW, winH); g.clip();
+    const sc = Math.min(winW / (img.width * 0.52), winH / (img.height * 0.52)) * 0.94;
+    const dw = img.width * 0.52 * sc, dh = img.height * 0.52 * sc;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, wx + (winW - dw) * 0.5, wy + winH - dh - winH * 0.06, dw, dh);
+    g.restore();
+  } else {
+    const skinFill = activeHand.id === "brown" ? "#8c5638" : activeHand.id === "yellow" ? "#e8bd46" : "#e5b89a";
+    g.fillStyle = skinFill;
+    g.beginPath(); g.roundRect(wx + winW * 0.30, wy + winH * 0.30, winW * 0.40, winH * 0.52, 12); g.fill();
+  }
+  g.strokeStyle = "rgba(0,0,0,0.28)"; g.lineWidth = 1.6;
+  g.strokeRect(wx, wy, winW, winH);
+
+  // Corner count tag inside photo window ("1 / N")
+  const tagTxt = (activeIdx + 1) + " / " + totalHands;
+  g.fillStyle = "rgba(18,14,10,0.78)";
+  g.beginPath(); g.roundRect(wx + winW - 56, wy + 6, 50, 22, 4); g.fill();
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#ffe8b4";
+  g.font = "700 13px " + fElite;
+  g.fillText(tagTxt, wx + winW - 31, wy + 17.5);
+
+  // Chin caption + ACTIVE pill
+  const chinY0 = wy + winH;
+  const chinH = (ph * 0.5) - chinY0;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#1c1008";
+  const capTxt = String(activeHand.name || "LIGHT").toUpperCase() + " HAND";
+  fitText(capTxt, pw - 18, 22, (s) => "700 " + s.toFixed(1) + "px " + fPat);
+  g.fillText(capTxt, 0, chinY0 + chinH * 0.30);
+
+  const bw2 = 132, bh2 = 26;
+  g.fillStyle = "#be281d";
+  g.beginPath(); g.roundRect(-bw2 * 0.5, chinY0 + chinH * 0.68 - bh2 * 0.5, bw2, bh2, 13); g.fill();
+  g.fillStyle = "#fff9ed";
+  g.font = "700 14.5px " + fElite;
+  g.fillText("★ ACTIVE • SWITCH", 0, chinY0 + chinH * 0.68 + 1);
+
+  g.restore();
+
+  // Crimson pushpin at top center of featured Polaroid
+  const pinX = scx + Math.sin(stk.rot) * (ph * 0.46);
+  const pinY = scy - Math.cos(stk.rot) * (ph * 0.46) + 2;
+  drawPin(pinX, pinY, "#d42b22", "#ff9e92", 12.5);
 
   // === 2. TOP-RIGHT SECTION: REPORT CARD (Live Typewriter Index Card) ===
   const rc = CORK_LAYOUT.notes.card;
@@ -11956,7 +11997,7 @@ function render(params) {
 
   // 5. Volumetric Sunbeam Shafts
   // Pass 17: zero sunbeam shafts during rain / snow / overcast (or night)
-  if (dayMix > 0.12 && rainMix < 0.5 && snowMix < 0.5 && overMix < 0.5) {
+  if (dayMix > 0.28 && rainMix < 0.5 && snowMix < 0.5 && overMix < 0.5) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.depthMask(false);
@@ -12021,7 +12062,11 @@ const XW = 2.05, ZF = 0.0, ZCH = 4.25, XB = 0.85, ZB = 5.45, YC = 3.00;
 const ROOM_CAM = { x: 0, y: 1.48, z: 0.10, yaw: 0, pitch: -5 * Math.PI / 180 };
 const WIN = { z1: 2.40, z2: 4.08, y1: 1.02, y2: 2.38, depth: 0.28 };
 const WIN_MID_Z = (WIN.z1 + WIN.z2) / 2;
-const WIN_CAM = { x: 1.30, y: 1.72, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -3.5 * Math.PI / 180 };
+const WIN_CAM = { x: 1.06, y: 1.74, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -6.5 * Math.PI / 180 };
+const WIN_CLOSE_CAM = { x: 1.84, y: 1.72, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -2.0 * Math.PI / 180 };
+const WIN_LONG_PRESS_MS = 380;
+const ROOM_PAN_MAX = 0.44;
+const ROOM_PAN_HOLD_MS = 2000;
 const PC_CAM = { x: -1.262, y: 1.124, z: 2.78, yaw: -Math.PI / 2, pitch: -0.004 }; // Pass 7: tighter framing (~86% viewport width) with recessed 3D CRT bezel hugging edges
 const CAL = { u0: 0.36, u1: 0.76, yBot: 1.12, yMid: 1.65, yTop: 2.18, offTop: 0.016, offBot: 0.020 };
 const CAL_MID_U = (CAL.u0 + CAL.u1) * 0.5;
@@ -12049,7 +12094,11 @@ function hash2(a, b) {
 // ---------- State ----------
 let cam = { ...ROOM_CAM }, camAnim = null, view = "room";
 let winTilt = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, hYaw: 0, hPitch: 0 };
+let winCloseLook = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, enteredAt: 0, moved: false };
 let winLookDrag = null;
+let winLongPress = null;
+let roomPan = { yaw: 0, targetYaw: 0, holdUntil: 0 };
+let floorPanDrag = null;
 let lightMix = 1, lightInit = false;
 let cordJig = 0, cordV = 0;
 let doorProg = 0, doorMoving = false;
@@ -14411,17 +14460,31 @@ function startCam(to, target, onDone) {
 }
 function camStep(dt) {
   if (!camAnim) {
-    if (view === "window") {
-      const k = 1 - Math.exp(-dt * 9.5);
-      const goalY = clamp(winTilt.tYaw + winTilt.hYaw, -0.36, 0.36);
-      const goalP = clamp(winTilt.tPitch + winTilt.hPitch, -0.30, 0.26);
-      winTilt.yaw = lerp(winTilt.yaw, goalY, k);
-      winTilt.pitch = lerp(winTilt.pitch, goalP, k);
-      cam.x = WIN_CAM.x + Math.abs(winTilt.yaw) * 0.04;
-      cam.y = WIN_CAM.y + winTilt.pitch * 0.14;
-      cam.z = WIN_CAM.z - winTilt.yaw * 0.22;
-      cam.yaw = WIN_CAM.yaw + winTilt.yaw;
-      cam.pitch = WIN_CAM.pitch + winTilt.pitch;
+    if (view === "windowClose") {
+      const k = 1 - Math.exp(-dt * 10.5);
+      const goalY = clamp(winCloseLook.tYaw, -0.72, 0.72);
+      const goalP = clamp(winCloseLook.tPitch, -0.82, 0.74);
+      winCloseLook.yaw = lerp(winCloseLook.yaw, goalY, k);
+      winCloseLook.pitch = lerp(winCloseLook.pitch, goalP, k);
+      cam.x = WIN_CLOSE_CAM.x + Math.min(0.08, Math.abs(winCloseLook.yaw) * 0.06 + Math.max(0, -winCloseLook.pitch) * 0.07);
+      cam.y = clamp(WIN_CLOSE_CAM.y - winCloseLook.pitch * 0.10, WIN.y1 + 0.22, WIN.y2 - 0.18);
+      cam.z = clamp(WIN_CLOSE_CAM.z - winCloseLook.yaw * 0.16, WIN.z1 + 0.26, WIN.z2 - 0.26);
+      cam.yaw = WIN_CLOSE_CAM.yaw + winCloseLook.yaw;
+      cam.pitch = WIN_CLOSE_CAM.pitch + winCloseLook.pitch;
+    } else if (view === "room") {
+      const nowMs = performance.now();
+      if (!floorPanDrag && Math.abs(roomPan.targetYaw) > 1e-4 && nowMs >= roomPan.holdUntil) {
+        roomPan.targetYaw = 0;
+      }
+      const rate = floorPanDrag ? 7.5 : (roomPan.targetYaw === 0 ? 2.1 : 6.0);
+      const k = 1 - Math.exp(-dt * rate);
+      roomPan.yaw = lerp(roomPan.yaw, roomPan.targetYaw, k);
+      if (!floorPanDrag && roomPan.targetYaw === 0 && Math.abs(roomPan.yaw) < 0.0005) roomPan.yaw = 0;
+      cam.x = ROOM_CAM.x;
+      cam.y = ROOM_CAM.y;
+      cam.z = ROOM_CAM.z;
+      cam.yaw = ROOM_CAM.yaw + roomPan.yaw;
+      cam.pitch = ROOM_CAM.pitch;
     }
     return;
   }
@@ -14550,7 +14613,14 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   ctx.fillRect(-4, -4, LW + 8, LH + 8);
 
   ensureCalendarTexture();
-  const showBulb = !((view === "window" || view === "calendar" || view === "corkboard") && !camAnim);
+  if (winLongPress && !winLongPress.fired && (now - winLongPress.t0) >= WIN_LONG_PRESS_MS) {
+    winLongPress.fired = true;
+    const lpId = winLongPress.id, lpX = winLongPress.lastX, lpY = winLongPress.lastY;
+    if (zoomWindowClose()) {
+      winLookDrag = { id: lpId, lastX: lpX, lastY: lpY };
+    }
+  }
+  const showBulb = !((view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard") && !camAnim);
   const rainMix = ti.weather === "rain" ? 1.0 : 0.0;
   const snowMix = ti.weather === "snow" ? 1.0 : 0.0;
   const overMix = ti.weather === "overcast" ? 1.0 : 0.0;
@@ -14666,13 +14736,30 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   stepBackRect = null;
   sunCycleRect = null;
   calHits = null;
-  if (view === "window" && !camAnim) {
+  if ((view === "window" || view === "windowClose") && !camAnim) {
     stepBackRect = drawCenteredButton(12, 12, 96, 24, "STEP BACK", true);
+    if (view === "windowClose" && !winCloseLook.moved) {
+      const age = now - (winCloseLook.enteredAt || now);
+      if (age < 4200) {
+        const a = age > 3400 ? clamp(1 - (age - 3400) / 800, 0, 1) : 1;
+        ctx.save();
+        ctx.globalAlpha = a;
+        const hw = 166, hh = 22, hx = (LW - hw) * 0.5, hy = LH - 34;
+        ctx.fillStyle = "rgba(14,16,22,0.84)";
+        ctx.beginPath(); ctx.roundRect(hx, hy, hw, hh, 5); ctx.fill();
+        ctx.strokeStyle = "rgba(220,204,168,0.65)"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = "#f2ead8";
+        ctx.font = 'bold 7.5px "Silkscreen", monospace';
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("DRAG TO LOOK AROUND", LW * 0.5, hy + hh * 0.5 + 0.5);
+        ctx.restore();
+      }
+    }
   } else if (view === "calendar" && !camAnim) {
     calHits = computeCalendarHits();
     stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
   } else if (view === "corkboard" && !camAnim) {
-    if (!corkNoteZoom) stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
+    if (!corkNoteZoom && !corkHandPicker) stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
   } else if (view === "room" && !camAnim) {
     const lbl = solarAnim ? "CYCLING" : (ti.isNight ? "TO DAY" : "TO NIGHT");
     sunCycleRect = drawCenteredButton(LW - 76, 10, 68, 22, lbl, true);
@@ -14692,7 +14779,7 @@ function syncHotspots(regFn, wObj, playMeta, lightMeta) {
   if (Array.isArray(wObj._labels)) wObj._labels.length = 0;
   if (Array.isArray(wObj._dots)) wObj._dots.length = 0;
 
-  if (view === "window" || view === "calendar" || view === "corkboard") {
+  if (view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard") {
     wObj.stepBack = stepBackRect ? { ...stepBackRect } : null;
     wObj.sunCycle = null;
     wObj.play = wObj.pc = wObj.window = wObj.lightsw = wObj.profile = null;
@@ -14720,10 +14807,32 @@ function syncHotspots(regFn, wObj, playMeta, lightMeta) {
   wObj.pcScreen = { x: rPc.x + 12, y: rPc.y + 14, w: Math.max(24, rPc.w * 0.45), h: Math.max(18, rPc.h * 0.35) };
 }
 
+function hitWindowArea(p) {
+  const sp = screenPoly([[XW, WIN.y1 - 0.05, WIN.z1 - 0.04], [XW, WIN.y1 - 0.05, WIN.z2 + 0.04], [XW, WIN.y2 + 0.04, WIN.z2 + 0.04], [XW, WIN.y2 + 0.04, WIN.z1 - 0.04]]);
+  return !!(sp && pointInPoly(p.x, p.y, sp));
+}
+
+function hitFloorPanZone(p) {
+  if (!p || p.y < LH * 0.66) return false;
+  if (sunCycleRect && hitRect(sunCycleRect, p)) return false;
+  const rPlay = polyBounds([[-0.58, 0, ZB - 0.01], [0.58, 0, ZB - 0.01], [0.58, 2.22, ZB - 0.01], [-0.58, 2.22, ZB - 0.01]]);
+  const rPc = polyBounds([[-XW, DESK.h - 0.1, DESK.z1], [-XW + DESK.w, DESK.h - 0.1, DESK.z1], [-XW + DESK.w, DESK.h + 0.56, DESK.z2], [-XW, DESK.h + 0.56, DESK.z2]]);
+  if (rPlay && hitRect(rPlay, p)) return false;
+  if (rPc && hitRect(rPc, p)) return false;
+  return true;
+}
+
 // ---------- Pointer Handlers (Integrated directly with main canvas It — zero overlay lock!) ----------
 function onPointerDown(ev, p) {
   updateProj();
-  // Pass 8: Window zoom petting interaction when touching the cat on the stool
+  if (view === "windowClose") {
+    if (stepBackRect && hitRect(stepBackRect, p)) return false;
+    if (!camAnim) {
+      winLookDrag = { id: ev.pointerId, lastX: p.x, lastY: p.y };
+      return true;
+    }
+    return false;
+  }
   if (view === "window") {
     if (stepBackRect && hitRect(stepBackRect, p)) return false;
     if (hitWindowCat(p)) {
@@ -14738,14 +14847,18 @@ function onPointerDown(ev, p) {
       return true;
     }
     if (!camAnim) {
-      winLookDrag = { id: ev.pointerId, lastX: p.x, lastY: p.y };
+      winLongPress = { id: ev.pointerId, from: "window", startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, t0: performance.now(), fired: false };
       return true;
     }
     return false;
   }
   if (view === "calendar") return false;
   if (view === "corkboard") {
-    if (!corkNoteZoom && stepBackRect && hitRect(stepBackRect, p)) return false;
+    if (!corkNoteZoom && !corkHandPicker && stepBackRect && hitRect(stepBackRect, p)) return false;
+    if (corkHandPicker) {
+      corkHandPicker.swipe = { id: ev.pointerId, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y };
+      return true;
+    }
     corkBoardPress = { id: ev.pointerId, x: p.x, y: p.y };
     return true;
   }
@@ -14779,19 +14892,47 @@ function onPointerDown(ev, p) {
     corkTap = { id: ev.pointerId, x: p.x, y: p.y };
     return true;
   }
+  // Pass 23: short tap on window -> original Pass 20 view; long-press (>=380ms) -> nose-to-glass look-around
+  if (view === "room" && !camAnim && !(sunCycleRect && hitRect(sunCycleRect, p)) && hitWindowArea(p)) {
+    winLongPress = { id: ev.pointerId, from: "room", startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, t0: performance.now(), fired: false };
+    return true;
+  }
+  // Pass 23: Close-floor room horizontal yaw look-around (slow pan left/right, 2s hold on release, slow return to center)
+  if (view === "room" && !camAnim && hitFloorPanZone(p)) {
+    roomPan.holdUntil = Infinity;
+    roomPan.targetYaw = roomPan.yaw;
+    floorPanDrag = { id: ev.pointerId, lastX: p.x, lastY: p.y, startX: p.x, startY: p.y };
+    return true;
+  }
   return false;
 }
 function onPointerMove(ev, p) {
+  if (corkHandPicker && corkHandPicker.swipe && corkHandPicker.swipe.id === ev.pointerId) {
+    corkHandPicker.swipe.lastX = p.x;
+    corkHandPicker.swipe.lastY = p.y;
+    return true;
+  }
   if (winLookDrag && winLookDrag.id === ev.pointerId) {
     const dx = p.x - winLookDrag.lastX, dy = p.y - winLookDrag.lastY;
     winLookDrag.lastX = p.x; winLookDrag.lastY = p.y;
-    winTilt.tYaw = clamp(winTilt.tYaw - dx * 0.0042, -0.34, 0.34);
-    winTilt.tPitch = clamp(winTilt.tPitch + dy * 0.0036, -0.28, 0.24);
+    if (Math.hypot(dx, dy) > 1.2) winCloseLook.moved = true;
+    winCloseLook.tYaw = clamp(winCloseLook.tYaw - dx * 0.0056, -0.72, 0.72);
+    winCloseLook.tPitch = clamp(winCloseLook.tPitch + dy * 0.0054, -0.82, 0.74);
     return true;
   }
-  if (view === "window" && !camAnim && !petGrab && ev.pointerType === "mouse") {
-    winTilt.hYaw = clamp(((p.x / LW) - 0.5) * 0.16, -0.09, 0.09);
-    winTilt.hPitch = clamp((0.5 - (p.y / LH)) * 0.12, -0.07, 0.07);
+  if (winLongPress && winLongPress.id === ev.pointerId) {
+    winLongPress.lastX = p.x; winLongPress.lastY = p.y;
+    if (!winLongPress.fired && Math.hypot(p.x - winLongPress.startX, p.y - winLongPress.startY) > 18) {
+      winLongPress = null;
+    }
+    return true;
+  }
+  if (floorPanDrag && floorPanDrag.id === ev.pointerId) {
+    const dx = p.x - floorPanDrag.lastX;
+    floorPanDrag.lastX = p.x; floorPanDrag.lastY = p.y;
+    roomPan.targetYaw = clamp(roomPan.targetYaw - dx * 0.0038, -ROOM_PAN_MAX, ROOM_PAN_MAX);
+    roomPan.holdUntil = Infinity;
+    return true;
   }
   if (petGrab && petGrab.id === ev.pointerId) {
     updateProj();
@@ -14837,11 +14978,36 @@ function onPointerMove(ev, p) {
   return true;
 }
 function onPointerUp(ev) {
+  if (corkHandPicker && corkHandPicker.swipe && corkHandPicker.swipe.id === ev.pointerId) {
+    const sw = corkHandPicker.swipe;
+    corkHandPicker.swipe = null;
+    const dx = sw.lastX - sw.startX, dy = sw.lastY - sw.startY;
+    if (Math.abs(dx) >= 28 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      stepHandPicker(dx < 0 ? 1 : -1);
+    } else {
+      handleHandPickerTap({ x: sw.lastX, y: sw.lastY });
+    }
+    try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
+    return true;
+  }
   if (winLookDrag && winLookDrag.id === ev.pointerId) {
     winLookDrag = null;
-    corkNoteZoom = null;
-    corkToast = null;
-    corkBoardPress = null;
+    winLongPress = null;
+    try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
+    return true;
+  }
+  if (winLongPress && winLongPress.id === ev.pointerId) {
+    const lp = winLongPress;
+    winLongPress = null;
+    if (!lp.fired && lp.from === "room" && Math.hypot(lp.lastX - lp.startX, lp.lastY - lp.startY) <= 14) {
+      zoomWindow();
+    }
+    try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
+    return true;
+  }
+  if (floorPanDrag && floorPanDrag.id === ev.pointerId) {
+    floorPanDrag = null;
+    roomPan.holdUntil = performance.now() + ROOM_PAN_HOLD_MS;
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;
   }
@@ -14874,6 +15040,12 @@ function onPointerUp(ev) {
   return true;
 }
 function resetInput() {
+  winLongPress = null;
+  winLookDrag = null;
+  if (floorPanDrag) {
+    floorPanDrag = null;
+    roomPan.holdUntil = performance.now() + ROOM_PAN_HOLD_MS;
+  }
   if (petGrab) {
     petGrab = null;
     stopRealPurrHook();
@@ -15190,8 +15362,13 @@ try {
 } catch (_) {}
 
 // ---------- Actions ----------
+function clearRoomPan() {
+  floorPanDrag = null;
+  roomPan = { yaw: 0, targetYaw: 0, holdUntil: 0 };
+}
 function zoomWindow() {
   if (view === "room" && !camAnim) {
+    clearRoomPan();
     winTilt = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, hYaw: 0, hPitch: 0 };
     winLookDrag = null;
     sndTink(0.5);
@@ -15200,8 +15377,20 @@ function zoomWindow() {
   }
   return false;
 }
+function zoomWindowClose() {
+  if ((view === "room" || view === "window") && !camAnim) {
+    clearRoomPan();
+    if (petGrab) { petGrab = null; stopRealPurrHook(); }
+    winCloseLook = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, enteredAt: performance.now(), moved: false };
+    sndTink(0.55);
+    startCam(WIN_CLOSE_CAM, "windowClose");
+    return true;
+  }
+  return false;
+}
 function zoomCalendar() {
   if (view === "room" && !camAnim) {
+    clearRoomPan();
     ensureCalendarTexture(false);
     sndTink(0.5);
     startCam(CAL_CAM, "calendar");
@@ -15212,7 +15401,9 @@ function zoomCalendar() {
 // ---------- Pass 17: corkboard zoom (tap the corkboard on the back-right chamfer wall) ----------
 function zoomCorkboard() {
   if (view === "room" && !camAnim) {
+    clearRoomPan();
     corkNoteZoom = null;
+    corkHandPicker = null;
     corkToast = null;
     ensureCorkboardTexture(true);
     sndTink(0.5);
@@ -15222,10 +15413,15 @@ function zoomCorkboard() {
   return false;
 }
 function stepBack() {
-  if ((view === "window" || view === "calendar" || view === "corkboard") && !camAnim) {
+  if ((view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard") && !camAnim) {
     if (petGrab) { petGrab = null; stopRealPurrHook(); }
     winLookDrag = null;
+    winLongPress = null;
+    corkHandPicker = null;
+    corkNoteZoom = null;
     winTilt = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, hYaw: 0, hPitch: 0 };
+    winCloseLook = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, enteredAt: 0, moved: false };
+    clearRoomPan();
     sndTink(0.5);
     startCam(ROOM_CAM, "room");
     return true;
@@ -15338,7 +15534,7 @@ function leftMain() {
   resetInput();
   lastT = 0;
   doorProg = 0;
-  if (view === "window" || view === "calendar" || view === "corkboard") {
+  if (view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard") {
     cam = { ...ROOM_CAM };
     camAnim = null;
     view = "room";
@@ -16136,6 +16332,8 @@ const CORK_CZ = ZB + (ZCH - ZB) * CORK_MID_U + CORK_N[2] * 0.02;
 const CORK_CAM = { x: CORK_CX + CORK_N[0] * 0.89, y: (CORK.yBot + CORK.yTop) * 0.5 - 0.03, z: CORK_CZ + CORK_N[2] * 0.89, yaw: Math.PI / 4, pitch: 0 };
 let corkTap = null;
 let corkNoteZoom = null;
+let corkHandPicker = null;
+let corkHandHits = null;
 let corkToast = null;
 let corkBoardPress = null;
 function hitCorkboard(p) {
@@ -16278,11 +16476,10 @@ function handleCorkboardTap(p) {
   const v = (p.y - Q[0][1]) / Math.max(1e-4, Q[2][1] - Q[0][1]);
   const cx = u * L0.W, cy = v * L0.H;
 
-  // 1. Hand selection Polaroids (1-tap equip!)
-  for (const h of L0.hands) {
-    if (cx >= h.x - 6 && cx <= h.x + h.w + 6 && cy >= h.y - 8 && cy <= h.y + h.h + 6) {
-      return selectCorkHand(h.id);
-    }
+  // 1. Pass 23: Tap featured Polaroid stack -> open full-screen scalable Hand Selector!
+  const stk = L0.handStack || L0.hands[0];
+  if (stk && cx >= stk.x - 52 && cx <= stk.x + stk.w + 52 && cy >= stk.y - 16 && cy <= stk.y + stk.h + 10) {
+    return openHandPicker();
   }
   // 2. Perk slots 1..6
   for (const pk of L0.perks) {
@@ -16303,6 +16500,195 @@ function handleCorkboardTap(p) {
     }
   }
   return false;
+}
+
+function openHandPicker() {
+  const st = getCorkboardLiveState();
+  const activeIdx = Math.max(0, st.hands.findIndex((x) => x.id === st.activeHandId));
+  corkNoteZoom = null;
+  corkHandPicker = { idx: activeIdx, t0: performance.now(), swipe: null };
+  try { if (typeof nd === "function") nd("cardPick"); else sndTink(0.55); } catch (_) { sndTink(0.55); }
+  return true;
+}
+
+function closeHandPicker() {
+  if (!corkHandPicker) return false;
+  corkHandPicker = null;
+  corkHandHits = null;
+  try { if (typeof nd === "function") nd("cardPlace"); else sndTink(0.45); } catch (_) { sndTink(0.45); }
+  return true;
+}
+
+function stepHandPicker(delta) {
+  if (!corkHandPicker) return false;
+  const st = getCorkboardLiveState();
+  const n = Math.max(1, st.hands.length);
+  corkHandPicker.idx = ((corkHandPicker.idx + delta) % n + n) % n;
+  sndTink(0.5);
+  return true;
+}
+
+function handleHandPickerTap(p) {
+  if (!corkHandPicker || !corkHandHits) return false;
+  const st = getCorkboardLiveState();
+  const h = st.hands[corkHandPicker.idx] || st.hands[0];
+  if (corkHandHits.prev && hitRect(corkHandHits.prev, p)) return stepHandPicker(-1);
+  if (corkHandHits.next && hitRect(corkHandHits.next, p)) return stepHandPicker(1);
+  if (corkHandHits.equip && hitRect(corkHandHits.equip, p)) {
+    if (h) selectCorkHand(h.id);
+    return true;
+  }
+  if (corkHandHits.done && hitRect(corkHandHits.done, p)) return closeHandPicker();
+  if (corkHandHits.pills) {
+    for (const pl of corkHandHits.pills) {
+      if (hitRect(pl.rect, p)) {
+        corkHandPicker.idx = pl.idx;
+        sndTink(0.5);
+        return true;
+      }
+    }
+  }
+  if (corkHandHits.card && !hitRect(corkHandHits.card, p)) return closeHandPicker();
+  return true;
+}
+
+function drawCorkHandPicker() {
+  if (!corkHandPicker) return;
+  const st = getCorkboardLiveState();
+  const n = Math.max(1, st.hands.length);
+  corkHandPicker.idx = ((corkHandPicker.idx % n) + n) % n;
+  const hObj = st.hands[corkHandPicker.idx] || { id: "light", name: "LIGHT" };
+  const isEq = hObj.id === st.activeHandId;
+  const p = clamp((performance.now() - corkHandPicker.t0) / 220, 0, 1);
+  const e = 1 - Math.pow(1 - p, 3);
+
+  ctx.save();
+  ctx.fillStyle = "rgba(8,7,11," + (0.88 * e).toFixed(3) + ")";
+  ctx.fillRect(0, 0, LW, LH);
+
+  ctx.globalAlpha = e;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "#f5e3be";
+  ctx.font = 'bold 11px "Silkscreen", monospace';
+  ctx.fillText("CHOOSE YOUR HAND", LW * 0.5, 42);
+  ctx.fillStyle = "#c9b38a";
+  ctx.font = 'bold 8.5px "Silkscreen", monospace';
+  ctx.fillText((corkHandPicker.idx + 1) + " / " + n, LW * 0.5, 59);
+
+  const sc = 0.88 + 0.12 * e;
+  const cw = Math.round(196 * sc), ch = Math.round(248 * sc);
+  const cx = Math.round((LW - cw) * 0.5), cy = Math.round(78 + (248 - ch) * 0.5);
+
+  ctx.save();
+  ctx.shadowColor = isEq ? "rgba(232,186,86,0.45)" : "rgba(0,0,0,0.65)";
+  ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
+  ctx.fillStyle = "#fffaf0";
+  ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 5); ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = isEq ? "#c63226" : "rgba(120,96,68,0.45)";
+  ctx.lineWidth = isEq ? 2.4 : 1.2;
+  ctx.strokeRect(cx + 1.2, cy + 1.2, cw - 2.4, ch - 2.4);
+
+  const pad = Math.round(12 * sc);
+  const wx = cx + pad, wy = cy + pad;
+  const ww = cw - pad * 2, wh = Math.round(162 * sc);
+  const bgP = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+  bgP.addColorStop(0, "#4e667e");
+  bgP.addColorStop(1, "#253242");
+  ctx.fillStyle = bgP;
+  ctx.fillRect(wx, wy, ww, wh);
+
+  const img = st.getHandImg(hObj);
+  if (img && img.width && img.height) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+    const isc = Math.min(ww / (img.width * 0.52), wh / (img.height * 0.52)) * 0.94;
+    const dw = img.width * 0.52 * isc, dh = img.height * 0.52 * isc;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, wx + (ww - dw) * 0.5, wy + wh - dh - wh * 0.05, dw, dh);
+    ctx.restore();
+  } else {
+    const skinFill = hObj.id === "brown" ? "#8c5638" : hObj.id === "yellow" ? "#e8bd46" : "#e5b89a";
+    ctx.fillStyle = skinFill;
+    ctx.beginPath(); ctx.roundRect(wx + ww * 0.30, wy + wh * 0.28, ww * 0.40, wh * 0.52, 8); ctx.fill();
+  }
+  ctx.strokeStyle = "rgba(0,0,0,0.32)"; ctx.lineWidth = 1.2;
+  ctx.strokeRect(wx, wy, ww, wh);
+
+  const chinY = wy + wh, chinH = (cy + ch) - chinY;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "#1c1008";
+  const nameTxt = String(hObj.name || "HAND").toUpperCase() + " HAND";
+  ctx.font = 'bold 12px "Silkscreen", monospace';
+  if (ctx.measureText(nameTxt).width > cw - 18) ctx.font = 'bold 9.5px "Silkscreen", monospace';
+  ctx.fillText(nameTxt, LW * 0.5, chinY + (isEq ? chinH * 0.32 : chinH * 0.50));
+
+  if (isEq) {
+    const bw = 104, bh = 18, bx = LW * 0.5 - bw * 0.5, by = chinY + chinH * 0.70 - bh * 0.5;
+    ctx.fillStyle = "#be281d";
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 9); ctx.fill();
+    ctx.fillStyle = "#fff8eb";
+    ctx.font = 'bold 8px "Silkscreen", monospace';
+    ctx.fillText("★ EQUIPPED", LW * 0.5, by + bh * 0.5 + 0.5);
+  }
+
+  const arrW = 32, arrH = 44, arrY = Math.round(cy + ch * 0.5 - arrH * 0.5);
+  const prevR = { x: Math.max(6, cx - arrW - 8), y: arrY, w: arrW, h: arrH };
+  const nextR = { x: Math.min(LW - arrW - 6, cx + cw + 8), y: arrY, w: arrW, h: arrH };
+  for (const [r, sym] of [[prevR, "◀"], [nextR, "▶"]]) {
+    ctx.fillStyle = "rgba(26,20,14,0.92)";
+    ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
+    ctx.strokeStyle = "rgba(232,192,112,0.85)"; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = "#fff1d0";
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(sym, r.x + r.w * 0.5, r.y + r.h * 0.5 + 0.5);
+  }
+
+  const maxShow = Math.min(n, 5);
+  const half = Math.floor(maxShow / 2);
+  let startI = Math.max(0, Math.min(n - maxShow, corkHandPicker.idx - half));
+  const pillW = Math.min(54, Math.floor((LW - 28 - (maxShow - 1) * 5) / maxShow));
+  const pillH = 22;
+  const totalStripW = maxShow * pillW + (maxShow - 1) * 5;
+  const stripX0 = Math.round((LW - totalStripW) * 0.5);
+  const stripY = cy + ch + 18;
+  const pills = [];
+  for (let k = 0; k < maxShow; k++) {
+    const hi = startI + k;
+    const item = st.hands[hi];
+    const pr = { x: stripX0 + k * (pillW + 5), y: stripY, w: pillW, h: pillH };
+    const isCur = hi === corkHandPicker.idx;
+    const isAct = item && item.id === st.activeHandId;
+    ctx.fillStyle = isCur ? "rgba(232,188,92,0.96)" : (isAct ? "rgba(184,48,38,0.82)" : "rgba(28,24,20,0.88)");
+    ctx.beginPath(); ctx.roundRect(pr.x, pr.y, pr.w, pr.h, 5); ctx.fill();
+    ctx.strokeStyle = isCur ? "#fff7e0" : (isAct ? "#ff9e90" : "rgba(200,180,144,0.45)");
+    ctx.lineWidth = isCur ? 1.5 : 1;
+    ctx.stroke();
+    ctx.fillStyle = isCur ? "#1c1208" : "#f4ead4";
+    const lbl = String((item && item.name) || (hi + 1)).toUpperCase().slice(0, 7);
+    ctx.font = 'bold 7px "Silkscreen", monospace';
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(lbl, pr.x + pr.w * 0.5, pr.y + pr.h * 0.5 + 0.5);
+    pills.push({ idx: hi, rect: pr });
+  }
+
+  const eqW = 164, eqH = 30, eqX = Math.round((LW - eqW) * 0.5), eqY = stripY + pillH + 16;
+  const eqR = { x: eqX, y: eqY, w: eqW, h: eqH };
+  ctx.fillStyle = isEq ? "rgba(38,94,54,0.94)" : "rgba(44,30,12,0.96)";
+  ctx.beginPath(); ctx.roundRect(eqR.x, eqR.y, eqR.w, eqR.h, 6); ctx.fill();
+  ctx.strokeStyle = isEq ? "#8ef0a8" : "#f0c264"; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = isEq ? "#eaffef" : "#fff1cc";
+  ctx.font = 'bold 9.5px "Silkscreen", monospace';
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(isEq ? "★ EQUIPPED" : "EQUIP THIS HAND", LW * 0.5, eqR.y + eqR.h * 0.5 + 0.5);
+
+  const dnW = 112, dnH = 26, dnX = Math.round((LW - dnW) * 0.5), dnY = eqY + eqH + 12;
+  const dnR = drawCenteredButton(dnX, dnY, dnW, dnH, "DONE", false);
+
+  corkHandHits = { prev: prevR, next: nextR, equip: eqR, done: dnR, pills, card: { x: cx, y: cy, w: cw, h: ch } };
+  ctx.restore();
 }
 
 function drawSharpCorkboard(ti, lightMix) {
@@ -16339,6 +16725,11 @@ function drawSharpCorkboard(ti, lightMix) {
   calTri(corkSharpCv, [Sq[0], Sq[1], Sq[2]], [Q[0], Q[1], Q[2]]);
   calTri(corkSharpCv, [Sq[0], Sq[2], Sq[3]], [Q[0], Q[2], Q[3]]);
 
+  // Pass 23: Full-screen scalable Polaroid Hand Selector modal
+  if (corkHandPicker) {
+    drawCorkHandPicker();
+  }
+
   // Draw close-up note zoom overlay if active
   if (corkNoteZoom && corkTexCv) {
     const S0 = window.REAL_APT_SCENE;
@@ -16351,14 +16742,16 @@ function drawSharpCorkboard(ti, lightMix) {
       ctx.fillStyle = "rgba(6,8,14," + (0.82 * e).toFixed(3) + ")";
       ctx.fillRect(0, 0, LW, LH);
       const pad = 14;
+      const trimBot = (corkNoteZoom.id === "card") ? 28 : 0;
+      const cropH = Math.max(60, nr.h + pad * 2 - trimBot);
       const sx = Math.max(0, (nr.x - pad) * (corkTexCv.width / L0.W));
       const sy = Math.max(0, (nr.y - pad) * (corkTexCv.height / L0.H));
       const sw = Math.min(corkTexCv.width - sx, (nr.w + pad * 2) * (corkTexCv.width / L0.W));
-      const sh = Math.min(corkTexCv.height - sy, (nr.h + pad * 2) * (corkTexCv.height / L0.H));
+      const sh = Math.min(corkTexCv.height - sy, cropH * (corkTexCv.height / L0.H));
       const maxW = LW - 24, maxH = LH - 120;
-      const sc = Math.min(maxW / (nr.w + pad * 2), maxH / (nr.h + pad * 2));
+      const sc = Math.min(maxW / (nr.w + pad * 2), maxH / cropH);
       const dw = (nr.w + pad * 2) * sc * (0.86 + 0.14 * e);
-      const dh = (nr.h + pad * 2) * sc * (0.86 + 0.14 * e);
+      const dh = cropH * sc * (0.86 + 0.14 * e);
       const dx = (LW - dw) * 0.5, dy = (LH - dh) * 0.5 - 10;
       ctx.shadowColor = "rgba(0,0,0,0.65)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
@@ -16753,6 +17146,18 @@ function onCalendarClick(p) {
 
 // Escape closes zoomed-in Calendar or zoomed-in DTB OS desktop cleanly
 addEventListener("keydown", (ev) => {
+  if (view === "corkboard" && !camAnim && corkHandPicker) {
+    if (ev.key === "ArrowLeft") { stepHandPicker(-1); ev.preventDefault(); return; }
+    if (ev.key === "ArrowRight") { stepHandPicker(1); ev.preventDefault(); return; }
+    if (ev.key === "Enter" || ev.key === " ") {
+      const st = getCorkboardLiveState();
+      const h = st.hands[corkHandPicker.idx];
+      if (h) selectCorkHand(h.id);
+      ev.preventDefault();
+      return;
+    }
+    if (ev.key === "Escape") { closeHandPicker(); ev.preventDefault(); return; }
+  }
   if (ev.key !== "Escape") return;
   if (view === "corkboard" && !camAnim && corkNoteZoom) {
     corkNoteZoom = null;
@@ -16760,7 +17165,7 @@ addEventListener("keydown", (ev) => {
     ev.preventDefault();
     return;
   }
-  if ((view === "calendar" || view === "corkboard") && !camAnim) {
+  if ((view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard") && !camAnim) {
     stepBack();
     ev.preventDefault();
     return;
@@ -16789,6 +17194,25 @@ window.REAL_APT = {
   leftMain,
   resetInput,
   zoomWindow,
+  zoomWindowClose,
+  setWindowLook: (yawOff, pitchOff) => {
+    winCloseLook.tYaw = clamp(yawOff || 0, -0.72, 0.72);
+    winCloseLook.tPitch = clamp(pitchOff || 0, -0.82, 0.74);
+    winCloseLook.yaw = winCloseLook.tYaw;
+    winCloseLook.pitch = winCloseLook.tPitch;
+    winCloseLook.moved = true;
+  },
+  getWindowLook: () => ({ yaw: +winCloseLook.yaw.toFixed(3), pitch: +winCloseLook.pitch.toFixed(3), tYaw: +winCloseLook.tYaw.toFixed(3), tPitch: +winCloseLook.tPitch.toFixed(3) }),
+  getRoomPan: () => ({ yaw: +roomPan.yaw.toFixed(3), targetYaw: +roomPan.targetYaw.toFixed(3), holding: performance.now() < roomPan.holdUntil, holdRemainingMs: Math.max(0, Math.round(roomPan.holdUntil - performance.now())) }),
+  setRoomPan: (yawOff, holdMs) => {
+    roomPan.targetYaw = clamp(yawOff || 0, -ROOM_PAN_MAX, ROOM_PAN_MAX);
+    roomPan.yaw = roomPan.targetYaw;
+    roomPan.holdUntil = performance.now() + (holdMs != null ? holdMs : ROOM_PAN_HOLD_MS);
+  },
+  openHandPicker,
+  closeHandPicker,
+  stepHandPicker,
+  getHandPickerState: () => corkHandPicker ? { open: true, idx: corkHandPicker.idx, hits: corkHandHits } : { open: false },
   zoomCalendar,
   zoomCorkboard,
   getCorkboardState: () => {

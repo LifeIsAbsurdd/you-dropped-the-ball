@@ -6417,7 +6417,8 @@ void main() {
     rough = clamp(0.46 + (1.0 - td.a) * 0.22 + (1.0 - worn) * 0.18, 0.30, 0.90);
   } else if (mat == 14) {
     // Pass 10: crisp brass PLAY nameplate
-    vec4 tp = texture(uTexPlaque, vUv);
+    // Pass 12: negative LOD bias keeps letter strokes crisp at full-room distance instead of blurring into coarse mips
+    vec4 tp = texture(uTexPlaque, vUv, -1.25);
     albedo = tp.rgb;
     rough = 0.34;
     metal = 0.82;
@@ -7939,21 +7940,34 @@ function makePlayPlaqueCanvas() {
     g.strokeStyle = "rgba(40,26,8,0.9)"; g.lineWidth = 4;
     g.beginPath(); g.moveTo(sx - 12, sy + 4); g.lineTo(sx + 12, sy - 4); g.stroke();
   }
-  // centered engraved PLAY
-  g.font = "bold 210px Georgia, 'Times New Roman', serif";
-  g.textAlign = "center";
+  // Pass 12: centered engraved PLAY — heavy blocky sans strokes + wide tracking so it stays crisp
+  // when the plaque shrinks to ~50-60 px wide at full-room distance (thin serifs vanished under mipmaps)
+  const word = "PLAY";
+  const spacing = 34;
+  const fontPx = 236;
+  g.font = fontPx + "px 'Archivo Black', 'Arial Black', 'Liberation Sans', sans-serif";
+  g.textAlign = "left";
   g.textBaseline = "alphabetic";
-  let m = g.measureText("PLAY");
-  let asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
+  const widths = [...word].map(ch => g.measureText(ch).width);
+  const totalW = widths.reduce((x, y) => x + y, 0) + spacing * (word.length - 1);
+  let asc = 0, desc = 0;
+  for (const ch of word) { const m = g.measureText(ch); asc = Math.max(asc, m.actualBoundingBoxAscent); desc = Math.max(desc, m.actualBoundingBoxDescent); }
   const baseY = H / 2 + (asc - desc) / 2;
-  g.fillStyle = "rgba(255,238,190,0.55)";
-  g.fillText("PLAY", W / 2 + 3, baseY + 4);
-  g.fillStyle = "#2a1c0a";
-  g.fillText("PLAY", W / 2, baseY);
-  g.fillStyle = "rgba(90,60,18,0.55)";
-  g.fillText("PLAY", W / 2 - 1.5, baseY - 2);
-  g.fillStyle = "#2a1c0a";
-  g.fillText("PLAY", W / 2, baseY);
+  const drawWord = (dx, dy, col, stroke) => {
+    let x = W / 2 - totalW / 2 + dx;
+    g.fillStyle = col;
+    if (stroke) { g.strokeStyle = col; g.lineWidth = stroke; g.lineJoin = "round"; }
+    for (let i = 0; i < word.length; i++) {
+      if (stroke) g.strokeText(word[i], x, baseY + dy);
+      g.fillText(word[i], x, baseY + dy);
+      x += widths[i] + spacing;
+    }
+  };
+  // engraved look: light lower-right lip, deep dark cut, slight inner shade
+  drawWord(4, 5, "rgba(255,236,184,0.75)", 6);
+  drawWord(0, 0, "#1c1206", 7);
+  drawWord(-1.5, -2, "rgba(70,46,14,0.45)", 0);
+  drawWord(0, 0, "#1c1206", 0);
   return cv;
 }
 
@@ -8081,6 +8095,19 @@ function buildSunbeamMesh() {
 }
 
 // 3D Procedural-Fur Cat driven directly by REAL_APT's cat physics state
+// Pass 12: integrated tail phase (continuous across frequency changes, immune to absolute-time re-phasing)
+let tailPhase = 0, tailPrevNow = null, tailPrevFreq = 0;
+function tailWagPhase(now, freq) {
+  if (tailPrevNow === null) { tailPrevNow = now; tailPhase = 0; tailPrevFreq = freq; return tailPhase; }
+  const dtMs = Math.max(0, Math.min(100, now - tailPrevNow));
+  tailPhase += dtMs * freq;
+  tailPrevNow = now;
+  tailPrevFreq = freq;
+  if (tailPhase > 1e6) tailPhase -= 1e6;
+  return tailPhase;
+}
+window.REAL_APT_TAIL_DEBUG = () => ({ phase: tailPhase, freq: tailPrevFreq });
+
 function buildCatMesh(cat, now) {
   const m = new MeshBuilder();
   const furMain = [0.22, 0.20, 0.23, 0.65]; // charcoal-tuxedo tabby fur
@@ -8147,9 +8174,14 @@ function buildCatMesh(cat, now) {
   }
 
   // Curving animated tail (lifts & swishes happily when petted!)
-  const wagFreq = (0.0038 + pet * 0.0055) * 0.5; // Pass 10: tail wag speed cut by 50% (idle + petting)
+  // Pass 12: tail wag angular frequency cut by another 50% (25% of original) in ALL states.
+  // Root cause of "no difference" in Pass 10: wag = sin(now * f) with ABSOLUTE performance.now(), so
+  // changing f instantly re-phases the tail (and petting raises f), and the petting purr vibration
+  // (55 rad/s body jitter) kept the cat visibly busy. Use an integrated phase instead so the
+  // frequency change is continuous, and halve the purr jitter contribution on the tail base.
+  const wagFreq = (0.0038 + pet * 0.0055) * 0.25;
   const wagAmp = 0.055 + pet * 0.055;
-  const wag = Math.sin(now * wagFreq) * wagAmp;
+  const wag = Math.sin(tailWagPhase(now, wagFreq)) * wagAmp;
   const tailLift = pet * 0.045;
   const t0 = [0, bodyY + 0.01, -bodyL * 0.9];
   const t1 = [wag * 0.5, bodyY + 0.08 + tailLift * 0.6, -bodyL - 0.08];
@@ -11436,24 +11468,32 @@ function renderCalendarCanvas() {
     g.lineWidth = 2.5;
     g.strokeRect(bx, by, bw, bh);
     g.fillStyle = "#f7efe0";
-    g.font = "bold 36px monospace";
+    g.font = "bold 40px 'Liberation Sans', Arial, sans-serif";
     g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText(sym, bx + bw / 2, by + bh / 2 + 1);
+    g.textBaseline = "alphabetic";
+    const mt = g.measureText(sym);
+    g.fillText(sym, bx + bw / 2 + (mt.actualBoundingBoxLeft - mt.actualBoundingBoxRight) / 2, by + bh / 2 + (mt.actualBoundingBoxAscent - mt.actualBoundingBoxDescent) / 2);
   };
   drawNavBtn(44, 642, 74, 52, "<");
   drawNavBtn(650, 642, 74, 52, ">");
 
   // Month & Year title — dead-centered in header bar
   g.fillStyle = "#f7efe0";
-  g.font = "bold 34px Georgia, serif";
+  g.font = "bold 36px Georgia, serif";
   g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(CAL_MONTH_NAMES[calMonth] + " " + calYear, CAL_W / 2, hdrY + hdrH / 2 + 1);
+  g.textBaseline = "alphabetic";
+  {
+    const ttl = CAL_MONTH_NAMES[calMonth] + " " + calYear;
+    const mt = g.measureText(ttl);
+    g.fillText(ttl, CAL_W / 2 + (mt.actualBoundingBoxLeft - mt.actualBoundingBoxRight) / 2, hdrY + hdrH / 2 + (mt.actualBoundingBoxAscent - mt.actualBoundingBoxDescent) / 2);
+  }
 
   // Weekday header row (SUN..SAT)
   const gx0 = 34, gy0 = 750, gw = 700, gh = 396;
-  const colW = gw / 7, rowH = gh / 6;
+  const colW = gw / 7;
+  // Pass 12 fix #2: dynamic 5- vs 6-row grid (no wasted empty 6th row on 5-week months)
+  const nRows = Math.max(4, Math.ceil((new Date(calYear, calMonth, 1).getDay() + new Date(calYear, calMonth + 1, 0).getDate()) / 7));
+  const rowH = gh / nRows;
   g.fillStyle = "#e7dec9";
   g.fillRect(gx0, 708, gw, 42);
   g.strokeStyle = "#c4b69d";
@@ -11499,51 +11539,64 @@ function renderCalendarCanvas() {
       g.strokeRect(cx + 3, cy + 3, colW - 6, rowH - 6);
     }
 
-    // Centered date number (lifts slightly to cy+22 when cell holds a Rent/Elec pill so there is zero collision)
-    const numY = hasBill ? (cy + 22) : (cy + rowH / 2 + 1);
+    // Pass 12 fix #4: ALL day numbers share the same size & same upper-cell vertical position
+    const numY = cy + rowH * 0.30;
     g.fillStyle = isToday ? "#b8241c" : ((c === 0 || c === 6) ? "#8c352c" : "#2e261e");
-    g.font = (isToday || isSel) ? (hasBill ? "bold 26px monospace" : "bold 30px monospace") : (hasBill ? "bold 24px monospace" : "bold 27px monospace");
+    g.font = "bold 36px 'Liberation Sans', Arial, sans-serif";
     g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText(String(d), cx + colW / 2, numY);
+    g.textBaseline = "alphabetic";
+    {
+      const mt = g.measureText(String(d));
+      const asc = mt.actualBoundingBoxAscent, dsc = mt.actualBoundingBoxDescent;
+      g.fillText(String(d), cx + colW / 2 + (mt.actualBoundingBoxLeft - mt.actualBoundingBoxRight) / 2, numY + (asc - dsc) / 2);
+    }
 
-    // Crisp hand-drawn red ink circle around today's real date (fits cleanly above any bill pill)
+    // Pass 12 fix #3: red hand-drawn circle centered dead on today's number, clear gap above the pill
     if (isToday) {
       g.save();
-      const rx = hasBill ? 21 : 27, ry = hasBill ? 16 : 23;
+      const rx = 30, ry = Math.min(23, rowH * 0.30 - 1);
       g.strokeStyle = "#c42b23";
       g.lineWidth = 4.0;
+      g.lineCap = "round";
       g.beginPath();
-      g.ellipse(cx + colW / 2, numY, rx, ry, -0.08, 0, Math.PI * 2);
+      g.ellipse(cx + colW / 2, numY, rx, ry, -0.06, 0.25, Math.PI * 2 + 0.05);
       g.stroke();
       g.lineWidth = 2.0;
       g.beginPath();
-      g.ellipse(cx + colW / 2 + 1, numY - 1, rx + 2, ry + 1.5, 0.05, 0.3, Math.PI * 2.15);
+      g.ellipse(cx + colW / 2 + 0.8, numY - 0.6, rx + 1.8, ry + 1.4, 0.04, 0.9, Math.PI * 1.75);
       g.stroke();
       g.restore();
     }
 
-    // Centered Rent / Electric mini-pill marker (never collides with day number or red circle)
+    // Pass 12 fix #1: tall, bold, crisp sans-serif bill pills (RENT / ELEC / FREE)
     if (hasBill) {
       const b = bills[0];
-      const pw = 80, ph = 18;
+      const ph = Math.min(32, rowH * 0.40);
+      const pw = 88;
       const px = cx + (colW - pw) / 2;
-      const py = cy + rowH - ph - 5;
+      const py = cy + rowH - ph - 6;
       let bg = b.kind === "rent" ? "#9e3a22" : "#1e5f8a";
       let tag = b.kind === "rent" ? "RENT" : "ELEC";
-      if (b.free) { bg = "#347250"; tag += " FREE"; }
-      else if (b.paid) { bg = "#2f6e49"; tag += " OK"; }
+      if (b.free) { bg = "#2f7a4c"; tag = "FREE"; }
+      else if (b.paid) { bg = "#2f6e49"; tag = "PAID"; }
       else if (b.overdue) { bg = "#b8201a"; tag += " !"; }
       g.save();
       g.fillStyle = bg;
       g.beginPath();
-      if (g.roundRect) g.roundRect(px, py, pw, ph, 5); else g.rect(px, py, pw, ph);
+      if (g.roundRect) g.roundRect(px, py, pw, ph, 7); else g.rect(px, py, pw, ph);
       g.fill();
-      g.fillStyle = "#fbf6ec";
-      g.font = "bold 12px monospace";
+      g.strokeStyle = "rgba(255,250,238,0.35)";
+      g.lineWidth = 1.5;
+      g.stroke();
+      g.fillStyle = "#fffaf0";
       g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText(tag, px + pw / 2, py + ph / 2 + 0.5);
+      g.textBaseline = "alphabetic";
+      let fs = 24;
+      g.font = "900 " + fs + "px 'Liberation Sans', Arial, sans-serif";
+      let mt = g.measureText(tag);
+      while (mt.width > pw - 12 && fs > 14) { fs -= 1; g.font = "900 " + fs + "px 'Liberation Sans', Arial, sans-serif"; mt = g.measureText(tag); }
+      const asc = mt.actualBoundingBoxAscent, dsc = mt.actualBoundingBoxDescent;
+      g.fillText(tag, px + pw / 2 + (mt.actualBoundingBoxLeft - mt.actualBoundingBoxRight) / 2, py + ph / 2 + (asc - dsc) / 2);
       g.restore();
     } else if (hasNote) {
       g.fillStyle = "#b85c28";
@@ -11558,14 +11611,14 @@ function renderCalendarCanvas() {
   for (let c = 1; c < 7; c++) {
     g.beginPath(); g.moveTo(gx0 + c * colW, gy0); g.lineTo(gx0 + c * colW, gy0 + gh); g.stroke();
   }
-  for (let r = 1; r < 6; r++) {
+  for (let r = 1; r < nRows; r++) {
     g.beginPath(); g.moveTo(gx0, gy0 + r * rowH); g.lineTo(gx0 + gw, gy0 + r * rowH); g.stroke();
   }
 
   // Cleanly centered plated Footer Bar (shows exact tapped Rent/Electric bill amount & status, or month billing legend)
   const rentAmt = (typeof z0 === "number") ? z0 : 100;
   const elecAmt = (typeof H1 === "number") ? H1 : 10;
-  let footTxt = "RENT (SUN) $" + rentAmt + "  •  ELEC (WED/SAT) $" + elecAmt + "  •  TAP DAY";
+  let footTxt = "RENT (SUN) $" + rentAmt + "   ·   ELEC (WED/SAT) $" + elecAmt + "   ·   TAP DAY";
   let footBg = "#e7dec9", footFg = "#4a3c2d";
   if (calSelected && calSelected.y === calYear && calSelected.m === calMonth) {
     const k = calNoteKey(calSelected.y, calSelected.m, calSelected.d);
@@ -11599,10 +11652,13 @@ function renderCalendarCanvas() {
   g.lineWidth = 2;
   g.strokeRect(34, 1152, 700, 34);
   g.fillStyle = footFg;
-  g.font = "bold 18px monospace";
+  g.font = "bold 21px 'Liberation Sans', Arial, sans-serif";
   g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(footTxt, CAL_W / 2, 1169.5);
+  g.textBaseline = "alphabetic";
+  {
+    const mt = g.measureText(footTxt);
+    g.fillText(footTxt, CAL_W / 2 + (mt.actualBoundingBoxLeft - mt.actualBoundingBoxRight) / 2, 1169 + (mt.actualBoundingBoxAscent - mt.actualBoundingBoxDescent) / 2);
+  }
 
   calDirty = false;
   calLastSig = calStateSig();
@@ -11762,32 +11818,63 @@ function drawSharpCalendar(ti, lightMix) {
   }
   ctx.restore();
 
-  // 5. Re-draw the 3D wire-O spiral binding on top (14 twin-loop steel rings across the fold)
+  // 5. Pass 12 fix #6: crisp metallic wire-O rings, each loop passing exactly through its punched hole pair
   const { u0, u1 } = CAL;
   ctx.save();
   ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const holeU = (i) => u0 + (u1 - u0) * ((46 + (CAL_W - 92) * (i / 13)) / CAL_W);
+  // upper page: canvas y 0..600 -> world yTop .. yMid+0.005 ; lower page: canvas y 600..1200 -> yMid-0.005 .. yBot
+  const upY = (cy) => lerp(yTop, yMid + 0.005, cy / 600);
+  const loY = (cy) => lerp(yMid - 0.005, yBot, (cy - 600) / 600);
   for (let ci = 0; ci < 14; ci++) {
-    const cu = u0 + 0.022 + (u1 - u0 - 0.044) * (ci / 13);
-    const pT = proj(blPt(cu, yMid + 0.012, CAL.offTop + 0.001));
-    const pM = proj(blPt(cu, yMid, CAL.offBot + 0.011));
-    const pB = proj(blPt(cu, yMid - 0.012, CAL.offBot + 0.001));
-    if (pT.d < NEAR || pB.d < NEAR) continue;
-    const wpx = Math.max(1.2, Math.abs(proj(blPt(cu + 0.004, yMid, CAL.offBot + 0.011)).x - pM.x) * 1.6);
-    const path = () => {
+    const cu = holeU(ci);
+    const hT = proj(blPt(cu, upY(586), CAL.offTop + 0.0015));
+    const hB = proj(blPt(cu, loY(614), CAL.offBot + 0.0015));
+    const hTc = proj(blPt(cu, upY(586 - 6), CAL.offTop + 0.0015));
+    if (hT.d < NEAR || hB.d < NEAR) continue;
+    const holeR = Math.max(2, Math.abs(hT.y - hTc.y));
+    const cxm = (hT.x + hB.x) / 2, cym = (hT.y + hB.y) / 2;
+    const halfH = Math.abs(hB.y - hT.y) / 2 + holeR * 0.55;
+    const bulge = halfH * 0.92;
+    // ring centreline: starts inside top hole, sweeps out to the left, returns into bottom hole
+    const pts = [];
+    const N = 28;
+    for (let k = 0; k <= N; k++) {
+      const th = -Math.PI / 2 - Math.PI * (k / N); // top -> left -> bottom
+      pts.push([cxm + Math.cos(th) * bulge, cym + Math.sin(th) * halfH]);
+    }
+    const strokePts = (dx, dy) => {
       ctx.beginPath();
-      ctx.moveTo(pT.x - wpx * 0.9, pT.y);
-      ctx.bezierCurveTo(pT.x - wpx * 1.2, pM.y - (pM.y - pT.y) * 0.2, pM.x - wpx * 2.2, pM.y - wpx * 0.6, pM.x - wpx * 1.4, pM.y + wpx * 0.4);
-      ctx.bezierCurveTo(pM.x - wpx * 0.6, pM.y + wpx * 1.2, pB.x + wpx * 0.4, (pM.y + pB.y) / 2, pB.x + wpx * 0.6, pB.y);
+      ctx.moveTo(pts[0][0] + dx, pts[0][1] + dy);
+      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0] + dx, pts[k][1] + dy);
+      ctx.stroke();
     };
-    ctx.strokeStyle = "rgba(30,30,34,0.55)";
-    ctx.lineWidth = wpx * 1.55;
-    ctx.beginPath(); ctx.moveTo(pT.x + 0.6, pT.y + 0.5); ctx.lineTo(pB.x + 0.6, pB.y + 0.5); ctx.stroke();
-    ctx.strokeStyle = "rgb(118,122,128)";
-    ctx.lineWidth = wpx * 1.25;
-    ctx.beginPath(); ctx.moveTo(pT.x, pT.y); ctx.quadraticCurveTo(pM.x - wpx * 1.6, pM.y, pB.x, pB.y); ctx.stroke();
-    ctx.strokeStyle = "rgba(214,218,224,0.85)";
-    ctx.lineWidth = wpx * 0.42;
-    ctx.beginPath(); ctx.moveTo(pT.x - wpx * 0.3, pT.y); ctx.quadraticCurveTo(pM.x - wpx * 1.9, pM.y, pB.x - wpx * 0.3, pB.y); ctx.stroke();
+    const wire = Math.max(2.2, holeR * 0.95);
+    // soft drop shadow on paper
+    ctx.strokeStyle = "rgba(28,22,16,0.38)";
+    ctx.lineWidth = wire * 1.15;
+    strokePts(wire * 0.35, wire * 0.45);
+    // dark steel edge (cylinder silhouette)
+    ctx.strokeStyle = "rgb(58,61,66)";
+    ctx.lineWidth = wire;
+    strokePts(0, 0);
+    // mid steel body
+    ctx.strokeStyle = "rgb(132,137,144)";
+    ctx.lineWidth = wire * 0.72;
+    strokePts(0, 0);
+    // cylindrical specular highlight offset toward the upper-left light
+    ctx.strokeStyle = "rgba(236,240,246,0.95)";
+    ctx.lineWidth = wire * 0.26;
+    strokePts(-wire * 0.18, -wire * 0.16);
+    // punched-hole shadow where the wire enters the paper (keeps ring seated in its hole)
+    for (const hp of [hT, hB]) {
+      ctx.fillStyle = "rgba(24,19,14,0.55)";
+      ctx.beginPath(); ctx.ellipse(hp.x, hp.y, holeR * 0.62, holeR * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgb(120,124,130)";
+      ctx.lineWidth = wire * 0.7;
+      ctx.beginPath(); ctx.moveTo(hp.x, hp.y - holeR * 0.1); ctx.lineTo(pts[hp === hT ? 1 : pts.length - 2][0], pts[hp === hT ? 1 : pts.length - 2][1]); ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -11821,7 +11908,9 @@ function computeCalendarHits() {
   const prev = calRectFromCanvas(34, 634, 128, 704, 4);
   const next = calRectFromCanvas(640, 634, 734, 704, 4);
   const days = [];
-  const gx0 = 34, gy0 = 750, colW = 100, rowH = 66;
+  const gx0 = 34, gy0 = 750, colW = 100;
+  const nRows = Math.max(4, Math.ceil((new Date(calYear, calMonth, 1).getDay() + new Date(calYear, calMonth + 1, 0).getDate()) / 7));
+  const rowH = 396 / nRows;
   const firstDow = new Date(calYear, calMonth, 1).getDay();
   const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
   for (let d = 1; d <= daysInMonth; d++) {

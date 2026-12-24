@@ -7048,16 +7048,17 @@ function mMul(a, b, o) {
   return o;
 }
 
-function mTRS(tx, ty, tz, rx, ry, rz, sx, sy, sz) {
+function mTRS(tx, ty, tz, rx, ry, rz, sx, sy, sz, o) {
   const cx = Math.cos(rx), s_x = Math.sin(rx), cy = Math.cos(ry), s_y = Math.sin(ry), cz = Math.cos(rz), s_z = Math.sin(rz);
   const r00 = cz*cy, r01 = cz*s_y*s_x - s_z*cx, r02 = cz*s_y*cx + s_z*s_x;
   const r10 = s_z*cy, r11 = s_z*s_y*s_x + cz*cx, r12 = s_z*s_y*cx - cz*s_x;
   const r20 = -s_y,   r21 = cy*s_x,             r22 = cy*cx;
-  return new Float32Array([
-    r00*sx, r10*sx, r20*sx, 0,
-    r01*sy, r11*sy, r21*sy, 0,
-    r02*sz, r12*sz, r22*sz, 0,
-    tx, ty, tz, 1]);
+  const m = o || new Float32Array(16);
+  m[0] = r00*sx; m[1] = r10*sx; m[2] = r20*sx; m[3] = 0;
+  m[4] = r01*sy; m[5] = r11*sy; m[6] = r21*sy; m[7] = 0;
+  m[8] = r02*sz; m[9] = r12*sz; m[10] = r22*sz; m[11] = 0;
+  m[12] = tx;    m[13] = ty;    m[14] = tz;     m[15] = 1;
+  return m;
 }
 
 // ---------- Coat palettes (easily switchable) ----------
@@ -8820,11 +8821,17 @@ function createRig(opts) {
   function lastMinY() { if (evalDirty) evaluate(); return lastMinYVal; }
   function lastMaxY() { if (evalDirty) evaluate(); return lastMaxYVal; }
 
+  const _tmpM = new Float32Array(16);
+  let _evalCount = 0;
+  function evalCount() { return _evalCount; }
+  function isDirty() { return evalDirty; }
   function evaluate() {
+    if (!evalDirty) return out;
+    _evalCount++;
     let minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < NJ; i++) {
       const p = pose[i], lb = localBind[i];
-      const L = mTRS(lb[0] + p.tx, lb[1] + p.ty, lb[2] + p.tz, p.rx, p.ry, p.rz, p.sx, p.sy, p.sz);
+      const L = mTRS(lb[0] + p.tx, lb[1] + p.ty, lb[2] + p.tz, p.rx, p.ry, p.rz, p.sx, p.sy, p.sz, _tmpM);
       if (parent[i] < 0) world[i].set(L); else mMul(world[parent[i]], L, world[i]);
       const S = skin[i]; S.set(world[i]);
       const bp = bindPos[i];
@@ -8866,7 +8873,7 @@ function createRig(opts) {
   JOINT_DEF.forEach((d, i) => { byName[d[0]] = pose[i]; });
 
   return {
-    pose: byName, poseArr: pose, resetPose, setBlink, setPupil, getBlink, markDirty, lastMinY, lastMaxY, evaluate, data: out,
+    pose: byName, poseArr: pose, resetPose, setBlink, setPupil, getBlink, markDirty, isDirty, evalCount, lastMinY, lastMaxY, evaluate, data: out,
     vertexCount: nV, triCount: B.tris, jointNames: JOINT_DEF.map(d => d[0]),
     jointWorld: (name) => { const m = world[JI(name)]; return [m[12], m[13], m[14]]; },
     bindPos: (name) => bindPos[JI(name)],
@@ -12037,6 +12044,7 @@ window.REAL_APT_SCENE = {
   buildSunbeamMesh,
   buildWeatherCurtainsMesh,
   buildCatMesh,
+  getCatMeshVersion: () => (catV2Rig && catV2Rig.evalCount ? catV2Rig.evalCount() : -1),
   getCatYOffset,
   getCatDebug,
   getCatCoat,
@@ -12103,6 +12111,44 @@ const NEAR = 0.06, FAR = 600.0; // Pass 24: far plane pushed out so oblique clos
 const STRIDE = 13 * 4;
 
 let gl = null, canvas = null, prog = null, locs = {};
+let glLayered = false, glVisible = false;
+let lastCatVer = -1, catVertCount = 0;
+const glPerfStats = { catSkipCount: 0, catSkinSkipCount: 0, catUploadCount: 0, catDrawCount: 0, renderCount: 0 };
+
+// Perf Pass 1: exact 6-plane Gribb/Hartmann frustum-sphere test against column-major VP matrix.
+// Generous 0.62m bounding sphere around cat center guarantees zero false culls (tail, ears, jumps, stool/CRT).
+function isCatInFrustum(vp, cat) {
+  if (!cat) return false;
+  if (cat.held || (cat.inspectBlend || 0) > 0.001) return true;
+  const px = cat.x, py = cat.y + 0.24, pz = cat.z;
+  const R = 0.62;
+  // Row k of VP is [vp[k], vp[4+k], vp[8+k], vp[12+k]]
+  // Left:   row3 + row0 >= 0
+  // Right:  row3 - row0 >= 0
+  // Bottom: row3 + row1 >= 0
+  // Top:    row3 - row1 >= 0
+  // Near:   row3 + row2 >= 0
+  // Far:    row3 - row2 >= 0
+  for (let i = 0; i < 6; i++) {
+    const k = i >> 1;
+    const s = (i & 1) ? -1 : 1;
+    const a = vp[3]  + s * vp[k];
+    const b = vp[7]  + s * vp[4 + k];
+    const c = vp[11] + s * vp[8 + k];
+    const d = vp[15] + s * vp[12 + k];
+    const len = Math.hypot(a, b, c) || 1;
+    if (a * px + b * py + c * pz + d < -R * len) return false;
+  }
+  return true;
+}
+
+function setVisible(v) {
+  const want = !!v;
+  if (!glLayered || !canvas) return;
+  if (want === glVisible) return;
+  glVisible = want;
+  canvas.style.display = want ? "block" : "none";
+}
 let vaoStatic = null, vboStatic = null, countStatic = 0;
 let vaoDoor = null, vboDoor = null, countDoor = 0;
 let vaoBeams = null, vboBeams = null, countBeams = 0;
@@ -12270,6 +12316,19 @@ function init() {
     canvas = document.createElement("canvas");
     hostCanvas = document.getElementById("c");
     applySize();
+    // Perf Pass 1 (Fix 2): layer WebGL canvas directly beneath #c inside #wrap to eliminate per-frame GPU->2D blit
+    try {
+      const wrap = hostCanvas && hostCanvas.parentElement;
+      if (wrap) {
+        canvas.id = "glc";
+        canvas.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;image-rendering:auto;z-index:0;display:none;";
+        if (hostCanvas.style.position !== "relative") hostCanvas.style.position = "relative";
+        if (hostCanvas.style.zIndex !== "1") hostCanvas.style.zIndex = "1";
+        wrap.insertBefore(canvas, hostCanvas);
+        glLayered = true;
+        glVisible = false;
+      }
+    } catch (_) { glLayered = false; }
     resDirty = true;
     gl = canvas.getContext("webgl2", { antialias: true, alpha: false, depth: true, preserveDrawingBuffer: false });
     if (!gl) { console.warn("WebGL2 unavailable"); return false; }
@@ -12303,6 +12362,7 @@ function init() {
     for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
 
     const S = window.REAL_APT_SCENE;
+  glPerfStats.renderCount++;
     const st = createStaticMesh(S.buildStaticScene());
     vaoStatic = st.vao; vboStatic = st.vbo; countStatic = st.count;
 
@@ -12455,8 +12515,10 @@ function render(params) {
     gl.drawArrays(gl.TRIANGLES, 0, dynCount);
   }
 
-  // 4. 3D Procedural-Fur Cat (reuses VBO via bufferSubData when size matches)
-  {
+  // 4. 3D Procedural-Fur Cat (Perf Pass 1 Fix 1: frustum cull + dirty-flag VBO upload skip)
+  if (!isCatInFrustum(vp, cat)) {
+    glPerfStats.catSkipCount++;
+  } else {
     const catData = S.buildCatMesh(cat, now);
     const catYOff = S.getCatYOffset ? S.getCatYOffset() : 0;
     const catSpin = (cat.y > 0.35 && cat.st === "air") ? (cat.spin || 0) * Math.min(1, (cat.y - 0.35) / 0.35) : 0;
@@ -12484,14 +12546,25 @@ function render(params) {
       gl.uniform1f(locs.uCatYaw, Math.atan2(M[8], M[0]));
     }
     gl.bindVertexArray(vaoCat);
-    gl.bindBuffer(gl.ARRAY_BUFFER, vboCat);
-    if (catData.byteLength <= catCap) {
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, catData);
+    const curVer = S.getCatMeshVersion ? S.getCatMeshVersion() : -1;
+    if (curVer < 0 || curVer !== lastCatVer || catData.byteLength > catCap) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboCat);
+      if (catData.byteLength <= catCap) {
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, catData);
+      } else {
+        gl.bufferData(gl.ARRAY_BUFFER, catData, gl.DYNAMIC_DRAW);
+        catCap = catData.byteLength;
+      }
+      lastCatVer = curVer;
+      catVertCount = catData.length / 13;
+      glPerfStats.catUploadCount++;
     } else {
-      gl.bufferData(gl.ARRAY_BUFFER, catData, gl.DYNAMIC_DRAW);
-      catCap = catData.byteLength;
+      glPerfStats.catSkinSkipCount++;
     }
-    gl.drawArrays(gl.TRIANGLES, 0, catData.length / 13);
+    if (catVertCount > 0) {
+      gl.drawArrays(gl.TRIANGLES, 0, catVertCount);
+      glPerfStats.catDrawCount++;
+    }
   }
 
   // 4b. Pass 21: True 3D Multi-Depth Outdoor Rain & Snow Curtains (MAT 18)
@@ -12561,7 +12634,8 @@ function updateCorkboardTexture(cv) {
 
 window.REAL_APT_GL = { render, updateCalendarTexture, updateCorkboardTexture, isReady: () => ready,
   size: () => ({ w: RW, h: RH, scale: resScale, avgMs: +perfAvg.toFixed(2), steps: perfSteps }),
-  markDirty };
+  markDirty, setVisible, isLayered: () => glLayered, getCanvas: () => canvas,
+  perfStats: () => ({ ...glPerfStats }) };
 })();
 
 /* ==== v127 Real 3D V4 Apartment (main apartment screen renderer + input + 3D cat) ==== */
@@ -15122,20 +15196,45 @@ function hostTargetHeight() {
   h = Math.max(960, Math.min(1920, Math.round(h / 16) * 16));
   return h;
 }
+const PC_SUB_SCREENS = new Set([
+  // Desktop apps opened from DTB OS (L values in bd441ca)
+  "pcsets", "pcnet", "pcbank", "pctrader", "pcstores", "pcother", "pcdata",
+  "paycheck", "pcbills",
+  // Stores children and their nested 2D screens
+  "furn", "pet", "cardshop", "homes", "rowsite", "casino",
+  "pack", "packOpen", "packSec", "albums", "albumView",
+  "slot", "plinko", "roulette", "row",
+  // Other / legacy computer screens
+  "howto", "profile", "domicile", "ciView", "hvView"
+]);
+let _hostLastWantGL = null;
+let _pickerBackdropKey = "";
+const aptPerfStats = {
+  glBlitSkipCount: 0,
+  calCacheHits: 0,
+  calCacheMisses: 0,
+  pickerGlowCacheHits: 0,
+  pickerGlowCacheMisses: 0,
+  pickerBackdropCacheHits: 0
+};
 function syncBackingStore(screen, tentFlag, altRoomFlag) {
   const cv = document.getElementById("c");
   if (!cv) return;
-  const want = (screen === "main" || screen === "pc") && !tentFlag && !altRoomFlag;
+  const wantGL = (screen === "main" || screen === "pc" || screen === "window") && !tentFlag && !altRoomFlag;
+  // Perf Pass 1 (Fix 5): keep #c hi-DPI backing store locked across Computer <-> Card Sets/Net/Bony Cards/etc.
+  // so 2D computer app transitions incur ZERO canvas backing-store reallocations (fixes 15 FPS spike).
+  const want = (wantGL || PC_SUB_SCREENS.has(screen)) && !tentFlag && !altRoomFlag;
+  if (wantGL !== _hostLastWantGL) {
+    _hostLastWantGL = wantGL;
+    if (window.REAL_APT_GL && window.REAL_APT_GL.setVisible) window.REAL_APT_GL.setVisible(wantGL);
+    if (!wantGL) _pickerBackdropKey = "";
+    if (wantGL) { if (cv.style.imageRendering !== "auto") cv.style.imageRendering = "auto"; }
+    else if (cv.style.imageRendering === "auto") cv.style.imageRendering = "";
+  }
   const curScale = (window.REAL_APT_GL && window.REAL_APT_GL.size) ? (window.REAL_APT_GL.size().scale || 1) : 1;
   if (!_hostLayoutDirty && want === _hostLastWant && curScale === _hostLastScale) return;
   _hostLastWant = want; _hostLastScale = curScale;
   aptHostActive = want;
-  // Pass 14: the page CSS forces image-rendering:pixelated (crisp-edges) on <canvas> for the
-  // pixel-art gameplay. When the hi-dpi apartment backing store is not 1:1 with device pixels
-  // (e.g. 540x960 floor shown at 506x900), nearest-neighbour resampling makes edges jagged,
-  // so use smooth browser scaling while the apartment is on screen; restore afterwards.
-  if (want) { if (cv.style.imageRendering !== "auto") cv.style.imageRendering = "auto"; }
-  else if (cv.style.imageRendering === "auto") cv.style.imageRendering = "";
   if (want) {
     const h = hostTargetHeight(), w = Math.round(h * LW / LH);
     if (cv.width !== w || cv.height !== h) {
@@ -15228,38 +15327,74 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   const rainMix = ti.weather === "rain" ? 1.0 : 0.0;
   const snowMix = ti.weather === "snow" ? 1.0 : 0.0;
   const overMix = ti.weather === "overcast" ? 1.0 : 0.0;
-  const stormy = rainMix > 0.5 || snowMix > 0.5 || overMix > 0.5;  let glCanvas = null;
+  const stormy = rainMix > 0.5 || snowMix > 0.5 || overMix > 0.5;
+  let glCanvas = null;
+  const glLayered = !!(window.REAL_APT_GL && window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());
+  // Perf Pass 1 (Fix 4): while Hand Polaroid Picker modal is open & static, freeze the 3D corkboard backdrop
+  // on the layered WebGL canvas instead of re-rendering the full 3D WebGL scene behind the dimmed modal.
+  const cvHostForKey = ctx && ctx.canvas;
+  const pickerModalStatic = !!(
+    glLayered &&
+    view === "corkboard" && !camAnim && corkHandPicker &&
+    !solarAnim && !doorMoving && !doorOpenFlag && doorProg <= 0.001 &&
+    Math.abs(lightMix - (litFlag ? 1 : 0)) < 0.004
+  );
+  const pickerKey = pickerModalStatic
+    ? [
+        cvHostForKey ? cvHostForKey.width : 0, cvHostForKey ? cvHostForKey.height : 0,
+        Math.round(lightMix * 100), Math.round(ti.dayMix * 100), Math.round((ti.duskMix || 0) * 100),
+        powerOnFlag !== false ? 1 : 0, ti.weather || "",
+        getCorkboardLiveState().sig, corkNoteZoom ? corkNoteZoom.id : "",
+        cam.x.toFixed(4), cam.y.toFixed(4), cam.z.toFixed(4), cam.yaw.toFixed(4), cam.pitch.toFixed(4)
+      ].join("|")
+    : "";
   if (window.REAL_APT_GL) {
-    glCanvas = window.REAL_APT_GL.render({
-      cam,
-      now,
-      lightMix,
-      dayMix: ti.dayMix,
-      duskMix: ti.duskMix,
-      powerOn: powerOnFlag !== false,
-      doorProg,
-      rainMix,
-      snowMix,
-      overMix,
-      cordJig,
-      showBulb,
-      cat,
-      sunDir: ti.sunDir
-    });
+    if (pickerModalStatic && pickerKey && pickerKey === _pickerBackdropKey && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
+      glCanvas = window.REAL_APT_GL.getCanvas();
+      aptPerfStats.pickerBackdropCacheHits++;
+    } else {
+      glCanvas = window.REAL_APT_GL.render({
+        cam,
+        now,
+        lightMix,
+        dayMix: ti.dayMix,
+        duskMix: ti.duskMix,
+        powerOn: powerOnFlag !== false,
+        doorProg,
+        rainMix,
+        snowMix,
+        overMix,
+        cordJig,
+        showBulb,
+        cat,
+        sunDir: ti.sunDir
+      });
+      // Re-check layered after first init() inside render()
+      const nowLayered = !!(window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());
+      _pickerBackdropKey = (nowLayered && pickerModalStatic && glCanvas) ? pickerKey : "";
+    }
   }
 
   if (glCanvas) {
-    // v128 P-1: fast 1:1 GPU blit when GL buffer matches host backing; smooth only when sizes differ
-    const cvHost = ctx.canvas;
-    const sameSz = cvHost && glCanvas.width === cvHost.width && glCanvas.height === cvHost.height;
-    const smPrev = ctx.imageSmoothingEnabled, sqPrev = ctx.imageSmoothingQuality;
-    if (sameSz) {
-      ctx.imageSmoothingEnabled = false;
+    const useLayered = !!(window.REAL_APT_GL && window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered()) && !doorOpenFlag && doorProg <= 0.001;
+    if (useLayered) {
+      // Perf Pass 1 (Fix 2): zero-blit DOM-layered WebGL canvas behind transparent 2D overlay canvas
+      window.REAL_APT_GL.setVisible(true);
+      ctx.clearRect(0, 0, LW, LH);
+      aptPerfStats.glBlitSkipCount++;
     } else {
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "medium";
+      // Fallback or PLAY door swing (so Ae.irisSnap captures the full 3D room snapshot)
+      const cvHost = ctx.canvas;
+      const sameSz = cvHost && glCanvas.width === cvHost.width && glCanvas.height === cvHost.height;
+      const smPrev = ctx.imageSmoothingEnabled, sqPrev = ctx.imageSmoothingQuality;
+      if (sameSz) {
+        ctx.imageSmoothingEnabled = false;
+      } else {
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "medium";
+      }
+      ctx.drawImage(glCanvas, 0, 0, LW, LH);
+      ctx.imageSmoothingEnabled = smPrev; ctx.imageSmoothingQuality = sqPrev;
     }
-    ctx.drawImage(glCanvas, 0, 0, LW, LH);
-    ctx.imageSmoothingEnabled = smPrev; ctx.imageSmoothingQuality = sqPrev;
 
     // Photoreal Edison bulb warm bloom halo
     if (showBulb && lightMix > 0.04) {
@@ -16365,6 +16500,10 @@ const calNotes = {};    // "YYYY-M-D" -> string hook for future in-game calendar
 const calImgCache = new Map(); // src -> { img, loaded, failed }
 let calCanvas = null;
 let calDirty = true;
+let calVer = 0;
+let calLastSharpKey = "";
+let calProjCv = null;
+let calLastProjKey = "";
 let calTexUploaded = false;
 let calHits = null;
 
@@ -16869,6 +17008,9 @@ function renderCalendarCanvas() {
   }
 
   calDirty = false;
+  calVer++;
+  calLastSharpKey = "";
+  calLastProjKey = "";
   calLastSig = calStateSig();
   return calCanvas;
 }
@@ -17198,17 +17340,34 @@ function drawCorkHandPicker() {
   const cw = Math.round(196 * sc), ch = Math.round(248 * sc);
   const cx = Math.round((LW - cw) * 0.5), cy = Math.round(78 + (248 - ch) * 0.5);
 
-  // Corkboard Phase 1: subtle faint warm glow on selected/equipped Polaroid (no hard red border)
+  // Corkboard Phase 1: subtle faint warm glow on selected/equipped Polaroid (Perf Pass 1 Fix 4: pre-baked glow sprite)
   if (isEq) {
-    ctx.save();
-    ctx.shadowColor = "rgba(255,224,154,0.34)";
-    ctx.shadowBlur = 28; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-    ctx.fillStyle = "rgba(255,248,232,0.18)";
-    ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 5); ctx.fill();
-    ctx.shadowColor = "rgba(255,232,174,0.22)";
-    ctx.shadowBlur = 14;
-    ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 5); ctx.fill();
-    ctx.restore();
+    const gm = ctx.getTransform();
+    const gScale = Math.max(1, Math.min(4, Math.hypot(gm.a, gm.b) || 2));
+    const padG = 48;
+    const gKey = cw + "x" + ch + "@" + gScale.toFixed(2);
+    if (!drawCorkHandPicker._glowCv || drawCorkHandPicker._glowKey !== gKey) {
+      const gcv = drawCorkHandPicker._glowCv || document.createElement("canvas");
+      const gw = cw + padG * 2, gh = ch + padG * 2;
+      gcv.width = Math.max(1, Math.round(gw * gScale));
+      gcv.height = Math.max(1, Math.round(gh * gScale));
+      const gg = gcv.getContext("2d");
+      gg.setTransform(gScale, 0, 0, gScale, 0, 0);
+      gg.clearRect(0, 0, gw, gh);
+      gg.shadowColor = "rgba(255,224,154,0.34)";
+      gg.shadowBlur = 28; gg.shadowOffsetX = 0; gg.shadowOffsetY = 0;
+      gg.fillStyle = "rgba(255,248,232,0.18)";
+      gg.beginPath(); gg.roundRect(padG, padG, cw, ch, 5); gg.fill();
+      gg.shadowColor = "rgba(255,232,174,0.22)";
+      gg.shadowBlur = 14;
+      gg.beginPath(); gg.roundRect(padG, padG, cw, ch, 5); gg.fill();
+      drawCorkHandPicker._glowCv = gcv;
+      drawCorkHandPicker._glowKey = gKey;
+      aptPerfStats.pickerGlowCacheMisses++;
+    } else {
+      aptPerfStats.pickerGlowCacheHits++;
+    }
+    ctx.drawImage(drawCorkHandPicker._glowCv, cx - padG, cy - padG, cw + padG * 2, ch + padG * 2);
   }
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.58)";
@@ -17533,40 +17692,72 @@ function calPathQuad(q) {
   ctx.closePath();
 }
 function drawSharpCalendar(ti, lightMix) {
-  if (view !== "calendar" || camAnim || !calCanvas) return;
+  if (view !== "calendar" || camAnim || !calCanvas) {
+    if (calProjCv && view !== "calendar" && calProjCv.width > 1) {
+      calProjCv.width = 1; calProjCv.height = 1; calLastProjKey = "";
+    }
+    return;
+  }
   updateProj();
   const { yBot, yMid, yTop } = CAL;
   const upQ = calPageQuad(yMid + 0.005, yTop, CAL.offTop);
   const loQ = calPageQuad(yBot, yMid - 0.005, CAL.offBot);
   if (!upQ || !loQ) return;
 
-  // 1. Rasterize the calendar art at the device-pixel density of the main canvas
-  const m = ctx.getTransform();
-  const devScale = Math.max(0.5, Math.hypot(m.a, m.b) || 1);
-  const pageWs = Math.max(Math.hypot(upQ[1][0] - upQ[0][0], upQ[1][1] - upQ[0][1]), Math.hypot(loQ[1][0] - loQ[0][0], loQ[1][1] - loQ[0][1]));
-  const k = Math.min(CAL_TEX_SCALE, Math.max(1, (pageWs * devScale) / CAL_W * 1.02));
-  const SW = Math.round(CAL_W * k), SH = Math.round(CAL_H * k);
-  if (!calSharpCv) calSharpCv = document.createElement("canvas");
-  if (calSharpCv.width !== SW || calSharpCv.height !== SH) { calSharpCv.width = SW; calSharpCv.height = SH; }
-  const sg = calSharpCv.getContext("2d");
-  sg.setTransform(1, 0, 0, 1, 0, 0);
-  sg.imageSmoothingEnabled = true;
-  sg.imageSmoothingQuality = "high";
-  sg.clearRect(0, 0, SW, SH);
-  sg.drawImage(calCanvas, 0, 0, SW, SH);
-
-  // 2. Subtle lighting tint matching live day/night room light (keeps it part of the 3D scene)
+  // 1 & 2. Compute lighting tint + device-pixel scale; check full projected close-up cache first (Perf Pass 1 Fix 3)
   const day = clamp(ti.dayMix, 0, 1), dusk = clamp(ti.duskMix || 0, 0, 1), lit = clamp(lightMix, 0, 1);
   let tr = lerp(0.80, 1.0, day), tg = lerp(0.72, 0.985, day), tb = lerp(0.62, 0.955, day);
   tr = lerp(tr, 1.0, dusk * 0.5); tg = lerp(tg, 0.90, dusk * 0.5); tb = lerp(tb, 0.80, dusk * 0.5);
   const dim = lerp(0.46, 1.0, lit);
   tr *= dim; tg *= dim; tb *= dim;
-  sg.save();
-  sg.globalCompositeOperation = "multiply";
-  sg.fillStyle = "rgb(" + Math.round(tr * 255) + "," + Math.round(tg * 255) + "," + Math.round(tb * 255) + ")";
-  sg.fillRect(0, 0, SW, SH);
-  sg.restore();
+  const trI = Math.round(tr * 255), tgI = Math.round(tg * 255), tbI = Math.round(tb * 255);
 
+  const m = ctx.getTransform();
+  const devScale = Math.max(0.5, Math.hypot(m.a, m.b) || 1);
+  const pageWs = Math.max(Math.hypot(upQ[1][0] - upQ[0][0], upQ[1][1] - upQ[0][1]), Math.hypot(loQ[1][0] - loQ[0][0], loQ[1][1] - loQ[0][1]));
+  const k = Math.min(CAL_TEX_SCALE, Math.max(1, (pageWs * devScale) / CAL_W * 1.02));
+  const SW = Math.round(CAL_W * k), SH = Math.round(CAL_H * k);
+  const cvHost = ctx.canvas;
+  const pw = cvHost ? cvHost.width : Math.round(LW * devScale);
+  const ph = cvHost ? cvHost.height : Math.round(LH * devScale);
+  const sharpKey = calVer + "|" + SW + "x" + SH + "|" + trI + "," + tgI + "," + tbI;
+  const projKey = sharpKey + "|" + pw + "x" + ph + "|" + cam.x.toFixed(4) + "," + cam.y.toFixed(4) + "," + cam.z.toFixed(4) + "," + cam.yaw.toFixed(4) + "," + cam.pitch.toFixed(4) + "|" + Math.round(lit * 100) + "," + Math.round(day * 100);
+
+  if (calProjCv && calLastProjKey === projKey && calProjCv.width === pw && calProjCv.height === ph) {
+    const smPrev = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(calProjCv, 0, 0, LW, LH);
+    ctx.imageSmoothingEnabled = smPrev;
+    aptPerfStats.calCacheHits++;
+    return;
+  }
+
+  if (!calSharpCv) calSharpCv = document.createElement("canvas");
+  if (calSharpCv.width !== SW || calSharpCv.height !== SH || calLastSharpKey !== sharpKey) {
+    if (calSharpCv.width !== SW || calSharpCv.height !== SH) { calSharpCv.width = SW; calSharpCv.height = SH; }
+    const sg = calSharpCv.getContext("2d");
+    sg.setTransform(1, 0, 0, 1, 0, 0);
+    sg.imageSmoothingEnabled = true;
+    sg.imageSmoothingQuality = "high";
+    sg.clearRect(0, 0, SW, SH);
+    sg.drawImage(calCanvas, 0, 0, SW, SH);
+    sg.save();
+    sg.globalCompositeOperation = "multiply";
+    sg.fillStyle = "rgb(" + trI + "," + tgI + "," + tbI + ")";
+    sg.fillRect(0, 0, SW, SH);
+    sg.restore();
+    calLastSharpKey = sharpKey;
+  }
+
+  if (!calProjCv) calProjCv = document.createElement("canvas");
+  if (calProjCv.width !== pw || calProjCv.height !== ph) { calProjCv.width = pw; calProjCv.height = ph; }
+  const pg = calProjCv.getContext("2d");
+  pg.setTransform(1, 0, 0, 1, 0, 0);
+  pg.clearRect(0, 0, pw, ph);
+  pg.setTransform(pw / LW, 0, 0, ph / LH, 0, 0);
+  const _savedCalCtx = ctx;
+  ctx = pg;
+  try {
   // 3. Project each page onto its exact 3D bounds
   const hTop = SH * 0.5;
   const upS = [[0, 0], [SW, 0], [SW, hTop], [0, hTop]];
@@ -17660,6 +17851,15 @@ function drawSharpCalendar(ti, lightMix) {
     }
   }
   ctx.restore();
+  } finally {
+    ctx = _savedCalCtx;
+  }
+  calLastProjKey = projKey;
+  aptPerfStats.calCacheMisses++;
+  const smPrev2 = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(calProjCv, 0, 0, LW, LH);
+  ctx.imageSmoothingEnabled = smPrev2;
 }
 
 function ensureCalendarTexture(force) {
@@ -17791,6 +17991,12 @@ window.REAL_APT = {
   isReady: () => true,
   syncBackingStore,
   hostInfo,
+  perfStats: () => ({
+    ...(window.REAL_APT_GL && window.REAL_APT_GL.perfStats ? window.REAL_APT_GL.perfStats() : {}),
+    ...aptPerfStats,
+    hostReallocs,
+    glLayered: !!(window.REAL_APT_GL && window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered())
+  }),
   DOOR_MS,
   draw,
   syncHotspots,

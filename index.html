@@ -6147,6 +6147,35 @@ void evalWood(vec3 pos, vec3 N0, vec2 uv, vec3 tint, float plankMode, out vec3 a
     col *= (1.0 - seam * 0.65);
   }
 
+  if (plankMode > 1.5) {
+    // Pass 18: High-detail weathered painted-wood window sill/sash/mullion PBR trim
+    vec3 B = normalize(cross(N0, T));
+    vec2 wuv = vec2(dot(pos, T), dot(pos, B));
+    float hiGrain = fbm2(vec2(wuv.x * 38.0, wuv.y * 8.0));
+    float fineFib = vnoise2(vec2(wuv.x * 165.0, wuv.y * 28.0));
+    float paintRings = sin(wuv.x * 58.0 + hiGrain * 5.2) * 0.5 + 0.5;
+    // Layered aged satin paint with subtle brush strokes
+    vec3 paintCol = tint * (0.86 + 0.16 * paintRings + 0.08 * fineFib);
+    // Organic micro-chipped paint wear revealing darker raw wood underneath (no periodic grid lines)
+    float edgeChipNoise = fbm2(wuv * 19.0 + vec2(3.1, 7.4));
+    float wearMask = fbm2(pos.zy * 4.5 + vec2(6.2, 1.9));
+    float chip = smoothstep(0.62, 0.80, edgeChipNoise * 0.72 + wearMask * 0.36) * 0.58;
+    vec3 rawWood = tint * vec3(0.50, 0.44, 0.36) * (0.78 + 0.35 * fineFib);
+    col = mix(paintCol, rawWood, chip);
+    // Subtle sill dust / corner grime on upward-facing surfaces & deep jambs
+    float grimeNoise = fbm2(pos.zy * 9.5 + vec2(1.7, 4.2));
+    float sillDust = smoothstep(0.55, 0.95, N0.y) * (0.12 + 0.16 * grimeNoise);
+    float recessGrime = smoothstep(2.04, 2.26, pos.x) * (0.10 + 0.14 * grimeNoise);
+    col *= (1.0 - sillDust * 0.32 - recessGrime * 0.28);
+    // Micro-bevel normal perturbation from grain + chips
+    float bumpU = (paintRings - 0.5) * 0.16 + (fineFib - 0.5) * 0.10 - chip * 0.24;
+    float bumpV = (grimeNoise - 0.5) * 0.08 + chip * 0.18;
+    albedo = col;
+    rough = clamp(0.32 + (1.0 - paintRings) * 0.14 + chip * 0.28 + sillDust * 0.42 + recessGrime * 0.26, 0.22, 0.88);
+    N = normalize(N0 + T * bumpU + B * bumpV);
+    return;
+  }
+
   albedo = col;
   rough = clamp(0.40 + (1.0 - rings) * 0.22 + seam * 0.38, 0.26, 0.88);
   N = normalize(N0 + T * ((rings - 0.5) * 0.22 + seam * 0.50));
@@ -6179,6 +6208,26 @@ float windowSunMask(vec3 p) {
       }
     }
   }
+  return mask;
+}
+
+// --- Pass 18: Analytical Window Mullion Moonlight Mask (softer silver-blue night pool) ---
+float windowMoonMask(vec3 p, vec3 moonDir) {
+  if (p.x > 2.045) return 0.0;
+  float t = (2.05 - p.x) / max(moonDir.x, 0.001);
+  if (t <= 0.0) return 0.0;
+  vec3 hit = p + moonDir * t;
+
+  float soft = 0.085;
+  float inY = smoothstep(1.00, 1.00 + soft, hit.y) * smoothstep(2.40, 2.40 - soft, hit.y);
+  float inZ = smoothstep(2.38, 2.38 + soft, hit.z) * smoothstep(4.10, 4.10 - soft, hit.z);
+  float mask = inY * inZ;
+  if (mask <= 0.001) return 0.0;
+
+  // Soft mullion crossbar shadows across the moonlit floor/stool pool
+  float barY = mix(0.28, 1.0, smoothstep(0.018, 0.068, abs(hit.y - 1.70)));
+  float barZ = mix(0.28, 1.0, smoothstep(0.018, 0.068, abs(hit.z - 3.24)));
+  mask *= barY * barZ;
   return mask;
 }
 
@@ -6501,7 +6550,18 @@ void main() {
   sunCol = mix(sunCol, vec3(dot(sunCol, vec3(0.33))) * vec3(0.86, 0.92, 1.06), stormMix);
   Lo += pbrLight(N, V, sunDir, sunCol * sMask * (0.05 + 0.95 * uDayMix), albedo, rough, metal);
 
-  // 3. Soft Window Skylight Fill
+  // 2b. Pass 18: Cool Silver-Blue Night Moonlight through the Window
+  float moonAmt = smoothstep(0.45, 0.0, uDayMix) * (1.0 - uDuskMix * 0.65) * mix(1.0, 0.28, stormMix);
+  vec3 moonDir = normalize(vec3(0.76, 0.56, -0.18));
+  float mMask = 0.0;
+  if (moonAmt > 0.005) {
+    mMask = windowMoonMask(vPos, moonDir);
+    // Crisp-yet-soft silver-blue directional pool on floor tiles, stool top & lower wall
+    vec3 moonBeamCol = vec3(0.42, 0.58, 0.95) * moonAmt;
+    Lo += pbrLight(N, V, moonDir, moonBeamCol * mMask, albedo, rough, metal);
+  }
+
+  // 3. Soft Window Skylight Fill (+ cool silver-blue moonlight spill on sill, stool & right wall)
   vec3 winCenter = vec3(2.05, 1.70, 3.24);
   vec3 toWin = winCenter - vPos;
   float winDist = length(toWin);
@@ -6514,6 +6574,12 @@ void main() {
   skyFill *= (1.0 - stormMix * 0.42) * (1.0 + uSnowMix * 0.18 * uDayMix);
   skyFill = mix(skyFill, vec3(dot(skyFill, vec3(0.33))) * vec3(0.84, 0.92, 1.10), stormMix * 0.8);
   Lo += pbrLight(N, V, Lw, skyFill * winAtt, albedo, rough, metal);
+  if (moonAmt > 0.005 && vPos.z <= 5.48) {
+    float moonSpillAtt = 1.0 / (1.0 + 0.36 * winDist + 0.32 * winDist * winDist);
+    // Extra gentle grazing catch on window sill, sash bars & stool top near the glass
+    vec3 moonSpillCol = vec3(0.28, 0.40, 0.72) * moonAmt * moonSpillAtt;
+    Lo += pbrLight(N, V, Lw, moonSpillCol, albedo, rough, metal);
+  }
 
   // 4. Alive CRT Phosphor Bounce Spill (breathes & pulses in sync with retro screen pop-ups!)
   vec3 crtPos = vec3(-1.50, 1.10, 2.78);
@@ -6567,6 +6633,9 @@ void main() {
     nightShade *= mix(0.50, 1.0, smoothstep(0.0, 0.38, vPos.y));
     float dDeskN = length(vec2(max(0.0, vPos.x - (-1.36)), max(0.0, max(2.02 - vPos.z, vPos.z - 3.58))));
     if (vPos.x < -1.30 || dDeskN < 0.6) nightShade *= mix(0.55, 1.0, smoothstep(0.0, 0.55, dDeskN + (vPos.y > 0.80 ? 1.0 : 0.0)));
+  }
+  if (moonAmt > 0.005 && mMask > 0.01) {
+    nightShade = mix(nightShade, 1.0, mMask * moonAmt * 0.62);
   }
   vec3 color = (ambient + Lo * (0.30 + 0.70 * ao)) * mix(1.0, nightShade, nightAmt) + emissive;
   color *= 1.15;
@@ -7480,22 +7549,97 @@ function buildStaticScene() {
   m.addQuad([HX, 0, HZ2], [HX, 0, HZ1], [HX, 2.75, HZ1], [HX, 2.75, HZ2],
     [0,0],[2,0],[2,2.75],[0,2.75], 3, [0.42, 0.38, 0.30, 0], [-1,0,0]);
 
-  // --- 11. Recessed Wooden Window + Sash Mullions + Exterior Sky/City Quad ---
+  // --- 11. Pass 18: High-Detail PBR Recessed Double-Hung Window (Sill, Apron, Casing, Sashes, Beveled Mullions & Brass Hardware) ---
   const wxOut = XW + WIN.depth;
-  const wfCol = [0.46, 0.33, 0.21, 0];
+  const wmZ = (WIN.z1 + WIN.z2) / 2, wmY = (WIN.y1 + WIN.y2) / 2;
+  // vExtra.w = 2.0 enables Pass 18 weathered painted-wood trim shader (grain + micro-chipped edges + sill grime + satin roughness)
+  const sillWood   = [0.54, 0.40, 0.27, 2]; // warm worn oak/painted sill
+  const casingWood = [0.47, 0.34, 0.22, 2]; // stepped jamb & header architrave
+  const jambWood   = [0.42, 0.30, 0.20, 2]; // deeper recessed jamb liner
+  const sashWood   = [0.44, 0.32, 0.21, 2]; // upper & lower double-hung sash rails/stiles
+  const barWood    = [0.39, 0.28, 0.19, 2]; // crisp beveled mullion bars
+  const brassHw    = [0.74, 0.58, 0.28, 0]; // aged brushed brass hardware (MAT 5)
+  const darkBrass  = [0.48, 0.36, 0.18, 0]; // darker hardware base/shadow
+
   // Exterior sky/city/street quad (MAT 8)
   m.addQuad([wxOut + 0.04, WIN.y1 - 0.15, WIN.z2 + 0.15], [wxOut + 0.04, WIN.y1 - 0.15, WIN.z1 - 0.15],
             [wxOut + 0.04, WIN.y2 + 0.15, WIN.z1 - 0.15], [wxOut + 0.04, WIN.y2 + 0.15, WIN.z2 + 0.15],
             [0, 0], [1, 0], [1, 1], [0, 1], 8, [1,1,1,0], [-1,0,0]);
-  // Window sill, jambs, top header, protruding wooden sill lip
-  m.addBox(XW - 0.06, WIN.y1 - 0.055, WIN.z1 - 0.07, wxOut, WIN.y1, WIN.z2 + 0.07, 2, [0.50, 0.36, 0.23, 0]);
-  m.addBox(XW - 0.02, WIN.y2, WIN.z1 - 0.06, wxOut, WIN.y2 + 0.055, WIN.z2 + 0.06, 2, wfCol);
-  m.addBox(XW - 0.02, WIN.y1, WIN.z1 - 0.055, wxOut, WIN.y2, WIN.z1, 2, wfCol);
-  m.addBox(XW - 0.02, WIN.y1, WIN.z2, wxOut, WIN.y2, WIN.z2 + 0.055, 2, wfCol);
-  // 3D Window Mullions (crossbars)
-  const wmX = XW + 0.12, wmZ = (WIN.z1 + WIN.z2) / 2, wmY = (WIN.y1 + WIN.y2) / 2;
-  m.addBox(wmX - 0.025, WIN.y1, wmZ - 0.022, wmX + 0.025, WIN.y2, wmZ + 0.022, 2, [0.36, 0.25, 0.16, 0]);
-  m.addBox(wmX - 0.025, wmY - 0.022, WIN.z1, wmX + 0.025, wmY + 0.022, WIN.z2, 2, [0.36, 0.25, 0.16, 0]);
+
+  // 11a. Beveled Overhanging Window Sill + Nose + Side Horns + Sill Apron Molding
+  // Deep sill bed (recessed to exterior)
+  m.addBox(XW - 0.068, WIN.y1 - 0.044, WIN.z1 - 0.092, wxOut, WIN.y1, WIN.z2 + 0.092, 2, sillWood);
+  // Protruding beveled bullnose lip along room-facing front edge
+  m.addBox(XW - 0.084, WIN.y1 - 0.036, WIN.z1 - 0.098, XW - 0.066, WIN.y1 - 0.006, WIN.z2 + 0.098, 2, sillWood);
+  // Angled top bevel chamfer along sill front nose (catches bulb + moonlight specular!)
+  m.addQuad(
+    [XW - 0.084, WIN.y1 - 0.006, WIN.z1 - 0.098], [XW - 0.084, WIN.y1 - 0.006, WIN.z2 + 0.098],
+    [XW - 0.068, WIN.y1, WIN.z2 + 0.092],         [XW - 0.068, WIN.y1, WIN.z1 - 0.092],
+    [0, 0], [1.8, 0], [1.8, 0.06], [0, 0.06], 2, sillWood, v3Norm([-0.55, 0.84, 0])
+  );
+  // Under-sill shadow cove & sculpted Apron Molding
+  m.addBox(XW - 0.052, WIN.y1 - 0.056, WIN.z1 - 0.082, XW + 0.004, WIN.y1 - 0.044, WIN.z2 + 0.082, 2, jambWood);
+  m.addBox(XW - 0.036, WIN.y1 - 0.112, WIN.z1 - 0.074, XW + 0.004, WIN.y1 - 0.056, WIN.z2 + 0.074, 2, casingWood);
+  m.addBox(XW - 0.024, WIN.y1 - 0.124, WIN.z1 - 0.068, XW + 0.004, WIN.y1 - 0.112, WIN.z2 + 0.068, 2, jambWood);
+
+  // 11b. Deep Recessed Jambs & Header Liners + Parting Beads (window tracks)
+  m.addBox(XW, WIN.y2, WIN.z1 - 0.032, wxOut, WIN.y2 + 0.046, WIN.z2 + 0.032, 2, jambWood);
+  m.addBox(XW, WIN.y1, WIN.z1 - 0.036, wxOut, WIN.y2, WIN.z1, 2, jambWood);
+  m.addBox(XW, WIN.y1, WIN.z2, wxOut, WIN.y2, WIN.z2 + 0.036, 2, jambWood);
+  // Parting beads & inner sash stops along left/right jambs
+  m.addBox(XW + 0.086, WIN.y1, WIN.z1, XW + 0.104, WIN.y2, WIN.z1 + 0.014, 2, casingWood);
+  m.addBox(XW + 0.086, WIN.y1, WIN.z2 - 0.014, XW + 0.104, WIN.y2, WIN.z2, 2, casingWood);
+  m.addBox(XW + 0.144, WIN.y1, WIN.z1, XW + 0.156, WIN.y2, WIN.z1 + 0.010, 2, jambWood);
+  m.addBox(XW + 0.144, WIN.y1, WIN.z2 - 0.010, XW + 0.156, WIN.y2, WIN.z2, 2, jambWood);
+
+  // 11c. Stepped Interior Jamb & Header Casing (Architrave Molding + Crown Header Cap)
+  // Left & right flat casing boards
+  m.addBox(XW - 0.028, WIN.y1, WIN.z1 - 0.088, XW + 0.004, WIN.y2 + 0.088, WIN.z1 - 0.008, 2, casingWood);
+  m.addBox(XW - 0.028, WIN.y1, WIN.z2 + 0.008, XW + 0.004, WIN.y2 + 0.088, WIN.z2 + 0.088, 2, casingWood);
+  // Raised inner bead trim along jambs
+  m.addBox(XW - 0.038, WIN.y1, WIN.z1 - 0.028, XW - 0.026, WIN.y2 + 0.028, WIN.z1 - 0.004, 2, sillWood);
+  m.addBox(XW - 0.038, WIN.y1, WIN.z2 + 0.004, XW - 0.026, WIN.y2 + 0.028, WIN.z2 + 0.028, 2, sillWood);
+  // Top header casing board + raised inner bead + overhanging crown cap
+  m.addBox(XW - 0.028, WIN.y2 + 0.008, WIN.z1 - 0.088, XW + 0.004, WIN.y2 + 0.092, WIN.z2 + 0.088, 2, casingWood);
+  m.addBox(XW - 0.038, WIN.y2 + 0.004, WIN.z1 - 0.028, XW - 0.026, WIN.y2 + 0.028, WIN.z2 + 0.028, 2, sillWood);
+  m.addBox(XW - 0.052, WIN.y2 + 0.090, WIN.z1 - 0.104, XW + 0.004, WIN.y2 + 0.118, WIN.z2 + 0.104, 2, sillWood);
+
+  // 11d. Double-Hung Upper & Lower Sashes (offset in depth for realistic shadow step!)
+  // Upper sash (further out: x = XW + 0.156 .. XW + 0.194)
+  const ux0 = XW + 0.156, ux1 = XW + 0.194;
+  m.addBox(ux0, WIN.y2 - 0.052, WIN.z1 + 0.006, ux1, WIN.y2 - 0.002, WIN.z2 - 0.006, 2, sashWood); // top rail
+  m.addBox(ux0, wmY - 0.016,    WIN.z1 + 0.006, ux1, wmY + 0.024,    WIN.z2 - 0.006, 2, sashWood); // upper meeting rail
+  m.addBox(ux0, wmY - 0.016,    WIN.z1 + 0.006, ux1, WIN.y2 - 0.002, WIN.z1 + 0.052, 2, sashWood); // left stile
+  m.addBox(ux0, wmY - 0.016,    WIN.z2 - 0.052, ux1, WIN.y2 - 0.002, WIN.z2 - 0.006, 2, sashWood); // right stile
+  // Upper sash beveled vertical center mullion
+  m.addBox(ux0 + 0.006, wmY + 0.020, wmZ - 0.016, ux1 - 0.006, WIN.y2 - 0.050, wmZ + 0.016, 2, barWood);
+  m.addBox(ux0,         wmY + 0.020, wmZ - 0.010, ux0 + 0.008, WIN.y2 - 0.050, wmZ + 0.010, 2, sillWood); // front bevel ridge
+
+  // Lower sash (closer in: x = XW + 0.106 .. XW + 0.146)
+  const lx0 = XW + 0.106, lx1 = XW + 0.146;
+  m.addBox(lx0, WIN.y1 + 0.002, WIN.z1 + 0.006, lx1, WIN.y1 + 0.062, WIN.z2 - 0.006, 2, sashWood); // deep bottom rail
+  m.addBox(lx0, wmY - 0.026,    WIN.z1 + 0.006, lx1, wmY + 0.018,    WIN.z2 - 0.006, 2, sashWood); // lower meeting rail
+  m.addBox(lx0 - 0.006, wmY - 0.020, WIN.z1 + 0.006, lx0 + 0.002, wmY + 0.012, WIN.z2 - 0.006, 2, sillWood); // front meeting rail bevel
+  m.addBox(lx0, WIN.y1 + 0.002, WIN.z1 + 0.006, lx1, wmY + 0.018,    WIN.z1 + 0.052, 2, sashWood); // left stile
+  m.addBox(lx0, WIN.y1 + 0.002, WIN.z2 - 0.052, lx1, wmY + 0.018,    WIN.z2 - 0.006, 2, sashWood); // right stile
+  // Lower sash beveled vertical center mullion
+  m.addBox(lx0 + 0.006, WIN.y1 + 0.060, wmZ - 0.017, lx1 - 0.006, wmY - 0.024, wmZ + 0.017, 2, barWood);
+  m.addBox(lx0 - 0.004, WIN.y1 + 0.060, wmZ - 0.010, lx0 + 0.008, wmY - 0.024, wmZ + 0.010, 2, sillWood); // front bevel ridge
+
+  // 11e. Aged Brushed-Brass Window Hardware (MAT 5: Center Sash Lock + Dual Bottom Sash Lifts)
+  // Center sash lock on meeting rail
+  m.addBox(lx0 + 0.006, wmY + 0.018, wmZ - 0.036, lx1 - 0.004, wmY + 0.025, wmZ + 0.036, 5, darkBrass); // base plate
+  m.addBox(ux0 + 0.002, wmY + 0.024, wmZ - 0.028, ux0 + 0.022, wmY + 0.036, wmZ + 0.028, 5, brassHw);   // upper keeper strike
+  m.addCyl([lx0 + 0.022, wmY + 0.025, wmZ], [lx0 + 0.022, wmY + 0.042, wmZ], 0.010, 0.008, 8, 5, brassHw); // pivot barrel
+  m.addCyl([lx0 + 0.022, wmY + 0.038, wmZ], [lx0 - 0.008, wmY + 0.042, wmZ + 0.034], 0.005, 0.004, 6, 5, brassHw); // cam latch lever
+  m.addCyl([lx0 - 0.008, wmY + 0.042, wmZ + 0.034], [lx0 - 0.012, wmY + 0.048, wmZ + 0.038], 0.007, 0.006, 6, 5, brassHw); // thumb knob
+  // Dual brass sash lift handles near bottom rail
+  for (const lz of [wmZ - 0.44, wmZ + 0.44]) {
+    m.addBox(lx0 - 0.004, WIN.y1 + 0.020, lz - 0.056, lx0 + 0.003, WIN.y1 + 0.044, lz + 0.056, 5, darkBrass); // backplate
+    m.addBox(lx0 - 0.024, WIN.y1 + 0.026, lz - 0.042, lx0 - 0.003, WIN.y1 + 0.038, lz - 0.030, 5, brassHw);   // left post
+    m.addBox(lx0 - 0.024, WIN.y1 + 0.026, lz + 0.030, lx0 - 0.003, WIN.y1 + 0.038, lz + 0.042, 5, brassHw);   // right post
+    m.addBox(lx0 - 0.028, WIN.y1 + 0.025, lz - 0.044, lx0 - 0.018, WIN.y1 + 0.039, lz + 0.044, 5, brassHw);   // grip bar
+  }
 
   // --- 12. Hero CROOKED MESSED-UP WALL PAINTING (Pass 9: Left Wall above Computer Desk!) ---
   // Centered cleanly above CRT monitor (monitor top y = 1.334, z = 2.53..3.03; ceiling y = 3.00)
@@ -9424,13 +9568,48 @@ function carryRayPoint(sx, sy) {
   const hx = cam.x + d[0] * best, hy = cam.y + d[1] * best, hz = cam.z + d[2] * best;
   // A chamfer/back hit is only valid on that wall's own span; if the nearest plane hit lies outside the room
   // polygon (e.g. the infinite chamfer plane beyond a corner) fall back to the clamped room push.
-  return { x: hx, y: hy, z: hz, floor: kind === "floor", kind };
+  return { x: hx, y: hy, z: hz, floor: kind === "floor", kind, t: best, dir: d };
 }
-function placeHeld(p) {
+function bumpCatOffStool(wx, wy, wz) {
+  const srad = STOOL.r + 0.15;
+  const sdx = wx - STOOL.x, sdz = wz - STOOL.z;
+  const sd = Math.hypot(sdx, sdz);
+  let nnx = sd > 1e-4 ? sdx / sd : -1, nnz = sd > 1e-4 ? sdz / sd : 0;
+  // Prefer pushing into the room (-X) if the outward vector would hit the right wall
+  const cands = [
+    [STOOL.x + nnx * srad, STOOL.z + nnz * srad, nnx, nnz],
+    [STOOL.x - srad, STOOL.z, -1, 0],
+    [STOOL.x - srad * 0.78, STOOL.z - srad * 0.65, -0.78, -0.65],
+    [STOOL.x - srad * 0.78, STOOL.z + srad * 0.65, -0.78, 0.65]
+  ];
+  let px = STOOL.x - srad, pz = STOOL.z, ox = -1, oz = 0;
+  for (const c of cands) {
+    if (inRoom(c[0], c[1], CARRY_MARGIN) && c[0] <= XW - CARRY_MARGIN && c[1] >= ZF + CARRY_MARGIN && c[1] <= ZB - CARRY_MARGIN) {
+      px = c[0]; pz = c[1]; ox = c[2]; oz = c[3]; break;
+    }
+  }
+  const py = clamp(wy, 0.08, STOOL.h - 0.08);
+  cat.x = px; cat.y = py; cat.z = pz;
+  cat.onStool = false;
+  grab = null;
+  const ap = worldToAp(cat.x, cat.y, cat.z);
+  cat.st = "air"; cat.air = true;
+  cat.ap = {
+    sx: ap.sx, zy: ap.zy, ha: ap.ha,
+    vx: clamp(ox * 135, -180, 180),
+    vz: clamp(oz * 75, -90, 90),
+    vh: 85
+  };
+  cat.spin = 0;
+  cat.spinV = ox < 0 ? -0.18 : 0.18;
+  sndTink(0.38);
+}
+function placeHeld(p, isInitialGrab) {
   const sx = clamp(p.x + (grab && grab.anchorX ? grab.anchorX : 0), 0, LW);
   const sy = clamp(p.y + (grab ? grab.dy : 0), 0, LH);
   const g = carryRayPoint(sx, sy);
   if (!g) return;
+  const d = g.dir;
   let wx = g.x, wz = g.z, wy = 0;
   if (!inRoom(wx, wz, CARRY_MARGIN)) {
     const q = nearestWallPush(wx, wz, CARRY_MARGIN);
@@ -9446,33 +9625,68 @@ function placeHeld(p) {
     if (sy < fy - 2) wy = clamp(heightForScreenY(wx, wz, sy), 0, YC - 0.22);
     else wy = 0;
   }
-  // Pass 17: stool collision while carrying — never sink into the stool seat or legs
-  const sd = Math.hypot(wx - STOOL.x, wz - STOOL.z);
-  const srad = STOOL.r + 0.14;
-  if (sd < srad) {
-    if (wy >= STOOL.h - 0.05) {
-      wy = Math.max(wy, STOOL.h);
-    } else {
-      const ang = sd > 1e-4 ? Math.atan2(wz - STOOL.z, wx - STOOL.x) : Math.PI;
-      // Pass 17: slide around the stool to the nearest free spot (toward the pointer side, else around in z),
-      // staying glued to the pointer height. Only if no free spot exists, ride up onto the stool top.
-      const cands = [];
-      cands.push([STOOL.x + Math.cos(ang) * srad, STOOL.z + Math.sin(ang) * srad]);
-      const dzNeed = Math.sqrt(Math.max(0, srad * srad - (wx - STOOL.x) * (wx - STOOL.x))) + 0.005;
-      cands.push([wx, STOOL.z - dzNeed]);
-      cands.push([wx, STOOL.z + dzNeed]);
-      cands.push([STOOL.x - srad, wz]);
-      let bestC = null, bd = 1e9;
-      for (const c of cands) {
-        if (!inRoom(c[0], c[1], CARRY_MARGIN)) continue;
-        if (c[0] > XW - CARRY_MARGIN || c[0] < -(XW - CARRY_MARGIN) || c[1] < ZF + CARRY_MARGIN || c[1] > ZB - CARRY_MARGIN) continue;
-        if (Math.hypot(c[0] - STOOL.x, c[1] - STOOL.z) < srad - 0.005) continue;
-        const dd = Math.hypot(c[0] - wx, c[1] - wz);
-        if (dd < bd) { bd = dd; bestC = c; }
+
+  // Pass 18: Stool XYZ alignment + bump-out-of-grip
+  // 1) Test if pointer ray hits the stool top plane (y = STOOL.h + 0.04) or passes directly above the seat.
+  //    This prevents the ray from shooting past the stool to the right wall (x = 1.95) and pulling the cat behind the seat.
+  const seatCapR = STOOL.r + 0.14;
+  let overSeat = false;
+  let overX = STOOL.x, overY = STOOL.h, overZ = STOOL.z;
+  const dXZ2 = d[0] * d[0] + d[2] * d[2];
+  let rayCylHit = null;
+  if (dXZ2 > 1e-8) {
+    const tCyl = ((STOOL.x - cam.x) * d[0] + (STOOL.z - cam.z) * d[2]) / dXZ2;
+    if (tCyl > 1e-4 && tCyl < g.t + 0.18) {
+      const cx = cam.x + d[0] * tCyl, cy = cam.y + d[1] * tCyl, cz = cam.z + d[2] * tCyl;
+      const cd = Math.hypot(cx - STOOL.x, cz - STOOL.z);
+      rayCylHit = { x: cx, y: cy, z: cz, d: cd, t: tCyl };
+      if (cd <= seatCapR && cy >= STOOL.h - 0.12 && cy <= STOOL.h + 0.44) {
+        overSeat = true;
+        // Blend gently toward stool center so the cat sits right at stool depth instead of behind it
+        const pull = Math.min(1, cd / Math.max(0.01, STOOL.r + 0.08));
+        overX = STOOL.x + (cx - STOOL.x) * (0.45 * pull);
+        overZ = STOOL.z + (cz - STOOL.z) * (0.65 * pull);
+        overY = Math.max(STOOL.h, cy);
       }
-      if (bestC) { wx = bestC[0]; wz = bestC[1]; }
-      else wy = STOOL.h;
     }
+  }
+  if (!overSeat && d[1] < -1e-4) {
+    const tTop = (STOOL.h + 0.04 - cam.y) / d[1];
+    if (tTop > 1e-4 && tTop < g.t + 0.25) {
+      const tx = cam.x + d[0] * tTop, tz = cam.z + d[2] * tTop;
+      const td = Math.hypot(tx - STOOL.x, tz - STOOL.z);
+      if (td <= seatCapR) {
+        overSeat = true;
+        overX = STOOL.x + (tx - STOOL.x) * 0.55;
+        overZ = STOOL.z + (tz - STOOL.z) * 0.65;
+        overY = STOOL.h + 0.02;
+      }
+    }
+  }
+  if (overSeat) {
+    cat.x = clamp(overX, -(XW - CARRY_MARGIN), XW - CARRY_MARGIN);
+    cat.z = clamp(overZ, ZF + CARRY_MARGIN, ZB - CARRY_MARGIN);
+    cat.y = clamp(overY, STOOL.h, YC - 0.22);
+    cat.onStool = false;
+    return;
+  }
+
+  // 2) Bump into stool lower body / legs / side knocks the cat cleanly out of your grip!
+  const grace = isInitialGrab || (grab && grab.pickedFromStool && (performance.now() - grab.startedAt < 220));
+  const bumpR = STOOL.r + 0.13;
+  const sd = Math.hypot(wx - STOOL.x, wz - STOOL.z);
+  const directBump = sd < bumpR && wy < STOOL.h - 0.14;
+  const rayBump = rayCylHit && rayCylHit.t < g.t - 0.02 && rayCylHit.d < STOOL.r + 0.11 && rayCylHit.y < STOOL.h - 0.14 && rayCylHit.y >= -0.05;
+  if (!grace && (directBump || rayBump)) {
+    const bx = directBump ? wx : rayCylHit.x;
+    const by = directBump ? wy : Math.max(0.08, rayCylHit.y);
+    const bz = directBump ? wz : rayCylHit.z;
+    bumpCatOffStool(bx, by, bz);
+    return;
+  }
+  // If right on the initial grab frame inside the stool, keep above seat
+  if (sd < STOOL.r + 0.14 && wy >= STOOL.h - 0.05) {
+    wy = Math.max(wy, STOOL.h);
   }
   cat.x = wx; cat.z = wz; cat.y = wy;
   cat.onStool = false;
@@ -9489,7 +9703,7 @@ function releaseCat() {
   const dz = clamp(vy * 0.45, -240, 240);
   // Pass 17: a gentle release right over the stool top settles onto the stool (held above the floor => ap.ha > 10
   // used to always drop it as airborne, and it slid off the stool onto the floor).
-  const gentleOverStool = sp <= 90 && Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.12 && cat.y >= STOOL.h - 0.15 && cat.y <= STOOL.h + 0.45;
+  const gentleOverStool = sp <= 95 && Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.15 && cat.y >= STOOL.h - 0.15 && cat.y <= STOOL.h + 0.48;
   if (gentleOverStool) {
     settle(performance.now(), true);
   } else if (sp > 90 || ap.ha > 10) {
@@ -9505,7 +9719,7 @@ function releaseCat() {
     sndThrow(clamp(sp / 500, 0.2, 1));
   } else {
     // Pass 17: gently released right over the stool top -> settle cleanly onto the stool
-    const overStool = Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.12 && cat.y >= STOOL.h - 0.15;
+    const overStool = Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.15 && cat.y >= STOOL.h - 0.15;
     settle(performance.now(), overStool);
   }
 }
@@ -11169,10 +11383,11 @@ function onPointerDown(ev, p) {
     // Pass 16: remember where the cat was so a mid-air catch / stool pickup keeps the cat under the finger
     // (no teleport to the pointer) and kills all airborne velocity.
     const before = { x: cat.x, y: cat.y, z: cat.z };
-    grab = { id: ev.pointerId, dy: Math.min(fs.y - p.y, 26), hist: [{ x: p.x, y: p.y, t: performance.now() }] };
+    const wasOnStool = !!cat.onStool;
+    grab = { id: ev.pointerId, dy: Math.min(fs.y - p.y, 26), hist: [{ x: p.x, y: p.y, t: performance.now() }], startedAt: performance.now(), pickedFromStool: wasOnStool };
     cat.st = "held"; cat.jump = null; cat.air = false; cat.ap = null; cat.spin = 0; cat.spinV = 0;
     cat.yaw = Math.PI;
-    if (wasAir || cat.onStool) {
+    if (wasAir || wasOnStool) {
       // anchor the drag offset so the first placeHeld keeps the cat exactly where it is
       const f2 = proj([before.x, before.y, before.z]);
       grab.dy = f2.y - p.y;
@@ -11181,7 +11396,7 @@ function onPointerDown(ev, p) {
       cat.x = before.x; cat.y = before.y; cat.z = before.z;
     } else {
       cat.onStool = false;
-      placeHeld(p);
+      placeHeld(p, true);
     }
     sndGrab();
     return true;
@@ -11229,7 +11444,8 @@ function onPointerMove(ev, p) {
     return true;
   }
   if (!grab || grab.id !== ev.pointerId) return false;
-  placeHeld(p);
+  placeHeld(p, false);
+  if (!grab) return true;
   const o = performance.now();
   grab.hist.push({ x: p.x, y: p.y, t: o });
   while (grab.hist.length > 2 && o - grab.hist[0].t > 90) grab.hist.shift();
@@ -12203,7 +12419,7 @@ function brPt(u, y, off) {
 const CORK_MID_U = (CORK.u0 + CORK.u1) * 0.5;
 const CORK_CX = XB + (XW - XB) * CORK_MID_U + CORK_N[0] * 0.02;
 const CORK_CZ = ZB + (ZCH - ZB) * CORK_MID_U + CORK_N[2] * 0.02;
-const CORK_CAM = { x: CORK_CX + CORK_N[0] * 1.02, y: (CORK.yBot + CORK.yTop) * 0.5 + 0.10, z: CORK_CZ + CORK_N[2] * 1.02, yaw: Math.PI / 4, pitch: 0 };
+const CORK_CAM = { x: CORK_CX + CORK_N[0] * 0.78, y: (CORK.yBot + CORK.yTop) * 0.5 + 0.02, z: CORK_CZ + CORK_N[2] * 0.78, yaw: Math.PI / 4, pitch: 0 };
 let corkTap = null;
 function hitCorkboard(p) {
   const sp = screenPoly([brPt(CORK.u0, CORK.yBot, 0.036), brPt(CORK.u1, CORK.yBot, 0.036), brPt(CORK.u1, CORK.yTop, 0.036), brPt(CORK.u0, CORK.yTop, 0.036)]);
@@ -12261,9 +12477,13 @@ function drawSharpCorkboard(ti, lightMix) {
   calTri(corkSharpCv, [Sq[0], Sq[2], Sq[3]], [Q[0], Q[2], Q[3]]);
 }
 
-// ---------- Pass 17: rain / snow on the window glass (projected onto the right-wall window opening) ----------
-const paneDrops = Array.from({ length: 26 }, (_, i) => ({
-  u: hash2(i, 2.1), v: hash2(i, 4.4), r: 0.9 + hash2(i, 6.3) * 1.8, sp: 0.012 + hash2(i, 8.8) * 0.05, ph: hash2(i, 9.9)
+// ---------- Pass 18: fine realistic glass water beads + subtle vertical wet rivulets ----------
+const paneDrops = Array.from({ length: 54 }, (_, i) => ({
+  u: hash2(i, 2.1), v: hash2(i, 4.4),
+  r: 0.42 + Math.pow(hash2(i, 6.3), 1.6) * 0.88,
+  sp: 0.008 + hash2(i, 8.8) * 0.036,
+  ph: hash2(i, 9.9),
+  riv: i < 16
 }));
 function drawWindowWeather(now, ti, rainMix, snowMix) {
   updateProj();
@@ -12295,17 +12515,34 @@ function drawWindowWeather(now, ti, rainMix, snowMix) {
       ctx.moveTo(rx, ry); ctx.lineTo(rx - w * 0.018, ry + h * 0.075);
     }
     ctx.stroke();
-    // droplets clinging to the pane: beads with a highlight + slow slides
+    // Pass 18: fine realistic glass water beads + subtle vertical wet rivulet trails
+    const dropScale = Math.min(w / 145, 1.35);
     for (const d of paneDrops) {
       const slide = (d.ph + t * d.sp) % 1;
-      const dx = x0 + d.u * w, dy = y0 + ((d.v + slide * 0.35) % 1) * h;
-      const rr = d.r * (w / 60);
-      ctx.fillStyle = "rgba(20,28,40,0.28)";
-      ctx.beginPath(); ctx.ellipse(dx + rr * 0.25, dy + rr * 0.35, rr, rr * 1.2, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(190,212,236," + (0.22 + 0.18 * day).toFixed(3) + ")";
-      ctx.beginPath(); ctx.ellipse(dx, dy, rr, rr * 1.2, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255," + (0.45 + 0.25 * day).toFixed(3) + ")";
-      ctx.beginPath(); ctx.arc(dx - rr * 0.32, dy - rr * 0.42, rr * 0.32, 0, Math.PI * 2); ctx.fill();
+      const dx = x0 + d.u * w;
+      const dy = y0 + ((d.v + slide * (d.riv ? 0.55 : 0.20)) % 1) * h;
+      const rr = Math.max(0.45, d.r * dropScale);
+      if (d.riv) {
+        const trailLen = h * (0.045 + 0.055 * hash2(d.u * 31, d.v * 17));
+        const tg = ctx.createLinearGradient(dx, dy - trailLen, dx, dy);
+        tg.addColorStop(0, "rgba(200,220,242,0)");
+        tg.addColorStop(1, "rgba(205,224,244," + (0.14 + 0.12 * day).toFixed(3) + ")");
+        ctx.strokeStyle = tg;
+        ctx.lineWidth = Math.max(0.45, rr * 0.65);
+        ctx.beginPath();
+        ctx.moveTo(dx, Math.max(y0, dy - trailLen));
+        ctx.lineTo(dx + Math.sin(dy * 0.15 + d.ph * 6.28) * rr * 0.6, dy);
+        ctx.stroke();
+      }
+      // soft shadow under bead
+      ctx.fillStyle = "rgba(14,22,34,0.22)";
+      ctx.beginPath(); ctx.ellipse(dx + rr * 0.18, dy + rr * 0.32, rr * 0.92, rr * 1.18, 0, 0, Math.PI * 2); ctx.fill();
+      // translucent water lens body
+      ctx.fillStyle = "rgba(186,210,236," + (0.16 + 0.14 * day).toFixed(3) + ")";
+      ctx.beginPath(); ctx.ellipse(dx, dy, rr * 0.88, rr * 1.14, 0, 0, Math.PI * 2); ctx.fill();
+      // crisp upper-left specular pinpoint
+      ctx.fillStyle = "rgba(255,255,255," + (0.48 + 0.28 * day).toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(dx - rr * 0.26, dy - rr * 0.36, Math.max(0.25, rr * 0.26), 0, Math.PI * 2); ctx.fill();
     }
     // condensation haze creeping up from the sill
     const cg = ctx.createLinearGradient(0, y1, 0, y0 + h * 0.55);

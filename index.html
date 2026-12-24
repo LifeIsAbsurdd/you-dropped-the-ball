@@ -6270,6 +6270,12 @@ float computeRoomAO(vec3 p, vec3 N) {
     float cHD = clamp(1.0 - (uCatPos.y - 0.78) * 1.4, 0.15, 1.0);
     ao *= mix(1.0 - 0.55 * cHD, 1.0, smoothstep(0.05, 0.26, dCatD));
   }
+  // Pass 20: grounded cat contact shadow on the warm CRT monitor top (y = 1.332)
+  if (abs(p.y - 1.332) < 0.02 && p.x > -1.87 && p.x < -1.55 && p.z > 2.51 && p.z < 3.05 && uCatPos.y >= 1.24) {
+    float dCatC = length(p.xz - uCatPos.xz);
+    float cHC = clamp(1.0 - (uCatPos.y - 1.332) * 1.4, 0.15, 1.0);
+    ao *= mix(1.0 - 0.50 * cHC, 1.0, smoothstep(0.04, 0.20, dCatC));
+  }
   if (abs(p.y - 0.81) < 0.025 && length(p.xz - vec2(1.71, 3.24)) < 0.24 && uCatPos.y >= 0.72) {
     float dCatS = length(p.xz - uCatPos.xz);
     float cHS = clamp(1.0 - (uCatPos.y - 0.81) * 1.4, 0.15, 1.0);
@@ -6658,6 +6664,1140 @@ void main() {
 `;
 
 window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC };
+})();
+
+/* ==== CAT RIG V2 — Articulated hierarchical 3D cat (WebGL2, REAL_APT vertex format) ====
+ * Vertex format (identical to real_apt/webgl2_scene.js MeshBuilder): 13 floats
+ *   pos(3), norm(3), uv(2), mat(1), extra(4 = rgb albedo + w stripe strength), mat = 9 (fur shader)
+ * Local space: +Z = forward (nose), +Y = up, origin at floor under the body centre. Metres.
+ * Smooth skinning: every vertex carries up to 4 joint influences; joints are rigid nodes in a
+ * hierarchy. The CPU skins the shared bind mesh each frame into a dynamic VBO (same upload path
+ * as the current per-frame buildCatMesh), so integration needs NO shader change.
+ */
+(function () {
+"use strict";
+
+const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+const add = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const mul = (a, s) => [a[0]*s, a[1]*s, a[2]*s];
+const dot = (a, b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const vnorm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+function mMul(a, b, o) {
+  o = o || new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+  }
+  return o;
+}
+// local TRS: translate, then Rz*Ry*Rx (rx = pitch, ry = yaw, rz = roll), then scale
+function mTRS(tx, ty, tz, rx, ry, rz, sx, sy, sz) {
+  const cx = Math.cos(rx), s_x = Math.sin(rx), cy = Math.cos(ry), s_y = Math.sin(ry), cz = Math.cos(rz), s_z = Math.sin(rz);
+  const r00 = cz*cy, r01 = cz*s_y*s_x - s_z*cx, r02 = cz*s_y*cx + s_z*s_x;
+  const r10 = s_z*cy, r11 = s_z*s_y*s_x + cz*cx, r12 = s_z*s_y*cx - cz*s_x;
+  const r20 = -s_y,   r21 = cy*s_x,             r22 = cy*cx;
+  return new Float32Array([
+    r00*sx, r10*sx, r20*sx, 0,
+    r01*sy, r11*sy, r21*sy, 0,
+    r02*sz, r12*sz, r22*sz, 0,
+    tx, ty, tz, 1]);
+}
+
+// ---------- skeleton ----------
+const JOINT_DEF = [
+  ["root", null, [0, 0, 0]],
+  ["pelvis", "root", [0, 0.172, -0.095]],
+  ["spine", "pelvis", [0, 0.176, -0.005]],
+  ["chest", "spine", [0, 0.172, 0.080]],
+  ["neck", "chest", [0, 0.196, 0.128]],
+  ["head", "neck", [0, 0.238, 0.172]],
+  ["earL", "head", [-0.040, 0.282, 0.160]],
+  ["earR", "head", [ 0.040, 0.282, 0.160]],
+  ["jaw", "head", [0, 0.214, 0.196]],
+];
+for (const s of ["L", "R"]) {
+  const x = s === "L" ? -1 : 1;
+  JOINT_DEF.push(["sh" + s, "chest", [x*0.046, 0.150, 0.088]]);
+  JOINT_DEF.push(["el" + s, "sh" + s, [x*0.047, 0.082, 0.076]]);
+  JOINT_DEF.push(["fw" + s, "el" + s, [x*0.047, 0.030, 0.092]]);
+  JOINT_DEF.push(["fp" + s, "fw" + s, [x*0.047, 0.013, 0.100]]);
+  JOINT_DEF.push(["hip" + s, "pelvis", [x*0.052, 0.160, -0.092]]);
+  JOINT_DEF.push(["kn" + s, "hip" + s, [x*0.054, 0.100, -0.058]]);
+  JOINT_DEF.push(["hk" + s, "kn" + s, [x*0.054, 0.046, -0.110]]);
+  JOINT_DEF.push(["hp" + s, "hk" + s, [x*0.054, 0.013, -0.096]]);
+}
+const TAIL_BIND = [[0, 0.196, -0.160], [0, 0.216, -0.204], [0, 0.244, -0.244], [0, 0.278, -0.278], [0, 0.314, -0.306], [0, 0.350, -0.326], [0, 0.384, -0.338]];
+for (let i = 0; i < 6; i++) JOINT_DEF.push(["tail" + i, i === 0 ? "pelvis" : "tail" + (i - 1), TAIL_BIND[i]]);
+
+const J = {}; JOINT_DEF.forEach((d, i) => J[d[0]] = i);
+const JI = (n) => J[n];
+
+// ---------- bind mesh ----------
+class Bind {
+  constructor() { this.p = []; this.n = []; this.uv = []; this.ex = []; this.w = []; this.tris = 0; }
+  tri(a, b, c) { for (const q of [a, b, c]) { this.p.push(q.p[0], q.p[1], q.p[2]); this.n.push(q.n[0], q.n[1], q.n[2]); this.uv.push(q.uv[0], q.uv[1]); this.ex.push(q.ex[0], q.ex[1], q.ex[2], q.ex[3]); this.w.push(q.w); } this.tris++; }
+  quad(a, b, c, d) { this.tri(a, d, c); this.tri(a, c, b); }
+}
+
+// Catmull-Rom through keyed stations (keys sorted by t)
+function crSample(keys, t) {
+  if (t <= keys[0].t) return keys[0];
+  if (t >= keys[keys.length - 1].t) return keys[keys.length - 1];
+  let i = 0; while (i < keys.length - 2 && keys[i + 1].t < t) i++;
+  const p0 = keys[Math.max(0, i - 1)], p1 = keys[i], p2 = keys[i + 1], p3 = keys[Math.min(keys.length - 1, i + 2)];
+  const u = (t - p1.t) / (p2.t - p1.t);
+  const out = { t };
+  for (const k of Object.keys(p1)) {
+    if (k === "t" || typeof p1[k] !== "number") continue;
+    const a = p0[k] ?? p1[k], b = p1[k], c = p2[k], d = p3[k] ?? p2[k];
+    out[k] = 0.5 * ((2*b) + (-a + c) * u + (2*a - 5*b + 4*c - d) * u * u + (-a + 3*b - 3*c + d) * u * u * u);
+  }
+  return out;
+}
+
+// Generic swept tube along a centreline with parallel-transport frames.
+// stations: [{c:[x,y,z], ru, rv, w:[...], ex, shape?(ang)->scale}]
+function sweep(B, stations, radial, opt) {
+  opt = opt || {};
+  const rings = [];
+  let prevN = null;
+  const nS = stations.length;
+  for (let s = 0; s < nS; s++) {
+    const st = stations[s];
+    const a = stations[Math.max(0, s - 1)].c, b = stations[Math.min(nS - 1, s + 1)].c;
+    const T = vnorm(sub(b, a));
+    let U;
+    if (!prevN) {
+      const ref = Math.abs(T[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      U = vnorm(sub(ref, mul(T, dot(ref, T))));
+    } else {
+      U = vnorm(sub(prevN, mul(T, dot(prevN, T))));
+    }
+    prevN = U;
+    const V = cross(T, U);
+    const ring = [];
+    for (let k = 0; k <= radial; k++) {
+      const ang = (k / radial) * Math.PI * 2;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const sh = st.shape ? st.shape(ang, ca, sa) : 1;
+      const ru = Math.max(1e-4, st.ru * sh), rv = Math.max(1e-4, st.rv * sh);
+      const off = add(mul(U, ca * ru), mul(V, sa * rv));
+      const p = add(st.c, off);
+      // approximate normal for elliptical section
+      const nrm = vnorm(add(mul(U, ca / ru), mul(V, sa / rv)));
+      const col = st.color ? st.color(p, ang, ca, sa, s / (nS - 1)) : st.ex;
+      ring.push({ p, n: nrm, uv: st.uv ? st.uv(k / radial, s) : [k / radial, s / (nS - 1)], ex: col, w: st.w });
+    }
+    rings.push(ring);
+  }
+  for (let s = 0; s < nS - 1; s++) {
+    for (let k = 0; k < radial; k++) {
+      B.quad(rings[s][k], rings[s][k + 1], rings[s + 1][k + 1], rings[s + 1][k]);
+    }
+  }
+  // caps
+  const cap = (ring, st, dirSign, endIdx) => {
+    const a = stations[Math.max(0, endIdx - 1)].c, b = stations[Math.min(nS - 1, endIdx + 1)].c;
+    const T = mul(vnorm(sub(b, a)), dirSign);
+    const c = { p: add(st.c, mul(T, st.capLen || 0)), n: T, uv: [0.5, 0.5], ex: st.capEx || (st.color ? st.color(st.c, 0, 1, 0, endIdx / (nS - 1)) : st.ex), w: st.w };
+    for (let k = 0; k < radial; k++) {
+      if (dirSign > 0) B.tri(c, ring[k + 1], ring[k]); else B.tri(c, ring[k], ring[k + 1]);
+    }
+  };
+  if (opt.capStart !== false) cap(rings[0], stations[0], -1, 0);
+  if (opt.capEnd !== false) cap(rings[nS - 1], stations[nS - 1], 1, nS - 1);
+}
+
+// ellipsoid helper (sculpted with optional deform fn)
+function ellipsoid(B, c, r, segU, segV, w, colorFn, deform, rot) {
+  const rows = [];
+  for (let iv = 0; iv <= segV; iv++) {
+    const v = (iv / segV) * Math.PI;
+    const row = [];
+    for (let iu = 0; iu <= segU; iu++) {
+      const u = (iu / segU) * Math.PI * 2;
+      let lp = [Math.sin(v) * Math.cos(u) * r[0], Math.cos(v) * r[1], Math.sin(v) * Math.sin(u) * r[2]];
+      let ln = vnorm([Math.sin(v) * Math.cos(u) / r[0], Math.cos(v) / r[1], Math.sin(v) * Math.sin(u) / r[2]]);
+      if (deform) { const d = deform(lp, ln, u, v); lp = d.p || lp; ln = d.n || ln; }
+      if (rot) { lp = rot(lp); ln = rot(ln); }
+      const p = add(c, lp);
+      row.push({ p, n: ln, uv: [iu / segU, iv / segV], ex: colorFn(p, lp), w });
+    }
+    rows.push(row);
+  }
+  for (let iv = 0; iv < segV; iv++) for (let iu = 0; iu < segU; iu++) {
+    const a = rows[iv][iu], b = rows[iv][iu + 1], cc = rows[iv + 1][iu + 1], d = rows[iv + 1][iu];
+    if (iv === 0) B.tri(a, d, cc);
+    else if (iv === segV - 1) B.tri(a, d, b);
+    else B.quad(a, b, cc, d);
+  }
+}
+
+// ---------- colours (match current charcoal-tuxedo: furMain [0.22,0.20,0.23] stripe w=0.65, cream [0.84,0.80,0.74]) ----------
+const DARK = [0.215, 0.198, 0.225];
+const CREAM = [0.85, 0.81, 0.75];
+const PINK = [0.78, 0.49, 0.51];
+const IRIS = [0.74, 0.86, 0.32];
+const PUPIL = [0.03, 0.03, 0.035];
+function mixc(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+function ex4(c, stripe) { return [c[0], c[1], c[2], stripe]; }
+
+window.__CAT_RIG_PARTS = { sweep, ellipsoid, crSample, Bind, J, JI, JOINT_DEF, TAIL_BIND, mMul, mTRS, DARK, CREAM, PINK, IRIS, PUPIL, mixc, ex4, smooth, clamp, lerp, add, sub, mul, vnorm, dot, cross };
+window.CAT_RIG_V2_STAGE = 1;
+})();
+/* ==== CAT RIG V2 part 2: build bind mesh, skeleton pose, skinning ==== */
+(function () {
+"use strict";
+const P = window.__CAT_RIG_PARTS;
+const { sweep, ellipsoid, crSample, Bind, JI, JOINT_DEF, TAIL_BIND, mMul, mTRS, DARK, CREAM, PINK, IRIS, PUPIL, mixc, ex4, smooth, clamp, lerp, add, sub, mul, vnorm } = P;
+
+// weights helper: list of [jointName, w]
+function W(list) { const o = []; let s = 0; for (const [n, w] of list) if (w > 1e-4) { o.push([JI(n), w]); s += w; } for (const e of o) e[1] /= (s || 1); return o; }
+function blendW(a, b, t) { return W([[a, 1 - t], [b, t]]); }
+
+function buildBindMesh() {
+  const B = new Bind();
+
+  // ---------- TORSO: loft along Z from rump to chest/neck base ----------
+  // ru = half width, rvUp / rvDn = half height above/below centre (belly flatter, back rounded)
+  const torsoKeys = [
+    { t: -0.196, y: 0.176, ru: 0.012, rvU: 0.012, rvD: 0.012 },
+    { t: -0.180, y: 0.176, ru: 0.052, rvU: 0.050, rvD: 0.045 },
+    { t: -0.150, y: 0.175, ru: 0.077, rvU: 0.073, rvD: 0.066 },
+    { t: -0.105, y: 0.174, ru: 0.084, rvU: 0.078, rvD: 0.072 },
+    { t: -0.050, y: 0.173, ru: 0.071, rvU: 0.069, rvD: 0.063 },
+    { t:  0.000, y: 0.173, ru: 0.069, rvU: 0.068, rvD: 0.064 },
+    { t:  0.050, y: 0.174, ru: 0.075, rvU: 0.073, rvD: 0.072 },
+    { t:  0.095, y: 0.177, ru: 0.078, rvU: 0.077, rvD: 0.076 },
+    { t:  0.130, y: 0.185, ru: 0.066, rvU: 0.069, rvD: 0.064 },
+    { t:  0.155, y: 0.194, ru: 0.049, rvU: 0.053, rvD: 0.049 },
+    { t:  0.172, y: 0.202, ru: 0.030, rvU: 0.032, rvD: 0.030 },
+  ];
+  const torsoW = (z) => {
+    if (z < -0.095) return W([["pelvis", 1]]);
+    if (z < -0.005) return blendW("pelvis", "spine", smooth((z + 0.095) / 0.090));
+    if (z < 0.080) return blendW("spine", "chest", smooth((z + 0.005) / 0.085));
+    return blendW("chest", "neck", smooth((z - 0.080) / 0.092) * 0.7);
+  };
+  const torsoColor = (p) => {
+    // tuxedo: white chest/belly, white blaze is on the face; body dark with subtle tabby stripes
+    const under = smooth((-p[1] + 0.150) / 0.035);           // underside
+    const chest = smooth((p[2] - 0.085) / 0.035) * smooth((0.150 - p[1]) / 0.05 + 0.5);
+    const bib = Math.max(under * 0.92, chest);
+    const c = mixc(DARK, CREAM, bib);
+    return ex4(c, bib > 0.5 ? 0.08 : 0.62);
+  };
+  const tStations = [];
+  const NT = 26;
+  for (let i = 0; i < NT; i++) {
+    const z = lerp(-0.196, 0.172, i / (NT - 1));
+    const k = crSample(torsoKeys, z);
+    tStations.push({
+      c: [0, k.y, z], ru: k.ru, rv: (k.rvU + k.rvD) * 0.5, w: torsoW(z),
+      shape: (ang, ca, sa) => (sa < 0 ? k.rvD : k.rvU) / ((k.rvU + k.rvD) * 0.5),
+      color: (p) => torsoColor(p),
+    });
+  }
+  sweep(B, tStations, 24, { capStart: true, capEnd: false });
+
+  // ---------- NECK (V2.1: extended deep into the chest and up into the skull) ----------
+  const neckStations = [];
+  const NN = 13;
+  // centreline from inside the chest (z 0.085) up/forward to inside the skull (past head centre)
+  const nA = [0, 0.168, 0.082], nB = [0, 0.262, 0.186];
+  for (let i = 0; i < NN; i++) {
+    const u = i / (NN - 1);
+    const c = [0, lerp(nA[1], nB[1], u), lerp(nA[2], nB[2], u)];
+    // radius: wide where buried in chest, slim mid-neck, tapering inside skull
+    let r;
+    if (u < 0.35) r = lerp(0.056, 0.049, u / 0.35);
+    else if (u < 0.7) r = lerp(0.049, 0.046, (u - 0.35) / 0.35);
+    else r = lerp(0.046, 0.034, (u - 0.7) / 0.3);
+    const wNeck = blendW("chest", "neck", smooth((u - 0.05) / 0.35));
+    const wHead = smooth((u - 0.55) / 0.4) * 0.75;
+    const w = W([["chest", (1 - smooth((u - 0.05) / 0.35)) * (1 - wHead)], ["neck", smooth((u - 0.05) / 0.35) * (1 - wHead) * 0.8 + 0.0], ["head", wHead + smooth((u - 0.55) / 0.4) * 0.0]]);
+    neckStations.push({ c, ru: r * 0.98, rv: r * 1.04, w, color: (p) => { const bib = smooth((0.215 - p[1]) / 0.03) * smooth((p[2] - 0.12) / 0.05); return ex4(mixc(DARK, CREAM, bib * 0.9), bib > 0.5 ? 0.08 : 0.6); } });
+  }
+  sweep(B, neckStations, 18, { capStart: true, capEnd: true });
+
+  // ---------- FUR RUFF / COLLAR (V2.1): tapered overlapping ruff bridging chest <-> skull ----------
+  // Built in bind space along the same neck axis; skinned across chest/neck/head so extreme
+  // head pitch/yaw keeps it covering the junction.
+  const ruffStations = [];
+  const NR = 9;
+  const rA = [0, 0.172, 0.098], rB = [0, 0.236, 0.160];
+  for (let i = 0; i < NR; i++) {
+    const u = i / (NR - 1);
+    const c = [0, lerp(rA[1], rB[1], u) - 0.006 * Math.sin(u * Math.PI), lerp(rA[2], rB[2], u) + 0.004 * Math.sin(u * Math.PI)];
+    // flared in the middle (fur ruff), tucked into chest at the bottom and into the skull at top
+    const flare = Math.sin(Math.PI * clamp((u - 0.05) / 0.9, 0, 1));
+    const base = lerp(0.058, 0.050, u);
+    const r = base + 0.010 * flare - (u > 0.85 ? 0.012 * (u - 0.85) / 0.15 : 0) - (u < 0.1 ? 0.006 : 0);
+    const wChest = 1 - smooth(u / 0.45);
+    const wHead = smooth((u - 0.5) / 0.5);
+    const wNeck = Math.max(0, 1 - wChest - wHead);
+    const w = W([["chest", wChest], ["neck", wNeck + 0.25], ["head", wHead]]);
+    ruffStations.push({ c, ru: r * 1.0, rv: r * 1.02, w, shape: (ang, ca, sa) => 1 + 0.035 * Math.cos(ang * 7) * flare, color: (p) => {
+      // cream throat/bib on the front-underside, dark on the back of the neck
+      const front = smooth((p[2] - 0.125) / 0.03);
+      const low = smooth((0.222 - p[1]) / 0.03);
+      const bib = Math.max(front * 0.85, low * front);
+      return ex4(mixc(DARK, CREAM, bib), bib > 0.5 ? 0.06 : 0.55);
+    } });
+  }
+  if (window.SHOW_RUFF) sweep(B, ruffStations, 16, { capStart: true, capEnd: true });
+  // V2.3 throat filler: sleeker head-neck blended fur mass bridging skull <-> neck smoothly
+  {
+    const fw = W([["head", 0.65], ["neck", 0.35]]);
+    ellipsoid(B, [0, 0.228, 0.156], [0.054, 0.052, 0.054], 16, 11, fw, (p) => {
+      const bib = smooth((p[2] - 0.148) / 0.032) * smooth((0.222 - p[1]) / 0.028);
+      return ex4(mixc(DARK, CREAM, bib * 0.92), bib > 0.5 ? 0.06 : 0.55);
+    });
+  }
+
+  // ---------- HEAD (sculpted) ----------
+  const HC = [0, 0.240, 0.184];
+  const headW = W([["head", 1]]);
+  const headDeform = (lp) => {
+    const p = lp.slice();
+    // cheeks: widen lower sides
+    const cheek = smooth((lp[2] + 0.01) / 0.05) * smooth((-lp[1] + 0.025) / 0.04) * smooth((Math.abs(lp[0]) - 0.02) / 0.03);
+    p[0] *= 1 + 0.16 * cheek;
+    // flatten back of skull slightly
+    if (lp[2] < -0.03) p[2] *= 0.92;
+    // brow ridge
+    if (lp[1] > 0.02 && lp[2] > 0.03) p[1] += 0.003 * smooth((lp[2] - 0.03) / 0.03);
+    return { p };
+  };
+  const headColor = (p, lp) => {
+    // tuxedo face: white muzzle + blaze up between the eyes, white chin
+    const front = smooth((lp[2] - 0.030) / 0.025);
+    const low = smooth((-lp[1] + 0.004) / 0.018);
+    const blaze = smooth((0.016 - Math.abs(lp[0])) / 0.010) * smooth((lp[2] - 0.040) / 0.02) * smooth((lp[1] + 0.012) / 0.02);
+    const white = Math.max(front * low, blaze * 0.95);
+    return ex4(mixc(DARK, CREAM, white), white > 0.5 ? 0.05 : 0.5);
+  };
+  ellipsoid(B, HC, [0.066, 0.060, 0.064], 20, 14, headW, headColor, headDeform);
+  // V2.3 muzzle: softer, deeper-blended feline whisker pads + unified chin
+  for (const sx of [-1, 1]) {
+    ellipsoid(B, [sx * 0.0115, HC[1] - 0.019, HC[2] + 0.045], [0.020, 0.015, 0.021], 14, 9, headW, () => ex4(CREAM, 0.04));
+  }
+  ellipsoid(B, [0, HC[1] - 0.032, HC[2] + 0.039], [0.022, 0.012, 0.020], 12, 7, W([["head", 0.65], ["jaw", 0.35]]), () => ex4(CREAM, 0.04));
+  // sculpted pink nose with soft bridge-to-tip shading
+  ellipsoid(B, [0, HC[1] - 0.010, HC[2] + 0.064], [0.0105, 0.0072, 0.0072], 12, 7, headW, (p, lp) => {
+    const shade = smooth((-lp[1] + 0.003) / 0.007);
+    return ex4(mixc(PINK, [0.68, 0.36, 0.40], shade * 0.35), 0);
+  }, (lp) => ({ p: [lp[0] * (1 + 0.18 * (lp[1] / 0.0072)), lp[1], lp[2]] }));
+
+  // V2.3 glossy eyes: rich emerald-to-gold iris gradient, crisp slit pupil, dual catchlights
+  for (const sx of [-1, 1]) {
+    const ec = [sx * 0.0275, HC[1] + 0.008, HC[2] + 0.0505];
+    ellipsoid(B, ec, [0.0148, 0.0138, 0.0098], 16, 10, headW, (p) => {
+      const dx = (p[0] - ec[0]) / 0.0148, dy = (p[1] - ec[1]) / 0.0138;
+      const r = Math.hypot(dx * 0.9, dy);
+      if (Math.hypot(dx - 0.32, dy - 0.34) < 0.21) return ex4([0.99, 0.995, 1.0], 0); // primary catchlight
+      if (Math.hypot(dx + 0.28, dy + 0.26) < 0.10) return ex4([0.88, 0.94, 0.92], 0); // secondary sparkle
+      if (Math.abs(dx) < 0.19 && r < 0.93) return ex4(PUPIL, 0);                     // vertical slit pupil
+      if (r > 0.91) return ex4([0.04, 0.05, 0.04], 0);                               // crisp dark limbal ring
+      const inner = smooth((0.68 - r) / 0.45);
+      return ex4(mixc([0.28, 0.46, 0.18], [0.68, 0.80, 0.30], inner), 0);
+    });
+  }
+
+  // V2.3 ears: deeper skull anchor, graceful curved taper, soft rose-pink inner cavity gradient
+  for (const sx of [-1, 1]) {
+    const base = [sx * 0.039, HC[1] + 0.034, HC[2] - 0.020];
+    const earW = W([[sx < 0 ? "earL" : "earR", 1]]);
+    const earStations = [];
+    const NE = 8;
+    for (let i = 0; i < NE; i++) {
+      const u = i / (NE - 1);
+      const c = [base[0] + sx * (0.017 * u + 0.004 * u * u), base[1] + 0.064 * u, base[2] + 0.011 * u - 0.006 * u * u];
+      const wide = lerp(0.029, 0.0028, smooth(u));
+      earStations.push({ c, ru: wide, rv: lerp(0.0115, 0.0022, u), w: earW, color: (p, ang, ca, sa) => {
+        if (sa > 0.12) {
+          const depth = smooth((sa - 0.12) / 0.65) * (1 - u * 0.45);
+          return ex4(mixc(DARK, [0.84, 0.56, 0.58], clamp(depth * 0.95, 0, 0.92)), 0.04);
+        }
+        return ex4(DARK, 0.32);
+      }});
+    }
+    sweep(B, earStations, 12, { capStart: true, capEnd: true });
+  }
+
+  // whiskers: thin tapered quads (cross pairs), 3 per side
+  for (const sx of [-1, 1]) {
+    for (let wi = 0; wi < 3; wi++) {
+      const o = [sx * 0.020, HC[1] - 0.020 - wi * 0.004, HC[2] + 0.062];
+      const dir = vnorm([sx * 1.0, 0.10 - wi * 0.16, 0.32 - wi * 0.05]);
+      const L = 0.085 - wi * 0.006;
+      const side = vnorm([0, 1, 0]);
+      const up2 = vnorm([dir[2], 0, -dir[0]]);
+      const wcol = ex4([0.92, 0.90, 0.86], 0);
+      const seg = 3;
+      for (let k = 0; k < seg; k++) {
+        const a0 = k / seg, a1 = (k + 1) / seg;
+        const r0 = 0.0011 * (1 - a0 * 0.85), r1 = 0.0011 * (1 - a1 * 0.85);
+        const c0 = add(o, mul(dir, L * a0)), c1 = add(o, mul(dir, L * a1));
+        const mk = (c, sd, r, n) => ({ p: add(c, mul(sd, r)), n, uv: [0, 0], ex: wcol, w: headW });
+        B.quad(mk(c0, side, -r0, up2), mk(c0, side, r0, up2), mk(c1, side, r1, up2), mk(c1, side, -r1, up2));
+        B.quad(mk(c0, up2, -r0, side), mk(c0, up2, r0, side), mk(c1, up2, r1, side), mk(c1, up2, -r1, side));
+      }
+    }
+  }
+  return B;
+}
+
+window.__catBuildBindMesh = buildBindMesh;
+window.CAT_RIG_V2_STAGE = 2;
+})();
+/* ==== CAT RIG V2 part 3: legs, tail, eyelids, skeleton evaluation, skinning, public API ==== */
+(function () {
+"use strict";
+const P = window.__CAT_RIG_PARTS;
+const { sweep, ellipsoid, Bind, JI, JOINT_DEF, TAIL_BIND, mMul, mTRS, DARK, CREAM, PINK, mixc, ex4, smooth, clamp, lerp, add, sub, mul, vnorm } = P;
+const baseBuild = window.__catBuildBindMesh;
+function W(list) { const o = []; let s = 0; for (const [n, w] of list) if (w > 1e-4) { o.push([JI(n), w]); s += w; } for (const e of o) e[1] /= (s || 1); return o; }
+
+const lidVerts = []; // {vi, eye, upper}
+
+function buildBindMesh() {
+  const B = baseBuild();
+
+  // ---------- LEGS (V2.3: integrated organic shoulder/haunch volume, zero separate rigid blobs) ----------
+  const legDefs = [];
+  for (const s of ["L", "R"]) {
+    const x = s === "L" ? -1 : 1;
+    legDefs.push({
+      front: true, s,
+      pts: [[x*0.034, 0.184, 0.082], [x*0.044, 0.150, 0.086], [x*0.046, 0.084, 0.080], [x*0.046, 0.032, 0.090], [x*0.046, 0.014, 0.098], [x*0.046, 0.011, 0.116]],
+      joints: ["chest", "sh" + s, "el" + s, "fw" + s, "fp" + s, "fp" + s],
+      rad:   [[0.030, 0.038], [0.033, 0.041], [0.021, 0.023], [0.016, 0.0165], [0.0195, 0.0205], [0.017, 0.013]],
+    });
+    legDefs.push({
+      front: false, s,
+      pts: [[x*0.040, 0.180, -0.098], [x*0.052, 0.158, -0.094], [x*0.054, 0.100, -0.058], [x*0.054, 0.046, -0.110], [x*0.054, 0.014, -0.096], [x*0.054, 0.012, -0.078]],
+      joints: ["pelvis", "hip" + s, "kn" + s, "hk" + s, "hp" + s, "hp" + s],
+      rad:   [[0.038, 0.050], [0.040, 0.054], [0.027, 0.030], [0.017, 0.018], [0.0195, 0.020], [0.0175, 0.014]],
+    });
+  }
+  for (const L of legDefs) {
+    const pts = L.pts, cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + Math.hypot(...sub(pts[i], pts[i-1])));
+    const total = cum[cum.length - 1];
+    const NS = 16;
+    const stations = [];
+    for (let i = 0; i < NS; i++) {
+      const d = total * i / (NS - 1);
+      let k = 0; while (k < cum.length - 2 && cum[k+1] < d) k++;
+      const u = (d - cum[k]) / (cum[k+1] - cum[k] || 1);
+      const c = add(pts[k], mul(sub(pts[k+1], pts[k]), u));
+      const ru = lerp(L.rad[k][0], L.rad[k+1][0], u), rv = lerp(L.rad[k][1], L.rad[k+1][1], u);
+      const frac = i / (NS - 1);
+      // V2.3 wide smooth joint falloff + organic root-to-torso blend (eliminates macro fold creases)
+      let w;
+      const jA = L.joints[k], jB = L.joints[k+1];
+      if (jA === jB) {
+        w = W([[jA, 1]]);
+      } else if (k === 0) {
+        // smooth root transition from torso (chest/pelvis) into upper limb (sh/hip)
+        const b = smooth(u * 0.85);
+        w = W([[jA, 1 - b], [jB, b]]);
+      } else {
+        const b = smooth((u - 0.15) / 0.70);
+        w = W([[jA, 1 - b], [jB, b]]);
+      }
+      // subtle 3-toe sculpted contour on the paw tip
+      const pawTip = smooth((frac - 0.86) / 0.14);
+      stations.push({
+        c, ru, rv, w,
+        shape: pawTip > 0.01 ? (ang, ca, sa) => 1 + pawTip * (0.055 * Math.cos(ang * 3) * (sa > -0.2 ? 1 : 0.25)) : undefined,
+        color: (p) => {
+          const sock = smooth((frac - (L.front ? 0.70 : 0.76)) / 0.08);
+          return ex4(mixc(DARK, CREAM, sock), sock > 0.5 ? 0.05 : 0.55);
+        }
+      });
+    }
+    stations[NS-1].capLen = 0.0065;
+    sweep(B, stations, 14, { capStart: true, capEnd: true });
+  }
+
+  // ---------- TAIL: 6 segments, silky smooth taper (V2.3: 22x12) ----------
+  const tStations = [];
+  const NT = 22;
+  const tpts = TAIL_BIND;
+  const cum = [0];
+  for (let i = 1; i < tpts.length; i++) cum.push(cum[i-1] + Math.hypot(...sub(tpts[i], tpts[i-1])));
+  const total = cum[cum.length - 1];
+  for (let i = 0; i < NT; i++) {
+    const u = i / (NT - 1);
+    const d = total * u;
+    let k = 0; while (k < cum.length - 2 && cum[k+1] < d) k++;
+    const f = (d - cum[k]) / (cum[k+1] - cum[k] || 1);
+    const c = add(tpts[k], mul(sub(tpts[k+1], tpts[k]), f));
+    const r = lerp(0.0195, 0.0102, smooth(u)) * (i === 0 ? 1.06 : 1) * (u > 0.90 ? lerp(1, 0.52, (u - 0.90) / 0.10) : 1);
+    const seg = k + f;
+    const j0 = clamp(Math.floor(seg - 0.5), 0, 5), j1 = clamp(j0 + 1, 0, 5);
+    const bw = clamp(seg - 0.5 - j0, 0, 1);
+    let w;
+    if (seg < 0.5) w = W([["pelvis", 1 - seg], ["tail0", seg]]);
+    else w = W([["tail" + j0, 1 - smooth(bw)], ["tail" + j1, smooth(bw)]]);
+    tStations.push({ c, ru: r, rv: r, w, color: () => ex4(DARK, 0.58) });
+  }
+  tStations[NT-1].capLen = 0.006;
+  sweep(B, tStations, 12, { capStart: false, capEnd: true });
+
+  // ---------- EYELIDS (blink shells) ----------
+  const HC = [0, 0.240, 0.184];
+  for (const sx of [-1, 1]) {
+    const ec = [sx * 0.0275, HC[1] + 0.008, HC[2] + 0.0505];
+    const start = B.p.length / 3;
+    ellipsoid(B, ec, [0.0154, 0.0144, 0.0104], 12, 6, W([["head", 1]]), () => ex4(DARK, 0.3));
+    const end = B.p.length / 3;
+    for (let vi = start; vi < end; vi++) lidVerts.push({ vi, c: ec });
+  }
+  smoothBindNormals(B);
+  return B;
+}
+
+// ---------- V2.1: welded, area-weighted smooth vertex normals ----------
+// Groups coincident bind-space vertices (across duplicated triangle corners and touching
+// sub-mesh seams), accumulates area-weighted face normals (sign chosen to agree with the
+// authored outward normals), and writes back one shared normal per smoothing group.
+// Faces whose normal deviates more than the crease angle from the authored vertex normal
+// (whisker cards, thin shells) are excluded from welding so intentional hard edges stay.
+function smoothBindNormals(B) {
+  const nV = B.p.length / 3;
+  const fn = new Float32Array(nV * 3); // per-corner face normal * 2area
+  const useCorner = new Uint8Array(nV);
+  for (let t = 0; t < nV; t += 3) {
+    const ax = B.p[t*3], ay = B.p[t*3+1], az = B.p[t*3+2];
+    const e1 = [B.p[t*3+3]-ax, B.p[t*3+4]-ay, B.p[t*3+5]-az];
+    const e2 = [B.p[t*3+6]-ax, B.p[t*3+7]-ay, B.p[t*3+8]-az];
+    let fx = e1[1]*e2[2]-e1[2]*e2[1], fy = e1[2]*e2[0]-e1[0]*e2[2], fz = e1[0]*e2[1]-e1[1]*e2[0];
+    // authored normals oppose raw winding on this mesh; flip to match authored outward direction
+    let sx = 0, sy = 0, sz = 0;
+    for (let k = 0; k < 3; k++) { sx += B.n[(t+k)*3]; sy += B.n[(t+k)*3+1]; sz += B.n[(t+k)*3+2]; }
+    if (fx*sx + fy*sy + fz*sz < 0) { fx = -fx; fy = -fy; fz = -fz; }
+    const fl = Math.hypot(fx, fy, fz);
+    for (let k = 0; k < 3; k++) {
+      const v = t + k;
+      fn[v*3] = fx; fn[v*3+1] = fy; fn[v*3+2] = fz;
+      const al = Math.hypot(B.n[v*3], B.n[v*3+1], B.n[v*3+2]) || 1;
+      const d = fl > 1e-14 ? (fx*B.n[v*3] + fy*B.n[v*3+1] + fz*B.n[v*3+2]) / (fl * al) : 1;
+      useCorner[v] = d > 0.25 ? 1 : 0; // > ~75 deg from authored normal => card/backface, keep authored
+    }
+  }
+  const groups = new Map();
+  for (let v = 0; v < nV; v++) {
+    if (!useCorner[v]) continue;
+    const key = Math.round(B.p[v*3]*2e5) + "," + Math.round(B.p[v*3+1]*2e5) + "," + Math.round(B.p[v*3+2]*2e5);
+    let g = groups.get(key); if (!g) { g = []; groups.set(key, g); }
+    g.push(v);
+  }
+  for (const g of groups.values()) {
+    // split group into smooth clusters: corners whose authored normals disagree strongly stay separate
+    const clusters = [];
+    for (const v of g) {
+      let placed = false;
+      for (const c of clusters) {
+        const r = c[0];
+        const d = B.n[v*3]*B.n[r*3] + B.n[v*3+1]*B.n[r*3+1] + B.n[v*3+2]*B.n[r*3+2];
+        if (d > 0.35) { c.push(v); placed = true; break; }
+      }
+      if (!placed) clusters.push([v]);
+    }
+    for (const c of clusters) {
+      let x = 0, y = 0, z = 0;
+      for (const v of c) { x += fn[v*3]; y += fn[v*3+1]; z += fn[v*3+2]; }
+      const l = Math.hypot(x, y, z);
+      if (l < 1e-12) continue;
+      for (const v of c) { B.n[v*3] = x/l; B.n[v*3+1] = y/l; B.n[v*3+2] = z/l; }
+    }
+  }
+}
+
+// ---------- skeleton runtime ----------
+function createRig() {
+  const B = buildBindMesh();
+  const nV = B.p.length / 3;
+  const NJ = JOINT_DEF.length;
+  const parent = JOINT_DEF.map(d => d[1] == null ? -1 : JI(d[1]));
+  const bindPos = JOINT_DEF.map(d => d[2]);
+  const localBind = JOINT_DEF.map((d, i) => parent[i] < 0 ? d[2].slice() : sub(d[2], bindPos[parent[i]]));
+  const pose = JOINT_DEF.map(() => ({ tx: 0, ty: 0, tz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 }));
+  const world = JOINT_DEF.map(() => new Float32Array(16));
+  const skin = JOINT_DEF.map(() => new Float32Array(16));
+  const out = new Float32Array(nV * 13);
+  // pack weights
+  const wIdx = new Int16Array(nV * 4), wVal = new Float32Array(nV * 4);
+  for (let v = 0; v < nV; v++) {
+    const ws = B.w[v];
+    for (let k = 0; k < 4; k++) { if (k < ws.length) { wIdx[v*4+k] = ws[k][0]; wVal[v*4+k] = ws[k][1]; } else { wIdx[v*4+k] = 0; wVal[v*4+k] = 0; } }
+  }
+  // static attributes
+  for (let v = 0; v < nV; v++) {
+    out[v*13+6] = B.uv[v*2]; out[v*13+7] = B.uv[v*2+1];
+    out[v*13+8] = 9;
+    out[v*13+9] = B.ex[v*4]; out[v*13+10] = B.ex[v*4+1]; out[v*13+11] = B.ex[v*4+2]; out[v*13+12] = B.ex[v*4+3];
+  }
+  const bindP = Float32Array.from(B.p), bindN = Float32Array.from(B.n);
+  const lid = lidVerts.map(l => ({ vi: l.vi, c: l.c, p: [bindP[l.vi*3], bindP[l.vi*3+1], bindP[l.vi*3+2]] }));
+  let blink = 0;
+  let lastMinYVal = 0, lastMaxYVal = 0, evalDirty = true;
+
+  function resetPose() { for (const p of pose) { p.tx = p.ty = p.tz = 0; p.rx = p.ry = p.rz = 0; p.sx = p.sy = p.sz = 1; } blink = 0; evalDirty = true; }
+  function setBlink(b) { blink = clamp(b, 0, 1); evalDirty = true; }
+  function markDirty() { evalDirty = true; }
+  function lastMinY() { if (evalDirty) evaluate(); return lastMinYVal; }
+  function lastMaxY() { if (evalDirty) evaluate(); return lastMaxYVal; }
+
+  const tmpL = new Float32Array(16);
+  function evaluate() {
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < NJ; i++) {
+      const p = pose[i], lb = localBind[i];
+      const L = mTRS(lb[0] + p.tx, lb[1] + p.ty, lb[2] + p.tz, p.rx, p.ry, p.rz, p.sx, p.sy, p.sz);
+      if (parent[i] < 0) world[i].set(L); else mMul(world[parent[i]], L, world[i]);
+      // skin = world * inverse(bind) ; bind is pure translation
+      const S = skin[i]; S.set(world[i]);
+      const bp = bindPos[i];
+      S[12] -= S[0]*bp[0] + S[4]*bp[1] + S[8]*bp[2];
+      S[13] -= S[1]*bp[0] + S[5]*bp[1] + S[9]*bp[2];
+      S[14] -= S[2]*bp[0] + S[6]*bp[1] + S[10]*bp[2];
+    }
+    // blink morph: lid shell is a slightly larger copy of the eyeball. Open (blink=0): every lid
+    // vertex collapses to the eye centre (hidden inside the eyeball). Closed: vertices on the back
+    // half stay collapsed, vertices on the front sweep down over the eye like an upper eyelid.
+    {
+      const bl = smooth(blink);
+      for (const l of lid) {
+        const dx = l.p[0] - l.c[0], dy = l.p[1] - l.c[1], dz = l.p[2] - l.c[2];
+        // rotate the lid direction around X: 0 = original, positive swings +y toward +z (down over front)
+        const ang = 0; // V2.1: rotate upper shell onto the front of the eye
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const ry = dy * ca - dz * sa, rz = dy * sa + dz * ca;
+        // front-facing amount of the ROTATED vertex decides coverage; use original direction so the
+        // top/back of the shell stays hidden inside the skull
+        const front = Math.max(0, Math.min(1, (rz / 0.0112 + 0.15) / 0.5)); // V2.1: use ROTATED direction so the upper lid sweeps over the eye
+        const k = bl; // V2.1: closed lid = full slightly-larger fur shell over the eyeball
+        const kk = k * 1.03;
+        bindP[l.vi*3] = l.c[0] + dx * kk;
+        bindP[l.vi*3+1] = l.c[1] + ry * kk;
+        bindP[l.vi*3+2] = l.c[2] + rz * kk;
+      }
+    }
+    for (let v = 0; v < nV; v++) {
+      const px = bindP[v*3], py = bindP[v*3+1], pz = bindP[v*3+2];
+      const nx = bindN[v*3], ny = bindN[v*3+1], nz = bindN[v*3+2];
+      let ox = 0, oy = 0, oz = 0, mx = 0, my = 0, mz = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = wVal[v*4+k]; if (w === 0) continue;
+        const S = skin[wIdx[v*4+k]];
+        ox += w * (S[0]*px + S[4]*py + S[8]*pz + S[12]);
+        oy += w * (S[1]*px + S[5]*py + S[9]*pz + S[13]);
+        oz += w * (S[2]*px + S[6]*py + S[10]*pz + S[14]);
+        mx += w * (S[0]*nx + S[4]*ny + S[8]*nz);
+        my += w * (S[1]*nx + S[5]*ny + S[9]*nz);
+        mz += w * (S[2]*nx + S[6]*ny + S[10]*nz);
+      }
+      if (oy < minY) minY = oy;
+      if (oy > maxY) maxY = oy;
+      const o = v * 13;
+      out[o] = ox; out[o+1] = oy; out[o+2] = oz;
+      const nl = Math.hypot(mx, my, mz) || 1;
+      out[o+3] = mx / nl; out[o+4] = my / nl; out[o+5] = mz / nl;
+    }
+    lastMinYVal = minY; lastMaxYVal = maxY; evalDirty = false;
+    return out;
+  }
+  const byName = {};
+  JOINT_DEF.forEach((d, i) => byName[d[0]] = pose[i]);
+  return {
+    pose: byName, poseArr: pose, resetPose, setBlink, markDirty, lastMinY, lastMaxY, evaluate, data: out,
+    vertexCount: nV, triCount: B.tris, jointNames: JOINT_DEF.map(d => d[0]),
+    jointWorld: (name) => { const m = world[JI(name)]; return [m[12], m[13], m[14]]; },
+    bindPos: (name) => bindPos[JI(name)],
+  };
+}
+
+window.CAT_RIG_V2 = { createRig, JOINT_DEF, FORMAT: "13 floats/vertex: pos3 norm3 uv2 mat1 extra4 (REAL_APT compatible)" };
+window.CAT_RIG_V2_STAGE = 3;
+})();
+
+/* ==== CAT MOTION V2 — smooth procedural feline motion for CAT_RIG_V2 ====
+ * Critically-damped springs on every animated channel (no snaps), blended pose layers.
+ * States: idle | walk | sit | crouch | leap | air | land | held | thrown
+ * Local cat space: +Z forward, +Y up. Angles in radians. rx>0 on spine/neck/head pitches the
+ * nose DOWN (rotation about +X), rx>0 on a limb swings its lower end BACKWARD (-Z).
+ */
+(function () {
+"use strict";
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+// critically damped spring (exact integration, stable for any dt)
+class Spring {
+  constructor(v, omega) { this.x = v; this.v = 0; this.t = v; this.w = omega || 12; }
+  step(dt) {
+    const w = this.w, x = this.x - this.t, e = Math.exp(-w * dt);
+    const tmp = (this.v + w * x) * dt;
+    this.x = this.t + (x + tmp) * e;
+    this.v = (this.v - w * tmp) * e;
+    return this.x;
+  }
+  set(v) { this.x = v; this.t = v; this.v = 0; }
+}
+
+const CH = ["rx", "ry", "rz", "tx", "ty", "tz", "sx", "sy", "sz"];
+
+function create(rig, opts) {
+  opts = opts || {};
+  const springs = {}; // joint -> channel -> Spring
+  for (const n of rig.jointNames) {
+    springs[n] = {};
+    for (const c of CH) springs[n][c] = new Spring(c[0] === "s" ? 1 : 0, 14);
+  }
+  const root = { x: new Spring(0, 10), y: new Spring(0, 10), z: new Spring(0, 10), yaw: new Spring(0, 8) };
+  let prevStateForJump = "";
+  let stateName = "idle", stateT0 = 0, prevT = null;
+  let walkPhase = 0, tailPhase = 0;
+  let blinkT = -10, nextBlink = 2.2, earT = -10, nextEar = 3.1;
+  let lookYaw = 0, lookPitch = 0, lookTarget = null; // pointer look
+  let speed = 0.22; // m/s walking
+  let timeline = null;
+  const log = [];
+
+  function setState(s, t) { if (s !== stateName) { log.push([+(t).toFixed(2), stateName, s]); stateName = s; stateT0 = t; } }
+
+  // ---------- pose targets ----------
+  function targets() {
+    const T = {};
+    for (const n of rig.jointNames) T[n] = { rx: 0, ry: 0, rz: 0, tx: 0, ty: 0, tz: 0, sx: 1, sy: 1, sz: 1, w: 14 };
+    T.rootY = 0; T.rootPitch = 0; T.blink = 0;
+    return T;
+  }
+
+  // leg IK-ish: given desired paw offset (dz forward, lift up) relative to standing paw, compute joint angles.
+  // Simple analytic 2-bone for front (shoulder, elbow) and 3-bone for hind (hip, knee, hock).
+  function frontLeg(T, s, dz, lift, swingScale) {
+    const hipY = 0.150, pawY = 0.014;
+    const L1 = 0.150 - 0.084, L2 = 0.084 - 0.014;
+    const ty = pawY + lift, tz = 0.098 + dz;
+    const dy = hipY - ty, dzz = tz - 0.086;
+    let d = Math.hypot(dy, dzz); d = clamp(d, Math.abs(L1 - L2) + 1e-3, (L1 + L2) * 0.999);
+    const base = Math.atan2(dzz, dy);            // >0 when paw is forward
+    const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+    const A = Math.acos(cosA);
+    const cosB = clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1);
+    const B = Math.acos(cosB);
+    // front leg: elbow bends backward (upper rotates forward, lower back) -> choose elbow behind line
+    const shoulderAbs = base - A;      // absolute angle of upper bone from straight down, + = forward
+    const lowerAbs = shoulderAbs + (Math.PI - B);
+    // joint rx: positive swings lower end backward => rx = -absolute forward angle
+    const sh = -shoulderAbs;
+    const el = -(lowerAbs - shoulderAbs);
+    T["sh" + s].rx = sh; T["el" + s].rx = el;
+    // keep paw flat: cancel parent rotations
+    T["fw" + s].rx = -(sh + el) * 0.6; T["fp" + s].rx = -(sh + el + T["fw" + s].rx) * 0.8;
+  }
+  function hindLeg(T, s, dz, lift) {
+    const hipY = 0.160, pawY = 0.014;
+    const tz = -0.096 + dz, ty = pawY + lift;
+    // 3 bones: hip->knee 0.0694, knee->hock 0.0751, hock->paw 0.0359 (approx)
+    const L1 = Math.hypot(0.060, 0.034), L2 = Math.hypot(0.054, 0.052), L3 = Math.hypot(0.033, 0.014);
+    // treat ankle target as hock target: hock sits ~0.032 above paw
+    const ay = ty + 0.032, az = tz - 0.014;
+    const dy = hipY - ay, dzz = az - (-0.092);
+    let d = Math.hypot(dy, dzz); d = clamp(d, Math.abs(L1 - L2) + 1e-3, (L1 + L2) * 0.999);
+    const base = Math.atan2(dzz, dy);
+    const A = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+    const B = Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+    // hind: knee forward of the hip-hock line
+    const thighAbs = base + A;
+    const shinAbs = thighAbs - (Math.PI - B);
+    // bind pose already has the zig-zag; compute deltas from bind absolute angles
+    const bindThigh = Math.atan2(-0.058 - (-0.092), 0.160 - 0.100);
+    const bindShin = Math.atan2(-0.110 - (-0.058), 0.100 - 0.046);
+    const bindHock = Math.atan2(-0.096 - (-0.110), 0.046 - 0.013);
+    const hip = -(thighAbs - bindThigh);
+    const kn = -((shinAbs - thighAbs) - (bindShin - bindThigh));
+    T["hip" + s].rx = hip; T["kn" + s].rx = kn;
+    const hockAbs = Math.atan2(tz - az, ay - ty);
+    T["hk" + s].rx = -((hockAbs - shinAbs) - (bindHock - bindShin));
+    T["hp" + s].rx = -(hip + kn + T["hk" + s].rx) * 0.7;
+  }
+
+  function tailCurve(T, t, o) {
+    // o: {lift, curl, waveAmp, waveFreq, phase, droop}
+    for (let i = 0; i < 6; i++) {
+      const u = i / 5;
+      const lag = tailPhase - u * 2.2;
+      T["tail" + i].ry = Math.sin(lag) * o.waveAmp * (0.25 + 0.75 * u) + (o.curl || 0) * (0.15 + 0.3 * u);
+      T["tail" + i].rx = (o.droop || 0) * (0.2 + 0.25 * u) - (o.lift || 0) * (i === 0 ? 0.5 : 0.12) + Math.sin(lag * 0.5 + 1.0) * o.waveAmp * 0.25;
+    }
+  }
+
+  // ---------- state pose generators ----------
+  function poseIdle(T, t, ts, look) {
+    const breath = Math.sin(t * 1.9);
+    T.spine.sy = 1 + breath * 0.018; T.chest.sy = 1 + breath * 0.022; T.chest.sx = 1 + breath * 0.016;
+    T.spine.ty = breath * 0.0015;
+    T.neck.rx = -0.05 + Math.sin(t * 0.7) * 0.02;
+    T.head.ry = look.yaw; T.head.rx = look.pitch + Math.sin(t * 0.9) * 0.015;
+    T.neck.ry = look.yaw * 0.45;
+    tailCurve(T, t, { waveAmp: 0.16, lift: 0.2 });
+    for (const s of ["L", "R"]) { frontLeg(T, s, 0, 0); hindLeg(T, s, 0, 0); }
+  }
+
+  function gaitLeg(ph, stride, liftH) {
+    // ph in [0,1): stance 0..0.62 (paw moves back relative to body), swing 0.62..1 (paw swings forward, lifted)
+    const duty = 0.62;
+    if (ph < duty) { const u = ph / duty; return { dz: lerp(stride, -stride, u), lift: 0, swing: false }; }
+    const u = (ph - duty) / (1 - duty);
+    const e = smooth(u);
+    return { dz: lerp(-stride, stride, e), lift: Math.sin(u * Math.PI) * liftH, swing: true, u };
+  }
+
+  function poseWalk(T, t, ts) {
+    const ph = walkPhase / (Math.PI * 2);
+    const stride = 0.040, liftF = 0.022, liftH = 0.020;
+    // lateral-sequence walk: LH -> LF -> RH -> RF (each quarter cycle apart)
+    const offs = { BL: 0.0, FL: 0.25, BR: 0.5, FR: 0.75 };
+    for (const s of ["L", "R"]) {
+      const f = gaitLeg((ph + offs["F" + s]) % 1, stride, liftF);
+      const h = gaitLeg((ph + offs["B" + s]) % 1, stride * 0.95, liftH);
+      frontLeg(T, s, f.dz, f.lift);
+      hindLeg(T, s, h.dz, h.lift);
+      if (f.swing) { T["fw" + s].rx += Math.sin(f.u * Math.PI) * 0.35; } // paw flex on swing
+    }
+    const cyc = walkPhase;
+    // body: vertical bob twice per cycle, lateral sway once per cycle, spine undulation
+    T.rootY = -0.004 + Math.sin(cyc * 2 + 0.6) * 0.004;
+    T.root.rz = Math.sin(cyc) * 0.035;
+    T.root.ry = Math.sin(cyc) * 0.03;
+    T.pelvis.ry = Math.sin(cyc) * 0.05; T.chest.ry = -Math.sin(cyc) * 0.04;
+    T.spine.rx = Math.sin(cyc * 2) * 0.02;
+    T.pelvis.rz = -Math.sin(cyc) * 0.03;
+    // head stabilisation: counter bob
+    T.neck.rx = -0.10 - Math.sin(cyc * 2 + 0.6) * 0.03;
+    T.head.rx = 0.06 + Math.sin(cyc * 2 + 0.6) * 0.025;
+    T.head.ry = -Math.sin(cyc) * 0.03;
+    tailCurve(T, t, { waveAmp: 0.10, lift: 0.35 });
+  }
+
+  function poseSit(T, t, ts, look) {
+    const breath = Math.sin(t * 1.7);
+    // haunches sink to the floor, chest rises: body pitched nose-up about the pelvis
+    T.rootY = -0.004;
+    T.pelvis.ty = -0.080;
+    T.pelvis.tz = -0.012;
+    T.pelvis.rx = -0.92;
+    T.spine.rx = -0.10; T.chest.rx = -0.06;
+    T.spine.sy = 1 + breath * 0.018; T.chest.sy = 1 + breath * 0.02; T.chest.sx = 1 + breath * 0.014;
+    for (const s of ["L", "R"]) {
+      // front legs: nearly vertical in world -> counter the pelvis pitch
+      T["sh" + s].rx = 0.98; T["el" + s].rx = -0.04; T["fw" + s].rx = -0.02; T["fp" + s].rx = 0.0;
+      // V2.1: stretch the front legs down so the paws plant on y = 0 (shoulder sits ~0.23 high when seated)
+      T["sh" + s].sy = 1.39; T["el" + s].sy = 1.19;
+      // hind legs folded: thigh swings forward, shin back along the floor, paw forward
+      T["hip" + s].rx = 0.05; T["kn" + s].rx = 1.75; T["hk" + s].rx = -1.55; T["hp" + s].rx = 0.55;
+      T["hip" + s].rz = (s === "L" ? -1 : 1) * 0.14;
+    }
+    T.neck.rx = 0.62; T.head.rx = 0.40 + look.pitch; T.head.ry = look.yaw; T.neck.ry = look.yaw * 0.4;
+    // tail wrapped: comes down from raised rump and curls to one side
+    for (let i = 0; i < 6; i++) {
+      T["tail" + i].rx = i === 0 ? 1.25 : 0.16;
+      T["tail" + i].ry = (i === 1 ? 0.55 : i > 1 ? 0.42 : 0.1) + Math.sin(tailPhase * 0.6 - i * 0.4) * 0.05;
+    }
+  }
+
+  function poseCrouch(T, t, ts, k) {
+    T.rootY = -0.050 * k;
+    T.rootPitch = 0.06 * k;
+    for (const s of ["L", "R"]) { frontLeg(T, s, -0.012 * k, 0); hindLeg(T, s, 0.030 * k, 0); }
+    T.neck.rx = -0.18 * k; T.head.rx = 0.12 * k;
+    T.spine.rx = 0.05 * k;
+    for (const s of ["L", "R"]) { T["ear" + s].rx = 0.25 * k; }
+    tailCurve(T, t, { waveAmp: 0.08, droop: 0.25 * k });
+  }
+
+  function poseAir(T, t, ts, k) {
+    // airborne arch: spine extended, front legs reaching forward, hind legs trailing, tail up
+    T.spine.rx = -0.10 * k; T.pelvis.rx = -0.12 * k;
+    for (const s of ["L", "R"]) {
+      frontLeg(T, s, 0.055 * k, 0.035 * k);
+      hindLeg(T, s, -0.060 * k, 0.040 * k);
+      T["fw" + s].rx += 0.3 * k;
+    }
+    T.neck.rx = -0.25 * k; T.head.rx = 0.10 * k;
+    tailCurve(T, t, { waveAmp: 0.05, lift: 0.9 * k });
+  }
+
+  function poseThrown(T, t, ts, u) {
+    // V2.2: physical thrown arc -> mid-air cat righting reflex -> paw-first landing preparation
+    const righting = smooth((u - 0.32) / 0.48); // 0 = launch tumble, 1 = paws reaching for ground
+    const reach = smooth((u - 0.55) / 0.35);    // final paw-first extension before touchdown
+    T.spine.rx = lerp(-0.18, 0.14, righting);
+    T.pelvis.rx = lerp(-0.16, 0.06, righting);
+    T.chest.rx = lerp(-0.08, 0.08, righting);
+    for (const s of ["L", "R"]) {
+      const sgn = s === "L" ? -1 : 1;
+      // launch: legs splayed; righting/touchdown: front & hind legs reach cleanly downward, paws first
+      T["sh" + s].rx = lerp(0.55, 0.22, reach);
+      T["el" + s].rx = lerp(-0.85, -0.18, reach);
+      T["fw" + s].rx = lerp(0.35, 0.05, reach);
+      T["fp" + s].rx = lerp(0.20, 0.0, reach);
+      T["sh" + s].rz = sgn * lerp(0.26, 0.04, righting);
+      T["hip" + s].rx = lerp(-0.35, 0.12, reach);
+      T["kn" + s].rx = lerp(0.85, 0.25, reach);
+      T["hk" + s].rx = lerp(-0.65, -0.22, reach);
+      T["hp" + s].rx = lerp(0.15, 0.0, reach);
+      T["hip" + s].rz = sgn * lerp(0.20, 0.04, righting);
+    }
+    T.neck.rx = lerp(-0.35, 0.10, righting);
+    T.head.rx = lerp(0.12, -0.05, righting);
+    T.earL.rx = 0.28 * (1 - righting * 0.5); T.earR.rx = 0.28 * (1 - righting * 0.5);
+    tailCurve(T, t, { waveAmp: 0.14, lift: lerp(0.75, 0.35, righting) });
+  }
+
+  function poseLand(T, t, ts, k) {
+    // V2.2: paw-first cushioned absorption squash with clean floor contact (floor-clamped)
+    T.rootY = -0.052 * k;
+    T.spine.rx = 0.12 * k; T.chest.rx = 0.06 * k; T.pelvis.rx = -0.06 * k;
+    for (const s of ["L", "R"]) {
+      frontLeg(T, s, 0.028 * k, 0);
+      hindLeg(T, s, 0.026 * k, 0);
+      T["el" + s].rx -= 0.32 * k;
+      T["kn" + s].rx += 0.28 * k;
+    }
+    T.neck.rx = -0.10 * k; T.head.rx = 0.10 * k;
+    tailCurve(T, t, { waveAmp: 0.14, lift: 0.35 });
+  }
+
+  function poseHeld(T, t, ts, swing) {
+    // carried by the scruff: body hangs diagonally/vertically (root pitch applied outside),
+    // torso gently stretched, legs hang loose and sway with carry acceleration
+    T.spine.sz = 1.04; T.chest.sz = 1.03;
+    const sw = swing.x, swz = swing.z;
+    T.spine.rx = 0.06; T.pelvis.rx = 0.08;
+    for (const s of ["L", "R"]) {
+      const sgn = s === "L" ? -1 : 1;
+      const ph = sgn * 1.3;
+      T["sh" + s].rx = 1.15 + swz * 0.9 + Math.sin(t * 2.3 + ph) * 0.07;
+      T["el" + s].rx = -0.45 + Math.sin(t * 2.3 + ph + 0.8) * 0.06;
+      T["fw" + s].rx = 0.25; T["fp" + s].rx = 0.3;
+      T["sh" + s].rz = sgn * 0.16 + sw * 0.7;
+      T["hip" + s].rx = 0.75 + swz * 0.9 + Math.sin(t * 1.9 + ph) * 0.07;
+      T["kn" + s].rx = -0.55 + Math.sin(t * 1.9 + ph + 0.7) * 0.06;
+      T["hk" + s].rx = 0.45;
+      T["hip" + s].rz = sgn * 0.12 + sw * 0.7;
+    }
+    T.neck.rx = -0.55; T.head.rx = -0.25;
+    T.head.ry = Math.sin(t * 0.8) * 0.14;
+    T.rootPitch = -1.02; T.rootY = 0.25 + Math.sin(t * 1.3) * 0.006;
+    for (let i = 0; i < 6; i++) {
+      T["tail" + i].rx = (i === 0 ? 0.55 : 0.08) ;
+      T["tail" + i].ry = Math.sin(tailPhase * 0.8 - i * 0.5) * 0.12 + sw * 0.6;
+    }
+  }
+
+  function poseSleep(T, t, ts) {
+    // V2.2: tight side-lying croissant sleep — low C-curl resting on y = 0, cheek/chin resting
+    // directly on tucked front paws, tail hugging the floor around the haunch to the nose,
+    // and clearly readable slow ribcage breathing (~7-8%)
+    const breath = Math.sin(t * 1.35);
+    T.rootY = -0.115; // floor-clamp in rootPos() settles lowest flank/paw cleanly on y = 0
+    // low horizontal C-curl with gentle side-lying lean
+    T.pelvis.ry = 0.25; T.pelvis.rx = 0.08; T.pelvis.rz = 0.16;
+    T.spine.ry = 0.82;  T.spine.rx = 0.10;  T.spine.rz = 0.08;
+    T.chest.ry = 0.86;  T.chest.rx = 0.16;  T.chest.rz = 0.05;
+    // clearly readable slow breathing (ribcage expansion + subtle back/shoulder lift)
+    T.spine.sx = 1 + breath * 0.072; T.spine.sy = 1 + breath * 0.080; T.spine.ty = breath * 0.0035;
+    T.chest.sx = 1 + breath * 0.084; T.chest.sy = 1 + breath * 0.094; T.chest.sz = 1 + breath * 0.025; T.chest.ty = breath * 0.005;
+    // head tucked low, cheek/chin resting directly on/against the tucked front paws
+    T.neck.ry = 0.58; T.neck.rx = 0.70; T.neck.rz = -0.08;
+    T.head.ry = 0.30; T.head.rx = 0.44; T.head.rz = 0.35;
+    // both front paws tucked snugly under chest/chin so body rests low on the floor
+    T.shL.rx = 1.52; T.shL.rz = -0.32; T.elL.rx = -2.25; T.fwL.rx = 0.72; T.fpL.rx = 0.20;
+    T.shR.rx = 1.48; T.shR.rz = -0.20; T.elR.rx = -2.18; T.fwR.rx = 0.68; T.fpR.rx = 0.18;
+    // hind legs curled snugly inside the C-curve
+    for (const s of ["L", "R"]) {
+      const sgn = s === "L" ? -1 : 1;
+      T["hip" + s].rx = -0.10; T["hip" + s].rz = sgn * 0.22;
+      T["kn" + s].rx = 1.88; T["hk" + s].rx = -1.62; T["hp" + s].rx = 0.45;
+    }
+    // tail drops low to the floor and wraps snugly around the +x haunch/flank right to the nose tip
+    const ty = [-1.45, -0.52, -0.46, -0.42, -0.36, -0.30];
+    const tx = [-1.18, -0.28, -0.22, -0.16, -0.10, -0.05];
+    for (let i = 0; i < 6; i++) {
+      T["tail" + i].ry = ty[i] + Math.sin(t * 0.55 - i * 0.35) * 0.015;
+      T["tail" + i].rx = tx[i];
+      T["tail" + i].rz = i === 0 ? -0.16 : 0.04;
+    }
+    for (const s of ["L", "R"]) { T["ear" + s].rx = 0.24; T["ear" + s].rz = (s === "L" ? -1 : 1) * 0.14; }
+  }
+
+  // ---------- timeline ----------
+  // default demo timeline: walk -> sit -> idle(ear twitch/blink) -> crouch -> leap -> air -> land -> held -> thrown -> land
+  const DEMO = [
+    [0.0, "walk"], [2.2, "sit"], [3.9, "idle"], [5.0, "crouch"], [5.45, "leap"], [5.62, "air"], [6.05, "land"], [6.5, "idle"], [7.1, "held"], [8.3, "thrown"],
+  ];
+
+  function timelineState(t) {
+    const tl = timeline || DEMO;
+    let s = tl[0][1], t0 = tl[0][0];
+    for (const [ts, st] of tl) { if (t >= ts) { s = st; t0 = ts; } }
+    return [s, t0];
+  }
+
+  const heldSwing = { x: 0, z: 0, vx: 0, vz: 0, px: 0, pz: 0 };
+  let jumpY = 0, jumpZ = 0, jumpPitch = 0, jumpRoll = 0, groundY = 0;
+  const jump = { active: false, t0: 0, dur: 0.48, h: 0.20, dist: 0.42, isThrown: false };
+  function startJump(t, o) { jump.active = true; jump.t0 = t; jump.isThrown = false; if (o) Object.assign(jump, o); }
+
+  function update(t, o) {
+    o = o || {};
+    if (o.groundY != null) groundY = o.groundY;
+    let dt = prevT == null ? 1 / 60 : clamp(t - prevT, 0, 0.1);
+    prevT = t;
+    if (o.state) setState(o.state, t);
+    else if (!o.manual) { const [s] = timelineState(t); setState(s, t); }
+    if ((stateName === "leap" || stateName === "thrown") && !jump.active && prevStateForJump !== stateName) {
+      startJump(t, stateName === "thrown" ? { dur: 0.72, h: 0.24, dist: 0.34, isThrown: true } : { dur: 0.48, h: 0.20, dist: 0.42, isThrown: false });
+    }
+    prevStateForJump = stateName;
+    const ts = t - stateT0;
+
+    // phases
+    const walkRate = stateName === "walk" ? 1.35 : 0; // cycles per second
+    walkPhase += dt * Math.PI * 2 * walkRate;
+    tailPhase += dt * (stateName === "walk" ? 2.4 : 1.3);
+
+    // blink scheduling
+    if (t > nextBlink) { blinkT = t; nextBlink = t + 2.6 + Math.abs(Math.sin(t * 12.9898)) * 2.5; }
+    const bdt = t - blinkT;
+    let blink = bdt >= 0 && bdt < 0.26 ? Math.sin((bdt / 0.26) * Math.PI) : 0;
+    if (stateName === "sit" && ts > 0.3 && ts < 0.9) blink = Math.max(blink, Math.sin(((ts - 0.3) / 0.6) * Math.PI) * 0.85); // slow contented blink
+    if (stateName === "sit" && ts > 0.3 && ts < 0.9) blink = Math.max(blink, Math.sin((ts - 0.3) / 0.6 * Math.PI) * 0.85);
+    if (stateName === "sleep") blink = 1; // eyes softly closed while sleeping
+    if (t > nextEar) { earT = t; nextEar = t + 2.8 + Math.abs(Math.cos(t * 7.23)) * 3.0; }
+
+    // look target (pointer) smoothing
+    const lt = o.look || lookTarget || { yaw: 0, pitch: 0 };
+    lookYaw = lt.yaw; lookPitch = lt.pitch;
+    const look = { yaw: clamp(lookYaw, -0.8, 0.8), pitch: clamp(lookPitch, -0.4, 0.4) };
+
+    const T = targets();
+    T.root = { rx: 0, ry: 0, rz: 0, tx: 0, ty: 0, tz: 0, sx: 1, sy: 1, sz: 1 };
+    let ry = 0, rx = 0, rY = 0, rZ = 0;
+    jumpY = 0;
+
+    switch (stateName) {
+      case "walk": poseWalk(T, t, ts); ry = -Math.PI / 2 * 0 ; break;
+      case "sit": poseSit(T, t, ts, look); break;
+      case "crouch": poseCrouch(T, t, ts, smooth(ts / 0.4)); break;
+      case "leap": poseAir(T, t, ts, 0.4); T.rootY = -0.03; break;
+      case "air": {
+        poseAir(T, t, ts, 1);
+        break;
+      }
+      case "thrown": {
+        const u = jump.active ? clamp((t - jump.t0) / jump.dur, 0, 1) : clamp(ts / 0.72, 0, 1);
+        poseThrown(T, t, ts, u);
+        break;
+      }
+      case "land": { const k = Math.sin(clamp(ts / 0.5, 0, 1) * Math.PI); poseLand(T, t, ts, k); break; }
+      case "held": poseHeld(T, t, ts, heldSwing); break;
+      case "sleep": poseSleep(T, t, ts); break;
+      default: poseIdle(T, t, ts, look);
+    }
+    // root offsets from pose functions
+    rY = T.rootY || 0;
+    rx = T.rootPitch || 0;
+
+    // jump arc: crouch -> leap (push-off) -> air/thrown (ballistic parabola + righting) -> land (squash)
+    jumpPitch = 0; jumpRoll = 0;
+    if (jump.active) {
+      const tau = t - jump.t0;
+      const T_air = jump.dur;
+      if (tau >= 0 && tau <= T_air) {
+        const u = tau / T_air;
+        jumpY = 4 * jump.h * u * (1 - u);
+        jumpZ = jump.dist * u;
+        if (jump.isThrown) {
+          // V2.2: thrown tumble early, then crisp cat righting reflex back to level before touchdown
+          const tumble = Math.sin(clamp(u / 0.65, 0, 1) * Math.PI);
+          jumpPitch = -0.45 * tumble + 0.22 * smooth((u - 0.55) / 0.30) * (1 - smooth((u - 0.85) / 0.15));
+          jumpRoll = 0.48 * tumble;
+        } else {
+          jumpPitch = lerp(-0.42, 0.32, smooth(u)); // nose up at launch, nose down before landing
+        }
+      } else if (tau > T_air) {
+        jumpY = 0; jumpZ = jump.dist; jumpPitch = 0; jumpRoll = 0;
+        if (stateName === "air" || stateName === "thrown") setState("land", t);
+        if (tau > T_air + 0.60) jump.active = false;
+      }
+    }
+    if (stateName === "air" || stateName === "thrown" || stateName === "leap") {
+      rx = jumpPitch;
+      T.root.rz = (T.root.rz || 0) + jumpRoll;
+    }
+
+    // ear twitch
+    const edt = t - earT;
+    if (edt >= 0 && edt < 0.32) { const e = Math.sin((edt / 0.32) * Math.PI * 2) * Math.sin((edt / 0.32) * Math.PI); T.earL.rz += e * 0.35; T.earL.ry += e * 0.2; }
+    if (stateName === "idle") { T.earR.rx += Math.sin(t * 0.6) * 0.03; }
+
+    // apply targets to springs and step
+    rig.resetPose();
+    for (const n of rig.jointNames) {
+      const p = rig.pose[n];
+      for (const c of CH) {
+        const sp = springs[n][c];
+        sp.t = T[n][c];
+        // sit/held transitions: slightly softer springs to avoid pops
+        sp.step(dt);
+        p[c] = sp.x;
+      }
+    }
+    // root orientation: encode pitch in root joint rx
+    springs.root.rx.t = rx; springs.root.rx.step(dt); rig.pose.root.rx = springs.root.rx.x;
+    springs.root.ry.t = T.root.ry || 0; springs.root.ry.step(dt); rig.pose.root.ry = springs.root.ry.x;
+    springs.root.rz.t = T.root.rz || 0; springs.root.rz.step(dt); rig.pose.root.rz = springs.root.rz.x;
+    root.y.t = rY; root.y.step(dt);
+    rig.setBlink(blink);
+    curRootY = root.y.x;
+    curBlink = blink;
+  }
+
+  let curRootY = 0, curBlink = 0;
+  return {
+    update, setState, state: () => stateName,
+    setGroundY: (y) => { groundY = y; },
+    // V2.2: exact per-frame floor clamp against posed mesh minY so zero vertices ever penetrate groundY
+    rootPos: (gY) => {
+      const gy = gY != null ? gY : groundY;
+      const baseY = curRootY + jumpY;
+      const minY = rig.lastMinY ? rig.lastMinY() : 0;
+      const clampedY = baseY + Math.max(0, gy - (baseY + minY));
+      return [root.x.x, clampedY, root.z.x + jumpZ];
+    },
+    startJump, jumpInfo: () => ({ jumpY, jumpZ, jumpPitch, active: jump.active }),
+    rootYaw: () => root.yaw.x,
+    setTimeline: (tl) => { timeline = tl; },
+    setLook: (l) => { lookTarget = l; },
+    log,
+    springs,
+  };
+}
+
+window.CAT_MOTION_V2 = { create, Spring };
 })();
 
 /* ==== CAT RIG V2 — Articulated hierarchical 3D cat (WebGL2, REAL_APT vertex format) ====
@@ -9612,7 +10752,11 @@ function buildCatMesh(cat, now) {
     // Supporting surface height under cat (stool seat top, desk tabletop, or floor)
     const nearStool = Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.14;
     const nearDesk = cat.x <= -XW + DESK.w + 0.06 && cat.z >= DESK.z1 - 0.06 && cat.z <= DESK.z2 + 0.06;
-    const groundY = (cat.onStool || (nearStool && cat.y >= STOOL.h - 0.08))
+    const CRT_TOP_Y = DESK.h + 0.118 + 0.434;
+    const nearCrtTop = cat.x >= -XW + 0.12 && cat.x <= -XW + 0.56 && cat.z >= 2.45 && cat.z <= 3.11;
+    const groundY = (cat.onCrt || (nearCrtTop && cat.y >= CRT_TOP_Y - 0.08))
+      ? CRT_TOP_Y
+      : (cat.onStool || (nearStool && cat.y >= STOOL.h - 0.08))
       ? STOOL.h
       : ((cat.onDesk || (nearDesk && cat.y >= DESK.h - 0.08)) ? DESK.h : 0);
 
@@ -9849,6 +10993,36 @@ function buildTransform(tx, ty, tz, yaw, pitch, roll, scale) {
   return _TR_OUT;
 }
 
+// Pass 20: inspection transform — rotate the cat around its centre of mass by yaw/pitch/roll
+// R = Ry(yaw) * Rx(pitch) * Rz(roll); pivot c = local COM.
+function buildInspectTransform(tx, ty, tz, yaw, pitch, roll, c) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cx = Math.cos(pitch), sx = Math.sin(pitch);
+  const cz = Math.cos(roll), sz = Math.sin(roll);
+  // Rz
+  const rz = [cz, sz, 0, -sz, cz, 0, 0, 0, 1];
+  // Rx
+  const rx = [1, 0, 0, 0, cx, sx, 0, -sx, cx];
+  // column-major 3x3 multiply a*b
+  const mm = (a, b) => {
+    const o = new Array(9);
+    for (let col = 0; col < 3; col++) for (let row = 0; row < 3; row++) {
+      o[col*3+row] = a[row]*b[col*3] + a[3+row]*b[col*3+1] + a[6+row]*b[col*3+2];
+    }
+    return o;
+  };
+  const ry = [cy, 0, -sy, 0, 1, 0, sy, 0, cy];
+  const R = mm(ry, mm(rx, rz));
+  const rcx = R[0]*c[0] + R[3]*c[1] + R[6]*c[2];
+  const rcy = R[1]*c[0] + R[4]*c[1] + R[7]*c[2];
+  const rcz = R[2]*c[0] + R[5]*c[1] + R[8]*c[2];
+  const M = new Float32Array(16), N = new Float32Array(9);
+  for (let i = 0; i < 9; i++) { M[(Math.floor(i/3))*4 + (i%3)] = R[i]; N[i] = R[i]; }
+  M[3] = 0; M[7] = 0; M[11] = 0; M[15] = 1;
+  M[12] = tx + c[0] - rcx; M[13] = ty + c[1] - rcy; M[14] = tz + c[2] - rcz;
+  return { M, N };
+}
+
 function init() {
   if (initTried) return ready;
   initTried = true;
@@ -10036,7 +11210,10 @@ function render(params) {
     const catData = S.buildCatMesh(cat, now);
     const catYOff = S.getCatYOffset ? S.getCatYOffset() : 0;
     const catSpin = (cat.y > 0.35 && cat.st === "air") ? (cat.spin || 0) * Math.min(1, (cat.y - 0.35) / 0.35) : 0;
-    const catTr = buildTransform(cat.x, cat.y + catYOff, cat.z, cat.yaw, 0, catSpin, 1);
+    const inspecting = (cat.inspectBlend || 0) > 0.001;
+    const catTr = inspecting
+      ? buildInspectTransform(cat.x, cat.y + catYOff, cat.z, (cat.yaw || 0) + (cat.inspectYaw || 0), cat.inspectPitch || 0, cat.inspectRoll || 0, [0, 0.21, -0.01])
+      : buildTransform(cat.x, cat.y + catYOff, cat.z, cat.yaw, 0, catSpin, 1);
     gl.uniformMatrix4fv(locs.uModel, false, catTr.M);
     gl.uniformMatrix3fv(locs.uNormMat, false, catTr.N);
     gl.bindVertexArray(vaoCat);
@@ -10386,7 +11563,7 @@ const cat = {
   x: 0.12, y: 0, z: 3.35, yaw: 0.35, st: "sit", until: 0, tx: 0, tz: 0,
   ph: 0, speed: 0, vx: 0, vy: 0, vz: 0, face: 1,
   blink: 0, nextBlink: 2300, earTw: 0, headTilt: 0, lookUser: 0,
-  jump: null, stoolGoal: false, stoolApproach: false, crouch: 0, onStool: false, onDesk: false,
+  jump: null, stoolGoal: false, stoolApproach: false, crouch: 0, onStool: false, onDesk: false, onCrt: false,
   spin: 0, spinV: 0, sq: 0, landed: 0, air: false, ap: null, nextIdleMeow: 0,
   petAmt: 0, petTarget: 0, petSlide: 0, petCount: 0
 };
@@ -10469,7 +11646,7 @@ function tickRealPurrFade(dt) {
 function catReset() {
   Object.assign(cat, {
     x: 0.12, y: 0, z: 3.35, yaw: 0.35, st: "sit",
-    until: performance.now() + 1400, jump: null, onStool: false, onDesk: false,
+    until: performance.now() + 1400, jump: null, onStool: false, onDesk: false, onCrt: false, deskApproach: false, crtApproach: false,
     air: false, ap: null, spin: 0, spinV: 0, vx: 0, vy: 0, vz: 0,
     stoolGoal: false, stoolApproach: false
   });
@@ -10482,6 +11659,19 @@ const DESK_X1 = -XW + DESK.w;           // -1.37
 const DESK_TOP_Y = DESK.h;              // 0.78
 const DESK_UNDER_Y = DESK.h - 0.12;     // 0.66 (clear under-desk tunnel height; cat stands ~0.32m)
 const CRT_BOX = { x0: -XW, x1: -XW + 0.52, y0: DESK.h, y1: DESK.h + 0.56, z0: 2.48, z1: 3.08 };
+// Pass 20: flat top of the CRT monitor (main front housing top = chassis top by1 + 0.432, vents +0.436)
+const CRT_TOP = { x0: -XW + 0.20, x1: -XW + 0.475, z0: 2.53, z1: 3.03, y: DESK.h + 0.118 + 0.434 };
+const CRT_TOP_Y = CRT_TOP.y;                 // 1.332
+const CRT_TOP_C = { x: (CRT_TOP.x0 + CRT_TOP.x1) / 2, z: (CRT_TOP.z0 + CRT_TOP.z1) / 2 };
+function overCrtTop(x, z, pad) {
+  const p = pad == null ? 0.08 : pad;
+  // Pass 20: generous room-side (+X) reach so carrying the cat toward the monitor from the room,
+  // above the CRT top height, eases onto the top instead of bumping the front face.
+  return x >= CRT_TOP.x0 - p && x <= CRT_TOP.x1 + Math.max(p, 0.24) && z >= CRT_TOP.z0 - p && z <= CRT_TOP.z1 + p;
+}
+function crtTopSpot(x, z) {
+  return [clamp(x, CRT_TOP.x0 + 0.03, CRT_TOP.x1 - 0.03), clamp(z, CRT_TOP.z0 + 0.10, CRT_TOP.z1 - 0.10)];
+}
 const DESK_LEG_W = 0.055;
 const DESK_UNDER_SOLIDS = [
   // 4 corner desk legs
@@ -10501,7 +11691,8 @@ function inCrtFootprint(x, z, pad) {
   return x <= CRT_BOX.x1 + p && z >= CRT_BOX.z0 - p && z <= CRT_BOX.z1 + p;
 }
 function isClearDeskTop(x, z) {
-  return x >= -XW + 0.12 && x <= DESK_X1 - 0.04 && z >= DESK.z1 + 0.06 && z <= DESK.z2 - 0.06 && !inCrtFootprint(x, z, 0.07);
+  // Pass 20: pulled inward so all four paws (~0.11 m reach) sit squarely on the wooden tabletop
+  return x >= -XW + 0.14 && x <= DESK_X1 - 0.11 && z >= DESK.z1 + 0.11 && z <= DESK.z2 - 0.11 && !inCrtFootprint(x, z, 0.09);
 }
 function hitsUnderDeskSolid(x, z, r, y) {
   const rad = r || 0.12;
@@ -10514,10 +11705,11 @@ function hitsUnderDeskSolid(x, z, r, y) {
   return null;
 }
 function nearestClearDeskSpot(x, z) {
-  const cx = clamp(x, -XW + 0.16, DESK_X1 - 0.08);
-  // Front clear zone: z in [2.14, 2.38]; Back clear zone: z in [3.16, 3.46]
-  if (z < 2.78) return [cx, clamp(z, DESK.z1 + 0.10, CRT_BOX.z0 - 0.10)];
-  return [cx, clamp(z, CRT_BOX.z1 + 0.10, DESK.z2 - 0.10)];
+  // Pass 20: keep the cat centre >= ~0.13 m inside the desk right edge (DESK_X1) and front/back edges
+  const cx = clamp(x, -XW + 0.16, DESK_X1 - 0.13);
+  // Front clear zone: z in [2.16, 2.38]; Back clear zone: z in [3.17, 3.42]
+  if (z < 2.78) return [cx, clamp(z, DESK.z1 + 0.11, CRT_BOX.z0 - 0.10)];
+  return [cx, clamp(z, CRT_BOX.z1 + 0.09, DESK.z2 - 0.13)];
 }
 function pushOutOfRect(x, z, x0, x1, z0, z1, pad) {
   const px0 = x0 - pad, px1 = x1 + pad, pz0 = z0 - pad, pz1 = z1 + pad;
@@ -10551,6 +11743,15 @@ function angDiff(a, b) {
 }
 
 function arrive(now) {
+  if (cat.deskApproach || cat.crtApproach) {
+    const toCrt = !!cat.crtApproach && !cat.deskApproach;
+    cat.deskApproach = false; cat.crtApproach = false;
+    cat.st = "crouch"; cat.crouch = 0; cat.until = now + 360;
+    cat.jumpGoal = toCrt ? "crt" : "desk";
+    const gx = toCrt ? CRT_TOP_C.x : DESK_X1 - 0.20, gz = toCrt ? CRT_TOP_C.z : (cat.z < 2.78 ? 2.26 : 3.29);
+    cat.yaw = Math.atan2(gx - cat.x, gz - cat.z);
+    return;
+  }
   if (cat.stoolApproach) {
     cat.stoolApproach = false;
     cat.st = "crouch"; cat.crouch = 0; cat.until = now + 360;
@@ -10562,7 +11763,28 @@ function arrive(now) {
   if (Math.random() < 0.45) cat.lookUser = now;
 }
 function pickNext(now) {
+  // Pass 20: perched on the warm CRT top -> hop down to the desk (sometimes) or straight to the floor
+  if (cat.onCrt) {
+    cat.onCrt = false; cat.st = "jump";
+    if (Math.random() < 0.55) {
+      const spot = nearestClearDeskSpot(-XW + 0.36, cat.z < 2.78 ? 2.26 : 3.29);
+      cat.jump = { t: 0, T: 0.46, sx: cat.x, sy: CRT_TOP_Y, sz: cat.z, ex: spot[0], ey: DESK.h, ez: spot[1], peak: CRT_TOP_Y + 0.10, toStool: false, toDesk: true };
+    } else {
+      const tx = DESK_X1 + 0.40, tz = clamp(cat.z + (Math.random() - 0.5) * 0.5, DESK.z1, DESK.z2);
+      const tgt = walkable(tx, tz) ? [tx, tz] : randomTarget();
+      cat.jump = { t: 0, T: 0.56, sx: cat.x, sy: CRT_TOP_Y, sz: cat.z, ex: tgt[0], ey: 0, ez: tgt[1], peak: CRT_TOP_Y + 0.12, toStool: false };
+    }
+    cat.yaw = Math.atan2(cat.jump.ex - cat.x, cat.jump.ez - cat.z);
+    return;
+  }
   if (cat.onDesk) {
+    // sometimes hop from the desk up onto the warm CRT top
+    if (Math.random() < 0.40) {
+      cat.onDesk = false; cat.st = "crouch"; cat.crouch = 0; cat.until = now + 360;
+      cat.jumpGoal = "crtFromDesk";
+      cat.yaw = Math.atan2(CRT_TOP_C.x - cat.x, CRT_TOP_C.z - cat.z);
+      return;
+    }
     const tx = DESK_X1 + 0.36 + Math.random() * 0.25;
     const tz = clamp(cat.z + (Math.random() - 0.5) * 0.5, DESK.z1, DESK.z2);
     const tgt = walkable(tx, tz) ? [tx, tz] : randomTarget();
@@ -10579,6 +11801,17 @@ function pickNext(now) {
     cat.jump = { t: 0, T: 0.46, sx: cat.x, sy: STOOL.h, sz: cat.z, ex: tgt[0], ey: 0, ez: tgt[1], peak: STOOL.h + 0.18, toStool: false };
     cat.yaw = Math.atan2(tgt[0] - cat.x, tgt[1] - cat.z);
     return;
+  }
+  // Pass 20: occasionally head to the desk and jump up onto it or straight onto the CRT top
+  if (Math.random() < 0.24) {
+    const front = Math.random() < 0.5;
+    const ax = DESK_X1 + 0.30, az = front ? 2.26 : 3.30;
+    if (walkable(ax, az)) {
+      const toCrt = Math.random() < 0.5;
+      cat.tx = ax; cat.tz = az; cat.st = "walk"; cat.stoolApproach = false;
+      cat.deskApproach = !toCrt; cat.crtApproach = toCrt;
+      return;
+    }
   }
   if (Math.random() < 0.28) {
     const d = Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z);
@@ -10616,7 +11849,17 @@ function aiStep(dt, now) {
     cat.crouch = Math.min(1, cat.crouch + dt * 3.5);
     if (now >= cat.until) {
       cat.st = "jump";
-      cat.jump = { t: 0, T: 0.48, sx: cat.x, sy: 0, sz: cat.z, ex: STOOL.x, ey: STOOL.h, ez: STOOL.z, peak: STOOL.h + 0.34, toStool: true };
+      const goal = cat.jumpGoal; cat.jumpGoal = null;
+      if (goal === "crtFromDesk") {
+        cat.jump = { t: 0, T: 0.50, sx: cat.x, sy: DESK.h, sz: cat.z, ex: CRT_TOP_C.x, ey: CRT_TOP_Y, ez: CRT_TOP_C.z, peak: CRT_TOP_Y + 0.16, toStool: false, toCrt: true };
+      } else if (goal === "crt") {
+        cat.jump = { t: 0, T: 0.62, sx: cat.x, sy: 0, sz: cat.z, ex: CRT_TOP_C.x, ey: CRT_TOP_Y, ez: CRT_TOP_C.z, peak: CRT_TOP_Y + 0.30, toStool: false, toCrt: true };
+      } else if (goal === "desk") {
+        const spot = nearestClearDeskSpot(-XW + 0.36, cat.z < 2.78 ? 2.26 : 3.29);
+        cat.jump = { t: 0, T: 0.52, sx: cat.x, sy: 0, sz: cat.z, ex: spot[0], ey: DESK.h, ez: spot[1], peak: DESK.h + 0.30, toStool: false, toDesk: true };
+      } else {
+        cat.jump = { t: 0, T: 0.48, sx: cat.x, sy: 0, sz: cat.z, ex: STOOL.x, ey: STOOL.h, ez: STOOL.z, peak: STOOL.h + 0.34, toStool: true };
+      }
       cat.crouch = 0;
     }
   } else if (cat.st === "jump") {
@@ -10628,9 +11871,10 @@ function aiStep(dt, now) {
     const lin = lerp(j.sy, j.ey, u);
     cat.y = lin + 4 * u * (1 - u) * (j.peak - Math.max(j.sy, j.ey) * 0.5 - (j.sy + j.ey) * 0.25);
     if (u >= 1) {
-      cat.y = j.ey; cat.onStool = j.toStool; cat.jump = null;
+      cat.y = j.ey; cat.onStool = !!j.toStool; cat.onDesk = !!j.toDesk; cat.onCrt = !!j.toCrt; cat.jump = null;
       cat.st = "sit"; cat.sq = now;
-      cat.until = now + (cat.onStool ? 4000 + Math.random() * 3500 : 1400 + Math.random() * 1800);
+      cat.until = now + ((cat.onStool || cat.onDesk || cat.onCrt) ? 4000 + Math.random() * 3500 : 1400 + Math.random() * 1800);
+      if (cat.onCrt) cat.yaw = Math.PI * 0.5;
       if (cat.onStool) cat.yaw = Math.PI * 0.45 + (Math.random() - 0.5) * 0.6;
       sndTink(0.22);
     }
@@ -10851,7 +12095,7 @@ function bumpCatOffDesk(px, py, pz, ox, oz) {
     bx = q[0]; bz = q[1];
   }
   cat.x = bx; cat.y = clamp(py, 0.08, YC - 0.25); cat.z = bz;
-  cat.onStool = false; cat.onDesk = false;
+  cat.onStool = false; cat.onDesk = false; cat.onCrt = false;
   grab = null;
   const ap = worldToAp(cat.x, cat.y, cat.z);
   cat.st = "air"; cat.air = true;
@@ -10865,8 +12109,9 @@ function bumpCatOffDesk(px, py, pz, ox, oz) {
   cat.spinV = ox >= 0 ? 0.18 : -0.18;
   sndTink(0.38);
 }
-function placeHeld(p, isInitialGrab) {
-  if (!p) return;
+function placeHeldRoom(p, isInitialGrab) {
+  if (!p || !grab) return;
+  if (grab && grab.inspect) return;
   if (grab) grab.lastP = { x: p.x, y: p.y };
   const sx = clamp(p.x + (grab && grab.anchorX ? grab.anchorX : 0), 0, LW);
   const sy = clamp(p.y + (grab ? grab.dy : 0), 0, LH);
@@ -10882,13 +12127,6 @@ function placeHeld(p, isInitialGrab) {
     grab.lifted = cat.y > 0.06 || !!grab.pickedFromStool || !!grab.pickedFromDesk;
   }
 
-  // Combo 1: One-finger Pull-to-Face bottom-center zone (sy > 0.78*LH, |sx - 0.5*LW| < 0.24*LW)
-  const faceVy = clamp((sy - LH * 0.74) / (LH * 0.10), 0, 1);
-  const faceVx = clamp(1 - Math.max(0, Math.abs(sx - LW * 0.5) - LW * 0.16) / (LW * 0.10), 0, 1);
-  const rawFace = faceVx * faceVy;
-  const faceBlend = rawFace * rawFace * (3 - 2 * rawFace);
-  if (grab) grab.faceBlend = faceBlend;
-
   let carryZ = grab ? grab.carryZ : clamp(cat.z, zMin, zMax);
   let tPlane = d[2] > 1e-5 ? (carryZ - cam.z) / d[2] : Infinity;
   let pyPlane = (tPlane > 0.15 && isFinite(tPlane)) ? (cam.y + d[1] * tPlane) : g.y;
@@ -10898,7 +12136,7 @@ function placeHeld(p, isInitialGrab) {
   const zManual = grab && grab.manualZ;
   let wx, wy, wz, hitT;
 
-  if (faceBlend < 0.05 && !zManual && floorInRoom && ((grab && !grab.lifted && pyPlane <= 0.14) || g.t <= tPlane + 1e-4)) {
+  if (!zManual && floorInRoom && ((grab && !grab.lifted && pyPlane <= 0.14) || g.t <= tPlane + 1e-4)) {
     wx = g.x;
     wz = g.z;
     wy = 0;
@@ -10911,7 +12149,7 @@ function placeHeld(p, isInitialGrab) {
   } else {
     if (grab) grab.lifted = true;
     // Wide continuous smoothstep easing toward STOOL.z (0.95 m falloff) & Desk Z span — zero hard cliff!
-    if (grab && !zManual && faceBlend < 0.25 && pyPlane >= 0.12) {
+    if (grab && !zManual && pyPlane >= 0.12) {
       const dxStool = Math.abs(pxPlane - STOOL.x);
       const uS = clamp(1 - dxStool / 0.95, 0, 1);
       const wS = uS * uS * (3 - 2 * uS);
@@ -10934,26 +12172,14 @@ function placeHeld(p, isInitialGrab) {
     wx = cam.x + d[0] * hitT;
     wy = cam.y + d[1] * hitT;
     wz = cam.z + d[2] * hitT;
-    if (grab && !zManual && faceBlend < 0.1 && hitT === g.t && g.kind === "wall") {
+    if (grab && !zManual && hitT === g.t && g.kind === "wall") {
       const wallZ = clamp(wz, zMin, zMax);
       grab.carryZ = clamp(grab.carryZ + clamp((wallZ - grab.carryZ) * 0.25, -0.10, 0.10), zMin, zMax);
     }
-    if (wy <= 0.02 && floorInRoom && grab && faceBlend < 0.05 && !zManual) grab.lifted = false;
+    if (wy <= 0.02 && floorInRoom && grab && !zManual) grab.lifted = false;
   }
 
-  // Blend smoothly up to camera eye level (~0.64 m in front of lens) when inside Pull-to-Face zone
-  cat.faceClose = faceBlend;
-  if (faceBlend > 0.001) {
-    const faceDist = 0.64;
-    const lateral = clamp((sx - LW * 0.5) / (LW * 0.24), -1, 1) * 0.11;
-    const fx = cam.x + B.f[0] * faceDist + B.r[0] * lateral;
-    const fy = cam.y - 0.28; // positions V2.3 face & emerald eyes cleanly centered below the hanging bulb
-    const fz = cam.z + B.f[2] * faceDist;
-    wx = lerp(wx, fx, faceBlend);
-    wy = lerp(wy, fy, faceBlend);
-    wz = lerp(wz, fz, faceBlend);
-    cat.yaw = Math.atan2(cam.x - wx, cam.z - wz);
-  }
+  cat.faceClose = 0;
 
   if (!inRoom(wx, wz, CARRY_MARGIN)) {
     const q = nearestWallPush(wx, wz, CARRY_MARGIN);
@@ -10965,7 +12191,7 @@ function placeHeld(p, isInitialGrab) {
 
   // Obstacle bump-out-of-grip checks (skipped during initial grab grace or close-to-face mode)
   const grace = isInitialGrab || (grab && (grab.pickedFromStool || grab.pickedFromDesk) && (performance.now() - grab.startedAt < 220));
-  if (!grace && faceBlend < 0.35) {
+  if (!grace) {
     // 1) Stool lower-body / legs bump
     const bumpR = STOOL.r + 0.13;
     const sd = Math.hypot(wx - STOOL.x, wz - STOOL.z);
@@ -10990,7 +12216,9 @@ function placeHeld(p, isInitialGrab) {
     }
 
     // 2) Solid CRT Monitor + Desktop Chassis bump
-    if (inCrtFootprint(wx, wz, 0.10) && wy >= DESK.h - 0.05 && wy <= CRT_BOX.y1 + 0.06) {
+    // Pass 20: above the CRT top -> smooth perch instead of bump (handled below)
+    const overTop = wy >= CRT_TOP_Y - 0.12 && overCrtTop(wx, wz, 0.10);
+    if (!overTop && inCrtFootprint(wx, wz, 0.10) && wy >= DESK.h - 0.05 && wy <= CRT_BOX.y1 + 0.06) {
       const q = pushOutOfRect(wx, wz, CRT_BOX.x0, CRT_BOX.x1, CRT_BOX.z0, CRT_BOX.z1, 0.13);
       bumpCatOffDesk(q[0], Math.max(wy, DESK.h + 0.05), q[1], q[2], q[3]);
       return;
@@ -11017,6 +12245,15 @@ function placeHeld(p, isInitialGrab) {
   if (isClearDeskTop(wx, wz) && wy >= DESK.h - 0.08) {
     wy = Math.max(wy, DESK.h);
   }
+  // Pass 20: smooth CRT-top perch — ease the held cat over the warm monitor top (like the stool seat)
+  if (wy >= CRT_TOP_Y - 0.12 && overCrtTop(wx, wz, 0.10)) {
+    const dxT = wx - CRT_TOP_C.x, dzT = wz - CRT_TOP_C.z;
+    const dT = Math.hypot(dxT / 0.20, dzT / 0.32);
+    const wT = 1 - 0.45 * clamp(dT, 0, 1);
+    wx = wx + (CRT_TOP_C.x - wx) * wT * 0.6;
+    wz = wz + (CRT_TOP_C.z - wz) * wT * 0.45;
+    wy = Math.max(wy, CRT_TOP_Y);
+  }
   cat.x = wx; cat.z = wz; cat.y = wy;
   cat.onStool = false;
   cat.onDesk = false;
@@ -11033,7 +12270,10 @@ function releaseCat() {
   const dz = clamp(vy * 0.45, -240, 240);
   const gentleOverStool = sp <= 95 && Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.15 && cat.y >= STOOL.h - 0.15 && cat.y <= STOOL.h + 0.48;
   const gentleOverDesk = sp <= 95 && inDeskFootprint(cat.x, cat.z, 0.08) && !inCrtFootprint(cat.x, cat.z, 0.05) && cat.y >= DESK.h - 0.12 && cat.y <= DESK.h + 0.48;
-  if (gentleOverStool) {
+  const gentleOverCrt = sp <= 95 && overCrtTop(cat.x, cat.z, 0.10) && cat.y >= CRT_TOP_Y - 0.12 && cat.y <= CRT_TOP_Y + 0.48;
+  if (gentleOverCrt) {
+    settle(performance.now(), false, false, true);
+  } else if (gentleOverStool) {
     settle(performance.now(), true, false);
   } else if (gentleOverDesk) {
     settle(performance.now(), false, true);
@@ -11050,24 +12290,31 @@ function releaseCat() {
     sndThrow(clamp(sp / 500, 0.2, 1));
   } else {
     const overStool = Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.15 && cat.y >= STOOL.h - 0.15;
-    const overDesk = !overStool && inDeskFootprint(cat.x, cat.z, 0.08) && !inCrtFootprint(cat.x, cat.z, 0.05) && cat.y >= DESK.h - 0.12;
-    settle(performance.now(), overStool, overDesk);
+    const overCrt = overCrtTop(cat.x, cat.z, 0.10) && cat.y >= CRT_TOP_Y - 0.12;
+    const overDesk = !overStool && !overCrt && inDeskFootprint(cat.x, cat.z, 0.08) && !inCrtFootprint(cat.x, cat.z, 0.05) && cat.y >= DESK.h - 0.12;
+    settle(performance.now(), overStool, overDesk, overCrt);
   }
 }
 function surfaceAt(wx, wz, wy) {
-  if (Math.hypot(wx - STOOL.x, wz - STOOL.z) <= STOOL.r + 0.08 && wy >= STOOL.h - 0.10) return { g: STOOL.h, stool: true, desk: false };
-  if (inDeskFootprint(wx, wz, 0.04) && !inCrtFootprint(wx, wz, 0.05) && wy >= DESK.h - 0.10) return { g: DESK.h, stool: false, desk: true };
-  return { g: 0, stool: false, desk: false };
+  if (overCrtTop(wx, wz, 0.05) && wy >= CRT_TOP_Y - 0.10) return { g: CRT_TOP_Y, stool: false, desk: false, crt: true };
+  if (Math.hypot(wx - STOOL.x, wz - STOOL.z) <= STOOL.r + 0.08 && wy >= STOOL.h - 0.10) return { g: STOOL.h, stool: true, desk: false, crt: false };
+  if (inDeskFootprint(wx, wz, 0.04) && !inCrtFootprint(wx, wz, 0.05) && wy >= DESK.h - 0.10) return { g: DESK.h, stool: false, desk: true, crt: false };
+  return { g: 0, stool: false, desk: false, crt: false };
 }
-function settle(now, onStool, onDesk) {
+function settle(now, onStool, onDesk, onCrt) {
   cat.air = false; cat.ap = null; cat.spin = 0; cat.spinV = 0;
+  cat.onCrt = false;
   if (onStool) {
     cat.onStool = true; cat.onDesk = false; cat.y = STOOL.h; cat.x = STOOL.x; cat.z = STOOL.z;
+  } else if (onCrt) {
+    const spot = crtTopSpot(cat.x, cat.z);
+    cat.onStool = false; cat.onDesk = false; cat.onCrt = false; cat.onCrt = true; cat.y = CRT_TOP_Y; cat.x = spot[0]; cat.z = spot[1];
+    cat.yaw = Math.PI * 0.5;
   } else if (onDesk) {
     const spot = nearestClearDeskSpot(cat.x, cat.z);
-    cat.onStool = false; cat.onDesk = true; cat.y = DESK.h; cat.x = spot[0]; cat.z = spot[1];
+    cat.onStool = false; cat.onDesk = true; cat.onCrt = false; cat.y = DESK.h; cat.x = spot[0]; cat.z = spot[1];
   } else {
-    cat.onStool = false; cat.onDesk = false; cat.y = 0;
+    cat.onStool = false; cat.onDesk = false; cat.onCrt = false; cat.onCrt = false; cat.y = 0;
     if (!walkable(cat.x, cat.z)) {
       let best = null, bd = 1e9;
       for (let i = 0; i < 160; i++) {
@@ -11082,7 +12329,7 @@ function settle(now, onStool, onDesk) {
     }
   }
   cat.st = "sit";
-  cat.until = now + ((onStool || onDesk) ? 3500 + Math.random() * 3000 : 1200 + Math.random() * 1500);
+  cat.until = now + ((onStool || onDesk || onCrt) ? 3500 + Math.random() * 3000 : 1200 + Math.random() * 1500);
   cat.landed++;
 }
 function airStep(dt, now) {
@@ -11107,7 +12354,7 @@ function airStep(dt, now) {
       }
     }
     // Pass 19: Solid CRT monitor + Desk slab + Desk legs / PC tower bounce (ZERO noclipping!)
-    if (inCrtFootprint(w0.x, w0.z, 0.10) && w0.y >= DESK.h - 0.04 && w0.y <= CRT_BOX.y1 + 0.06) {
+    if (inCrtFootprint(w0.x, w0.z, 0.10) && w0.y >= DESK.h - 0.04 && w0.y < CRT_TOP_Y - 0.10) {
       const q = pushOutOfRect(w0.x, w0.z, CRT_BOX.x0, CRT_BOX.x1, CRT_BOX.z0, CRT_BOX.z1, 0.12);
       w0.x = q[0]; w0.z = q[1];
       if (q[2] !== 0) ap.vx = (q[2] > 0 ? Math.abs(ap.vx) : -Math.abs(ap.vx)) * J1;
@@ -11148,7 +12395,7 @@ function airStep(dt, now) {
     if (ap.vh < -230) {
       ap.vh = -ap.vh * 0.42; ap.vx *= 0.72; ap.vz *= 0.72; sndTink(0.3);
     } else {
-      settle(now, sup.stool, sup.desk);
+      settle(now, sup.stool, sup.desk, sup.crt);
       return;
     }
   }
@@ -12182,7 +13429,7 @@ function drawCat(now, L, ti) {
   const tt = now / 1000;
 
   // Ground shadow
-  const shY = cat.onStool ? STOOL.h + 0.003 : (cat.onDesk ? DESK.h + 0.003 : 0.004);
+  const shY = cat.onStool ? STOOL.h + 0.003 : (cat.onCrt ? CRT_TOP_Y + 0.003 : (cat.onDesk ? DESK.h + 0.003 : 0.004));
   const shScale = clamp(1 - (cat.y - (cat.onStool ? STOOL.h : 0)) * 0.45, 0.35, 1);
   const shPts = [];
   for (let i = 0; i < 12; i++) {
@@ -12526,6 +13773,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   // Cat AI / physics step
   if (cat.st === "held") {
     // Follows pointer via onPointerMove
+    if (grab && grab.inspect) placeHeldInspect(dt);
   } else if (cat.st === "air") {
     airStep(dt, now);
   } else {
@@ -12740,18 +13988,19 @@ function onPointerDown(ev, p) {
     const before = { x: cat.x, y: cat.y, z: cat.z };
     const wasOnStool = !!cat.onStool;
     const wasOnDesk = !!cat.onDesk;
-    grab = { id: ev.pointerId, dy: Math.min(fs.y - p.y, 26), hist: [{ x: p.x, y: p.y, t: performance.now() }], startedAt: performance.now(), pickedFromStool: wasOnStool, pickedFromDesk: wasOnDesk, carryZ: clamp(before.z, Math.max(ZF + 0.28, cam.z + 0.62), ZB - 0.35), lifted: wasAir || wasOnStool || wasOnDesk || before.y > 0.06, lastP: { x: p.x, y: p.y }, faceBlend: 0, manualZ: false, pinchDist: null };
+    const wasOnCrt = !!cat.onCrt;
+    grab = { id: ev.pointerId, dy: Math.min(fs.y - p.y, 26), hist: [{ x: p.x, y: p.y, t: performance.now() }], startedAt: performance.now(), pickedFromStool: wasOnStool, pickedFromDesk: wasOnDesk || wasOnCrt, carryZ: clamp(before.z, Math.max(ZF + 0.28, cam.z + 0.62), ZB - 0.35), lifted: wasAir || wasOnStool || wasOnDesk || wasOnCrt || before.y > 0.06, lastP: { x: p.x, y: p.y }, faceBlend: 0, manualZ: false, pinchDist: null };
     cat.st = "held"; cat.jump = null; cat.air = false; cat.ap = null; cat.spin = 0; cat.spinV = 0;
     cat.yaw = Math.PI;
-    if (wasAir || wasOnStool || wasOnDesk) {
+    if (wasAir || wasOnStool || wasOnDesk || wasOnCrt) {
       const f2 = proj([before.x, before.y, before.z]);
       grab.dy = f2.y - p.y;
       grab.anchorX = f2.x - p.x;
-      cat.onStool = false; cat.onDesk = false;
+      cat.onStool = false; cat.onDesk = false; cat.onCrt = false;
       cat.x = before.x; cat.y = before.y; cat.z = before.z;
     } else {
-      cat.onStool = false; cat.onDesk = false;
-      placeHeld(p, true);
+      cat.onStool = false; cat.onDesk = false; cat.onCrt = false;
+      placeHeldRoom(p, true);
     }
     sndGrab();
     return true;
@@ -12799,7 +14048,7 @@ function onPointerMove(ev, p) {
     return true;
   }
   if (!grab || grab.id !== ev.pointerId) return false;
-  placeHeld(p, false);
+  placeHeldRoom(p, false);
   if (!grab) return true;
   const o = performance.now();
   grab.hist.push({ x: p.x, y: p.y, t: o });
@@ -12821,7 +14070,10 @@ function onPointerUp(ev) {
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;
   }
-  if (!grab || grab.id !== ev.pointerId) return false;
+  if (ev.pointerType === "mouse" && ev.button === 2) return true; // Pass 20: right-button release never drops by itself
+  if (grab && grab.inspect && grab.inspect.dropAfter) return true; // Pass 20: inspect drop is easing out
+  if (!grab) return false;
+  if (grab.id !== ev.pointerId && ev.pointerType !== "mouse") return false;
   releaseCat();
   try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
   return true;
@@ -12843,13 +14095,19 @@ try {
     if (!grab || view !== "room") return;
     ev.preventDefault();
     ev.stopPropagation();
+    if (grab.inspect) {
+      // Pass 20: scroll wheel zooms the inspection distance only
+      grab.inspect.dist = clamp(grab.inspect.dist + clamp(ev.deltaY * 0.0012, -0.2, 0.2), INSPECT_DIST_MIN, INSPECT_DIST_MAX);
+      return;
+    }
+    return; // Pass 20: one-finger / left-click hold keeps pure room drag (no wheel depth)
     const zMin = Math.max(ZF + 0.28, cam.z + 0.62);
     const zMax = ZB - CARRY_MARGIN - 0.12;
     const dz = clamp(-ev.deltaY * 0.0024, -0.35, 0.35);
     grab.carryZ = clamp((grab.carryZ != null ? grab.carryZ : cat.z) + dz, zMin, zMax);
     grab.lifted = true;
     grab.manualZ = true;
-    if (grab.lastP) placeHeld(grab.lastP, false);
+    if (grab.lastP) placeHeldRoom(grab.lastP, false);
   }, { passive: false, capture: true });
 
   window.addEventListener("touchstart", (ev) => {
@@ -12860,6 +14118,7 @@ try {
 
   window.addEventListener("touchmove", (ev) => {
     if (!grab || view !== "room" || !ev.touches || ev.touches.length < 2) return;
+    return; // Pass 20: two-finger pinch is handled by inspection (touchInspectGesture)
     ev.preventDefault();
     const t0 = ev.touches[0], t1 = ev.touches[1];
     const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
@@ -12871,7 +14130,7 @@ try {
       grab.carryZ = clamp((grab.carryZ != null ? grab.carryZ : cat.z) - dd * 0.0085, zMin, zMax);
       grab.lifted = true;
       grab.manualZ = true;
-      if (grab.lastP) placeHeld(grab.lastP, false);
+      if (grab.lastP) placeHeldRoom(grab.lastP, false);
     }
     grab.pinchDist = dist;
   }, { passive: false });
@@ -12879,6 +14138,260 @@ try {
   window.addEventListener("touchend", (ev) => {
     if (grab && (!ev.touches || ev.touches.length < 2)) grab.pinchDist = null;
   }, { passive: true });
+} catch (_) {}
+
+
+// ===================== Pass 20: Two-input cat inspection (2 fingers OR Left+Right mouse) =====================
+// 1 finger / Left-click  -> placeHeldRoom (pure room drag, smooth carry-depth plane)
+// 2 fingers / L+R mouse  -> placeHeldInspect (bring to face, 360 yaw, pitch, roll, zoom)
+const INSPECT_DIST0 = 0.68, INSPECT_DIST_MIN = 0.50, INSPECT_DIST_MAX = 1.15;
+const inspectPtrs = new Map(); // pointerId -> {x, y, type}
+let ctxMenuCount = 0;
+function logicalFromClient(cx, cy) {
+  const cv = document.getElementById("c");
+  if (!cv) return { x: cx, y: cy };
+  const r = cv.getBoundingClientRect();
+  return { x: (cx - r.left) / Math.max(1, r.width) * LW, y: (cy - r.top) / Math.max(1, r.height) * LH };
+}
+function inspectPoseFor(d) {
+  return { x: cam.x + B.f[0] * d, y: cam.y + B.f[1] * d - 0.27, z: cam.z + B.f[2] * d };
+}
+function placeHeldInspect(dt) {
+  if (!grab || !grab.inspect) return;
+  const I = grab.inspect;
+  const k = 1 - Math.exp(-Math.max(0, Math.min(0.1, dt || 1 / 60)) * 7.5);
+  I.blend += (I.target - I.blend) * k;
+  if (I.target === 0 && I.blend < 0.02) {
+    grab.inspect = null;
+    cat.inspectBlend = 0; cat.inspectYaw = 0; cat.inspectPitch = 0; cat.inspectRoll = 0;
+    cat.faceClose = 0;
+    if (I.dropAfter) { inspectDropWith(I); return; }
+    if (grab.lastP) placeHeldRoom(grab.lastP, false);
+    return;
+  }
+  if (I.target === 0 && !I.dropAfter && grab.lastP) {
+    // live room-carry solution for the remaining finger/button, without losing the inspect pose
+    const keep = { x: cat.x, y: cat.y, z: cat.z };
+    const ins = grab.inspect;
+    grab.inspect = null;
+    placeHeldRoom(grab.lastP, false);
+    grab.inspect = ins;
+    if (!grab) return;
+    I.room = { x: cat.x, y: cat.y, z: cat.z };
+    void keep;
+  }
+  const b = I.blend * I.blend * (3 - 2 * I.blend);
+  const pose = inspectPoseFor(I.dist);
+  I.pose = pose;
+  cat.x = I.room.x + (pose.x - I.room.x) * b;
+  cat.y = I.room.y + (pose.y - I.room.y) * b;
+  cat.z = I.room.z + (pose.z - I.room.z) * b;
+  cat.yaw = Math.atan2(cam.x - cat.x, cam.z - cat.z);
+  cat.inspectYaw = I.yaw * b;
+  cat.inspectPitch = I.pitch * b;
+  cat.inspectRoll = I.roll * b;
+  cat.inspectBlend = b;
+  cat.faceClose = b;
+  cat.onStool = false; cat.onDesk = false; cat.onCrt = false;
+}
+function enterInspect(mode) {
+  if (!grab) return;
+  if (grab.inspect && grab.inspect.target === 1) return;
+  updateProj();
+  const prev = grab.inspect;
+  grab.inspect = {
+    mode, blend: prev ? prev.blend : 0, target: 1,
+    yaw: prev ? prev.yaw : 0, pitch: prev ? prev.pitch : 0, roll: prev ? prev.roll : 0,
+    dist: prev ? prev.dist : INSPECT_DIST0,
+    room: prev ? prev.room : { x: cat.x, y: cat.y, z: cat.z },
+    pose: prev ? prev.pose : { x: cat.x, y: cat.y, z: cat.z },
+    lastMid: null, lastAngle: null, lastPinch: null, lastMouse: null,
+    dropAfter: false
+  };
+  const pts = [...inspectPtrs.values()].filter(p => p.type !== "mouse");
+  if (mode === "touch" && pts.length >= 2) {
+    grab.inspect.lastMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    grab.inspect.lastAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+    grab.inspect.lastPinch = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  }
+  placeHeldInspect(1 / 60);
+}
+function exitInspectToRoom(remainingP) {
+  if (!grab || !grab.inspect) return;
+  const I = grab.inspect;
+  I.target = 0;
+  I.dropAfter = false;
+  if (remainingP) grab.lastP = { x: remainingP.x, y: remainingP.y };
+  if (grab.lastP) {
+    updateProj();
+    const f = proj([I.room.x, I.room.y, I.room.z]);
+    grab.dy = f.y - grab.lastP.y;
+    grab.anchorX = f.x - grab.lastP.x;
+    grab.carryZ = clamp(I.room.z, Math.max(ZF + 0.28, cam.z + 0.62), ZB - 0.35);
+    grab.lifted = true;
+    grab.manualZ = false;
+  }
+  grab.hist = [{ x: grab.lastP ? grab.lastP.x : 0, y: grab.lastP ? grab.lastP.y : 0, t: performance.now() }];
+}
+function inspectDropWith(I) {
+  const room = I ? I.room : null;
+  grab = null;
+  cat.inspectBlend = 0; cat.inspectYaw = 0; cat.inspectPitch = 0; cat.inspectRoll = 0; cat.faceClose = 0;
+  if (room) {
+    cat.x = room.x; cat.z = room.z;
+    const surf = room.y >= CRT_TOP_Y - 0.05 && overCrtTop(room.x, room.z, 0.10) ? "crt"
+      : (Math.hypot(room.x - STOOL.x, room.z - STOOL.z) <= STOOL.r + 0.15 && room.y >= STOOL.h - 0.10 ? "stool"
+      : (inDeskFootprint(room.x, room.z, 0.02) && !inCrtFootprint(room.x, room.z, 0.02) && room.y >= DESK.h - 0.05 ? "desk" : "floor"));
+    settle(performance.now(), surf === "stool", surf === "desk", surf === "crt");
+  } else {
+    settle(performance.now(), false, false, false);
+  }
+}
+function beginInspectDrop() {
+  if (!grab) return;
+  if (grab.inspect && grab.inspect.blend > 0.05) { grab.inspect.target = 0; grab.inspect.dropAfter = true; return; }
+  const I = grab.inspect;
+  inspectDropWith(I);
+}
+function inspectRotateBy(dx, dy) {
+  const I = grab && grab.inspect;
+  if (!I || I.target !== 1) return;
+  I.yaw += dx * 0.0165;
+  I.pitch = clamp(I.pitch + dy * 0.0125, -1.15, 1.15);
+}
+function touchInspectGesture() {
+  const I = grab && grab.inspect;
+  if (!I || I.target !== 1) return;
+  const pts = [...inspectPtrs.values()].filter(p => p.type !== "mouse");
+  if (pts.length < 2) return;
+  const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+  const ang = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+  const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  if (I.lastMid) inspectRotateBy(mid.x - I.lastMid.x, mid.y - I.lastMid.y);
+  if (I.lastAngle != null) {
+    let da = ang - I.lastAngle;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    I.roll += da;
+  }
+  if (I.lastPinch != null) I.dist = clamp(I.dist - (dist - I.lastPinch) * 0.0035, INSPECT_DIST_MIN, INSPECT_DIST_MAX);
+  I.lastMid = mid; I.lastAngle = ang; I.lastPinch = dist;
+}
+try {
+  window.addEventListener("pointerdown", (ev) => {
+    const lp = logicalFromClient(ev.clientX, ev.clientY);
+    if (ev.pointerType === "mouse") {
+      if (view !== "room") return;
+      if (ev.button === 2) {
+        if (grab && (ev.buttons & 1)) { ev.preventDefault(); enterInspect("mouse"); if (grab && grab.inspect) grab.inspect.lastMouse = lp; }
+      } else if (ev.button === 0 && (ev.buttons & 2)) {
+        // left pressed while right is held: grab the cat if on it, then inspect
+        if (!grab && !camAnim && hitCat(lp)) onPointerDown(ev, lp);
+        if (grab) { enterInspect("mouse"); if (grab.inspect) grab.inspect.lastMouse = lp; }
+      }
+      return;
+    }
+    inspectPtrs.set(ev.pointerId, { x: lp.x, y: lp.y, type: ev.pointerType });
+    if (view !== "room" || camAnim) return;
+    const touches = [...inspectPtrs.entries()].filter(([, p]) => p.type !== "mouse");
+    if (touches.length >= 2) {
+      if (!grab) {
+        if (touches.some(([, p]) => hitCat(p))) {
+          const first = touches.find(([, p]) => hitCat(p)) || touches[0];
+          onPointerDown({ pointerId: first[0], target: null }, first[1]);
+          if (grab) enterInspect("touch");
+        }
+      } else if (!grab.inspect || grab.inspect.target !== 1) {
+        enterInspect("touch");
+      }
+    }
+  }, { capture: true });
+
+  window.addEventListener("pointermove", (ev) => {
+    const lp = logicalFromClient(ev.clientX, ev.clientY);
+    if (ev.pointerType === "mouse") {
+      if (!grab) return;
+      if (grab.inspect && grab.inspect.mode === "mouse") {
+        const I = grab.inspect;
+        if (I.target === 1 && (ev.buttons & 3) === 3) {
+          if (I.lastMouse) inspectRotateBy(lp.x - I.lastMouse.x, lp.y - I.lastMouse.y);
+          I.lastMouse = { x: lp.x, y: lp.y };
+        } else if (I.target === 1 && (ev.buttons & 3) !== 3) {
+          // right button released while left stays held (Chrome reports this as pointermove button=2, buttons=1)
+          if ((ev.buttons & 3) === 0) beginInspectDrop(); else exitInspectToRoom(lp);
+        }
+      } else if (false) {
+        // right button released while left stays held (Chrome reports this as pointermove button=2, buttons=1)
+        if ((ev.buttons & 3) === 0) beginInspectDrop(); else exitInspectToRoom(lp);
+      } else if ((ev.buttons & 3) === 3 && view === "room") {
+        enterInspect("mouse");
+        if (grab && grab.inspect) grab.inspect.lastMouse = lp;
+      }
+      return;
+    }
+    if (!inspectPtrs.has(ev.pointerId)) return;
+    inspectPtrs.set(ev.pointerId, { x: lp.x, y: lp.y, type: ev.pointerType });
+    if (!grab) return;
+    if (grab.inspect && grab.inspect.mode === "touch" && grab.inspect.target === 1) { touchInspectGesture(); return; }
+    if (ev.pointerId !== grab.id && (!grab.inspect || grab.inspect.target !== 1)) {
+      grab.lastP = { x: lp.x, y: lp.y };
+      if (!grab.inspect) placeHeldRoom(lp, false);
+    }
+  }, { capture: true });
+
+  // Mouse: releasing the right button while left stays held fires no pointerup (the mouse pointer stays
+  // active), so detect per-button releases with mouseup.
+  window.addEventListener("mouseup", (ev) => {
+    if (!grab || !grab.inspect || grab.inspect.mode !== "mouse") return;
+    const lp = logicalFromClient(ev.clientX, ev.clientY);
+    const bit = ev.button === 0 ? 1 : ev.button === 2 ? 2 : 0;
+    const held = (ev.buttons | 0) & 3 & ~bit;
+    if (held === 0) beginInspectDrop();
+    else if (grab.inspect.target === 1) exitInspectToRoom(lp);
+  }, { capture: true });
+  const endPtr = (ev) => {
+    const lp = logicalFromClient(ev.clientX, ev.clientY);
+    if (ev.pointerType === "mouse") {
+      if (!grab) return;
+      const held = ev.buttons & 3;
+      if (grab.inspect && grab.inspect.mode === "mouse") {
+        if (held === 0) beginInspectDrop();
+        else if (grab.inspect.target === 1) exitInspectToRoom(lp);
+      } else if ((ev.button === 2) && held === 0) {
+        // right released with nothing else held while room-dragging with... nothing; ignore
+      }
+      return;
+    }
+    const wasTracked = inspectPtrs.delete(ev.pointerId);
+    if (!grab || !wasTracked) return;
+    const remaining = [...inspectPtrs.entries()].filter(([, p]) => p.type !== "mouse");
+    if (grab.inspect && grab.inspect.mode === "touch") {
+      if (remaining.length >= 2) { grab.inspect.lastMid = null; return; }
+      if (remaining.length === 1) {
+        grab.id = remaining[0][0];
+        if (grab.inspect.target === 1) exitInspectToRoom(remaining[0][1]);
+        return;
+      }
+      beginInspectDrop();
+      // prevent the canvas pointerup (same event) from also releasing/throwing
+      grab && (grab.inspectDropped = true);
+      return;
+    }
+    if (ev.pointerId === grab.id && remaining.length >= 1) {
+      grab.id = remaining[0][0];
+      grab.lastP = { x: remaining[0][1].x, y: remaining[0][1].y };
+    }
+  };
+  window.addEventListener("pointerup", endPtr, { capture: true });
+  window.addEventListener("pointercancel", endPtr, { capture: true });
+
+  window.addEventListener("contextmenu", (ev) => {
+    const lp = logicalFromClient(ev.clientX, ev.clientY);
+    if (view === "room" && (grab || (!camAnim && hitCat(lp)))) {
+      ev.preventDefault();
+      ctxMenuCount++;
+    }
+  }, { capture: true });
 } catch (_) {}
 
 // ---------- Actions ----------
@@ -14309,7 +15822,23 @@ window.REAL_APT = {
   stool: () => ({ ...STOOL }),
   desk: () => ({ ...DESK, x0: DESK_X0, x1: DESK_X1, underY: DESK_UNDER_Y, crt: { ...CRT_BOX } }),
   walkable,
-  placeCatOnDesk: () => { cat.x = -XW + 0.36; cat.z = 3.30; cat.y = DESK.h; cat.onDesk = true; cat.onStool = false; cat.st = "sit"; cat.air = false; cat.ap = null; cat.jump = null; cat.yaw = Math.PI * 0.45; cat.until = performance.now() + 60000; },
+  placeCatOnCrt: () => { cat.x = CRT_TOP_C.x; cat.z = CRT_TOP_C.z; cat.y = CRT_TOP_Y; cat.onCrt = true; cat.onDesk = false; cat.onStool = false; cat.st = "sit"; cat.air = false; cat.ap = null; cat.jump = null; cat.yaw = Math.PI * 0.5; cat.until = performance.now() + 60000; },
+  jumpCatToCrt: (viaDesk) => {
+    grab = null; cat.air = false; cat.ap = null; cat.onStool = false;
+    const now = performance.now();
+    if (viaDesk) {
+      const spot = nearestClearDeskSpot(-XW + 0.36, 3.29);
+      cat.x = spot[0]; cat.z = spot[1]; cat.y = DESK.h; cat.onDesk = true; cat.onCrt = false;
+      cat.st = "crouch"; cat.crouch = 0; cat.until = now + 360; cat.jumpGoal = "crtFromDesk";
+    } else {
+      cat.onDesk = false; cat.onCrt = false; cat.y = 0;
+      cat.x = DESK_X1 + 0.30; cat.z = 2.40;
+      cat.st = "crouch"; cat.crouch = 0; cat.until = now + 360; cat.jumpGoal = "crt";
+    }
+  },
+  inspectInfo: () => ({ inspecting: !!(grab && grab.inspect && grab.inspect.target === 1), active: !!(grab && grab.inspect), blend: grab && grab.inspect ? +grab.inspect.blend.toFixed(3) : 0, yaw: +(cat.inspectYaw || 0).toFixed(3), pitch: +(cat.inspectPitch || 0).toFixed(3), roll: +(cat.inspectRoll || 0).toFixed(3), dist: grab && grab.inspect ? +grab.inspect.dist.toFixed(3) : null, mode: grab && grab.inspect ? grab.inspect.mode : null, ctxMenu: ctxMenuCount, pointers: inspectPtrs.size }),
+  crtTop: () => ({ ...CRT_TOP, c: { ...CRT_TOP_C } }),
+  placeCatOnDesk: () => { cat.x = DESK_X1 - 0.13; cat.z = 2.27; cat.y = DESK.h; cat.onDesk = true; cat.onStool = false; cat.st = "sit"; cat.air = false; cat.ap = null; cat.jump = null; cat.yaw = Math.PI * 0.45; cat.until = performance.now() + 60000; },
   projPoint: (x, y, z) => { updateProj(); return proj([x, y, z]); },
   zoomPc,
   returnFromPc,
@@ -14341,7 +15870,7 @@ window.REAL_APT = {
     stepBackRect,
     sunCycleRect,
     solarAnim: !!solarAnim,
-    cat: { x: cat.x, y: cat.y, z: cat.z, st: cat.st, onStool: cat.onStool, onDesk: !!cat.onDesk, landed: cat.landed },
+    cat: { x: cat.x, y: cat.y, z: cat.z, st: cat.st, onStool: cat.onStool, onDesk: !!cat.onDesk, onCrt: !!cat.onCrt, landed: cat.landed, inspectYaw: +(cat.inspectYaw || 0).toFixed(3), inspectPitch: +(cat.inspectPitch || 0).toFixed(3), inspectRoll: +(cat.inspectRoll || 0).toFixed(3), inspecting: !!(grab && grab.inspect) },
     time: getTimeInfo(false)
   }),
   // Pass 14 test hook: projected logical (288x512) hotspot rects for hit-test verification

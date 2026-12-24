@@ -5808,6 +5808,8 @@ uniform float uDuskMix;
 uniform float uPowerOn;
 uniform float uDoorProg;
 uniform float uRainMix;
+uniform float uSnowMix; // Pass 17: snowfall
+uniform float uOverMix; // Pass 17: overcast / cloudy / fog
 uniform vec3 uCatPos;
 uniform vec3 uBulbPos;
 uniform vec3 uSunDir;
@@ -6247,9 +6249,15 @@ void main() {
     vec3 horCol = mix(skyHorNite, skyHorDay, uDayMix);
     topCol = mix(topCol, skyTopDusk, uDuskMix * 0.8);
     horCol = mix(horCol, skyHorDusk, uDuskMix * 0.85);
-    if (uRainMix > 0.1) {
-      topCol = mix(topCol, vec3(0.16, 0.19, 0.24) * (0.25 + 0.75 * uDayMix), uRainMix * 0.65);
-      horCol = mix(horCol, vec3(0.26, 0.29, 0.34) * (0.25 + 0.75 * uDayMix), uRainMix * 0.65);
+    // Pass 17: weather skies — rain = heavy slate storm, overcast = soft grey, snow = pale wintry grey
+    float greyMix = max(uRainMix, max(uOverMix * 0.97, uSnowMix * 0.9));
+    if (greyMix > 0.01) {
+      vec3 gTop = mix(vec3(0.30, 0.33, 0.38), vec3(0.16, 0.19, 0.24), uRainMix);
+      vec3 gHor = mix(vec3(0.46, 0.48, 0.51), vec3(0.27, 0.30, 0.35), uRainMix);
+      gTop = mix(gTop, vec3(0.40, 0.43, 0.48), uSnowMix * 0.8);
+      gHor = mix(gHor, vec3(0.58, 0.60, 0.64), uSnowMix * 0.8);
+      topCol = mix(topCol, gTop * (0.16 + 0.84 * uDayMix), greyMix);
+      horCol = mix(horCol, gHor * (0.18 + 0.82 * uDayMix), greyMix);
     }
 
     vec3 col = mix(horCol, topCol, pow(clamp((y - 0.32) / 0.68, 0.0, 1.0), 0.75));
@@ -6258,7 +6266,9 @@ void main() {
     float clMask = smoothstep(0.52, 0.76, cl) * smoothstep(0.45, 0.65, y);
     vec3 clCol = mix(vec3(0.14, 0.16, 0.24), vec3(0.98, 0.96, 0.92), uDayMix);
     clCol = mix(clCol, vec3(1.0, 0.68, 0.45), uDuskMix * 0.7);
-    col = mix(col, clCol, clMask * (0.65 + 0.25 * uRainMix));
+    clMask = max(clMask, smoothstep(0.30, 0.70, cl) * smoothstep(0.40, 0.62, y) * greyMix * 0.85);
+    clCol = mix(clCol, vec3(0.40, 0.43, 0.48) * (0.25 + 0.75 * uDayMix), greyMix * 0.8);
+    col = mix(col, clCol, clMask * (0.65 + 0.25 * greyMix));
 
     float bx = floor(x * 11.0);
     float bh = 0.36 + hash12(vec2(bx, 4.1)) * 0.24;
@@ -6284,9 +6294,34 @@ void main() {
     }
 
     if (uRainMix > 0.1) {
-      vec2 rUv = vec2(x * 26.0, y * 5.0 + uTime * 3.8);
-      float streak = smoothstep(0.84, 0.98, vnoise2(rUv)) * uRainMix;
-      col += vec3(0.55, 0.65, 0.78) * streak * 0.35;
+      // Pass 17: two crisp falling rain layers (near + far) slanted by wind
+      for (int L = 0; L < 2; L++) {
+        float fl = float(L);
+        vec2 rUv = vec2((x + y * 0.10) * (34.0 + fl * 22.0) + fl * 7.3, y * (3.2 + fl * 1.6) + uTime * (4.6 + fl * 2.2));
+        vec2 cell = floor(rUv);
+        float h = hash12(cell + fl * 3.1);
+        float fx = fract(rUv.x) - 0.5;
+        float fy = fract(rUv.y);
+        float line = smoothstep(0.16, 0.02, abs(fx)) * smoothstep(0.0, 0.25, fy) * smoothstep(1.0, 0.70, fy);
+        float streak = line * step(0.45, h) * uRainMix;
+        col += vec3(0.62, 0.72, 0.86) * streak * (0.55 - fl * 0.18) * (0.35 + 0.65 * uDayMix);
+      }
+    }
+    if (uSnowMix > 0.1) {
+      // Pass 17: drifting snowflakes in three depth layers
+      for (int L = 0; L < 3; L++) {
+        float fl = float(L);
+        float sc = 7.0 + fl * 5.0;
+        vec2 sUv = vec2(x * sc * 1.6 + sin(uTime * 0.6 + fl * 2.0 + y * 4.0) * 0.35, y * sc + uTime * (0.55 + fl * 0.35));
+        vec2 cell = floor(sUv);
+        vec2 fp = fract(sUv) - 0.5;
+        float h = hash12(cell + fl * 5.7);
+        vec2 jit = vec2(hash12(cell + 1.7), hash12(cell + 9.2)) * 0.5 - 0.25;
+        float d = length(fp - jit);
+        float rad = 0.10 + 0.07 * (2.0 - fl) / 2.0 + h * 0.05;
+        float flake = smoothstep(rad, rad * 0.35, d) * step(0.42, h) * uSnowMix;
+        col = mix(col, vec3(0.96, 0.97, 1.0) * (0.45 + 0.55 * uDayMix + 0.25 * (1.0 - uDayMix)), flake * (0.92 - fl * 0.18));
+      }
     }
 
     fragColor = vec4(acesFilm(col), 1.0);
@@ -6296,7 +6331,7 @@ void main() {
   // Material 10: Emissive Edison Bulb Glass & Soft Volumetric Sunbeams
   if (mat == 10) {
     if (vExtra.w > 0.5) {
-      float beamAlpha = vExtra.x * uDayMix * (1.0 - uRainMix * 0.75);
+      float beamAlpha = vExtra.x * uDayMix * (1.0 - clamp(max(uRainMix, max(uSnowMix, uOverMix)), 0.0, 1.0));
       vec3 beamCol = vec3(1.0, 0.90, 0.66) * 0.34;
       float fade = smoothstep(0.0, 0.34, vUv.x) * smoothstep(1.0, 0.66, vUv.x) * smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.24, vUv.y);
       fragColor = vec4(beamCol, clamp(beamAlpha * fade, 0.0, 0.18));
@@ -6460,7 +6495,10 @@ void main() {
   float sMask = windowSunMask(vPos);
   vec3 sunCol = mix(vec3(0.16, 0.26, 0.50), vec3(4.35, 3.35, 2.05), uDayMix);
   sunCol = mix(sunCol, vec3(3.8, 1.85, 0.78), uDuskMix * 0.75);
-  sunCol *= (1.0 - uRainMix * 0.72);
+  // Pass 17: diffuse storm/overcast/snow light — no hard directional sun patch through the window
+  float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, uOverMix * 0.85)), 0.0, 1.0);
+  sunCol *= (1.0 - stormMix * 0.94);
+  sunCol = mix(sunCol, vec3(dot(sunCol, vec3(0.33))) * vec3(0.86, 0.92, 1.06), stormMix);
   Lo += pbrLight(N, V, sunDir, sunCol * sMask * (0.05 + 0.95 * uDayMix), albedo, rough, metal);
 
   // 3. Soft Window Skylight Fill
@@ -6472,6 +6510,9 @@ void main() {
   vec3 skyFill = mix(vec3(0.022, 0.038, 0.095), vec3(0.95, 1.08, 1.28), uDayMix);
   skyFill = mix(skyFill, vec3(1.15, 0.68, 0.44), uDuskMix * 0.65);
   if (vPos.z > 5.48) skyFill *= 0.15;
+  // Pass 17: storm light is dimmer & cooler; snow bounce is slightly brighter/cooler
+  skyFill *= (1.0 - stormMix * 0.42) * (1.0 + uSnowMix * 0.18 * uDayMix);
+  skyFill = mix(skyFill, vec3(dot(skyFill, vec3(0.33))) * vec3(0.84, 0.92, 1.10), stormMix * 0.8);
   Lo += pbrLight(N, V, Lw, skyFill * winAtt, albedo, rough, metal);
 
   // 4. Alive CRT Phosphor Bounce Spill (breathes & pulses in sync with retro screen pop-ups!)
@@ -6773,9 +6814,11 @@ function makePaintingCanvas() {
 // 1b. Redesigned High-Res Corkboard Canvas (1024x704, uploaded once at boot -> mat 12)
 function makeCorkboardCanvas() {
   const W = 1024, H = 704;
+  const RES = 2; // Pass 17: 2x texel density for crisp zoomed notes/pins
   const cv = document.createElement("canvas");
-  cv.width = W; cv.height = H;
+  cv.width = W * RES; cv.height = H * RES;
   const g = cv.getContext("2d");
+  g.scale(RES, RES);
 
   // Deterministic PRNG so cork grain & wear are crisp and identical across boots
   let seed = 90421;
@@ -6813,7 +6856,19 @@ function makeCorkboardCanvas() {
     g.translate(x, y);
     g.rotate(rnd() * Math.PI);
     g.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
+    // Pass 17: tactile depth — highlight on the upper-left lip, shadow in the lower-right crevice
+    g.fillStyle = "rgba(236,200,146,0.16)";
+    g.fillRect(-rw * 0.5, -rh * 0.5 - 0.8, rw * 0.8, 0.9);
+    g.fillStyle = "rgba(40,22,8,0.20)";
+    g.fillRect(-rw * 0.3, rh * 0.5, rw * 0.8, 0.9);
     g.restore();
+  }
+  // Pass 17: fine cork fibre strands
+  for (let i = 0; i < 900; i++) {
+    const x = rnd() * W, y = rnd() * H, a = rnd() * Math.PI, l = 4 + rnd() * 12;
+    g.strokeStyle = rnd() > 0.5 ? "rgba(58,34,14,0.22)" : "rgba(214,176,120,0.18)";
+    g.lineWidth = 0.6 + rnd() * 0.6;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
   }
   // Fine dark cork pores + occasional old pinholes
   g.fillStyle = "rgba(38,22,9,0.52)";
@@ -6827,12 +6882,30 @@ function makeCorkboardCanvas() {
     g.beginPath(); g.arc(x, y, 2.6, 0, Math.PI * 2); g.fill();
   }
 
+  // Pass 17: subtle paper fibre grain inside a note rectangle (local coords)
+  function paperFibre(x0, y0, w, h, amt) {
+    g.save();
+    g.beginPath(); g.rect(x0, y0, w, h); g.clip();
+    for (let i = 0; i < Math.round(w * h / 38); i++) {
+      const x = x0 + rnd() * w, y = y0 + rnd() * h;
+      g.fillStyle = rnd() > 0.5 ? "rgba(90,70,45," + (amt * rnd()).toFixed(3) + ")" : "rgba(255,255,255," + (amt * 1.4 * rnd()).toFixed(3) + ")";
+      g.fillRect(x, y, 1 + rnd() * 2.2, 0.8 + rnd() * 0.8);
+    }
+    g.restore();
+  }
+
   // Helper: 3D-shaded pushpin with soft directional cast shadow
   function drawPushpin(x, y, color, rimColor) {
     g.save();
-    // Cast shadow on paper/cork
-    g.fillStyle = "rgba(22,12,5,0.42)";
-    g.beginPath(); g.ellipse(x + 7, y + 9, 12, 9, 0.3, 0, Math.PI * 2); g.fill();
+    // Pass 17: soft blurred drop shadow (offset down-right from the bulb light)
+    g.save();
+    g.shadowColor = "rgba(14,8,3,0.55)"; g.shadowBlur = 7; g.shadowOffsetX = 6; g.shadowOffsetY = 8;
+    g.fillStyle = "rgba(14,8,3,0.40)";
+    g.beginPath(); g.ellipse(x + 2, y + 2, 12, 10, 0.3, 0, Math.PI * 2); g.fill();
+    g.restore();
+    // thin metal collar ring
+    g.fillStyle = "rgba(225,228,232,0.85)";
+    g.beginPath(); g.arc(x, y, 13.6, 0, Math.PI * 2); g.fill();
     // Steel needle glint
     g.strokeStyle = "rgba(195,200,205,0.75)";
     g.lineWidth = 2.4;
@@ -6870,6 +6943,7 @@ function makeCorkboardCanvas() {
   g.fillStyle = "#efe6d2";
   g.fillRect(-130, -150, 260, 295);
   clearShadow();
+  paperFibre(-130, -150, 260, 295, 0.10);
   // Subtle paper aging + ruled lines
   g.strokeStyle = "rgba(120,142,168,0.34)";
   g.lineWidth = 1.6;
@@ -6910,6 +6984,7 @@ function makeCorkboardCanvas() {
   g.fillStyle = "#f3efe4";
   g.fillRect(-118, -142, 236, 272);
   clearShadow();
+  paperFibre(-118, -142, 236, 272, 0.10);
   // Gummed kraft top binding strip
   g.fillStyle = "#7a5332";
   g.fillRect(-118, -142, 236, 24);
@@ -6972,8 +7047,18 @@ function makeCorkboardCanvas() {
   for (const [wx, wy] of [[58,116],[72,116],[58,134],[150,126],[168,126],[168,144],[18,144]]) {
     g.fillRect(px + wx, py + wy, 8, 11);
   }
+  // Pass 17: photo realism — corner vignette, diagonal glossy sheen, thin photo edge
+  const pv = g.createRadialGradient(px + pw / 2, py + ph / 2, ph * 0.30, px + pw / 2, py + ph / 2, pw * 0.72);
+  pv.addColorStop(0, "rgba(0,0,0,0)"); pv.addColorStop(1, "rgba(10,6,12,0.42)");
+  g.fillStyle = pv; g.fillRect(px, py, pw, ph);
+  const ps = g.createLinearGradient(px, py, px + pw, py + ph);
+  ps.addColorStop(0, "rgba(255,255,255,0.16)"); ps.addColorStop(0.38, "rgba(255,255,255,0.03)");
+  ps.addColorStop(0.55, "rgba(255,255,255,0)"); ps.addColorStop(1, "rgba(255,255,255,0.05)");
+  g.fillStyle = ps; g.fillRect(px, py, pw, ph);
+  g.strokeStyle = "rgba(40,32,28,0.55)"; g.lineWidth = 1.4; g.strokeRect(px + 0.7, py + 0.7, pw - 1.4, ph - 1.4);
+  g.strokeStyle = "rgba(180,170,155,0.7)"; g.lineWidth = 1.2; g.strokeRect(-117, -141, 234, 274);
   // Polaroid bottom caption
-  g.fillStyle = "#3c352f";
+  g.fillStyle = "#2e2823";
   g.font = "italic bold 22px serif";
   g.textAlign = "center"; g.textBaseline = "middle";
   g.fillText("APT 3B", 0, 98);
@@ -7013,6 +7098,7 @@ function makeCorkboardCanvas() {
   g.fillStyle = "#c8e0c9";
   g.fillRect(-94, -84, 188, 168);
   clearShadow();
+  paperFibre(-94, -84, 188, 168, 0.10);
   g.fillStyle = "rgba(92,136,96,0.16)";
   g.fillRect(-94, -84, 188, 22);
   g.fillStyle = "#223324";
@@ -7052,6 +7138,7 @@ function makeCorkboardCanvas() {
   g.fillStyle = "#edeae2";
   g.fillRect(-62, -112, 124, 224);
   clearShadow();
+  paperFibre(-62, -112, 124, 224, 0.08);
   // Faint receipt lines
   g.fillStyle = "#48443e";
   g.font = "bold 15px monospace";
@@ -7097,7 +7184,7 @@ function makeCorkboardCanvas() {
   drawPushpin(842, 424, "#3973b8", "#183963");                 // Blue (Receipt)
 
   // === 9. Inner Frame Recess Ambient-Occlusion Shadow ===
-  const edgeW = 34;
+  const edgeW = 46; // Pass 17: deeper recessed vignette
   const gTop = g.createLinearGradient(0, 0, 0, edgeW);
   gTop.addColorStop(0, "rgba(22,12,5,0.58)"); gTop.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = gTop; g.fillRect(0, 0, W, edgeW);
@@ -8482,7 +8569,7 @@ function init() {
     const uNames = [
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg",
-      "uRainMix", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque"
+      "uRainMix", "uSnowMix", "uOverMix", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque"
     ];
     for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
 
@@ -8536,6 +8623,7 @@ function render(params) {
   if (hk !== lastHostKey) { lastHostKey = hk; resDirty = true; }
   if (resDirty) applySize();
   const { cam, now, lightMix, dayMix, duskMix, powerOn, doorProg, rainMix, cordJig, showBulb, cat, sunDir } = params;
+  const snowMix = params.snowMix || 0, overMix = params.overMix || 0;
   const S = window.REAL_APT_SCENE;
 
   gl.viewport(0, 0, RW, RH);
@@ -8553,6 +8641,8 @@ function render(params) {
   gl.uniform1f(locs.uPowerOn, powerOn ? 1.0 : 0.0);
   gl.uniform1f(locs.uDoorProg, doorProg);
   gl.uniform1f(locs.uRainMix, rainMix);
+  if (locs.uSnowMix) gl.uniform1f(locs.uSnowMix, snowMix);
+  if (locs.uOverMix) gl.uniform1f(locs.uOverMix, overMix);
   gl.uniform3f(locs.uCatPos, cat.x, cat.y, cat.z);
   gl.uniform3f(locs.uBulbPos, S.BULB.x, S.BULB.y, S.BULB.z);
   const sd = sunDir || [0.80, 0.58, -0.14];
@@ -8649,7 +8739,8 @@ function render(params) {
   }
 
   // 5. Volumetric Sunbeam Shafts
-  if (dayMix > 0.12 && rainMix < 0.85) {
+  // Pass 17: zero sunbeam shafts during rain / snow / overcast (or night)
+  if (dayMix > 0.12 && rainMix < 0.5 && snowMix < 0.5 && overMix < 0.5) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.depthMask(false);
@@ -8734,6 +8825,14 @@ let solarHour = null; // user-controlled continuous solar-cycle hour (0..24)
 let solarAnim = null; // { t, T, fromH, toH }
 let sunCycleRect = null;
 let weatherKind = "clear";
+// Pass 17: normalize weather strings (live + REAL_APT.setTestTime) into supported modes
+function weatherMode(w) {
+  w = String(w || "clear").toLowerCase();
+  if (w === "rain" || w === "rainy" || w === "storm" || w === "drizzle" || w === "thunder") return "rain";
+  if (w === "snow" || w === "snowy" || w === "sleet" || w === "blizzard") return "snow";
+  if (w === "overcast" || w === "cloudy" || w === "clouds" || w === "fog" || w === "foggy" || w === "mist") return "overcast";
+  return "clear";
+}
 let weatherSeed = (new Date().getHours() * 7 + new Date().getDate() * 13) % 10;
 if (weatherSeed === 8) weatherKind = "overcast";
 else if (weatherSeed === 9) weatherKind = "rain";
@@ -8911,7 +9010,7 @@ function getTimeInfo(forceNightFlag) {
     hour = dt.getHours() + dt.getMinutes() / 60 + dt.getSeconds() / 3600;
     if (forceNightFlag === true && hour >= 7 && hour < 19) hour = 22.5;
   }
-  const weather = (testOverride && testOverride.weather) ? testOverride.weather : weatherKind;
+  const weather = weatherMode((testOverride && testOverride.weather) ? testOverride.weather : weatherKind);
   // Continuous solar arc (sunrise ~6:00, solar noon ~13:00, sunset ~19:30)
   const sunPhase = (hour - 6.0) / 13.5;
   const sunSin = Math.sin(clamp(sunPhase, 0, 1) * Math.PI);
@@ -9299,19 +9398,33 @@ function carryRayPoint(sx, sy) {
     B.r[1] * nx + B.u[1] * ny + B.f[1],
     B.r[2] * nx + B.u[2] * ny + B.f[2]
   ];
-  if (d[1] < -1e-5) {
-    const t = -cam.y / d[1];
-    if (t > 0) return { x: cam.x + d[0] * t, z: cam.z + d[2] * t, floor: true };
+  // Pass 17: intersect the pointer ray with EVERY interior boundary (floor, ceiling, left/right/back/front
+  // walls and both 45-degree chamfers) and take the nearest positive hit. The old code took the floor plane
+  // first whenever the ray pointed slightly downward, which for the window area landed far outside the room
+  // and got shoved into the back-right chamfer corner (invisible wall over the window).
+  const m = CARRY_MARGIN;
+  let best = null, kind = null;
+  const consider = (t, k) => { if (t > 1e-4 && (best === null || t < best)) { best = t; kind = k; } };
+  if (d[1] < -1e-6) consider(-cam.y / d[1], "floor");
+  if (d[1] > 1e-6) consider((YC - 0.22 - cam.y) / d[1], "ceil");
+  if (d[0] > 1e-6) consider((XW - m - cam.x) / d[0], "wall");
+  if (d[0] < -1e-6) consider((-XW + m - cam.x) / d[0], "wall");
+  if (d[2] > 1e-6) consider((ZB - m - cam.z) / d[2], "wall");
+  if (d[2] < -1e-6) consider((ZF + m - cam.z) / d[2], "wall");
+  {
+    const ax = ZB - ZCH, az = XW - XB, len = Math.hypot(ax, az);
+    // right chamfer: (XW - x) * ax - (z - ZCH) * az = m * len
+    const denR = d[0] * ax + d[2] * az;
+    if (Math.abs(denR) > 1e-9) consider(((XW - cam.x) * ax - (cam.z - ZCH) * az - m * len) / denR, "chamferR");
+    // left chamfer: (XW + x) * ax - (z - ZCH) * az = m * len
+    const denL = -d[0] * ax + d[2] * az;
+    if (Math.abs(denL) > 1e-9) consider(((XW + cam.x) * ax - (cam.z - ZCH) * az - m * len) / denL, "chamferL");
   }
-  // Above the horizon (or parallel): hit the far wall planes and use that x/z column.
-  let best = null;
-  const planes = [];
-  if (d[2] > 1e-5) planes.push((ZB - CARRY_MARGIN - cam.z) / d[2]);
-  if (d[0] > 1e-5) planes.push((XW - CARRY_MARGIN - cam.x) / d[0]);
-  if (d[0] < -1e-5) planes.push((-XW + CARRY_MARGIN - cam.x) / d[0]);
-  for (const t of planes) if (t > 0 && (best === null || t < best)) best = t;
   if (best === null) return null;
-  return { x: cam.x + d[0] * best, z: cam.z + d[2] * best, floor: false, y: cam.y + d[1] * best };
+  const hx = cam.x + d[0] * best, hy = cam.y + d[1] * best, hz = cam.z + d[2] * best;
+  // A chamfer/back hit is only valid on that wall's own span; if the nearest plane hit lies outside the room
+  // polygon (e.g. the infinite chamfer plane beyond a corner) fall back to the clamped room push.
+  return { x: hx, y: hy, z: hz, floor: kind === "floor", kind };
 }
 function placeHeld(p) {
   const sx = clamp(p.x + (grab && grab.anchorX ? grab.anchorX : 0), 0, LW);
@@ -9325,10 +9438,42 @@ function placeHeld(p) {
   }
   wx = clamp(wx, -(XW - CARRY_MARGIN), XW - CARRY_MARGIN);
   wz = clamp(wz, ZF + CARRY_MARGIN, ZB - CARRY_MARGIN);
-  const fy = proj([wx, 0, wz]).y;
-  if (!g.floor) wy = clamp(heightForScreenY(wx, wz, sy), 0, YC - 0.22);
-  else if (sy < fy - 2) wy = clamp(heightForScreenY(wx, wz, sy), 0, YC - 0.22);
-  else wy = 0;
+  if (!g.floor) {
+    // wall / ceiling hit: use the hit height directly (clamped to the carry range)
+    wy = clamp(g.y, 0, YC - 0.22);
+  } else {
+    const fy = proj([wx, 0, wz]).y;
+    if (sy < fy - 2) wy = clamp(heightForScreenY(wx, wz, sy), 0, YC - 0.22);
+    else wy = 0;
+  }
+  // Pass 17: stool collision while carrying — never sink into the stool seat or legs
+  const sd = Math.hypot(wx - STOOL.x, wz - STOOL.z);
+  const srad = STOOL.r + 0.14;
+  if (sd < srad) {
+    if (wy >= STOOL.h - 0.05) {
+      wy = Math.max(wy, STOOL.h);
+    } else {
+      const ang = sd > 1e-4 ? Math.atan2(wz - STOOL.z, wx - STOOL.x) : Math.PI;
+      // Pass 17: slide around the stool to the nearest free spot (toward the pointer side, else around in z),
+      // staying glued to the pointer height. Only if no free spot exists, ride up onto the stool top.
+      const cands = [];
+      cands.push([STOOL.x + Math.cos(ang) * srad, STOOL.z + Math.sin(ang) * srad]);
+      const dzNeed = Math.sqrt(Math.max(0, srad * srad - (wx - STOOL.x) * (wx - STOOL.x))) + 0.005;
+      cands.push([wx, STOOL.z - dzNeed]);
+      cands.push([wx, STOOL.z + dzNeed]);
+      cands.push([STOOL.x - srad, wz]);
+      let bestC = null, bd = 1e9;
+      for (const c of cands) {
+        if (!inRoom(c[0], c[1], CARRY_MARGIN)) continue;
+        if (c[0] > XW - CARRY_MARGIN || c[0] < -(XW - CARRY_MARGIN) || c[1] < ZF + CARRY_MARGIN || c[1] > ZB - CARRY_MARGIN) continue;
+        if (Math.hypot(c[0] - STOOL.x, c[1] - STOOL.z) < srad - 0.005) continue;
+        const dd = Math.hypot(c[0] - wx, c[1] - wz);
+        if (dd < bd) { bd = dd; bestC = c; }
+      }
+      if (bestC) { wx = bestC[0]; wz = bestC[1]; }
+      else wy = STOOL.h;
+    }
+  }
   cat.x = wx; cat.z = wz; cat.y = wy;
   cat.onStool = false;
 }
@@ -9342,7 +9487,12 @@ function releaseCat() {
   const ap = worldToAp(cat.x, cat.y, cat.z);
   const sc = sScale(ap.zy), dsc = sDeriv();
   const dz = clamp(vy * 0.45, -240, 240);
-  if (sp > 90 || ap.ha > 10) {
+  // Pass 17: a gentle release right over the stool top settles onto the stool (held above the floor => ap.ha > 10
+  // used to always drop it as airborne, and it slid off the stool onto the floor).
+  const gentleOverStool = sp <= 90 && Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.12 && cat.y >= STOOL.h - 0.15 && cat.y <= STOOL.h + 0.45;
+  if (gentleOverStool) {
+    settle(performance.now(), true);
+  } else if (sp > 90 || ap.ha > 10) {
     cat.st = "air"; cat.air = true;
     cat.ap = {
       sx: ap.sx, zy: ap.zy, ha: ap.ha,
@@ -9354,7 +9504,9 @@ function releaseCat() {
     cat.spinV = clamp(vx / 380, -1, 1) * 0.28;
     sndThrow(clamp(sp / 500, 0.2, 1));
   } else {
-    settle(performance.now(), false);
+    // Pass 17: gently released right over the stool top -> settle cleanly onto the stool
+    const overStool = Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.12 && cat.y >= STOOL.h - 0.15;
+    settle(performance.now(), overStool);
   }
 }
 function surfaceAt(wx, wz, wy) {
@@ -9396,6 +9548,17 @@ function airStep(dt, now) {
     else if (w0.x > XW - 0.18) { w0.x = XW - 0.18; ap.vx = -Math.abs(ap.vx) * J1; sndTink(0.35); }
     if (w0.z > ZB - 0.18) { w0.z = ZB - 0.18; ap.vz = Math.abs(ap.vz) * J1; sndTink(0.35); }
     if (w0.z < NEARZ + 0.12) { w0.z = NEARZ + 0.12; ap.vz = -Math.abs(ap.vz) * J1; }
+    // Pass 17: airborne cat below the seat bounces off the stool cylinder instead of passing through it
+    {
+      const sdx = w0.x - STOOL.x, sdz = w0.z - STOOL.z, sdd = Math.hypot(sdx, sdz), srad = STOOL.r + 0.12;
+      if (sdd < srad && w0.y < STOOL.h - 0.06) {
+        const nnx = sdd > 1e-4 ? sdx / sdd : -1, nnz = sdd > 1e-4 ? sdz / sdd : 0;
+        w0.x = STOOL.x + nnx * srad; w0.z = STOOL.z + nnz * srad;
+        // reflect screen-space horizontal velocity crudely: push away from stool
+        ap.vx = (nnx < 0 ? -Math.abs(ap.vx) : Math.abs(ap.vx)) * J1;
+        sndTink(0.3);
+      }
+    }
     if (!inRoom(w0.x, w0.z, 0.18)) {
       const q = nearestWallPush(w0.x, w0.z, 0.18);
       w0.x = q[0]; w0.z = q[1]; ap.vx *= -J1; ap.vz *= -J1; sndTink(0.35);
@@ -10811,9 +10974,11 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   ctx.fillRect(-4, -4, LW + 8, LH + 8);
 
   ensureCalendarTexture();
-  const showBulb = !((view === "window" || view === "calendar") && !camAnim);
-  const rainMix = ti.weather === "rain" ? 1.0 : (ti.weather === "overcast" ? 0.35 : 0.0);
-  let glCanvas = null;
+  const showBulb = !((view === "window" || view === "calendar" || view === "corkboard") && !camAnim);
+  const rainMix = ti.weather === "rain" ? 1.0 : 0.0;
+  const snowMix = ti.weather === "snow" ? 1.0 : 0.0;
+  const overMix = ti.weather === "overcast" ? 1.0 : 0.0;
+  const stormy = rainMix > 0.5 || snowMix > 0.5 || overMix > 0.5;  let glCanvas = null;
   if (window.REAL_APT_GL) {
     glCanvas = window.REAL_APT_GL.render({
       cam,
@@ -10824,6 +10989,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       powerOn: powerOnFlag !== false,
       doorProg,
       rainMix,
+      snowMix,
+      overMix,
       cordJig,
       showBulb,
       cat,
@@ -10856,7 +11023,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     }
 
     // Delicate soft bokeh dust motes strictly inside the diagonal window sunbeam shaft
-    if (ti.dayMix > 0.25 && rainMix < 0.7 && view === "room") {
+    if (ti.dayMix > 0.25 && !stormy && view === "room") {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       const tSec = now * 0.001;
@@ -10909,6 +11076,12 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   // Pass 4: live DTB OS desktop on the 3D CRT glass (fades in over the last 20% of the PC zoom)
   drawPcOsOnGlass(pcUiAlpha());
 
+  // Pass 17: weather seen through the 3D window glass — rain streaks + pane droplets / drifting snow + frost haze
+  if (glCanvas && (rainMix > 0.5 || snowMix > 0.5)) drawWindowWeather(now, ti, rainMix, snowMix);
+
+  // Pass 17: crisp native-DPI corkboard composite while zoomed into the corkboard
+  if (glCanvas) drawSharpCorkboard(ti, lightMix);
+
   // Pass 10: crisp native-DPI calendar composite while zoomed into the calendar
   if (glCanvas) drawSharpCalendar(ti, lightMix);
 
@@ -10920,6 +11093,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     stepBackRect = drawCenteredButton(12, 12, 96, 24, "STEP BACK", true);
   } else if (view === "calendar" && !camAnim) {
     calHits = computeCalendarHits();
+    stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
+  } else if (view === "corkboard" && !camAnim) {
     stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
   } else if (view === "room" && !camAnim) {
     const lbl = solarAnim ? "CYCLING" : (ti.isNight ? "TO DAY" : "TO NIGHT");
@@ -10940,7 +11115,7 @@ function syncHotspots(regFn, wObj, playMeta, lightMeta) {
   if (Array.isArray(wObj._labels)) wObj._labels.length = 0;
   if (Array.isArray(wObj._dots)) wObj._dots.length = 0;
 
-  if (view === "window" || view === "calendar") {
+  if (view === "window" || view === "calendar" || view === "corkboard") {
     wObj.stepBack = stepBackRect ? { ...stepBackRect } : null;
     wObj.sunCycle = null;
     wObj.play = wObj.pc = wObj.window = wObj.lightsw = wObj.profile = null;
@@ -10987,6 +11162,7 @@ function onPointerDown(ev, p) {
     return false;
   }
   if (view === "calendar") return false;
+  if (view === "corkboard") return false;
   if (!camAnim && hitCat(p)) {
     const fs = catFootScreen();
     const wasAir = cat.st === "air" || cat.air;
@@ -11008,6 +11184,11 @@ function onPointerDown(ev, p) {
       placeHeld(p);
     }
     sndGrab();
+    return true;
+  }
+  // Pass 17: tapping the corkboard in the room view zooms the camera into it
+  if (view === "room" && !camAnim && hitCorkboard(p)) {
+    corkTap = { id: ev.pointerId, x: p.x, y: p.y };
     return true;
   }
   return false;
@@ -11056,6 +11237,12 @@ function onPointerMove(ev, p) {
   return true;
 }
 function onPointerUp(ev) {
+  if (corkTap && corkTap.id === ev.pointerId) {
+    corkTap = null;
+    zoomCorkboard();
+    try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
+    return true;
+  }
   if (petGrab && petGrab.id === ev.pointerId) {
     if (petGrab.downDist >= 10) spawnPetMotes(petGrab.lastX, petGrab.lastY - 8, 2);
     petGrab = null;
@@ -11097,8 +11284,17 @@ function zoomCalendar() {
   }
   return false;
 }
+// ---------- Pass 17: corkboard zoom (tap the corkboard on the back-right chamfer wall) ----------
+function zoomCorkboard() {
+  if (view === "room" && !camAnim) {
+    sndTink(0.5);
+    startCam(CORK_CAM, "corkboard");
+    return true;
+  }
+  return false;
+}
 function stepBack() {
-  if ((view === "window" || view === "calendar") && !camAnim) {
+  if ((view === "window" || view === "calendar" || view === "corkboard") && !camAnim) {
     if (petGrab) { petGrab = null; stopRealPurrHook(); }
     sndTink(0.5);
     startCam(ROOM_CAM, "room");
@@ -11212,7 +11408,7 @@ function leftMain() {
   resetInput();
   lastT = 0;
   doorProg = 0;
-  if (view === "window" || view === "calendar") {
+  if (view === "window" || view === "calendar" || view === "corkboard") {
     cam = { ...ROOM_CAM };
     camAnim = null;
     view = "room";
@@ -11997,6 +12193,154 @@ function calStateSig() {
 }
 
 
+
+// ---------- Pass 17: corkboard geometry on the back-right 45-deg chamfer wall ----------
+const CORK = { u0: 0.14, u1: 0.86, yBot: 1.24, yTop: 2.08 };
+const CORK_N = [-Math.SQRT1_2, 0, -Math.SQRT1_2];
+function brPt(u, y, off) {
+  return [XB + (XW - XB) * u + CORK_N[0] * (off || 0), y, ZB + (ZCH - ZB) * u + CORK_N[2] * (off || 0)];
+}
+const CORK_MID_U = (CORK.u0 + CORK.u1) * 0.5;
+const CORK_CX = XB + (XW - XB) * CORK_MID_U + CORK_N[0] * 0.02;
+const CORK_CZ = ZB + (ZCH - ZB) * CORK_MID_U + CORK_N[2] * 0.02;
+const CORK_CAM = { x: CORK_CX + CORK_N[0] * 1.02, y: (CORK.yBot + CORK.yTop) * 0.5 + 0.10, z: CORK_CZ + CORK_N[2] * 1.02, yaw: Math.PI / 4, pitch: 0 };
+let corkTap = null;
+function hitCorkboard(p) {
+  const sp = screenPoly([brPt(CORK.u0, CORK.yBot, 0.036), brPt(CORK.u1, CORK.yBot, 0.036), brPt(CORK.u1, CORK.yTop, 0.036), brPt(CORK.u0, CORK.yTop, 0.036)]);
+  return !!(sp && pointInPoly(p.x, p.y, sp));
+}
+
+// ---------- Pass 17: crisp native-DPI corkboard composite while zoomed into the corkboard ----------
+let corkTexCv = null, corkSharpCv = null;
+function corkQuad(off) {
+  const fw = 0.044, wallLen = Math.hypot(XW - XB, ZCH - ZB), du = fw / wallLen;
+  const ua = CORK.u0 + du, ub = CORK.u1 - du, ya = CORK.yBot + fw, yb = CORK.yTop - fw;
+  const pts = [brPt(ua, yb, off), brPt(ub, yb, off), brPt(ub, ya, off), brPt(ua, ya, off)]; // tl, tr, br, bl
+  const out = [];
+  for (const p of pts) {
+    const c = camSpace(p);
+    if (c[2] < NEAR) return null;
+    const q = projC(c);
+    out.push([q.x, q.y]);
+  }
+  return out;
+}
+function drawSharpCorkboard(ti, lightMix) {
+  if (view !== "corkboard" || camAnim) return;
+  const S0 = window.REAL_APT_SCENE;
+  if (!S0 || !S0.makeCorkboardCanvas) return;
+  if (!corkTexCv) corkTexCv = S0.makeCorkboardCanvas();
+  updateProj();
+  const Q = corkQuad(0.0145);
+  if (!Q) return;
+  const m = ctx.getTransform();
+  const devScale = Math.max(0.5, Math.hypot(m.a, m.b) || 1);
+  const qw = Math.hypot(Q[1][0] - Q[0][0], Q[1][1] - Q[0][1]);
+  const k = Math.min(1, Math.max(0.25, (qw * devScale) / corkTexCv.width * 1.02));
+  const SW = Math.max(2, Math.round(corkTexCv.width * k)), SH = Math.max(2, Math.round(corkTexCv.height * k));
+  if (!corkSharpCv) corkSharpCv = document.createElement("canvas");
+  if (corkSharpCv.width !== SW || corkSharpCv.height !== SH) { corkSharpCv.width = SW; corkSharpCv.height = SH; }
+  const sg = corkSharpCv.getContext("2d");
+  sg.setTransform(1, 0, 0, 1, 0, 0);
+  sg.imageSmoothingEnabled = true; sg.imageSmoothingQuality = "high";
+  sg.clearRect(0, 0, SW, SH);
+  sg.drawImage(corkTexCv, 0, 0, SW, SH);
+  // lighting tint matching live room light (same model as the calendar composite)
+  const day = clamp(ti.dayMix, 0, 1), dusk = clamp(ti.duskMix || 0, 0, 1), lit = clamp(lightMix, 0, 1);
+  let tr = lerp(0.80, 1.0, day), tg = lerp(0.72, 0.985, day), tb = lerp(0.62, 0.955, day);
+  tr = lerp(tr, 1.0, dusk * 0.5); tg = lerp(tg, 0.90, dusk * 0.5); tb = lerp(tb, 0.80, dusk * 0.5);
+  const dim = lerp(0.46, 1.0, lit);
+  tr *= dim; tg *= dim; tb *= dim;
+  sg.save();
+  sg.globalCompositeOperation = "multiply";
+  sg.fillStyle = "rgb(" + Math.round(tr * 255) + "," + Math.round(tg * 255) + "," + Math.round(tb * 255) + ")";
+  sg.fillRect(0, 0, SW, SH);
+  sg.restore();
+  const Sq = [[0, 0], [SW, 0], [SW, SH], [0, SH]];
+  calTri(corkSharpCv, [Sq[0], Sq[1], Sq[2]], [Q[0], Q[1], Q[2]]);
+  calTri(corkSharpCv, [Sq[0], Sq[2], Sq[3]], [Q[0], Q[2], Q[3]]);
+}
+
+// ---------- Pass 17: rain / snow on the window glass (projected onto the right-wall window opening) ----------
+const paneDrops = Array.from({ length: 26 }, (_, i) => ({
+  u: hash2(i, 2.1), v: hash2(i, 4.4), r: 0.9 + hash2(i, 6.3) * 1.8, sp: 0.012 + hash2(i, 8.8) * 0.05, ph: hash2(i, 9.9)
+}));
+function drawWindowWeather(now, ti, rainMix, snowMix) {
+  updateProj();
+  const xi = XW - 0.012;
+  const sp = screenPoly([[xi, WIN.y1, WIN.z1], [xi, WIN.y1, WIN.z2], [xi, WIN.y2, WIN.z2], [xi, WIN.y2, WIN.z1]]);
+  if (!sp || sp.length < 3) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const q of sp) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+  if (x1 < 0 || x0 > LW || y1 < 0 || y0 > LH) return;
+  const w = x1 - x0, h = y1 - y0;
+  const t = now * 0.001;
+  const day = clamp(ti.dayMix, 0, 1);
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(sp[0][0], sp[0][1]);
+  for (let i = 1; i < sp.length; i++) ctx.lineTo(sp[i][0], sp[i][1]);
+  ctx.closePath(); ctx.clip();
+  if (rainMix > 0.5) {
+    // moody wet-glass tint
+    ctx.fillStyle = "rgba(40,52,70," + (0.10 + 0.06 * day).toFixed(3) + ")";
+    ctx.fillRect(x0, y0, w, h);
+    // falling streaks just outside the glass
+    ctx.strokeStyle = "rgba(214,230,248," + (0.30 + 0.30 * day).toFixed(3) + ")";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    for (let i = 0; i < 34; i++) {
+      const u = hash2(i, 12.7), v0 = hash2(i, 15.1), spf = 1.1 + hash2(i, 17.3) * 0.8;
+      const v = (v0 + t * spf) % 1;
+      const rx = x0 + ((u + v * 0.08) % 1) * w, ry = y0 + v * h;
+      ctx.moveTo(rx, ry); ctx.lineTo(rx - w * 0.018, ry + h * 0.075);
+    }
+    ctx.stroke();
+    // droplets clinging to the pane: beads with a highlight + slow slides
+    for (const d of paneDrops) {
+      const slide = (d.ph + t * d.sp) % 1;
+      const dx = x0 + d.u * w, dy = y0 + ((d.v + slide * 0.35) % 1) * h;
+      const rr = d.r * (w / 60);
+      ctx.fillStyle = "rgba(20,28,40,0.28)";
+      ctx.beginPath(); ctx.ellipse(dx + rr * 0.25, dy + rr * 0.35, rr, rr * 1.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(190,212,236," + (0.22 + 0.18 * day).toFixed(3) + ")";
+      ctx.beginPath(); ctx.ellipse(dx, dy, rr, rr * 1.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255," + (0.45 + 0.25 * day).toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(dx - rr * 0.32, dy - rr * 0.42, rr * 0.32, 0, Math.PI * 2); ctx.fill();
+    }
+    // condensation haze creeping up from the sill
+    const cg = ctx.createLinearGradient(0, y1, 0, y0 + h * 0.55);
+    cg.addColorStop(0, "rgba(206,220,236,0.22)"); cg.addColorStop(1, "rgba(206,220,236,0)");
+    ctx.fillStyle = cg; ctx.fillRect(x0, y0, w, h);
+  }
+  if (snowMix > 0.5) {
+    // cold bluish glass tint + frost creeping in from the frame edges
+    ctx.fillStyle = "rgba(150,170,200," + (0.06 + 0.05 * day).toFixed(3) + ")";
+    ctx.fillRect(x0, y0, w, h);
+    for (let i = 0; i < 40; i++) {
+      const u = hash2(i, 21.3), v0 = hash2(i, 23.9), fall = 0.10 + hash2(i, 27.7) * 0.12;
+      const v = (v0 + t * fall) % 1;
+      const sway = Math.sin(t * 0.9 + i * 1.3) * w * 0.04;
+      const sx = x0 + u * w + sway, sy = y0 + v * h;
+      const sr = (0.7 + hash2(i, 31.1) * 1.3) * (w / 60);
+      const grd = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr * 1.6);
+      grd.addColorStop(0, "rgba(255,255,255,0.95)"); grd.addColorStop(1, "rgba(235,242,255,0)");
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.arc(sx, sy, sr * 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    const edge = Math.max(3, w * 0.10);
+    const fg1 = ctx.createLinearGradient(0, y1, 0, y1 - edge * 1.6);
+    fg1.addColorStop(0, "rgba(232,240,250,0.55)"); fg1.addColorStop(1, "rgba(232,240,250,0)");
+    ctx.fillStyle = fg1; ctx.fillRect(x0, y1 - edge * 1.6, w, edge * 1.6);
+    const fg2 = ctx.createLinearGradient(x0, 0, x0 + edge, 0);
+    fg2.addColorStop(0, "rgba(232,240,250,0.35)"); fg2.addColorStop(1, "rgba(232,240,250,0)");
+    ctx.fillStyle = fg2; ctx.fillRect(x0, y0, edge, h);
+    const fg3 = ctx.createLinearGradient(x1, 0, x1 - edge, 0);
+    fg3.addColorStop(0, "rgba(232,240,250,0.35)"); fg3.addColorStop(1, "rgba(232,240,250,0)");
+    ctx.fillStyle = fg3; ctx.fillRect(x1 - edge, y0, edge, h);
+  }
+  ctx.restore();
+}
+
 // ---------- Pass 10: razor-sharp native-DPI calendar composite when zoomed into the calendar ----------
 let calSharpCv = null;
 function calPageQuad(y0w, y1w, off) {
@@ -12258,7 +12602,7 @@ function onCalendarClick(p) {
 // Escape closes zoomed-in Calendar or zoomed-in DTB OS desktop cleanly
 addEventListener("keydown", (ev) => {
   if (ev.key !== "Escape") return;
-  if (view === "calendar" && !camAnim) {
+  if ((view === "calendar" || view === "corkboard") && !camAnim) {
     stepBack();
     ev.preventDefault();
     return;
@@ -12288,6 +12632,7 @@ window.REAL_APT = {
   resetInput,
   zoomWindow,
   zoomCalendar,
+  zoomCorkboard,
   onCalendarClick,
   stepBack,
   CALENDAR_MONTH_IMAGES,

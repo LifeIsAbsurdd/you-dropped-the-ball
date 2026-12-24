@@ -6480,12 +6480,18 @@ void main() {
   float crtDist = length(toCrt);
   // Pass 11: extra.w = 1 marks the aged-brass door hinges: skip the green CRT phosphor bounce (it turned the
   // middle hinge leaf green) while keeping normal bulb/sun/ambient lighting so hinges follow day/night.
-  if (crtDist < 3.2 && uPowerOn > 0.1 && !(mat == 15 && vExtra.w > 0.5)) {
+  // Pass 16: removed the hard circular cutoff (crtDist < 3.2) that drew a visible ring edge on the night
+  // floor/wall glow. Replaced by a wide smoothstep window that reaches exactly 0 well before the branch limit.
+  if (crtDist < 6.0 && uPowerOn > 0.1 && !(mat == 15 && vExtra.w > 0.5)) {
     float popCycleS = mod(uTime, 6.5);
     float popBoost = smoothstep(2.0, 2.15, popCycleS) * smoothstep(4.85, 4.70, popCycleS);
     float crtPulse = 0.92 + 0.08 * sin(uTime * 2.4) + 0.48 * popBoost * (0.9 + 0.1 * sin(uTime * 16.0));
     vec3 Lc = toCrt / max(crtDist, 0.001);
     float crtAtt = 1.0 / (1.0 + 0.72 * crtDist + 0.92 * crtDist * crtDist);
+    // Pass 16: wide, smooth radial feather; normalized so the near-field brightness stays as before.
+    float crtEdge = 1.0 - smoothstep(1.0, 3.2, crtDist);
+    float crtFar = 1.0 - smoothstep(2.6, 5.8, crtDist);
+    crtAtt *= crtFar * crtFar * (0.35 + 0.65 * crtEdge);
     vec3 crtCol = mix(vec3(0.34, 2.35, 0.72), vec3(0.75, 2.55, 0.62), popBoost * 0.45);
     Lo += pbrLight(N, V, Lc, crtCol * crtAtt * crtPulse * uPowerOn, albedo, rough, metal);
   }
@@ -7306,8 +7312,10 @@ function buildStaticScene() {
   // Before, they stopped at +/-(DX + 0.04) = +/-0.59 while the plinth outer face is at +/-(DX + jW + csW + 0.008)
   // = +/-0.675 and the plinth is only 0.030 proud, so a ~0.085 gap showed the dark AO-shadowed wall/jamb side
   // as a dark notch beside each plinth.
-  m.addBox(-XB, 0, ZB - 0.032, -DX - 0.109, 0.115, ZB, 2, bbCol);
-  m.addBox(DX + 0.109, 0, ZB - 0.032, XB, 0.115, ZB, 2, bbCol);
+  // Pass 16: plinth blocks removed -> baseboards now run flush to the outer face of the casing (+/-(csIn + csW) = +/-(DX + 0.117)),
+  // overlapping 0.004 into the casing side so no dark notch shows.
+  m.addBox(-XB, 0, ZB - 0.032, -DX - 0.113, 0.115, ZB, 2, bbCol);
+  m.addBox(DX + 0.113, 0, ZB - 0.032, XB, 0.115, ZB, 2, bbCol);
   // Back-left 45-deg chamfer baseboard (front face + top ledge)
   const blB0 = [-XW + nBL[0]*0.032, 0, ZCH + nBL[2]*0.032];
   const blB1 = [-XB + nBL[0]*0.032, 0, ZB + nBL[2]*0.032];
@@ -7351,9 +7359,8 @@ function buildStaticScene() {
   // header cap (cornice) projecting further, with a shadow lip underneath
   m.addBox(-csIn - csW - 0.018, DY + jW + csW, ZB - 0.040, csIn + csW + 0.018, DY + jW + csW + 0.030, ZB, 2, csHi);
   m.addBox(-csIn - csW - 0.010, DY + jW + csW - 0.010, ZB - 0.030, csIn + csW + 0.010, DY + jW + csW, ZB - 0.022, 2, [0.30, 0.20, 0.11, 0]);
-  // plinth blocks at the base of each casing leg
-  m.addBox(-csIn - csW - 0.008, 0, ZB - 0.030, -csIn + 0.004, 0.20, ZB, 2, csHi);
-  m.addBox(csIn - 0.004, 0, ZB - 0.030, csIn + csW + 0.008, 0.20, ZB, 2, csHi);
+  // Pass 16: the skinny protruding plinth blocks at the base of each casing leg are removed so the
+  // door casing runs straight down and meets the floor / baseboard cleanly (no wider/prouder foot blocks).
 
   // Pass 13: recessed door threshold / weatherstrip along y = 0 under the closed PLAY door.
   // Sits in the doorway opening between the jambs, from just in front of the door slab's room-side face back
@@ -9177,7 +9184,17 @@ function catScreenBox() {
 function hitCat(p) {
   if (view !== "room" || camAnim) return false;
   const b = catScreenBox();
-  return p.x >= b.x0 - 6 && p.x <= b.x1 + 6 && p.y >= b.y0 - 6 && p.y <= b.y1 + 6;
+  // Pass 16: generous catch radius while the cat is airborne (mid-air catching), slightly larger pad
+  // while it is perched on the stool so the stool/seat never steals the grab.
+  const air = cat.st === "air" || cat.air;
+  const padX = air ? 26 : (cat.onStool ? 14 : 6);
+  const padY = air ? 26 : (cat.onStool ? 14 : 6);
+  if (p.x >= b.x0 - padX && p.x <= b.x1 + padX && p.y >= b.y0 - padY && p.y <= b.y1 + padY) return true;
+  if (air) {
+    const c = proj([cat.x, cat.y + 0.16, cat.z]);
+    if (Math.hypot(p.x - c.x, p.y - c.y) <= 44) return true;
+  }
+  return false;
 }
 function hitWindowCat(p) {
   if (view !== "window" || camAnim || !cat.onStool) return false;
@@ -9269,18 +9286,48 @@ function apToWorld(ap) {
   const wy = Math.max(0, heightForScreenY(g.x, g.z, targetY));
   return { x: g.x, y: wy, z: g.z };
 }
+// Pass 16: unrestricted carry. The old drag path clamped the pointer to [12, LW-12] x [36, LH-6] and pushed
+// the cat 0.22 m off every wall, and bailed out entirely when the pointer ray went above the horizon, which
+// made a hard invisible edge near the right wall / corkboard / stool. Now the pointer is used as-is (only
+// limited to the logical canvas), rays above the horizon are intersected with the back/side wall planes, and
+// the cat is clamped ONLY to the real room interior with a small 0.10 m safety margin.
+const CARRY_MARGIN = 0.10;
+function carryRayPoint(sx, sy) {
+  const nx = (sx - CX) / FX, ny = (CY - sy) / FY;
+  const d = [
+    B.r[0] * nx + B.u[0] * ny + B.f[0],
+    B.r[1] * nx + B.u[1] * ny + B.f[1],
+    B.r[2] * nx + B.u[2] * ny + B.f[2]
+  ];
+  if (d[1] < -1e-5) {
+    const t = -cam.y / d[1];
+    if (t > 0) return { x: cam.x + d[0] * t, z: cam.z + d[2] * t, floor: true };
+  }
+  // Above the horizon (or parallel): hit the far wall planes and use that x/z column.
+  let best = null;
+  const planes = [];
+  if (d[2] > 1e-5) planes.push((ZB - CARRY_MARGIN - cam.z) / d[2]);
+  if (d[0] > 1e-5) planes.push((XW - CARRY_MARGIN - cam.x) / d[0]);
+  if (d[0] < -1e-5) planes.push((-XW + CARRY_MARGIN - cam.x) / d[0]);
+  for (const t of planes) if (t > 0 && (best === null || t < best)) best = t;
+  if (best === null) return null;
+  return { x: cam.x + d[0] * best, z: cam.z + d[2] * best, floor: false, y: cam.y + d[1] * best };
+}
 function placeHeld(p) {
-  const sx = clamp(p.x, 12, LW - 12);
-  const sy = clamp(p.y + grab.dy, 36, LH - 6);
-  const g = unprojFloor(sx, clamp(sy, SFAR + 4, LH - 4));
+  const sx = clamp(p.x + (grab && grab.anchorX ? grab.anchorX : 0), 0, LW);
+  const sy = clamp(p.y + (grab ? grab.dy : 0), 0, LH);
+  const g = carryRayPoint(sx, sy);
   if (!g) return;
   let wx = g.x, wz = g.z, wy = 0;
-  if (!inRoom(wx, wz, 0.22)) {
-    const q = nearestWallPush(wx, wz, 0.22);
+  if (!inRoom(wx, wz, CARRY_MARGIN)) {
+    const q = nearestWallPush(wx, wz, CARRY_MARGIN);
     wx = q[0]; wz = q[1];
   }
+  wx = clamp(wx, -(XW - CARRY_MARGIN), XW - CARRY_MARGIN);
+  wz = clamp(wz, ZF + CARRY_MARGIN, ZB - CARRY_MARGIN);
   const fy = proj([wx, 0, wz]).y;
-  if (sy < fy - 2) wy = clamp(heightForScreenY(wx, wz, sy), 0, YC - 0.35);
+  if (!g.floor) wy = clamp(heightForScreenY(wx, wz, sy), 0, YC - 0.22);
+  else if (sy < fy - 2) wy = clamp(heightForScreenY(wx, wz, sy), 0, YC - 0.22);
   else wy = 0;
   cat.x = wx; cat.z = wz; cat.y = wy;
   cat.onStool = false;
@@ -10942,10 +10989,24 @@ function onPointerDown(ev, p) {
   if (view === "calendar") return false;
   if (!camAnim && hitCat(p)) {
     const fs = catFootScreen();
+    const wasAir = cat.st === "air" || cat.air;
+    // Pass 16: remember where the cat was so a mid-air catch / stool pickup keeps the cat under the finger
+    // (no teleport to the pointer) and kills all airborne velocity.
+    const before = { x: cat.x, y: cat.y, z: cat.z };
     grab = { id: ev.pointerId, dy: Math.min(fs.y - p.y, 26), hist: [{ x: p.x, y: p.y, t: performance.now() }] };
-    cat.st = "held"; cat.jump = null; cat.air = false; cat.ap = null; cat.onStool = false; cat.spin = 0;
+    cat.st = "held"; cat.jump = null; cat.air = false; cat.ap = null; cat.spin = 0; cat.spinV = 0;
     cat.yaw = Math.PI;
-    placeHeld(p);
+    if (wasAir || cat.onStool) {
+      // anchor the drag offset so the first placeHeld keeps the cat exactly where it is
+      const f2 = proj([before.x, before.y, before.z]);
+      grab.dy = f2.y - p.y;
+      grab.anchorX = f2.x - p.x;
+      cat.onStool = false;
+      cat.x = before.x; cat.y = before.y; cat.z = before.z;
+    } else {
+      cat.onStool = false;
+      placeHeld(p);
+    }
     sndGrab();
     return true;
   }
@@ -11655,10 +11716,19 @@ function renderCalendarCanvas() {
 
   // Subtle caption centered under picture mat
   g.fillStyle = "#6c5d49";
-  g.font = "600 20px Georgia, serif";
+  // Pass 16: un-scrunched caption: slightly larger lining-figure sans with open letter-spacing, centered
+  // both ways in the band between the picture mat bottom and the spiral binding.
+  g.font = "600 23px 'Liberation Sans', 'Noto Sans', Arial, sans-serif";
   g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(CAL_MONTH_NAMES[calMonth] + "  •  " + calYear, CAL_W / 2, 558);
+  g.textBaseline = "alphabetic";
+  try { g.letterSpacing = "3px"; } catch (_) {}
+  {
+    const cap = CAL_MONTH_NAMES[calMonth] + "   •   " + calYear;
+    const mt = g.measureText(cap);
+    const bandMid = 558;
+    g.fillText(cap, CAL_W / 2 + (mt.actualBoundingBoxLeft - mt.actualBoundingBoxRight) / 2, bandMid + (mt.actualBoundingBoxAscent - mt.actualBoundingBoxDescent) / 2);
+  }
+  try { g.letterSpacing = "0px"; } catch (_) {}
 
   // Spiral binding punch holes along fold (top & bottom page edges)
   for (let i = 0; i < 14; i++) {
@@ -11696,14 +11766,17 @@ function renderCalendarCanvas() {
 
   // Month & Year title — dead-centered in header bar
   g.fillStyle = "#f7efe0";
-  g.font = "bold 36px Georgia, serif";
+  // Pass 16: lining-numeral sans so the "2026" digits share one cap-height baseline (Georgia used old-style figures)
+  g.font = "bold 37px 'Liberation Sans', 'Noto Sans', Arial, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
+  try { g.letterSpacing = "1.5px"; } catch (_) {}
   {
     const ttl = CAL_MONTH_NAMES[calMonth] + " " + calYear;
     const mt = g.measureText(ttl);
     g.fillText(ttl, CAL_W / 2 + (mt.actualBoundingBoxLeft - mt.actualBoundingBoxRight) / 2, hdrY + hdrH / 2 + (mt.actualBoundingBoxAscent - mt.actualBoundingBoxDescent) / 2);
   }
+  try { g.letterSpacing = "0px"; } catch (_) {}
 
   // Weekday header row (SUN..SAT)
   const gx0 = 34, gy0 = 750, gw = 700, gh = 396;

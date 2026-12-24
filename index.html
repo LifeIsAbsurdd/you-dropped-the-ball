@@ -15210,6 +15210,8 @@ const PC_SUB_SCREENS = new Set([
 let _hostLastWantGL = null;
 let _pickerBackdropKey = "";
 let _staticCloseUpKey = "";
+let _windowStaticKey = "";
+let _lastWindowGlRenderMs = -1e9;
 const aptPerfStats = {
   glBlitSkipCount: 0,
   calCacheHits: 0,
@@ -15217,7 +15219,9 @@ const aptPerfStats = {
   pickerGlowCacheHits: 0,
   pickerGlowCacheMisses: 0,
   pickerBackdropCacheHits: 0,
-  staticCloseUpSkipCount: 0
+  staticCloseUpSkipCount: 0,
+  windowThrottleSkipCount: 0,
+  windowLiveRenderCount: 0
 };
 function syncBackingStore(screen, tentFlag, altRoomFlag) {
   const cv = document.getElementById("c");
@@ -15229,7 +15233,7 @@ function syncBackingStore(screen, tentFlag, altRoomFlag) {
   if (wantGL !== _hostLastWantGL) {
     _hostLastWantGL = wantGL;
     if (window.REAL_APT_GL && window.REAL_APT_GL.setVisible) window.REAL_APT_GL.setVisible(wantGL);
-    if (!wantGL) { _pickerBackdropKey = ""; _staticCloseUpKey = ""; }
+    if (!wantGL) { _pickerBackdropKey = ""; _staticCloseUpKey = ""; _windowStaticKey = ""; }
     if (wantGL) { if (cv.style.imageRendering !== "auto") cv.style.imageRendering = "auto"; }
     else if (cv.style.imageRendering === "auto") cv.style.imageRendering = "";
   }
@@ -15338,9 +15342,11 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   // (cat / bulb / dust) are never frozen. Any change to view, size, lighting, time-of-day, power, weather,
   // camera, corkboard state / note zoom / picker, or calendar month invalidates the key and re-renders once.
   const cvHostForKey = ctx && ctx.canvas;
+  // Perf Pass 1c: the settled PC close-up (view "pcZoom") joins the static freeze; the 2D OS glass
+  // (drawPcOsOnGlass) keeps drawing every frame on the overlay canvas.
   const staticCloseUpWebGL = !!(
     glLayered &&
-    (view === "calendar" || view === "corkboard") && !camAnim &&
+    (view === "calendar" || view === "corkboard" || view === "pcZoom") && !camAnim &&
     !solarAnim && !doorMoving && !doorOpenFlag && doorProg <= 0.001 &&
     Math.abs(lightMix - (litFlag ? 1 : 0)) < 0.004
   );
@@ -15354,14 +15360,39 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       cam.x.toFixed(4), cam.y.toFixed(4), cam.z.toFixed(4), cam.yaw.toFixed(4), cam.pitch.toFixed(4)
     ];
     if (view === "corkboard") keyParts.push(getCorkboardLiveState().sig, corkNoteZoom ? corkNoteZoom.id : "", corkHandPicker ? 1 : 0);
-    else keyParts.push(calVer, calMonth, calYear);
+    else if (view === "calendar") keyParts.push(calVer, calMonth, calYear);
+    else keyParts.push(pcDesktopOn ? 1 : 0);
     staticCloseUpKey = keyParts.join("|");
   }
+  // Perf Pass 1c: settled Window views ("window" tap zoom and "windowClose" drag-look) keep slow cloud drift by
+  // re-rendering the 3D backdrop at ~15 Hz (every 67 ms) instead of every frame. Any change to the key (camera
+  // pose while dragging to look, lighting, time-of-day, power, weather, size) renders live immediately.
+  const windowThrottleView = !!(
+    glLayered &&
+    (view === "window" || view === "windowClose") && !camAnim &&
+    !solarAnim && !doorMoving && !doorOpenFlag && doorProg <= 0.001 &&
+    Math.abs(lightMix - (litFlag ? 1 : 0)) < 0.004
+  );
+  const windowStaticKey = windowThrottleView
+    ? [
+        view,
+        cvHostForKey ? cvHostForKey.width : 0, cvHostForKey ? cvHostForKey.height : 0,
+        Math.round(lightMix * 100), Math.round(ti.dayMix * 100), Math.round((ti.duskMix || 0) * 100),
+        powerOnFlag !== false ? 1 : 0, ti.weather || "",
+        cam.x.toFixed(4), cam.y.toFixed(4), cam.z.toFixed(4), cam.yaw.toFixed(4), cam.pitch.toFixed(4),
+        winCloseLook.yaw.toFixed(4), winCloseLook.pitch.toFixed(4), winLookDrag ? 1 : 0
+      ].join("|")
+    : "";
+  if (!windowThrottleView) _windowStaticKey = "";
   if (window.REAL_APT_GL) {
     if (staticCloseUpWebGL && staticCloseUpKey && staticCloseUpKey === _staticCloseUpKey && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
       glCanvas = window.REAL_APT_GL.getCanvas();
       aptPerfStats.staticCloseUpSkipCount++;
       if (view === "corkboard" && corkHandPicker) aptPerfStats.pickerBackdropCacheHits++;
+    } else if (windowThrottleView && windowStaticKey && windowStaticKey === _windowStaticKey &&
+               (now - _lastWindowGlRenderMs) < 67 && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
+      glCanvas = window.REAL_APT_GL.getCanvas();
+      aptPerfStats.windowThrottleSkipCount++;
     } else {
       glCanvas = window.REAL_APT_GL.render({
         cam,
@@ -15383,6 +15414,13 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       const nowLayered = !!(window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());
       _staticCloseUpKey = (nowLayered && staticCloseUpWebGL && glCanvas) ? staticCloseUpKey : "";
       _pickerBackdropKey = _staticCloseUpKey;
+      if (nowLayered && windowThrottleView && glCanvas) {
+        _windowStaticKey = windowStaticKey;
+        _lastWindowGlRenderMs = now;
+        aptPerfStats.windowLiveRenderCount++;
+      } else {
+        _windowStaticKey = "";
+      }
     }
   }
 

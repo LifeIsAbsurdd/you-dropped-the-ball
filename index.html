@@ -6425,17 +6425,10 @@ void main() {
     // Pass 10: crisp brass door hardware — polished brass with a darker rim for definition
     float brush = vnoise2(vUv * vec2(10.0, 50.0));
     albedo = vExtra.rgb * (0.92 + 0.16 * brush);
-    rough = 0.30;
-    metal = 0.35;
+    rough = 0.24;
+    metal = 0.62;
     float rimH = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-    albedo *= (1.0 - rimH * 0.45);
-    // extra.w = 1 marks hinge parts: shade from albedo-tinted ambient/diffuse only (an unidentified green
-    // cast hit the middle hinge leaf under the lit PBR path), keeping every hinge the same brass tone.
-    if (vExtra.w > 0.5) {
-      float lam = 0.55 + 0.45 * max(dot(N, normalize(uCamPos - vPos + vec3(0.0, 1.5, -1.0))), 0.0);
-      emissive = albedo * lam * (0.42 + 0.30 * uDayMix) * (0.55 + 0.45 * uLightMix) * vec3(1.0, 0.97, 0.92);
-      albedo = vec3(0.0);
-    }
+    albedo *= (1.0 - rimH * 0.50);
   } else if (mat == 9) {
     float fur = vnoise2(vUv * vec2(55.0, 34.0));
     float stripe = smoothstep(0.45, 0.65, sin(vUv.y * 22.0 + fbm2(vUv * 8.0) * 3.0) * 0.5 + 0.5);
@@ -6486,7 +6479,9 @@ void main() {
   vec3 crtPos = vec3(-1.50, 1.10, 2.78);
   vec3 toCrt = crtPos - vPos;
   float crtDist = length(toCrt);
-  if (crtDist < 3.2 && uPowerOn > 0.1) {
+  // Pass 11: extra.w = 1 marks the aged-brass door hinges: skip the green CRT phosphor bounce (it turned the
+  // middle hinge leaf green) while keeping normal bulb/sun/ambient lighting so hinges follow day/night.
+  if (crtDist < 3.2 && uPowerOn > 0.1 && !(mat == 15 && vExtra.w > 0.5)) {
     float popCycleS = mod(uTime, 6.5);
     float popBoost = smoothstep(2.0, 2.15, popCycleS) * smoothstep(4.85, 4.70, popCycleS);
     float crtPulse = 0.92 + 0.08 * sin(uTime * 2.4) + 0.48 * popBoost * (0.9 + 0.1 * sin(uTime * 16.0));
@@ -7855,8 +7850,8 @@ function makeDoorCanvas() {
     g.strokeStyle = "rgba(18,9,4,0.40)"; g.lineWidth = 2.5;
     g.strokeRect(px0 - 16, py0 - 16, px1 - px0 + 32, py1 - py0 + 32);
   };
-  panel(0.15, 1.50, 0.95, 2.04);  // upper panel (PLAY plaque sits centered on it)
-  panel(0.15, 0.30, 0.95, 1.36);  // lower panel
+  panel(0.1835, 1.50, 0.9165, 2.04);  // upper panel (Pass 11: stiles widened to ~15%) (PLAY plaque sits centered on it)
+  panel(0.1835, 0.30, 0.9165, 1.36);  // lower panel (Pass 11: stiles widened to ~15%)
 
   // Kick area wear & scuffs at the bottom
   const kickTop = Y(0.26);
@@ -7900,8 +7895,8 @@ function makeDoorCanvas() {
       return 0.36;                               // recessed field
     });
   };
-  hPanel(0.15, 1.50, 0.95, 2.04);
-  hPanel(0.15, 0.30, 0.95, 1.36);
+  hPanel(0.1835, 1.50, 0.9165, 2.04);
+  hPanel(0.1835, 0.30, 0.9165, 1.36);
   for (let i = 0; i < W * H; i++) {
     const grain = (d[i * 4] / 255 - 0.4) * 0.06;
     d[i * 4 + 3] = Math.round(Math.max(0, Math.min(1, hgt[i] + grain)) * 255);
@@ -7976,39 +7971,71 @@ function buildDoorMesh() {
     [0, 1], [1, 1], [1, 0], [0, 0], 13, [1, 1, 1, 0], [0, 0, -1]);
 
   // --- Crisp 3D PLAY nameplate: brass plate mounted proud of the door, razor-sharp centered lettering (MAT 14) ---
-  const px0 = 0.17, px1 = 0.93, py0 = 1.655, py1 = 1.935;
+  const px0 = 0.2018, px1 = 0.8982, py0 = 1.655, py1 = 1.935; // Pass 11: scaled with narrowed panel
   const plateBack = F - 0.003, plateFront = F - 0.014;
   m.addBox(px0 - 0.008, py0 - 0.008, plateFront + 0.006, px1 + 0.008, py1 + 0.008, plateBack, 3, [0.20, 0.13, 0.06, 0]);
   m.addBox(px0, py0, plateFront, px1, py1, plateBack, 5, [0.62, 0.45, 0.20, 0]);
   m.addQuad([px0, py0, plateFront - 0.0008], [px1, py0, plateFront - 0.0008], [px1, py1, plateFront - 0.0008], [px0, py1, plateFront - 0.0008],
     [0, 1], [1, 1], [1, 0], [0, 0], 14, [1, 1, 1, 0], [0, 0, -1]);
 
-  // --- Brass hardware (Pass 10: MAT 3 tinted brass - crisp, no green CRT-bounce cast on small metal parts) ---
-  const brass = [0.80, 0.62, 0.28, 0], brassDk = [0.62, 0.46, 0.20, 0], brassHi = [0.92, 0.76, 0.38, 0];
-  const outline = [0.24, 0.16, 0.07, 1];
-  const hingeBrass = [0.80, 0.62, 0.28, 1], hingeHi = [0.92, 0.76, 0.38, 1], hingeDk = [0.62, 0.46, 0.20, 1];
-  const HB = 15; // Pass 10 brass hardware material (crisp, defined)
+  // --- Brass hardware (Pass 11: centered on the solid right lock stile, crisp beveled metal) ---
+  const brass = [0.80, 0.62, 0.28, 0], brassDk = [0.58, 0.43, 0.18, 0], brassHi = [0.95, 0.80, 0.42, 0];
+  const brassMid = [0.72, 0.55, 0.24, 0];
+  const outline = [0.13, 0.08, 0.035, 0];   // dark recessed shadow ring / silhouette
+  const HB = 15;
+  // Right lock stile: outer molding edge of panels at x=0.9350, slab edge x=1.10 -> stile center
+  const KX = 1.0175;
+  // helper: beveled rectangular plate (dark shadow ring, dark rim, sloped bevel band, raised face, top lip highlight)
+  const plate = (x0, y0, x1, y1, bv) => {
+    m.addBox(x0 - 0.005, y0 - 0.005, F - 0.0030, x1 + 0.005, y1 + 0.005, F - 0.0014, HB, outline); // recessed shadow ring on wood
+    m.addBox(x0, y0, F - 0.0075, x1, y1, F - 0.0015, HB, brassDk);                               // plate side / rim
+    m.addBox(x0 + bv * 0.45, y0 + bv * 0.45, F - 0.0105, x1 - bv * 0.45, y1 - bv * 0.45, F - 0.0070, HB, brassMid); // bevel band
+    m.addBox(x0 + bv, y0 + bv, F - 0.0135, x1 - bv, y1 - bv, F - 0.0100, HB, brass);            // raised face
+    m.addBox(x0 + bv, y1 - bv - 0.004, F - 0.0140, x1 - bv, y1 - bv, F - 0.0134, HB, brassHi);  // lit top lip
+    m.addBox(x0 + bv, y0 + bv, F - 0.0140, x1 - bv, y0 + bv + 0.003, F - 0.0134, HB, brassDk);  // shaded bottom lip
+  };
+  // small screw head (slotted)
+  const screw = (sx, sy, z) => {
+    m.addCyl([sx, sy, z], [sx, sy, z - 0.0018], 0.0046, 0.0042, 14, HB, brassHi);
+    m.addBox(sx - 0.0036, sy - 0.0007, z - 0.0024, sx + 0.0036, sy + 0.0007, z - 0.0017, HB, outline);
+  };
   // Doorknob backplate (rectangular rose) + knob
-  m.addBox(0.872, 0.867, F - 0.004, 1.008, 1.133, F - 0.0014, HB, outline); // dark rim for crisp silhouette
-  m.addBox(0.880, 0.875, F - 0.011, 1.000, 1.125, F - 0.0015, HB, brassDk);
-  m.addBox(0.890, 0.885, F - 0.014, 0.990, 1.115, F - 0.010, HB, brass);
-  m.addCyl([0.94, 1.00, F - 0.014], [0.94, 1.00, F - 0.046], 0.021, 0.017, 16, HB, brassDk);
-  m.addEllipsoid(0.94, 1.00, F - 0.058, 0.037, 0.037, 0.028, 18, 12, HB, brassHi);
-  // Deadbolt lock above the knob: rectangular escutcheon + round cylinder + thumb-turn
-  m.addBox(0.876, 1.192, F - 0.004, 1.004, 1.328, F - 0.0014, HB, outline);
-  m.addBox(0.884, 1.200, F - 0.010, 0.996, 1.320, F - 0.0015, HB, brassDk);
-  m.addCyl([0.94, 1.26, F - 0.010], [0.94, 1.26, F - 0.024], 0.038, 0.036, 20, HB, brass);
-  m.addEllipsoid(0.94, 1.26, F - 0.026, 0.026, 0.026, 0.008, 14, 8, HB, brassHi);
-  m.addBox(0.933, 1.232, F - 0.036, 0.947, 1.288, F - 0.024, HB, brassDk);
+  plate(KX - 0.060, 0.875, KX + 0.060, 1.125, 0.011);
+  screw(KX, 0.893, F - 0.0135); screw(KX, 1.107, F - 0.0135);
+  m.addCyl([KX, 1.00, F - 0.0125], [KX, 1.00, F - 0.0165], 0.030, 0.030, 28, HB, outline);      // dark shadow ring at neck base
+  m.addCyl([KX, 1.00, F - 0.0135], [KX, 1.00, F - 0.0205], 0.0255, 0.0245, 28, HB, brassMid);   // rose collar
+  m.addCyl([KX, 1.00, F - 0.0205], [KX, 1.00, F - 0.0470], 0.0200, 0.0165, 28, HB, brassDk);    // neck
+  m.addCyl([KX, 1.00, F - 0.0440], [KX, 1.00, F - 0.0480], 0.0195, 0.0195, 28, HB, brassHi);    // bright collar ring under knob
+  m.addEllipsoid(KX, 1.00, F - 0.059, 0.0375, 0.0375, 0.0285, 32, 20, HB, brass);
+  m.addEllipsoid(KX - 0.010, 1.011, F - 0.0805, 0.011, 0.009, 0.0045, 16, 10, HB, [1.0, 0.92, 0.66, 0]); // specular highlight
+  // Deadbolt lock above the knob: rectangular escutcheon + round cylinder + thumb-turn (interior side)
+  plate(KX - 0.056, 1.200, KX + 0.056, 1.320, 0.010);
+  screw(KX, 1.213, F - 0.0135); screw(KX, 1.307, F - 0.0135);
+  m.addCyl([KX, 1.26, F - 0.0125], [KX, 1.26, F - 0.0150], 0.0425, 0.0425, 32, HB, [0.22, 0.15, 0.06, 0]);    // dark recessed shadow ring
+  m.addCyl([KX, 1.26, F - 0.0135], [KX, 1.26, F - 0.0250], 0.0395, 0.0365, 32, HB, brassMid);   // cylinder body (beveled edge)
+  m.addCyl([KX, 1.26, F - 0.0250], [KX, 1.26, F - 0.0268], 0.0365, 0.0365, 32, HB, brassDk);    // rim
+  m.addCyl([KX, 1.26, F - 0.0268], [KX, 1.26, F - 0.0282], 0.0325, 0.0325, 32, HB, brassHi);    // bright inner ring
+  m.addCyl([KX, 1.26, F - 0.0282], [KX, 1.26, F - 0.0292], 0.0295, 0.0295, 32, HB, brass);      // cylinder face
+  m.addBox(KX - 0.0072, 1.2305, F - 0.0375, KX + 0.0072, 1.2895, F - 0.0290, HB, [0.46, 0.33, 0.13, 0]);      // thumb-turn base
+  m.addBox(KX - 0.0044, 1.2335, F - 0.0385, KX + 0.0044, 1.2865, F - 0.0372, HB, brassHi);      // thumb-turn lit face
   // Small brass peephole near upper center (above the PLAY plaque)
-  m.addCyl([0.55, 1.995, F - 0.0015], [0.55, 1.995, F - 0.011], 0.019, 0.015, 18, HB, brass);
-  m.addCyl([0.55, 1.995, F - 0.011], [0.55, 1.995, F - 0.013], 0.008, 0.008, 12, HB, [0.08, 0.09, 0.12, 0]);
-  // Subtle brass hinges on the hinge edge (left): leaf + knuckle barrel + two screw heads
+  m.addCyl([0.55, 1.995, F - 0.0015], [0.55, 1.995, F - 0.0040], 0.0225, 0.0225, 24, HB, outline);
+  m.addCyl([0.55, 1.995, F - 0.0025], [0.55, 1.995, F - 0.011], 0.019, 0.015, 24, HB, brass);
+  m.addCyl([0.55, 1.995, F - 0.011], [0.55, 1.995, F - 0.013], 0.008, 0.008, 16, HB, [0.08, 0.09, 0.12, 0]);
+  // Pass 11: aged/brushed antique brass hinges on the hinge edge (left), lit by the normal room PBR path
+  const hingeBrass = [0.62, 0.47, 0.21, 1], hingeHi = [0.72, 0.56, 0.27, 1], hingeDk = [0.40, 0.29, 0.12, 1];
+  const hingeRim = [0.16, 0.11, 0.05, 1];
   for (const hy of [0.34, 1.08, 1.84]) {
-    m.addBox(0.000, hy - 0.064, F - 0.0032, 0.058, hy + 0.064, F - 0.0014, HB, outline);
-    m.addBox(0.003, hy - 0.058, F - 0.005, 0.052, hy + 0.058, F - 0.0015, HB, hingeBrass);
-    m.addCyl([0.006, hy - 0.066, F - 0.009], [0.006, hy + 0.066, F - 0.009], 0.0095, 0.0095, 10, HB, hingeHi);
-    for (const sy of [hy - 0.034, hy + 0.034]) m.addEllipsoid(0.032, sy, F - 0.0055, 0.0055, 0.0055, 0.0022, 8, 5, HB, hingeDk);
+    m.addBox(-0.002, hy - 0.066, F - 0.0028, 0.060, hy + 0.066, F - 0.0014, HB, hingeRim);
+    m.addBox(0.000, hy - 0.064, F - 0.0042, 0.058, hy + 0.064, F - 0.0015, HB, hingeDk);
+    m.addBox(0.003, hy - 0.058, F - 0.0055, 0.052, hy + 0.058, F - 0.0040, HB, hingeBrass);
+    m.addCyl([0.006, hy - 0.066, F - 0.009], [0.006, hy + 0.066, F - 0.009], 0.0095, 0.0095, 16, HB, hingeHi);
+    m.addCyl([0.006, hy - 0.069, F - 0.009], [0.006, hy - 0.066, F - 0.009], 0.0100, 0.0100, 16, HB, hingeDk);
+    m.addCyl([0.006, hy + 0.066, F - 0.009], [0.006, hy + 0.069, F - 0.009], 0.0100, 0.0100, 16, HB, hingeDk);
+    for (const sy of [hy - 0.034, hy + 0.034]) {
+      m.addEllipsoid(0.032, sy, F - 0.0058, 0.0058, 0.0058, 0.0020, 12, 6, HB, hingeDk);
+      m.addBox(0.0275, sy - 0.0007, F - 0.0080, 0.0365, sy + 0.0007, F - 0.0072, HB, hingeRim);
+    }
   }
   return m.toFloat32();
 }

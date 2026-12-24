@@ -6831,10 +6831,11 @@ void main() {
     albedo = clamp(tex.rgb + vec3(grain), 0.0, 1.0);
     rough = 0.84;
   } else if (mat == 12) {
-    vec4 tex = texture(uTexCorkboard, vUv);
-    float grain = (vnoise2(vUv * vec2(220.0, 160.0)) - 0.5) * 0.028;
+    // Corkboard Phase 1: crisp negative LOD bias + ultra-fine grain so true 3D close-up text & Polaroid stay razor-sharp
+    vec4 tex = texture(uTexCorkboard, vUv, -0.55);
+    float grain = (vnoise2(vUv * vec2(220.0, 160.0)) - 0.5) * 0.008;
     albedo = clamp(tex.rgb + vec3(grain), 0.0, 1.0);
-    rough = 0.88;
+    rough = 0.86;
   } else if (mat == 13) {
     // Pass 10: high-res door face (rgb = albedo, a = height -> crisp derived normal)
     vec4 td = texture(uTexDoor, vUv);
@@ -6860,6 +6861,10 @@ void main() {
     albedo = vExtra.rgb * (0.92 + 0.16 * brush);
     rough = 0.24;
     metal = 0.62;
+    // Hinge fix: extra.w = 1 marks the aged-brass hinges. The bulb specular peak lands only on the top hinge
+    // (N.H ~0.99) so the middle/lower leaves rendered as dark wood-toned outlines. A small brass self-fill, scaled
+    // by the bulb switch and day mix, lifts all three leaves to matching brass without glowing at night.
+    if (vExtra.w > 0.5) { emissive += albedo * 0.24 * uLightMix * (0.22 + 0.78 * uDayMix); }
     float rimH = pow(1.0 - max(dot(N, V), 0.0), 3.0);
     albedo *= (1.0 - rimH * 0.50);
   } else if (mat == 9) {
@@ -6989,6 +6994,14 @@ void main() {
   }
   if (moonAmt > 0.005 && mMask > 0.01) {
     nightShade = mix(nightShade, 1.0, mMask * moonAmt * 0.62);
+  }
+  // Corkboard Phase 1: subtle indirect room-bounce lift on the 3D corkboard so paper notes & Polaroid stay crisp in day and night
+  if (mat == 12) {
+    ambient += vec3(0.085, 0.082, 0.076) * albedo * uDayMix;
+    if (nightAmt > 0.001) {
+      nightShade = mix(nightShade, 1.0, 0.80);
+      ambient += vec3(0.125, 0.108, 0.088) * albedo * (0.44 + 0.56 * uLightMix) * nightAmt;
+    }
   }
   vec3 color = (ambient + Lo * (0.30 + 0.70 * ao)) * mix(1.0, nightShade, nightAmt) + emissive;
   color *= 1.15;
@@ -10123,22 +10136,24 @@ function makeCorkboardCanvas(state) {
   g.translate(scx, scy);
   g.rotate(stk.rot);
 
-  // Subtle golden halo behind featured Polaroid
-  g.shadowColor = "rgba(255,196,72,0.78)";
-  g.shadowBlur = 22;
-  g.fillStyle = "rgba(255,214,108,0.42)";
-  g.beginPath(); g.roundRect(-pw * 0.5 - 5, -ph * 0.5 - 5, pw + 10, ph + 10, 6); g.fill();
+  // Corkboard Phase 1: subtle faint warm glow around featured Polaroid (no hard red border or yellow box)
+  g.save();
+  g.shadowColor = "rgba(255,224,154,0.38)";
+  g.shadowBlur = 26; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+  g.fillStyle = "rgba(255,248,232,0.92)";
+  g.beginPath(); g.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 4); g.fill();
+  g.restore();
 
-  // Cream Polaroid stock
-  g.shadowColor = "rgba(18,10,4,0.52)"; g.shadowBlur = 16; g.shadowOffsetX = 4; g.shadowOffsetY = 8;
+  // Cream Polaroid stock + natural drop shadow
+  g.shadowColor = "rgba(18,10,4,0.48)"; g.shadowBlur = 16; g.shadowOffsetX = 4; g.shadowOffsetY = 8;
   g.fillStyle = "#fffaf0";
   g.beginPath(); g.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 4); g.fill();
   g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
 
-  // Crimson frame highlight
-  g.strokeStyle = "#c63226";
-  g.lineWidth = 3.4;
-  g.strokeRect(-pw * 0.5 + 1.5, -ph * 0.5 + 1.5, pw - 3, ph - 3);
+  // Delicate warm paper edge (replaces hard crimson border)
+  g.strokeStyle = "rgba(148,122,86,0.42)";
+  g.lineWidth = 1.4;
+  g.strokeRect(-pw * 0.5 + 1, -ph * 0.5 + 1, pw - 2, ph - 2);
 
   // Photo window
   const pad = 13, winW = pw - pad * 2, winH = 138;
@@ -10184,11 +10199,12 @@ function makeCorkboardCanvas(state) {
   fitText(capTxt, pw - 18, 22, (s) => "700 " + s.toFixed(1) + "px " + fPat);
   g.fillText(capTxt, 0, chinY0 + chinH * 0.30);
 
-  const bw2 = 132, bh2 = 26;
-  g.fillStyle = "#be281d";
+  const bw2 = 138, bh2 = 26;
+  g.fillStyle = "rgba(52,36,20,0.90)";
   g.beginPath(); g.roundRect(-bw2 * 0.5, chinY0 + chinH * 0.68 - bh2 * 0.5, bw2, bh2, 13); g.fill();
-  g.fillStyle = "#fff9ed";
-  g.font = "700 14.5px " + fElite;
+  g.strokeStyle = "rgba(232,194,114,0.68)"; g.lineWidth = 1.3; g.stroke();
+  g.fillStyle = "#ffecc0";
+  g.font = "700 14px " + fElite;
   g.fillText("★ ACTIVE • SWITCH", 0, chinY0 + chinH * 0.68 + 1);
 
   g.restore();
@@ -11252,6 +11268,45 @@ function buildStaticScene() {
     addCornerBracket(u1, yBot, -1,  1);
     addCornerBracket(u0, yTop,  1, -1);
     addCornerBracket(u1, yTop, -1, -1);
+
+    // 5. Corkboard Phase 1: Real 3D physical pushpins protruding from the recessed cork surface
+    const innerU0 = u0 + du, innerU1 = u1 - du, innerYBot = yBot + fw, innerYTop = yTop - fw;
+    const pinSteel = [0.72, 0.74, 0.78, 0];
+    const addCorkPin = (px, py, col, rScale) => {
+      const wu = innerU0 + (px / CORK_W) * (innerU1 - innerU0);
+      const wy = innerYTop - (py / CORK_H) * (innerYTop - innerYBot);
+      const rs = rScale || 1.0;
+      const p0 = brPt(wu, wy, cOff - 0.0005);
+      const p1 = brPt(wu, wy, cOff + 0.0055);
+      const p2 = brPt(wu, wy, cOff + 0.0115);
+      const p3 = brPt(wu, wy, cOff + 0.0145);
+      m.addCyl(p0, p1, 0.0018 * rs, 0.0022 * rs, 8, 5, pinSteel);
+      m.addCyl(p1, p2, 0.0068 * rs, 0.0080 * rs, 10, 5, col);
+      m.addCyl(p2, p3, 0.0080 * rs, 0.0046 * rs, 10, 5, col);
+    };
+    const pBrass = [0.80, 0.62, 0.28, 0];
+    const pRed   = [0.80, 0.19, 0.15, 0];
+    const pBlue  = [0.20, 0.42, 0.68, 0];
+    const pGreen = [0.20, 0.56, 0.37, 0];
+    // Top banner brass pins
+    addCorkPin(280, 49, pBrass, 0.85);
+    addCorkPin(744, 49, pBrass, 0.85);
+    // Corner twine red pins
+    addCorkPin(44, 50, pRed, 0.85);
+    addCorkPin(976, 50, pRed, 0.85);
+    // Featured Polaroid top center red pin
+    const stkL = CORK_LAYOUT.handStack;
+    addCorkPin(stkL.x + stkL.w * 0.5 + Math.sin(stkL.rot) * (228 * 0.46), stkL.y + stkL.h * 0.5 - Math.cos(stkL.rot) * (228 * 0.46) + 2, pRed, 1.15);
+    // Report Card, Tasks (2), Goals, Quests pins
+    const nC = CORK_LAYOUT.notes;
+    addCorkPin(nC.card.x + nC.card.w * 0.5, nC.card.y + 8, pRed, 1.05);
+    addCorkPin(nC.tasks.x + 26, nC.tasks.y + 22, pBlue, 0.92);
+    addCorkPin(nC.tasks.x + nC.tasks.w - 26, nC.tasks.y + 22, pBlue, 0.92);
+    addCorkPin(nC.goals.x + nC.goals.w * 0.5, nC.goals.y + 12, pRed, 1.0);
+    addCorkPin(nC.quests.x + nC.quests.w * 0.5, nC.quests.y + 12, pGreen, 1.0);
+    // Bottom perks bar brass pins
+    addCorkPin(58, 744, pBrass, 0.82);
+    addCorkPin(966, 744, pBrass, 0.82);
   }
 
   // --- 15. Wooden Desk + Glowing Retro CRT Monitor + Keyboard + PC Tower ---
@@ -11748,8 +11803,10 @@ function buildDoorMesh() {
   // Pass 11: aged/brushed antique brass hinges on the hinge edge (left), lit by the normal room PBR path
   const hingeBrass = [0.62, 0.47, 0.21, 1], hingeHi = [0.72, 0.56, 0.27, 1], hingeDk = [0.40, 0.29, 0.12, 1];
   const hingeRim = [0.16, 0.11, 0.05, 1];
+  // Hinge fix: shadow rim starts flush at the door edge x = 0 (was -0.002, buried 2 mm inside the left jamb
+  // solid whose inner face is x = 0). Plate backs keep their 0.2-0.3 mm seat in front of the door face F - 0.0012.
   for (const hy of [0.34, 1.08, 1.84]) {
-    m.addBox(-0.002, hy - 0.066, F - 0.0028, 0.060, hy + 0.066, F - 0.0014, HB, hingeRim);
+    m.addBox(0.000, hy - 0.066, F - 0.0028, 0.060, hy + 0.066, F - 0.0014, HB, hingeRim);
     m.addBox(0.000, hy - 0.064, F - 0.0042, 0.058, hy + 0.064, F - 0.0015, HB, hingeDk);
     m.addBox(0.003, hy - 0.058, F - 0.0055, 0.052, hy + 0.058, F - 0.0040, HB, hingeBrass);
     m.addCyl([0.006, hy - 0.066, F - 0.009], [0.006, hy + 0.066, F - 0.009], 0.0095, 0.0095, 16, HB, hingeHi);
@@ -16868,7 +16925,7 @@ function brPt(u, y, off) {
 const CORK_MID_U = (CORK.u0 + CORK.u1) * 0.5;
 const CORK_CX = XB + (XW - XB) * CORK_MID_U + CORK_N[0] * 0.02;
 const CORK_CZ = ZB + (ZCH - ZB) * CORK_MID_U + CORK_N[2] * 0.02;
-const CORK_CAM = { x: CORK_CX + CORK_N[0] * 0.89, y: (CORK.yBot + CORK.yTop) * 0.5 - 0.03, z: CORK_CZ + CORK_N[2] * 0.89, yaw: Math.PI / 4, pitch: 0 };
+const CORK_CAM = { x: CORK_CX + CORK_N[0] * 0.91, y: (CORK.yBot + CORK.yTop) * 0.5 - 0.035, z: CORK_CZ + CORK_N[2] * 0.91, yaw: Math.PI / 4, pitch: 0 };
 let corkTap = null;
 let corkNoteZoom = null;
 let corkHandPicker = null;
@@ -16998,6 +17055,34 @@ function getCorkboardHits() {
   return { quad: Q, hands, notes, perks, stepBack: stepBackRect ? { ...stepBackRect } : null };
 }
 
+// Corkboard Phase 1: Exact 3D ray-plane intersection from screen coordinates onto the physical 3D corkboard plane
+function raycastCorkboard(p) {
+  updateProj();
+  const S0 = window.REAL_APT_SCENE;
+  if (!S0 || !S0.CORK_LAYOUT) return null;
+  const dx = (p.x - CX) / FX, dy = (CY - p.y) / FY, dz = 1.0;
+  const rdx = B.r[0] * dx + B.u[0] * dy + B.f[0] * dz;
+  const rdy = B.r[1] * dx + B.u[1] * dy + B.f[1] * dz;
+  const rdz = B.r[2] * dx + B.u[2] * dy + B.f[2] * dz;
+  const denom = rdx * CORK_N[0] + rdy * CORK_N[1] + rdz * CORK_N[2];
+  if (Math.abs(denom) < 1e-6) return null;
+  const fw = 0.044, wallLen = Math.hypot(XW - XB, ZCH - ZB), du = fw / wallLen;
+  const ua = CORK.u0 + du, ub = CORK.u1 - du, ya = CORK.yBot + fw, yb = CORK.yTop - fw;
+  const cOff = 0.014;
+  const pTL = brPt(ua, yb, cOff), pTR = brPt(ub, yb, cOff), pBL = brPt(ua, ya, cOff);
+  const t = ((pTL[0] - cam.x) * CORK_N[0] + (pTL[1] - cam.y) * CORK_N[1] + (pTL[2] - cam.z) * CORK_N[2]) / denom;
+  if (t <= NEAR) return null;
+  const hx = cam.x + rdx * t, hy = cam.y + rdy * t, hz = cam.z + rdz * t;
+  const ux = pTR[0] - pTL[0], uy = pTR[1] - pTL[1], uz = pTR[2] - pTL[2];
+  const vx = pBL[0] - pTL[0], vy = pBL[1] - pTL[1], vz = pBL[2] - pTL[2];
+  const rx = hx - pTL[0], ry = hy - pTL[1], rz = hz - pTL[2];
+  const u = (rx * ux + ry * uy + rz * uz) / (ux * ux + uy * uy + uz * uz);
+  const v = (rx * vx + ry * vy + rz * vz) / (vx * vx + vy * vy + vz * vz);
+  if (u < 0 || u > 1 || v < 0 || v > 1) return null;
+  const L0 = S0.CORK_LAYOUT;
+  return { u, v, cx: u * L0.W, cy: v * L0.H, world: [hx, hy, hz], t };
+}
+
 function handleCorkboardTap(p) {
   if (view !== "corkboard" || camAnim) return false;
   if (corkNoteZoom) {
@@ -17005,15 +17090,10 @@ function handleCorkboardTap(p) {
     try { if (typeof nd === "function") nd("cardPlace"); else sndTink(0.45); } catch (_) { sndTink(0.45); }
     return true;
   }
-  updateProj();
-  const Q = corkQuad(0.0145);
-  const S0 = window.REAL_APT_SCENE;
-  if (!Q || !S0 || !S0.CORK_LAYOUT) return false;
-  if (!pointInPoly(p.x, p.y, Q)) return false;
-  const L0 = S0.CORK_LAYOUT;
-  const u = (p.x - Q[0][0]) / Math.max(1e-4, Q[1][0] - Q[0][0]);
-  const v = (p.y - Q[0][1]) / Math.max(1e-4, Q[2][1] - Q[0][1]);
-  const cx = u * L0.W, cy = v * L0.H;
+  const hit = raycastCorkboard(p);
+  if (!hit) return false;
+  const L0 = window.REAL_APT_SCENE.CORK_LAYOUT;
+  const cx = hit.cx, cy = hit.cy;
 
   // 1. Pass 23: Tap featured Polaroid stack -> open full-screen scalable Hand Selector!
   const stk = L0.handStack || L0.hands[0];
@@ -17118,16 +17198,28 @@ function drawCorkHandPicker() {
   const cw = Math.round(196 * sc), ch = Math.round(248 * sc);
   const cx = Math.round((LW - cw) * 0.5), cy = Math.round(78 + (248 - ch) * 0.5);
 
+  // Corkboard Phase 1: subtle faint warm glow on selected/equipped Polaroid (no hard red border)
+  if (isEq) {
+    ctx.save();
+    ctx.shadowColor = "rgba(255,224,154,0.34)";
+    ctx.shadowBlur = 28; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+    ctx.fillStyle = "rgba(255,248,232,0.18)";
+    ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 5); ctx.fill();
+    ctx.shadowColor = "rgba(255,232,174,0.22)";
+    ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 5); ctx.fill();
+    ctx.restore();
+  }
   ctx.save();
-  ctx.shadowColor = isEq ? "rgba(232,186,86,0.45)" : "rgba(0,0,0,0.65)";
-  ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
+  ctx.shadowColor = "rgba(0,0,0,0.58)";
+  ctx.shadowBlur = 20; ctx.shadowOffsetY = 8;
   ctx.fillStyle = "#fffaf0";
   ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 5); ctx.fill();
   ctx.restore();
 
-  ctx.strokeStyle = isEq ? "#c63226" : "rgba(120,96,68,0.45)";
-  ctx.lineWidth = isEq ? 2.4 : 1.2;
-  ctx.strokeRect(cx + 1.2, cy + 1.2, cw - 2.4, ch - 2.4);
+  ctx.strokeStyle = isEq ? "rgba(214,188,136,0.62)" : "rgba(120,96,68,0.42)";
+  ctx.lineWidth = 1.15;
+  ctx.strokeRect(cx + 0.8, cy + 0.8, cw - 1.6, ch - 1.6);
 
   const pad = Math.round(12 * sc);
   const wx = cx + pad, wy = cy + pad;
@@ -17164,10 +17256,11 @@ function drawCorkHandPicker() {
   ctx.fillText(nameTxt, LW * 0.5, chinY + (isEq ? chinH * 0.32 : chinH * 0.50));
 
   if (isEq) {
-    const bw = 104, bh = 18, bx = LW * 0.5 - bw * 0.5, by = chinY + chinH * 0.70 - bh * 0.5;
-    ctx.fillStyle = "#be281d";
+    const bw = 106, bh = 18, bx = LW * 0.5 - bw * 0.5, by = chinY + chinH * 0.72 - bh * 0.5;
+    ctx.fillStyle = "rgba(218,182,108,0.22)";
     ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 9); ctx.fill();
-    ctx.fillStyle = "#fff8eb";
+    ctx.strokeStyle = "rgba(184,142,66,0.48)"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = "#6c4b14";
     ctx.font = 'bold 8px "Silkscreen", monospace';
     ctx.fillText("★ EQUIPPED", LW * 0.5, by + bh * 0.5 + 0.5);
   }
@@ -17200,9 +17293,9 @@ function drawCorkHandPicker() {
     const pr = { x: stripX0 + k * (pillW + 5), y: stripY, w: pillW, h: pillH };
     const isCur = hi === corkHandPicker.idx;
     const isAct = item && item.id === st.activeHandId;
-    ctx.fillStyle = isCur ? "rgba(232,188,92,0.96)" : (isAct ? "rgba(184,48,38,0.82)" : "rgba(28,24,20,0.88)");
+    ctx.fillStyle = isCur ? "rgba(232,188,92,0.96)" : (isAct ? "rgba(86,66,34,0.90)" : "rgba(28,24,20,0.88)");
     ctx.beginPath(); ctx.roundRect(pr.x, pr.y, pr.w, pr.h, 5); ctx.fill();
-    ctx.strokeStyle = isCur ? "#fff7e0" : (isAct ? "#ff9e90" : "rgba(200,180,144,0.45)");
+    ctx.strokeStyle = isCur ? "#fff7e0" : (isAct ? "#e2c27a" : "rgba(200,180,144,0.45)");
     ctx.lineWidth = isCur ? 1.5 : 1;
     ctx.stroke();
     ctx.fillStyle = isCur ? "#1c1208" : "#f4ead4";
@@ -17232,37 +17325,9 @@ function drawCorkHandPicker() {
 
 function drawSharpCorkboard(ti, lightMix) {
   if (view !== "corkboard" || camAnim) return;
-  const cv = ensureCorkboardTexture(false);
-  if (!cv) return;
-  updateProj();
-  const Q = corkQuad(0.0145);
-  if (!Q) return;
-  const m = ctx.getTransform();
-  const devScale = Math.max(0.5, Math.hypot(m.a, m.b) || 1);
-  const qw = Math.hypot(Q[1][0] - Q[0][0], Q[1][1] - Q[0][1]);
-  const k = Math.min(1, Math.max(0.25, (qw * devScale) / cv.width * 1.06));
-  const SW = Math.max(2, Math.round(cv.width * k)), SH = Math.max(2, Math.round(cv.height * k));
-  if (!corkSharpCv) corkSharpCv = document.createElement("canvas");
-  if (corkSharpCv.width !== SW || corkSharpCv.height !== SH) { corkSharpCv.width = SW; corkSharpCv.height = SH; }
-  const sg = corkSharpCv.getContext("2d");
-  sg.setTransform(1, 0, 0, 1, 0, 0);
-  sg.imageSmoothingEnabled = true; sg.imageSmoothingQuality = "high";
-  sg.clearRect(0, 0, SW, SH);
-  sg.drawImage(cv, 0, 0, SW, SH);
-  // Crisp readable lighting tint (slightly brighter minimum floor so zoomed text stays effortlessly legible even at night)
-  const day = clamp(ti.dayMix, 0, 1), dusk = clamp(ti.duskMix || 0, 0, 1), lit = clamp(lightMix, 0, 1);
-  let tr = lerp(0.84, 1.0, day), tg = lerp(0.78, 0.99, day), tb = lerp(0.70, 0.97, day);
-  tr = lerp(tr, 1.0, dusk * 0.45); tg = lerp(tg, 0.92, dusk * 0.45); tb = lerp(tb, 0.84, dusk * 0.45);
-  const dim = lerp(0.62, 1.0, lit);
-  tr *= dim; tg *= dim; tb *= dim;
-  sg.save();
-  sg.globalCompositeOperation = "multiply";
-  sg.fillStyle = "rgb(" + Math.round(tr * 255) + "," + Math.round(tg * 255) + "," + Math.round(tb * 255) + ")";
-  sg.fillRect(0, 0, SW, SH);
-  sg.restore();
-  const Sq = [[0, 0], [SW, 0], [SW, SH], [0, SH]];
-  calTri(corkSharpCv, [Sq[0], Sq[1], Sq[2]], [Q[0], Q[1], Q[2]]);
-  calTri(corkSharpCv, [Sq[0], Sq[2], Sq[3]], [Q[0], Q[2], Q[3]]);
+  // Corkboard Phase 1: True 3D WebGL2 close-up! Flat 2D screenshot overlay removed so the physical 3D corkboard,
+  // 3D mitered wood frame, 3D pushpins, and live room lighting render directly on the chamfer wall.
+  ensureCorkboardTexture(false);
 
   // Pass 23: Full-screen scalable Polaroid Hand Selector modal
   if (corkHandPicker) {
@@ -17758,7 +17823,7 @@ window.REAL_APT = {
     const st = getCorkboardLiveState();
     return { activeHandId: st.activeHandId, hands: st.hands.map((h) => ({ id: h.id, name: h.name })), rank: st.rank, title: st.title, bosses: st.bosses, checkpoint: st.checkpoint, worthText: st.worthText, goals: st.goals, tasks: st.tasks, noteZoom: corkNoteZoom ? corkNoteZoom.id : null, toast: corkToast ? corkToast.txt : null };
   },
-  getCorkboardHits,
+  getCorkboardHits, raycastCorkboard,
   selectCorkHand,
   isCamAnim: () => !!camAnim,
   getView: () => view,

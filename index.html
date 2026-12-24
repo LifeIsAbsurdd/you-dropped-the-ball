@@ -15209,13 +15209,15 @@ const PC_SUB_SCREENS = new Set([
 ]);
 let _hostLastWantGL = null;
 let _pickerBackdropKey = "";
+let _staticCloseUpKey = "";
 const aptPerfStats = {
   glBlitSkipCount: 0,
   calCacheHits: 0,
   calCacheMisses: 0,
   pickerGlowCacheHits: 0,
   pickerGlowCacheMisses: 0,
-  pickerBackdropCacheHits: 0
+  pickerBackdropCacheHits: 0,
+  staticCloseUpSkipCount: 0
 };
 function syncBackingStore(screen, tentFlag, altRoomFlag) {
   const cv = document.getElementById("c");
@@ -15227,7 +15229,7 @@ function syncBackingStore(screen, tentFlag, altRoomFlag) {
   if (wantGL !== _hostLastWantGL) {
     _hostLastWantGL = wantGL;
     if (window.REAL_APT_GL && window.REAL_APT_GL.setVisible) window.REAL_APT_GL.setVisible(wantGL);
-    if (!wantGL) _pickerBackdropKey = "";
+    if (!wantGL) { _pickerBackdropKey = ""; _staticCloseUpKey = ""; }
     if (wantGL) { if (cv.style.imageRendering !== "auto") cv.style.imageRendering = "auto"; }
     else if (cv.style.imageRendering === "auto") cv.style.imageRendering = "";
   }
@@ -15330,28 +15332,36 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   const stormy = rainMix > 0.5 || snowMix > 0.5 || overMix > 0.5;
   let glCanvas = null;
   const glLayered = !!(window.REAL_APT_GL && window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());
-  // Perf Pass 1 (Fix 4): while Hand Polaroid Picker modal is open & static, freeze the 3D corkboard backdrop
-  // on the layered WebGL canvas instead of re-rendering the full 3D WebGL scene behind the dimmed modal.
+  // Perf Pass 1 (Fix 4) + Pass 1b: while a settled Calendar / Corkboard close-up is static (incl. the Hand
+  // Polaroid Picker modal on the corkboard), freeze the 3D backdrop on the layered WebGL canvas instead of
+  // re-shading the full-screen plaster/brick wall every frame. Window views (animated weather) and the room
+  // (cat / bulb / dust) are never frozen. Any change to view, size, lighting, time-of-day, power, weather,
+  // camera, corkboard state / note zoom / picker, or calendar month invalidates the key and re-renders once.
   const cvHostForKey = ctx && ctx.canvas;
-  const pickerModalStatic = !!(
+  const staticCloseUpWebGL = !!(
     glLayered &&
-    view === "corkboard" && !camAnim && corkHandPicker &&
+    (view === "calendar" || view === "corkboard") && !camAnim &&
     !solarAnim && !doorMoving && !doorOpenFlag && doorProg <= 0.001 &&
     Math.abs(lightMix - (litFlag ? 1 : 0)) < 0.004
   );
-  const pickerKey = pickerModalStatic
-    ? [
-        cvHostForKey ? cvHostForKey.width : 0, cvHostForKey ? cvHostForKey.height : 0,
-        Math.round(lightMix * 100), Math.round(ti.dayMix * 100), Math.round((ti.duskMix || 0) * 100),
-        powerOnFlag !== false ? 1 : 0, ti.weather || "",
-        getCorkboardLiveState().sig, corkNoteZoom ? corkNoteZoom.id : "",
-        cam.x.toFixed(4), cam.y.toFixed(4), cam.z.toFixed(4), cam.yaw.toFixed(4), cam.pitch.toFixed(4)
-      ].join("|")
-    : "";
+  let staticCloseUpKey = "";
+  if (staticCloseUpWebGL) {
+    const keyParts = [
+      view,
+      cvHostForKey ? cvHostForKey.width : 0, cvHostForKey ? cvHostForKey.height : 0,
+      Math.round(lightMix * 100), Math.round(ti.dayMix * 100), Math.round((ti.duskMix || 0) * 100),
+      powerOnFlag !== false ? 1 : 0, ti.weather || "",
+      cam.x.toFixed(4), cam.y.toFixed(4), cam.z.toFixed(4), cam.yaw.toFixed(4), cam.pitch.toFixed(4)
+    ];
+    if (view === "corkboard") keyParts.push(getCorkboardLiveState().sig, corkNoteZoom ? corkNoteZoom.id : "", corkHandPicker ? 1 : 0);
+    else keyParts.push(calVer, calMonth, calYear);
+    staticCloseUpKey = keyParts.join("|");
+  }
   if (window.REAL_APT_GL) {
-    if (pickerModalStatic && pickerKey && pickerKey === _pickerBackdropKey && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
+    if (staticCloseUpWebGL && staticCloseUpKey && staticCloseUpKey === _staticCloseUpKey && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
       glCanvas = window.REAL_APT_GL.getCanvas();
-      aptPerfStats.pickerBackdropCacheHits++;
+      aptPerfStats.staticCloseUpSkipCount++;
+      if (view === "corkboard" && corkHandPicker) aptPerfStats.pickerBackdropCacheHits++;
     } else {
       glCanvas = window.REAL_APT_GL.render({
         cam,
@@ -15371,7 +15381,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       });
       // Re-check layered after first init() inside render()
       const nowLayered = !!(window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());
-      _pickerBackdropKey = (nowLayered && pickerModalStatic && glCanvas) ? pickerKey : "";
+      _staticCloseUpKey = (nowLayered && staticCloseUpWebGL && glCanvas) ? staticCloseUpKey : "";
+      _pickerBackdropKey = _staticCloseUpKey;
     }
   }
 
@@ -16503,6 +16514,7 @@ let calDirty = true;
 let calVer = 0;
 let calLastSharpKey = "";
 let calProjCv = null;
+let calProjCrop = null; // Pass 1b: tight device-pixel crop {x, y, w, h, sx, sy} of the cached calendar composite
 let calLastProjKey = "";
 let calTexUploaded = false;
 let calHits = null;
@@ -17723,13 +17735,55 @@ function drawSharpCalendar(ti, lightMix) {
   const sharpKey = calVer + "|" + SW + "x" + SH + "|" + trI + "," + tgI + "," + tbI;
   const projKey = sharpKey + "|" + pw + "x" + ph + "|" + cam.x.toFixed(4) + "," + cam.y.toFixed(4) + "," + cam.z.toFixed(4) + "," + cam.yaw.toFixed(4) + "," + cam.pitch.toFixed(4) + "|" + Math.round(lit * 100) + "," + Math.round(day * 100);
 
-  if (calProjCv && calLastProjKey === projKey && calProjCv.width === pw && calProjCv.height === ph) {
+  if (calProjCv && calProjCrop && calLastProjKey === projKey && calProjCrop.pw === pw && calProjCrop.ph === ph &&
+      calProjCv.width === calProjCrop.w && calProjCv.height === calProjCrop.h) {
     const smPrev = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(calProjCv, 0, 0, LW, LH);
+    // Pass 1b: blit only the tight calendar rectangle (device-pixel aligned) instead of the full viewport
+    ctx.drawImage(calProjCv, calProjCrop.x / calProjCrop.sx, calProjCrop.y / calProjCrop.sy, calProjCrop.w / calProjCrop.sx, calProjCrop.h / calProjCrop.sy);
     ctx.imageSmoothingEnabled = smPrev;
     aptPerfStats.calCacheHits++;
     return;
+  }
+
+  // Pass 1b: tight bounding box of both pages plus the wire-O rings (which bulge out to the left of the pages),
+  // padded by 4 logical px, snapped outward to whole device pixels and clamped to the viewport.
+  let bbX0 = Infinity, bbY0 = Infinity, bbX1 = -Infinity, bbY1 = -Infinity;
+  const bbAdd = (x, y) => { if (x < bbX0) bbX0 = x; if (y < bbY0) bbY0 = y; if (x > bbX1) bbX1 = x; if (y > bbY1) bbY1 = y; };
+  for (const Q of [upQ, loQ]) for (const pt of Q) bbAdd(pt[0], pt[1]);
+  {
+    const { u0, u1 } = CAL;
+    const holeU = (i) => u0 + (u1 - u0) * ((46 + (CAL_W - 92) * (i / 13)) / CAL_W);
+    const upY = (cy) => lerp(yTop, yMid + 0.005, cy / 600);
+    const loY = (cy) => lerp(yMid - 0.005, yBot, (cy - 600) / 600);
+    for (let ci = 0; ci < 14; ci++) {
+      const cu = holeU(ci);
+      const hT = proj(blPt(cu, upY(586), CAL.offTop + 0.0015));
+      const hB = proj(blPt(cu, loY(614), CAL.offBot + 0.0015));
+      const hTc = proj(blPt(cu, upY(586 - 6), CAL.offTop + 0.0015));
+      if (hT.d < NEAR || hB.d < NEAR) continue;
+      const holeR = Math.max(2, Math.abs(hT.y - hTc.y));
+      const cxm = (hT.x + hB.x) / 2, cym = (hT.y + hB.y) / 2;
+      const halfH = Math.abs(hB.y - hT.y) / 2 + holeR * 0.55;
+      const bulge = halfH * 0.92;
+      const wire = Math.max(2.2, holeR * 0.95);
+      const rp = wire * 1.15 + 1; // shadow stroke width + offset margin
+      bbAdd(cxm - bulge - rp, cym - halfH - rp);
+      bbAdd(cxm + Math.max(bulge, holeR) + rp, cym + halfH + rp);
+      bbAdd(hT.x - holeR - rp, hT.y - holeR - rp);
+      bbAdd(hB.x + holeR + rp, hB.y + holeR + rp);
+    }
+  }
+  const sxD = pw / LW, syD = ph / LH;
+  const PAD = 4;
+  let crX = 0, crY = 0, crW = pw, crH = ph;
+  if (isFinite(bbX0) && isFinite(bbY0) && isFinite(bbX1) && isFinite(bbY1)) {
+    crX = Math.max(0, Math.floor((bbX0 - PAD) * sxD));
+    crY = Math.max(0, Math.floor((bbY0 - PAD) * syD));
+    const crR = Math.min(pw, Math.ceil((bbX1 + PAD) * sxD));
+    const crB = Math.min(ph, Math.ceil((bbY1 + PAD) * syD));
+    crW = Math.max(1, crR - crX);
+    crH = Math.max(1, crB - crY);
   }
 
   if (!calSharpCv) calSharpCv = document.createElement("canvas");
@@ -17750,11 +17804,11 @@ function drawSharpCalendar(ti, lightMix) {
   }
 
   if (!calProjCv) calProjCv = document.createElement("canvas");
-  if (calProjCv.width !== pw || calProjCv.height !== ph) { calProjCv.width = pw; calProjCv.height = ph; }
+  if (calProjCv.width !== crW || calProjCv.height !== crH) { calProjCv.width = crW; calProjCv.height = crH; }
   const pg = calProjCv.getContext("2d");
   pg.setTransform(1, 0, 0, 1, 0, 0);
-  pg.clearRect(0, 0, pw, ph);
-  pg.setTransform(pw / LW, 0, 0, ph / LH, 0, 0);
+  pg.clearRect(0, 0, crW, crH);
+  pg.setTransform(sxD, 0, 0, syD, -crX, -crY);
   const _savedCalCtx = ctx;
   ctx = pg;
   try {
@@ -17855,10 +17909,11 @@ function drawSharpCalendar(ti, lightMix) {
     ctx = _savedCalCtx;
   }
   calLastProjKey = projKey;
+  calProjCrop = { x: crX, y: crY, w: crW, h: crH, sx: sxD, sy: syD, pw, ph };
   aptPerfStats.calCacheMisses++;
   const smPrev2 = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(calProjCv, 0, 0, LW, LH);
+  ctx.drawImage(calProjCv, crX / sxD, crY / syD, crW / sxD, crH / syD);
   ctx.imageSmoothingEnabled = smPrev2;
 }
 

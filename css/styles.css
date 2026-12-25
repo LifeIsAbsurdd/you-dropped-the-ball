@@ -1,0 +1,36 @@
+@font-face{font-family:'Press Start 2P';font-weight:400;font-style:normal;font-display:block;src:url(../assets/font_001.woff2) format('woff2')}@font-face{font-family:'Silkscreen';font-weight:400;font-style:normal;font-display:block;src:url(../assets/font_002.woff2) format('woff2')}@font-face{font-family:'Silkscreen';font-weight:700;font-style:normal;font-display:block;src:url(../assets/font_003.woff2) format('woff2')}@font-face{font-family:'Cork Patrick';font-weight:400;font-style:normal;font-display:block;src:url(../assets/font_004.woff2) format('woff2')}@font-face{font-family:'Cork Kalam';font-weight:400;font-style:normal;font-display:block;src:url(../assets/font_005.woff2) format('woff2')}@font-face{font-family:'Cork Kalam';font-weight:700;font-style:normal;font-display:block;src:url(../assets/font_006.woff2) format('woff2')}@font-face{font-family:'Cork Elite';font-weight:400;font-style:normal;font-display:block;src:url(../assets/font_007.woff2) format('woff2')}
+html,body{margin:0;height:100%;background:#07080c;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);touch-action:none}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+#gear{position:absolute;z-index:10;padding:0;margin:0;border:0;background:transparent;color:transparent;font-size:8px;opacity:0;cursor:pointer;touch-action:none}
+#tune{display:none;position:absolute;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:90%;max-height:94%;overflow:auto;background:#0e1016;border:1.5px solid #ecbe5a;box-shadow:0 0 0 1px #000,0 10px 28px rgba(0,0,0,.75);color:#e8e2d4;font:16px/1.5 Silkscreen,monospace;padding:10px 12px 8px;box-sizing:border-box;-webkit-user-select:none;user-select:none}
+#tune .top{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:-10px;z-index:5;margin:-10px -12px 0;padding:8px 12px 6px;background:#0e1016}
+#tune b.xb{min-width:40px;width:40px;padding:0;font-size:16px;border-color:#ecbe5a;color:#f6d678}
+#tune b.xb span{display:block;transform:translateY(-3.3px)}   /* v121v: the X glyph sits ~3.3 px low in Press Start 2P; lift it so it is centred in the box */
+#tune .t{display:flex;align-items:center;gap:10px;font-weight:bold;font-size:16px;margin:0;white-space:nowrap}
+#tune .t small{font-size:8px;font-weight:normal;padding:3px 9px;border-radius:99px;background:#222a36;color:#9fb0b8}
+#tune .h{color:#ecbe5a;font-weight:bold;font-size:16px;margin:8px 0 2px;padding-bottom:2px;border-bottom:1px solid rgba(236,190,90,.4)}
+#tune .r{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;min-height:36px}
+#tune .r span{flex:1;min-width:0;color:#d8dfe4;}
+#tune .f{color:#8d9da6;font-size:8px;line-height:1.45;margin:0 0 4px}
+#tune b{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:34px;box-sizing:border-box;padding:4px 10px;text-align:center;background:#1d232d;border:1.5px solid #6c7b86;color:#e8e2d4;cursor:pointer;font-weight:bold;font-size:16px;white-space:nowrap}
+#tune b:active{background:#2a3340}
+#tune .top b{min-height:32px;padding:2px 10px;font-size:16px}
+#tune b.tg{min-width:76px;min-height:28px;padding:0 6px;border-radius:99px;gap:6px;font-size:16px}
+#tune b.tg u{display:block;width:16px;height:16px;border-radius:50%;background:currentColor;opacity:.85}
+#tune b.tg.off{flex-direction:row-reverse}
+#tune b.on{background:#1f4a2c;border-color:#7fdc8c;color:#b8f5bf}
+#tune b.off{background:#4a2428;border-color:#d27a82;color:#f2b8bd}
+#tune .seg{display:flex}#tune .seg b{min-width:0;padding:6px 10px;margin-left:-1.5px;font-size:16px}
+#tune .seg b.big{background:#2a3340;border-color:#ecbe5a;color:#f6d678;position:relative;z-index:1}
+#tune .r b[data-k=vol],#tune .r b[data-k=dlv],#tune .r b[data-k=dsky]{min-width:42px;font-size:16px}
+#tune .r b[data-k=vol]{min-width:32px;width:32px;min-height:26px;height:26px;padding:0}#tune .r b[data-k=vol] span.vm{display:block;transform:translateY(-3px)}   /* v121v: the minus glyph sits ~3 px low; centre it */   /* v121v: smaller volume -/+ boxes so they no longer nearly touch the SOUND EFFECTS toggle */
+#tune i{font-style:normal;min-width:54px;text-align:center;font-weight:bold}
+#tune .two{display:flex;gap:8px;margin:4px 0}#tune .two b{flex:1;min-height:36px}
+#tune b.warn{background:#4a2a24;border-color:#ff9a82;color:#ffd0c2}
+#tune b.big{background:#2a3340;border-color:#ecbe5a;color:#f6d678}
+#tune .l{border-top:1px solid rgba(238,230,216,.18);padding-top:4px;margin-top:4px}#tune .lh{color:#c9d3da}
+#tune .dev{margin-top:16px;padding:4px 10px 10px;border:1.5px dashed rgba(120,200,255,.5);background:rgba(30,50,70,.35)}#tune .dev .h{color:#9fdcff;border-color:rgba(120,200,255,.35)}
+#tune .dev .r{justify-content:flex-start;flex-wrap:wrap;min-height:0;margin:8px 0}#tune .dev .r span{flex:0 0 auto;min-width:14px}
+#tune b,#tune .t,#tune .h{font-family:'Press Start 2P',monospace;font-weight:400}#tune .t{font-size:16px;line-height:1.3}#tune b,#tune .h,#tune .seg b,#tune .top b,#tune b.tg{font-size:8px}#tune b.xb,#tune .r b[data-k=vol],#tune .r b[data-k=dlv],#tune .r b[data-k=dsky]{font-size:16px}#tune .t small{font-family:Silkscreen,monospace;font-weight:700}#tune i.pv{font-family:'Press Start 2P',monospace;font-weight:400;font-size:8px}
+.debtw{color:rgb(255,72,72)}

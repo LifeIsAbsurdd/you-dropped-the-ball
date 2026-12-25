@@ -6982,14 +6982,35 @@ void main() {
     vec3 moonSpillCol = vec3(0.28, 0.40, 0.72) * moonAmt * moonSpillAtt;
     Lo += pbrLight(N, V, Lw, moonSpillCol, albedo, rough, metal);
   }
-  // v130cp23: Storm lightning physically spills cold blue-white light through the window into the apartment!
-  if (uLightning > 0.005 && vPos.z <= 5.65) {
+  // v130cp25: Storm lightning enters only through the window opening — a window-aperture projection cone.
+  // The solid window wall blocks the direct beam beside the opening; outside the cone only a faint bounce remains.
+  if (uLightning > 0.005 && vPos.x < 2.05 + 0.05 && vPos.z <= 5.65) {
     float boltAtt = 1.0 / (1.0 + 0.22 * winDist + 0.16 * winDist * winDist);
-    vec3 boltSpillCol = vec3(1.55, 1.85, 2.55) * uLightning * boltAtt;
-    Lo += pbrLight(N, V, Lw, boltSpillCol, albedo, rough, metal);
-    // Soft indirect cool room flash bounce so walls, ceiling, sill & furniture all react to the strike
     float roomReach = clamp(1.0 - winDist * 0.14, 0.15, 1.0);
-    Lo += albedo * vec3(0.20, 0.27, 0.44) * uLightning * roomReach;
+    // Actual window opening on the window wall x = 2.05 (WIN: y 1.02..2.38, z 2.40..4.08)
+    float winYMin = 1.02, winYMax = 2.38;
+    float winZMin = 2.40, winZMax = 4.08;
+    float winMidY = 0.5 * (winYMin + winYMax);
+    float winMidZ = 0.5 * (winZMin + winZMax);
+    vec3 boltSrc = vec3(2.05 + 2.8, winMidY + 0.55, winMidZ + clamp(uLightningSeed, -0.6, 0.6) * 2.2);
+    float coneMask = 0.0;
+    float denom = boltSrc.x - vPos.x;
+    if (denom > 0.001) {
+      float tHit = (2.05 - vPos.x) / denom;
+      if (tHit >= -0.02 && tHit <= 1.02) {
+        float yHit = mix(vPos.y, boltSrc.y, tHit);
+        float zHit = mix(vPos.z, boltSrc.z, tHit);
+        float soft = 0.10;
+        float inY = smoothstep(winYMin - soft, winYMin + soft, yHit) * smoothstep(winYMax + soft, winYMax - soft, yHit);
+        float inZ = smoothstep(winZMin - soft, winZMin + soft, zHit) * smoothstep(winZMax + soft, winZMax - soft, zHit);
+        coneMask = inY * inZ;
+      }
+    }
+    vec3 boltDir = normalize(boltSrc - vPos);
+    vec3 boltSpillCol = vec3(1.85, 2.20, 3.00) * uLightning * boltAtt * coneMask;
+    Lo += pbrLight(N, V, boltDir, boltSpillCol, albedo, rough, metal);
+    // Very subtle cool ambient bounce so blocked walls still react faintly without filling the room
+    Lo += albedo * vec3(0.05, 0.07, 0.12) * uLightning * roomReach;
   }
 
   // 4. Alive CRT Phosphor Bounce Spill (breathes & pulses in sync with retro screen pop-ups!)
@@ -13402,12 +13423,15 @@ const _STREET_CARS = [
         }
       }
       // Door seam vertical lines (3 thin dark lines)
+      // v130cp25: thinner door shut-lines; rear seam (-0.585) stops cleanly at the beltline.
       for (const zSeam of [-0.585, -0.04, 0.515]) {
         const xS = sx * 0.538;
+        const hwS = 0.005;
+        const ySeamTop = (zSeam < -0.5) ? 0.675 : 0.69;
         if (sx > 0) {
-          m.addQuad([xS, 0.31, zSeam + 0.008], [xS, 0.31, zSeam - 0.008], [xS, 0.69, zSeam - 0.008], [xS, 0.69, zSeam + 0.008], 16, PAL.black, [1, 0, 0]);
+          m.addQuad([xS, 0.31, zSeam + hwS], [xS, 0.31, zSeam - hwS], [xS, ySeamTop, zSeam - hwS], [xS, ySeamTop, zSeam + hwS], 16, PAL.black, [1, 0, 0]);
         } else {
-          m.addQuad([xS, 0.31, zSeam - 0.008], [xS, 0.31, zSeam + 0.008], [xS, 0.69, zSeam + 0.008], [xS, 0.69, zSeam - 0.008], 16, PAL.black, [-1, 0, 0]);
+          m.addQuad([xS, 0.31, zSeam - hwS], [xS, 0.31, zSeam + hwS], [xS, ySeamTop, zSeam + hwS], [xS, ySeamTop, zSeam - hwS], 16, PAL.black, [-1, 0, 0]);
         }
       }
       // 2 door handles per side
@@ -24876,11 +24900,40 @@ function buildLivingStreetMeshes() {
       const yB = -2.65 + 0.30 * S, yBelt = -2.65 + 0.715 * S, yT = -2.65 + 1.085 * S;
       const YEL = [0.93, 0.72, 0.10, 2], GLASS = [0.07, 0.10, 0.15, 2], BLK = [0.06, 0.065, 0.075, 2];
       const WHT = [0.93, 0.94, 0.95, 2], CHR = [0.72, 0.75, 0.79, 2], INNER = [0.20, 0.17, 0.13, 2];
-      md.addBox(-TH, yB, -L, 0.0, yT, 0.0, 16, YEL);
+      // v130cp25: rear door profile follows the sloped C-pillar / rear roofline.
+      // Door-local z = carZ*S - hingeZ(car). C-pillar centreline: base (-0.585, 0.715) -> top (-0.335, 1.115).
+      // Flat roof rail up to the C-pillar top, then the rear edge slopes down to the beltline at the rear shut-line,
+      // so nothing of the closed door stands above the roof (the old flat top yT poked up as a yellow fin).
+      const yRoof = -2.65 + 1.108 * S;
+      const zSlopeTop = -0.335 * S + 0.046;
+      const prof = [[0.0, yB], [-L, yB], [-L, yBelt], [zSlopeTop, yRoof], [0.0, yRoof]];
+      const xo = -TH, xi = 0.0;
+      const nP = prof.length;
+      for (let i = 1; i < nP - 1; i++) {
+        const a = prof[0], b = prof[i], c = prof[i + 1];
+        md.addQuad([xo, a[1], a[0]], [xo, b[1], b[0]], [xo, c[1], c[0]], [xo, a[1], a[0]], [0,0],[1,0],[1,1],[0,1], 16, YEL, [-1, 0, 0]);
+        md.addQuad([xi, a[1], a[0]], [xi, c[1], c[0]], [xi, b[1], b[0]], [xi, a[1], a[0]], [0,0],[1,0],[1,1],[0,1], 16, YEL, [1, 0, 0]);
+      }
+      for (let i = 0; i < nP; i++) {
+        const a = prof[i], b = prof[(i + 1) % nP];
+        const ez = b[0] - a[0], ey = b[1] - a[1];
+        const el = Math.hypot(ez, ey) || 1;
+        // outward normal in (z, y) for this CCW profile
+        const nn = [0, ez / el, -ey / el];
+        md.addQuad([xo, a[1], a[0]], [xi, a[1], a[0]], [xi, b[1], b[0]], [xo, b[1], b[0]], [0,0],[1,0],[1,1],[0,1], 16, YEL, nn);
+      }
       // inner door card (seen from the sidewalk once the door swings open)
       md.addBox(-0.004, yB + 0.03, -L + 0.02, 0.003, yBelt - 0.02, -0.02, 16, INNER);
       // dark rear-window glass, inset inside a yellow frame
-      md.addBox(-TH - 0.004, yBelt + 0.045, -L + 0.055, -TH, yT - 0.05, -0.05, 16, GLASS);
+      // dark rear-window glass clipped to the sloped rear frame (inset ~0.05)
+      {
+        const gy0 = yBelt + 0.045, gy1 = yRoof - 0.045, gzF = -0.05;
+        const inset = 0.055;
+        const slopeZ = (y) => -L + (y - yBelt) / (yRoof - yBelt) * (zSlopeTop - (-L));
+        const gzR0 = slopeZ(gy0) + inset, gzR1 = slopeZ(gy1) + inset;
+        const gx = -TH - 0.004;
+        md.addQuad([gx, gy0, gzR0], [gx, gy0, gzF], [gx, gy1, gzF], [gx, gy1, gzR1], [0,0],[1,0],[1,1],[0,1], 16, GLASS, [-1, 0, 0]);
+      }
       // NYC checker band (alternating black / white tiles) across the lower panel
       const yC0 = -2.65 + 0.50 * S, yC1 = -2.65 + 0.575 * S;
       const zA = -L + 0.012, zBw = L - 0.024, nT = 5, dz = zBw / nT;

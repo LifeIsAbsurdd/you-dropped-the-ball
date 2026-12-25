@@ -22377,46 +22377,132 @@ function buildFleetModelMesh(modelIdx) {
   return data;
 }
 
+const _FLEET_LIGHT_Y = {
+  cab: [0.46, 0.49], sedan: [0.45, 0.48], beater: [0.45, 0.48], police_car: [0.46, 0.49],
+  sport: [0.43, 0.48], muscle: [0.43, 0.47], hatchback: [0.46, 0.50], limo: [0.50, 0.52],
+  pickup: [0.51, 0.62], van: [0.54, 0.57], suv: [0.66, 0.72], camper: [0.52, 0.56],
+  ice_cream: [0.50, 0.58], food_truck: [0.50, 0.58], mail_truck: [0.56, 0.54], ambulance: [0.55, 0.66],
+  boat_truck: [0.54, 0.40], jetski_truck: [0.54, 0.40], tow_truck: [0.56, 0.54],
+  bus: [0.60, 0.64], fire_truck: [0.76, 0.70], garbage: [0.74, 0.76], mixer: [0.76, 0.62],
+};
+
 function buildFleetLightMesh(modelIdx) {
   const s = _STREET_FLEET_SPEC[modelIdx] || _STREET_FLEET_SPEC[0];
   const m = new MeshBuilder();
   const yBeam = 0.020;
-  const yCore = 0.024;
-  const headCol = [1.00, 0.94, 0.78, 2.62];
-  const headCore = [1.00, 0.96, 0.82, 2.54];
-  const tailCol = [1.00, 0.14, 0.08, 2.50];
+  const yCore = 0.025;
+  // Fleet spec front/rear are unscaled model-local extents (same space as the body mesh);
+  // the single _STREET_CAR_SCALE pass at the end scales lights and body identically.
+  const zFront = s.front;
+  const zRear = s.rear;
+  const ly = _FLEET_LIGHT_Y[s.id] || [0.50, 0.54];
+  const hy = ly[0];
+  const ty = ly[1];
+
+  // Soft additive colors (MAT 10: vExtra.w - 2.0 = peak alpha; < 2.70 stays night/low-vis only)
+  const beamHorizCol = [1.00, 0.93, 0.74, 2.38];
+  const beamVertCol  = [1.00, 0.93, 0.74, 2.36];
+  const lensHaloCol  = [1.00, 0.95, 0.80, 2.56];
+  const roadOuterCol = [1.00, 0.92, 0.73, 2.50];
+  const roadCoreCol  = [1.00, 0.95, 0.80, 2.40];
+  const tailHaloCol  = [1.00, 0.12, 0.07, 2.60];
+  const tailWashCol  = [1.00, 0.11, 0.06, 2.50];
+
+  const addTri = (p0, p1, p2, uv0, uv1, uv2, col, n) => {
+    m.pushVert(p0, n, uv0, 10, col);
+    m.pushVert(p1, n, uv1, 10, col);
+    m.pushVert(p2, n, uv2, 10, col);
+  };
+
+  // v130cp13: soft cone-shaped ground pool. A narrow apex at the bumper fans out to a
+  // rounded multi-segment arc. UVs: apex (0.5, vApex); arc point k has u = k/segs
+  // (0 and 1 on the two side rays -> edgeX fades both sides to 0) and v = vArc
+  // (1.0 -> fallY = 0 along the whole curved leading arc). No straight far edge, no corners.
+  const addGroundCone = (cx, apexZ, dir, len, halfAngle, y, col, segs, vApex, vArc) => {
+    const apex = [cx, y, apexZ];
+    const arc = [];
+    for (let k = 0; k <= segs; k++) {
+      const t = k / segs;
+      const th = -halfAngle + 2 * halfAngle * t;
+      // Slightly flatten the arc radius toward the sides so the cone stays elongated.
+      const r = len * (1.0 - 0.18 * Math.pow(Math.abs(th) / halfAngle, 2));
+      arc.push({ p: [cx + Math.sin(th) * r, y, apexZ + dir * Math.cos(th) * r], u: t });
+    }
+    for (let k = 0; k < segs; k++) {
+      addTri(apex, arc[k].p, arc[k + 1].p,
+        [0.5, vApex], [arc[k].u, vArc], [arc[k + 1].u, vArc],
+        col, [0, 1, 0]);
+    }
+  };
+
+  // ~11.5 deg downward beam pitch from lens height hy down to road surface
+  const airLen = Math.max(2.25, Math.min(s.beamLen * 0.90, (hy - 0.025) / 0.2035));
+
   for (const sx of [-1, 1]) {
     const cx = sx * s.hx;
-    const z0 = s.front + 0.02;
-    const z1 = s.front + s.beamLen;
-    const spread = sx * 0.10;
+    const zLens = zFront + 0.02;
+    const zTip = zLens + airLen;
+    const yTip = 0.025;
+    const spread = sx * 0.15;
+
+    // A1. Angled 3D volumetric headlight beam — horizontal sloped feathered ribbon (2 tris)
     m.addQuad(
-      [cx - s.nearHW, yBeam, z0],
-      [cx + s.nearHW, yBeam, z0],
-      [cx + spread + s.farHW, yBeam, z1],
-      [cx + spread - s.farHW, yBeam, z1],
+      [cx - 0.13, hy, zLens],
+      [cx + 0.13, hy, zLens],
+      [cx + spread + 0.68, yTip, zTip],
+      [cx + spread - 0.68, yTip, zTip],
       [0, 0], [1, 0], [1, 1], [0, 1],
-      10, headCol, [0, 1, 0]
+      10, beamHorizCol, [0, 1, 0]
     );
+
+    // A2. Angled 3D volumetric headlight beam — vertical side-profile feathered ribbon (2 tris)
     m.addQuad(
-      [cx - s.nearHW * 0.55, yCore, z0 + 0.02],
-      [cx + s.nearHW * 0.55, yCore, z0 + 0.02],
-      [cx + spread * 0.6 + s.farHW * 0.48, yCore, s.front + s.beamLen * 0.72],
-      [cx + spread * 0.6 - s.farHW * 0.48, yCore, s.front + s.beamLen * 0.72],
+      [cx, hy - 0.10, zLens],
+      [cx, hy + 0.10, zLens],
+      [cx + spread * 0.85, yTip + 0.62, zTip],
+      [cx + spread * 0.85, yTip, zTip],
       [0, 0], [1, 0], [1, 1], [0, 1],
-      10, headCore, [0, 1, 0]
+      10, beamVertCol, [sx, 0, 0]
     );
+
+    // A3. Warm-white headlight lens emissive halo right on the housing (2 tris)
+    const zHalo = zLens + 0.015;
+    m.addQuad(
+      [cx - 0.22, hy - 0.12, zHalo],
+      [cx + 0.22, hy - 0.12, zHalo],
+      [cx + 0.22, hy + 0.26, zHalo],
+      [cx - 0.22, hy + 0.26, zHalo],
+      [0, 0], [1, 0], [1, 1], [0, 1],
+      10, lensHaloCol, [0, 0, 1]
+    );
+
+    // B1. Soft cone-shaped asphalt headlight pool: apex just ahead of the bumper,
+    // rounded arc out to ~1.28x beamLen, half-angle ~24 deg (6 segments, 6 tris)
+    const coneLen = s.beamLen * 1.30;
+    const coneHalf = Math.atan2(s.farHW * 1.25, coneLen);
+    addGroundCone(cx + spread * 0.8, zFront + 0.30, 1, coneLen, coneHalf, yBeam, roadOuterCol, 6, 0.0, 1.0);
+
+    // B2. Inner beam-impact hotspot cone, narrower and shorter (4 segments, 4 tris)
+    const coreLen = s.beamLen * 0.92;
+    const coreHalf = Math.atan2(s.farHW * 0.62, coreLen);
+    addGroundCone(cx + spread * 0.5, zFront + 0.70, 1, coreLen, coreHalf, yCore, roadCoreCol, 4, 0.02, 0.94);
+
+    // C1. Subtle crimson emissive halo right on the rear taillight housing (2 tris)
     const tx = sx * s.tx;
-    const rz0 = s.rear - 0.02;
-    const rz1 = s.rear - s.tailLen;
+    const zTailHalo = zRear - 0.025;
     m.addQuad(
-      [tx - s.tailNear, yBeam, rz0],
-      [tx + s.tailNear, yBeam, rz0],
-      [tx + s.tailFar, yBeam, rz1],
-      [tx - s.tailFar, yBeam, rz1],
+      [tx - 0.22, ty - 0.12, zTailHalo],
+      [tx + 0.22, ty - 0.12, zTailHalo],
+      [tx + 0.22, ty + 0.26, zTailHalo],
+      [tx - 0.22, ty + 0.26, zTailHalo],
       [0, 0], [1, 0], [1, 1], [0, 1],
-      10, tailCol, [0, 1, 0]
+      10, tailHaloCol, [0, 0, -1]
     );
+
+    // C2. Soft cone-shaped rearward red wash behind the rear bumper (5 segments, 5 tris)
+    const washLen = s.tailLen * 1.25;
+    const washHalf = Math.atan2(s.tailFar * 1.15, washLen);
+    addGroundCone(tx + sx * 0.06, zRear - 0.12, -1, washLen, washHalf, yBeam, tailWashCol, 5, 0.0, 1.0);
   }
   const src = m.toFloat32();
   const STREET_Y = -2.65;

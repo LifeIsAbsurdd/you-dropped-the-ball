@@ -856,10 +856,10 @@ function render(params) {
         const bt = p.bodyType || "male_normal";
         const isHeavy = (bt === "male_heavy" || bt === "female_heavy");
         const isFem   = (bt === "female_normal" || bt === "female_heavy" || bt === "female_busty" || bt === "female_curvy_hip");
-        const shX = bt === "male_heavy" ? 0.250 : bt === "female_heavy" ? 0.220 : isFem ? 0.185 : 0.215;
-        const hpX = bt === "male_heavy" ? 0.118 : bt === "female_heavy" ? 0.116 : bt === "female_curvy_hip" ? 0.106 : 0.092;
-        const limbW = isHeavy ? 1.18 : isFem ? 0.90 : 1.0;
-        const thighW = bt === "female_curvy_hip" ? 1.14 : limbW;
+        const shX = bt === "male_heavy" ? 0.214 : bt === "female_heavy" ? 0.184 : bt === "female_busty" ? 0.154 : bt === "female_curvy_hip" ? 0.152 : isFem ? 0.156 : 0.182;
+        const hpX = bt === "male_heavy" ? 0.114 : bt === "female_heavy" ? 0.112 : bt === "female_curvy_hip" ? 0.102 : isFem ? 0.088 : 0.092;
+        const limbW = isHeavy ? 1.14 : isFem ? 0.88 : 1.0;
+        const thighW = limbW;
 
         const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
         const bob = Math.abs(Math.sin(p.walkPhase)) * 0.03 * (p.walkAmp > 0 ? 1 : 0);
@@ -886,6 +886,12 @@ function render(params) {
                         : bt === "female_curvy_hip" ? livingStreetStatic.pedTorsoFemaleCurvyHip
                         : livingStreetStatic.pedTorsoMaleNormal;
         drawPart(torsoMesh, p.x, hipY, p.z, p.yaw, bPitch, bRoll, PS, PS, PS, p.shirt);
+        const skinV = bt === "female_normal"    ? livingStreetStatic.pedSkinVFemaleNormal
+                    : bt === "female_heavy"     ? livingStreetStatic.pedSkinVFemaleHeavy
+                    : bt === "female_busty"     ? livingStreetStatic.pedSkinVFemaleBusty
+                    : bt === "female_curvy_hip" ? livingStreetStatic.pedSkinVFemaleCurvyHip
+                    : null;
+        if (skinV) drawPart(skinV, p.x, hipY, p.z, p.yaw, bPitch, bRoll, PS, PS, PS, [0.95, 0.94, 0.92]);
         if (p.scarf) {
           drawPart(livingStreetStatic.pedScarf, p.x, hipY, p.z, p.yaw, bPitch, bRoll, PS, PS, PS, p.scarf);
         }
@@ -906,16 +912,23 @@ function render(params) {
           hdZ = p.z + hOff * Math.sin(bPitch) * cy;
         }
         const hPitch = p.blownAway ? bPitch : 0;
-        drawPart(livingStreetStatic.pedHead, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, p.skin);
+        drawPart(bt === "male_heavy" ? livingStreetStatic.pedHeadHeavy : livingStreetStatic.pedHead, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, p.skin);
         const hairMesh = p.hairStyle === "bun"      ? livingStreetStatic.pedHairBun
                        : p.hairStyle === "ponytail" ? livingStreetStatic.pedHairPonytail
                        : p.hairStyle === "beanie"   ? livingStreetStatic.pedHatBeanie
                        : p.hairStyle === "cap"      ? livingStreetStatic.pedHatCap
                        : livingStreetStatic.pedHairCrop;
-        drawPart(hairMesh, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, p.hair);
+        const hairScale = bt === "male_heavy" ? 1.16 : 1.0;
+        drawPart(hairMesh, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS * hairScale, PS * (bt === "male_heavy" ? 1.04 : 1.0), PS * hairScale, p.hair);
         if (p.glasses) {
           drawPart(livingStreetStatic.pedGlasses, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, [1, 1, 1]);
         }
+        if (bt === "male_heavy") drawPart(livingStreetStatic.pedFaceEyesHeavy, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, [1, 1, 1]);
+        else drawPart(livingStreetStatic.pedFaceEyes, hdX, hdY, hdZ + (p.glasses ? 0.014 * PS : 0), p.yaw, hPitch, bRoll, PS, PS, PS, [1, 1, 1]);
+        if (bt === "male_heavy") drawPart(livingStreetStatic.pedFaceMouthHeavy, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, [1, 1, 1]);
+        else drawPart(livingStreetStatic.pedFaceMouth, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, [1, 1, 1]);
+        if (bt === "male_heavy") drawPart(livingStreetStatic.pedBrowsHeavy, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, [0.18, 0.11, 0.07]);
+        else if (!p.glasses) drawPart(livingStreetStatic.pedBrows, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, p.hair);
 
         // 3) Two-Segment Articulated Legs (Thigh -> Natural Knee Bend -> Calf + Sculpted Shoes)
         const [l1x, l1y, l1z] = rotBody(-hpX * PS, 0, 0);
@@ -928,49 +941,81 @@ function render(params) {
         drawPart(livingStreetStatic.pedLegUpper, l1x, l1y, l1z, p.yaw, l1Pitch, bRoll, PS * thighW, PS, PS * thighW, p.pants);
         const [k1x, k1y, k1z] = limbEnd(l1x, l1y, l1z, p.yaw, l1Pitch, bRoll, 0.37 * PS);
         drawPart(livingStreetStatic.pedLegLower, k1x, k1y, k1z, p.yaw, l1Pitch + k1Bend, bRoll, PS * limbW, PS, PS * limbW, p.pants);
+        const shoeMesh = bt === "male_normal" ? livingStreetStatic.shoeLoafer
+                       : bt === "male_heavy" ? livingStreetStatic.shoeSneaker
+                       : bt === "female_normal" ? livingStreetStatic.shoeFlat
+                       : bt === "female_busty" ? livingStreetStatic.shoeFemSneaker
+                       : livingStreetStatic.shoeBoot;
+        drawPart(shoeMesh, k1x, k1y, k1z, p.yaw, l1Pitch + k1Bend, bRoll, PS * limbW, PS, PS * limbW, [1, 1, 1]);
 
         drawPart(livingStreetStatic.pedLegUpper, l2x, l2y, l2z, p.yaw, l2Pitch, bRoll, PS * thighW, PS, PS * thighW, p.pants);
         const [k2x, k2y, k2z] = limbEnd(l2x, l2y, l2z, p.yaw, l2Pitch, bRoll, 0.37 * PS);
         drawPart(livingStreetStatic.pedLegLower, k2x, k2y, k2z, p.yaw, l2Pitch + k2Bend, bRoll, PS * limbW, PS, PS * limbW, p.pants);
+        drawPart(shoeMesh, k2x, k2y, k2z, p.yaw, l2Pitch + k2Bend, bRoll, PS * limbW, PS, PS * limbW, [1, 1, 1]);
 
         // 4) Two-Segment Articulated Arms (Upper Arm -> Natural Elbow Bend -> Forearm + Skin Hand)
-        const [a1x, a1y, a1z] = rotBody(-shX * PS, 0.49 * PS, 0);
-        const [a2x, a2y, a2z] = rotBody( shX * PS, 0.49 * PS, 0);
-        const rPitch = (p.blownAway ? bPitch * 0.45 : 0) + (p.armRPitch || 0) + (p.armRPitch ? 0 : armSwing);
-        const lPitch = (p.blownAway ? bPitch * 0.45 : 0) + (p.armLPitch || 0) + (p.armLPitch ? 0 : -armSwing);
-        const rRoll  = (p.armRRoll || 0) + bRoll;
-        const lRoll  = (p.armLRoll || 0) + bRoll;
-        const rElbow = p.armRElbow != null ? p.armRElbow : (p.walkAmp > 0 ? (-0.28 - 0.16 * Math.max(0, -armSwing)) : -0.18);
-        const lElbow = p.armLElbow != null ? p.armLElbow : (p.walkAmp > 0 ? (-0.28 - 0.16 * Math.max(0,  armSwing)) : -0.18);
+        const [a1x, a1y, a1z] = rotBody(-shX * PS, 0.466 * PS, 0);
+        const [a2x, a2y, a2z] = rotBody( shX * PS, 0.466 * PS, 0);
+        let rPitch = (p.blownAway ? bPitch * 0.45 : 0) + (p.armRPitch || 0) + (p.armRPitch ? 0 : armSwing);
+        let lPitch = (p.blownAway ? bPitch * 0.45 : 0) + (p.armLPitch || 0) + (p.armLPitch ? 0 : -armSwing);
+        let rRoll  = (p.armRRoll || 0) + bRoll;
+        let lRoll  = (p.armLRoll || 0) + bRoll;
+        let rElbow = p.armRElbow != null ? p.armRElbow : (p.walkAmp > 0 ? (-0.28 - 0.16 * Math.max(0, -armSwing)) : -0.18);
+        let lElbow = p.armLElbow != null ? p.armLElbow : (p.walkAmp > 0 ? (-0.28 - 0.16 * Math.max(0,  armSwing)) : -0.18);
+        const wantsCoffee = p.propL === "coffee" || p.propR === "coffee";
+        const wantsPizza = p.propL === "pizza" || p.propR === "pizza";
+        const wantsPhone = p.propR === "phone" || p.propL === "phone";
+        if (!p.blownAway) {
+          if (p.propL === "coffee") { lPitch = -0.38; lElbow = -1.48; lRoll = -0.28; }
+          if (p.propR === "coffee") { rPitch = -0.38; rElbow = -1.48; rRoll = 0.28; }
+          if (wantsPizza) {
+            rPitch = -0.55; lPitch = -0.55;
+            rElbow = -0.95; lElbow = -0.95;
+            rRoll = 0.04; lRoll = -0.04;
+          }
+          if (p.briefcase && !p.propR) { rPitch = -0.22; rElbow = -0.28; }
+          if (p.propL === "tote") { lPitch = 0.0; lElbow = -0.12; }
+          if (p.propR === "tote") { rPitch = 0.0; rElbow = -0.12; }
+          if (p.propR === "phone") { rPitch = -0.55; rElbow = -0.95; }
+          if (p.propL === "phone") { lPitch = -0.55; lElbow = -0.95; }
+        }
 
         drawPart(livingStreetStatic.pedArmUpper, a1x, a1y, a1z, p.yaw, rPitch, rRoll, PS * limbW, PS, PS * limbW, p.shirt);
         const [e1x, e1y, e1z] = limbEnd(a1x, a1y, a1z, p.yaw, rPitch, rRoll, 0.26 * PS);
         drawPart(livingStreetStatic.pedArmLower, e1x, e1y, e1z, p.yaw, rPitch + rElbow, rRoll, PS * limbW, PS, PS * limbW, p.shirt);
         const [h1x, h1y, h1z] = limbEnd(e1x, e1y, e1z, p.yaw, rPitch + rElbow, rRoll, 0.20 * PS);
-        drawPart(livingStreetStatic.pedHand, h1x, h1y, h1z, p.yaw, rPitch + rElbow, rRoll, PS, PS, PS, p.skin);
+        if (p.propR !== "coffee" && !wantsPizza && !(p.briefcase && !p.propR)) drawPart(livingStreetStatic.pedHand, h1x, h1y, h1z, p.yaw, rPitch + rElbow, rRoll, PS, PS, PS, p.skin);
+        if (wantsPizza) drawPart(livingStreetStatic.pizzaPalm, h1x, h1y, h1z, p.yaw, 0, 0, PS, PS, PS, p.skin);
 
         drawPart(livingStreetStatic.pedArmUpper, a2x, a2y, a2z, p.yaw, lPitch, lRoll, PS * limbW, PS, PS * limbW, p.shirt);
         const [e2x, e2y, e2z] = limbEnd(a2x, a2y, a2z, p.yaw, lPitch, lRoll, 0.26 * PS);
         drawPart(livingStreetStatic.pedArmLower, e2x, e2y, e2z, p.yaw, lPitch + lElbow, lRoll, PS * limbW, PS, PS * limbW, p.shirt);
         const [h2x, h2y, h2z] = limbEnd(e2x, e2y, e2z, p.yaw, lPitch + lElbow, lRoll, 0.20 * PS);
-        drawPart(livingStreetStatic.pedHand, h2x, h2y, h2z, p.yaw, lPitch + lElbow, lRoll, PS, PS, PS, p.skin);
+        if (p.propL !== "coffee" && !wantsPizza) drawPart(livingStreetStatic.pedHand, h2x, h2y, h2z, p.yaw, lPitch + lElbow, lRoll, PS, PS, PS, p.skin);
+        if (wantsPizza) drawPart(livingStreetStatic.pizzaPalm, h2x, h2y, h2z, p.yaw, 0, 0, PS, PS, PS, p.skin);
 
         // 5) Sculpted Handheld Props attached to exact hand positions
         const drawHeldProp = (kind, hx, hy, hz, col) => {
           if (!kind) return;
           if (kind === "briefcase") {
-            drawPart(livingStreetStatic.pedBrief, hx, hy - 0.04 * PS, hz, p.yaw, 0, 0, PS, PS, PS, col || [0.48, 0.26, 0.12]);
+            const bx = hx - 0.02 * PS * cy, by = hy + 0.01 * PS, bz = hz + 0.03 * PS * cy;
+            drawPart(livingStreetStatic.pedBrief, bx, by, bz, p.yaw, 0, 0, PS, PS, PS, col || [0.48, 0.26, 0.12]);
+            drawPart(livingStreetStatic.briefGrip, bx, by, bz, p.yaw, 0, 0, PS, PS, PS, p.skin);
           } else if (kind === "coffee") {
-            drawPart(livingStreetStatic.propCoffee, hx, hy + 0.01 * PS, hz, p.yaw, 0, 0, PS * 1.15, PS * 1.15, PS * 1.15, [1, 1, 1]);
+            const cxp = hx - 0.046 * PS * cy;
+            const czp = hz + 0.046 * PS * sy;
+            const cyp = hy - 0.030 * PS;
+            drawPart(livingStreetStatic.propCoffee, cxp, cyp, czp, p.yaw, 0, 0, PS * 1.05, PS * 1.05, PS * 1.05, [1, 1, 1]);
+            drawPart(livingStreetStatic.coffeeGrip, cxp, cyp, czp, p.yaw, 0, 0, PS * 1.05, PS * 1.05, PS * 1.05, p.skin);
           } else if (kind === "tote") {
-            drawPart(livingStreetStatic.propTote, hx, hy - 0.05 * PS, hz, p.yaw, 0, 0, PS, PS, PS, col || [0.84, 0.76, 0.60]);
+            drawPart(livingStreetStatic.propTote, hx, hy - 0.045 * PS, hz - 0.022 * PS * cy, p.yaw, 0, 0, PS, PS, PS, col || [0.84, 0.76, 0.60]);
           } else if (kind === "phone") {
-            drawPart(livingStreetStatic.propPhone, hx + 0.09 * PS * cy + 0.03 * PS * sy, hy + 0.02 * PS, hz - 0.09 * PS * sy + 0.03 * PS * cy, p.yaw, -0.58, 0, PS * 1.2, PS * 1.2, PS * 1.2, [1, 1, 1]);
+            drawPart(livingStreetStatic.propPhone, hx + 0.01 * PS * sy, hy + 0.01 * PS, hz + 0.045 * PS * cy, p.yaw, -0.35, 0, PS * 1.15, PS * 1.15, PS * 1.15, [1, 1, 1]);
           } else if (kind === "pizza") {
-            const mx = (h1x + h2x) * 0.5 + 0.08 * PS * sy;
-            const my = (h1y + h2y) * 0.5 + 0.03 * PS;
-            const mz = (h1z + h2z) * 0.5 + 0.08 * PS * cy;
-            drawPart(livingStreetStatic.propPizza, mx, my, mz, p.yaw, 0, 0, PS * 1.05, PS * 1.05, PS * 1.05, [1, 1, 1]);
+            const mx = (h1x + h2x) * 0.5;
+            const my = (h1y + h2y) * 0.5 + 0.052 * PS;
+            const mz = (h1z + h2z) * 0.5 + 0.01 * PS * cy;
+            drawPart(livingStreetStatic.propPizza, mx, my, mz, p.yaw, 0, 0, PS * 0.92, PS * 0.92, PS * 0.92, [1, 1, 1]);
           } else if (kind === "suitcase") {
             drawPart(livingStreetStatic.propSuitcase, hx, hy - 0.02 * PS, hz, p.yaw, 0.42, 0, PS * 1.02, PS * 1.02, PS * 1.02, col || [0.56, 0.16, 0.18]);
           }

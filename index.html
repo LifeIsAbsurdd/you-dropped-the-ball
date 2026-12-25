@@ -9068,13 +9068,12 @@ const ALBUM_SPOT = {
   tableU0: 0.07, tableU1: 0.48, tableY: 0.64, tableDepth: 0.38
 };
 const CORK = { u0: 0.14, u1: 0.86, yBot: 1.10, yTop: 2.18 };
-// v128 WIP: 5 diegetic cracked-tile standing spots (aligned to 0.36m floor tile grid)
+// v128 WIP: 4 diegetic cracked-tile standing spots (aligned to 0.36m floor tile grid)
 const STANDING_SPOTS = [
   { id: "front",      x:  0.00, y: 1.48, z: 0.36, yaw: 0,                   pitch: -5 * Math.PI / 180 },
   { id: "center",     x:  0.00, y: 1.48, z: 2.34, yaw: 0,                   pitch: -4 * Math.PI / 180 },
   { id: "album",      x: -0.54, y: 1.48, z: 4.14, yaw: -42 * Math.PI / 180, pitch: -7 * Math.PI / 180 },
   { id: "cork",       x:  0.54, y: 1.48, z: 4.14, yaw:  38 * Math.PI / 180, pitch: -5 * Math.PI / 180 },
-  { id: "windowSpot", x:  1.26, y: 1.48, z: 3.06, yaw:  74 * Math.PI / 180, pitch: -5 * Math.PI / 180 }
 ];
 
 function v3Sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
@@ -10280,7 +10279,7 @@ function buildStaticScene() {
   m.addQuad([-XW, 0, ZCH], [XW, 0, ZCH], [XB, 0, ZB], [-XB, 0, ZB],
     [0,0],[1,0],[1,1],[0,1], 1, [1,1,1,0], [0,1,0]);
 
-  // --- 1b. 5 Diegetic Cracked-Tile Standing Spots (y = 0.0024..0.0038, zero HUD rings!) ---
+  // --- 1b. 4 Diegetic Cracked-Tile Standing Spots (y = 0.0024..0.0038, zero HUD rings!) ---
   {
     const addCrackSeg = (x0, z0, x1, z1, w0, w1, y, mat, col) => {
       const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1;
@@ -10304,50 +10303,118 @@ function buildStaticScene() {
         m.pushVert([cx + Math.cos(t2) * r2, y, cz + Math.sin(t2) * r2], [0, 1, 0], [1, 1], mat, col);
       }
     };
-    const fissureDark = [0.052, 0.040, 0.028, 0];
-    const chipBevel   = [0.46, 0.39, 0.31, 0];
-    const wornStone   = [0.29, 0.24, 0.19, 0];
-    const mortarPit   = [0.15, 0.115, 0.085, 0];
-    const rayAnglesBase = [0.18, 1.24, 2.38, 3.45, 4.62, 5.58];
-    for (let si = 0; si < STANDING_SPOTS.length; si++) {
-      const sp = STANDING_SPOTS[si];
-      const angShift = si * 0.73;
-      const ox = Math.cos(angShift * 1.9) * 0.022;
-      const oz = Math.sin(angShift * 2.3) * 0.022;
-      const ix = sp.x + ox, iz = sp.z + oz;
-      // Subtle fractured-tile scuffed stone base + chipped corner depression
-      addTileChipPoly(sp.x, sp.z, 0.165, angShift, 8, 0.0020, 3, wornStone);
-      addTileChipPoly(ix, iz, 0.036, angShift + 0.5, 6, 0.0029, 3, mortarPit);
-      // 6 primary jagged fissure cracks radiating to tile edges + bevel highlights + forked branches
-      for (let ri = 0; ri < rayAnglesBase.length; ri++) {
-        let a = rayAnglesBase[ri] + angShift;
-        let px = ix, pz = iz;
-        const segs = 3;
-        const totalLen = 0.155 + 0.035 * Math.sin(si * 3.1 + ri * 2.4);
-        for (let k = 0; k < segs; k++) {
-          const step = totalLen / segs;
-          a += 0.28 * Math.sin(si * 5.7 + ri * 3.3 + k * 4.1);
-          const nx = px + Math.cos(a) * step;
-          const nz = pz + Math.sin(a) * step;
-          const w0 = (k === 0 ? 0.0115 : (k === 1 ? 0.0085 : 0.0055));
-          const w1 = (k === 0 ? 0.0085 : (k === 1 ? 0.0055 : 0.0025));
-          // Chipped stone light bevel slightly offset beside the fissure
-          addCrackSeg(px + 0.005, pz + 0.004, nx + 0.005, nz + 0.004, w0 * 1.15, w1 * 1.15, 0.0028, 3, chipBevel);
-          // Deep dark fissure crack
-          addCrackSeg(px, pz, nx, nz, w0, w1, 0.0036, 5, fissureDark);
-          // Secondary forked hairline branch on middle segment
-          if (k === 1 && ri % 2 === 0) {
-            const ba = a + (ri % 4 === 0 ? 0.68 : -0.68);
-            const bx = nx + Math.cos(ba) * 0.062;
-            const bz = nz + Math.sin(ba) * 0.062;
-            addCrackSeg(nx + 0.003, nz + 0.003, bx + 0.003, bz + 0.003, 0.0055, 0.0022, 0.0028, 3, chipBevel);
-            addCrackSeg(nx, nz, bx, bz, 0.0048, 0.0018, 0.0036, 5, fissureDark);
-          }
-          px = nx; pz = nz;
+    // YDTB-4: 4 distinct, diegetic floor fractures (front / center / album / cork).
+    // Each spot has its own hand-authored fracture: different paths, branch angles, chips and mortar wear.
+    // All geometry is baked once into the static floor VBO (mat 3 = lit, tinted by vExtra.rgb; zero per-frame cost).
+    const C_CREVICE = [0.040, 0.030, 0.021, 0]; // deep dark crack interior
+    const C_HAIR    = [0.085, 0.064, 0.044, 0]; // thinner hairline cracks
+    const C_LIP     = [0.64, 0.56, 0.43, 0];    // freshly chipped, lighter ceramic edge
+    const C_DUST    = [0.42, 0.36, 0.27, 0];    // dusty worn stone beside the break
+    const C_SPALL   = [0.25, 0.20, 0.145, 0];   // spalled / exposed tile body
+    const C_MORTAR  = [0.105, 0.080, 0.058, 0]; // crumbled grout / mortar pit
+    const C_FLAKE   = [0.36, 0.30, 0.22, 0];    // loose broken flake
+    const Y_PATCH = 0.0016, Y_CHIP = 0.0021, Y_LIP = 0.0027, Y_CRACK = 0.0035;
+    const WS = 2.3; // crack width scale for eye-level readability
+
+    const addPoly = (pts, y, col) => {
+      let cx = 0, cz = 0;
+      for (const p of pts) { cx += p[0]; cz += p[1]; }
+      cx /= pts.length; cz /= pts.length;
+      for (let i = 0; i < pts.length; i++) {
+        const p0 = pts[i], p1 = pts[(i + 1) % pts.length];
+        m.pushVert([cx, y, cz], [0, 1, 0], [0, 0], 3, col);
+        m.pushVert([p0[0], y, p0[1]], [0, 1, 0], [1, 0], 3, col);
+        m.pushVert([p1[0], y, p1[1]], [0, 1, 0], [0, 1], 3, col);
+      }
+    };
+    const addPath = (pts, hwIn, col, lip) => {
+      const hw = hwIn.map((w) => w * WS);
+      const n = pts.length;
+      const nrm = [];
+      for (let i = 0; i < n; i++) {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+        const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+        nrm.push([-dz / l, dx / l]);
+      }
+      if (lip) {
+        const off = lip.off || 0.0045, sc = lip.scale || 1.35;
+        for (let i = 0; i < n - 1; i++) {
+          const w0 = hw[i] * sc, w1 = hw[i + 1] * sc;
+          const o0x = nrm[i][0] * off * lip.side, o0z = nrm[i][1] * off * lip.side;
+          const o1x = nrm[i + 1][0] * off * lip.side, o1z = nrm[i + 1][1] * off * lip.side;
+          m.addQuad(
+            [pts[i][0] + o0x + nrm[i][0] * w0, Y_LIP, pts[i][1] + o0z + nrm[i][1] * w0],
+            [pts[i][0] + o0x - nrm[i][0] * w0, Y_LIP, pts[i][1] + o0z - nrm[i][1] * w0],
+            [pts[i + 1][0] + o1x - nrm[i + 1][0] * w1, Y_LIP, pts[i + 1][1] + o1z - nrm[i + 1][1] * w1],
+            [pts[i + 1][0] + o1x + nrm[i + 1][0] * w1, Y_LIP, pts[i + 1][1] + o1z + nrm[i + 1][1] * w1],
+            [0, 0], [1, 0], [1, 1], [0, 1], 3, lip.col || C_LIP, [0, 1, 0]
+          );
         }
       }
-      // Small center impact fracture pit
-      addTileChipPoly(ix, iz, 0.019, angShift + 1.1, 6, 0.0038, 5, fissureDark);
+      for (let i = 0; i < n - 1; i++) {
+        addCrackSeg(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], hw[i], hw[i + 1], Y_CRACK, 3, col);
+      }
+    };
+    const P = (ox, oz, pts) => pts.map((p) => [ox + p[0], oz + p[1]]);
+
+    for (const sp of STANDING_SPOTS) {
+      const X = sp.x, Z = sp.z;
+      if (sp.id === "front") {
+        // FRONT: grout-crossroads break at (0, 0.36). Four tile corners chipped away around a crumbled
+        // mortar joint; one bold diagonal fracture SW->NE kinks through the joint, a shorter crack runs
+        // south down the grout, and one branch leaves the diagonal toward the west.
+        // Pass 5: all filled chip / spall / mortar patches removed; only the crack lines remain.
+        addPath(P(X, Z, [[-0.293, -0.208], [-0.224, -0.159], [-0.185, -0.094], [-0.12, -0.07], [-0.065, -0.016],
+                         [-0.016, 0.008], [0.039, 0.055], [0.07, 0.125], [0.138, 0.151], [0.185, 0.213], [0.267, 0.252]]),
+                [0.0014, 0.0032, 0.0044, 0.0052, 0.0064, 0.0072, 0.0062, 0.0050, 0.0042, 0.0030, 0.0012],
+                C_CREVICE, { side: 1 });
+        addPath(P(X, Z, [[-0.12, -0.07], [-0.172, -0.039], [-0.2, 0.018], [-0.268, 0.052]]),
+                [0.0038, 0.0030, 0.0022, 0.0009], C_CREVICE, { side: -1, col: C_DUST });
+        addPath(P(X, Z, [[0.005, -0.031], [-0.01, -0.096], [0.013, -0.153], [-0.008, -0.216], [0.01, -0.28]]),
+                [0.0052, 0.0044, 0.0034, 0.0024, 0.0009], C_CREVICE, { side: 1, col: C_DUST });
+      } else if (sp.id === "center") {
+        // CENTER: one long, nearly straight transverse fracture splitting the tile and crossing the grout
+        // line at x = 0 into the next tile; a shallow fork rises near the east end, a loose triangular
+        // flake lies beside the west half. (Pass 2: the wide worn-grout patch along the vertical
+        // grout line was removed so the grout keeps its normal width.)
+        // Pass 5: loose triangular flake and its lip beside the west half removed.
+        addPath(P(X, Z, [[-0.260, 0.064], [-0.210, 0.040], [-0.162, 0.052], [-0.112, 0.020], [-0.064, 0.030],
+                         [-0.020, 0.004], [0.026, 0.014], [0.070, -0.012], [0.118, -0.004], [0.166, -0.032], [0.216, -0.020], [0.262, -0.046]]),
+                [0.0012, 0.0036, 0.0048, 0.0060, 0.0068, 0.0074, 0.0070, 0.0062, 0.0052, 0.0040, 0.0028, 0.0010],
+                C_CREVICE, { side: -1 });
+        addPath(P(X, Z, [[0.070, -0.012], [0.106, 0.032], [0.130, 0.082], [0.176, 0.118]]),
+                [0.0040, 0.0030, 0.0020, 0.0008], C_CREVICE, { side: 1, col: C_DUST });
+        addPath(P(X, Z, [[-0.162, 0.052], [-0.180, 0.006], [-0.212, -0.032]]),
+                [0.0032, 0.0022, 0.0008], C_HAIR, null);
+      } else if (sp.id === "album") {
+        // ALBUM: north-west tile corner where two grout lines meet; three cracks fan out from the corner
+        // into the tile at uneven angles (steep south, diagonal south-east, shallow east), with crumbled
+        // mortar along the two adjacent grout edges. (Pass 3: filled corner chip triangle removed; the
+        // three radiating cracks now start at the corner itself. Pass 4: moved onto the tile face,
+        // grout-edge mortar strips removed, convergence point thinned.)
+        // Pass 4: shifted 0.035 m south-east so the whole fracture sits on the tile face, clear of both grout lines.
+        const cx = -0.18 + 0.035, cz = 0.18 - 0.035;
+        addPath(P(X, Z, [[cx + 0.000, cz - 0.000], [cx + 0.048, cz - 0.100], [cx + 0.062, cz - 0.146], [cx + 0.040, cz - 0.192], [cx + 0.066, cz - 0.238], [cx + 0.052, cz - 0.296]]),
+                [0.0034, 0.0052, 0.0050, 0.0040, 0.0026, 0.0009], C_CREVICE, { side: -1 });
+        addPath(P(X, Z, [[cx + 0.000, cz - 0.000], [cx + 0.078, cz - 0.066], [cx + 0.116, cz - 0.102], [cx + 0.140, cz - 0.150], [cx + 0.186, cz - 0.182], [cx + 0.210, cz - 0.232], [cx + 0.256, cz - 0.262]]),
+                [0.0036, 0.0056, 0.0054, 0.0044, 0.0032, 0.0022, 0.0008], C_CREVICE, { side: 1 });
+        addPath(P(X, Z, [[cx + 0.000, cz - 0.000], [cx + 0.118, cz - 0.030], [cx + 0.164, cz - 0.046], [cx + 0.208, cz - 0.032], [cx + 0.254, cz - 0.056], [cx + 0.306, cz - 0.044]]),
+                [0.0030, 0.0044, 0.0040, 0.0028, 0.0018, 0.0007], C_CREVICE, { side: -1, col: C_DUST });
+        addPath(P(X, Z, [[cx + 0.140, cz - 0.150], [cx + 0.122, cz - 0.196], [cx + 0.136, cz - 0.236]]),
+                [0.0028, 0.0020, 0.0007], C_HAIR, null);
+      } else if (sp.id === "cork") {
+        // CORK (Pass 2): natural broken-tile fracture. A jagged zig-zag stress crack runs from the
+        // tile's east grout edge toward the south-west, forking once into a thinner branch that dies
+        // out mid-tile, with a fine hairline split. (Pass 3: the small chip beside the trunk at the grout edge was removed.)
+        addPath(P(X, Z, [[0.180, 0.094], [0.146, 0.080], [0.124, 0.046], [0.086, 0.034], [0.062, -0.004],
+                         [0.022, -0.012], [-0.004, -0.050], [-0.044, -0.058], [-0.070, -0.098], [-0.112, -0.112], [-0.140, -0.150]]),
+                [0.0056, 0.0052, 0.0048, 0.0044, 0.0040, 0.0036, 0.0030, 0.0024, 0.0018, 0.0012, 0.0006],
+                C_CREVICE, { side: 1 });
+        addPath(P(X, Z, [[0.062, -0.004], [0.050, 0.040], [0.014, 0.066], [0.006, 0.110], [-0.032, 0.136], [-0.044, 0.176]]),
+                [0.0034, 0.0028, 0.0022, 0.0016, 0.0011, 0.0005], C_CREVICE, { side: -1, col: C_DUST });
+        addPath(P(X, Z, [[-0.004, -0.050], [0.012, -0.088], [-0.002, -0.124], [0.014, -0.158]]),
+                [0.0022, 0.0016, 0.0011, 0.0005], C_HAIR, null);
+      }
     }
   }
 
@@ -12679,7 +12746,6 @@ const STANDING_SPOTS = (window.REAL_APT_SCENE && Array.isArray(window.REAL_APT_S
       { id: "center",     x:  0.00, y: 1.48, z: 2.34, yaw: 0,                   pitch: -4 * Math.PI / 180 },
       { id: "album",      x: -0.54, y: 1.48, z: 4.14, yaw: -42 * Math.PI / 180, pitch: -7 * Math.PI / 180 },
       { id: "cork",       x:  0.54, y: 1.48, z: 4.14, yaw:  38 * Math.PI / 180, pitch: -5 * Math.PI / 180 },
-      { id: "windowSpot", x:  1.26, y: 1.48, z: 3.06, yaw:  74 * Math.PI / 180, pitch: -5 * Math.PI / 180 }
     ];
 const ROOM_CAM = { x: STANDING_SPOTS[0].x, y: STANDING_SPOTS[0].y, z: STANDING_SPOTS[0].z, yaw: STANDING_SPOTS[0].yaw, pitch: STANDING_SPOTS[0].pitch };
 const ROOM_PITCH_MIN = -38 * Math.PI / 180;

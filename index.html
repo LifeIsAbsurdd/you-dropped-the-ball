@@ -6238,8 +6238,19 @@ void main() {
     return;
   }
 
-  // Material 10: Emissive Edison Bulb Glass & Soft Volumetric Sunbeams
+  // Material 10: Emissive Edison Bulb Glass, Soft Volumetric Sunbeams & Nighttime Car Headlight Beams
   if (mat == 10) {
+    if (vExtra.w > 1.5) {
+      // v130 Cherry-Pick 3: ground-projected headlight cones / taillight pools. extra.w - 2 = peak alpha.
+      float baseAlpha = vExtra.w - 2.0;
+      float nightBoost = smoothstep(0.72, 0.14, uDayMix);
+      float lowVis = max(nightBoost, max(uStormMix * 0.45, uFogMix * 0.35));
+      float edgeX = smoothstep(0.0, 0.42, vUv.x) * smoothstep(1.0, 0.58, vUv.x);
+      float fallY = smoothstep(0.0, 0.08, vUv.y) * pow(1.0 - clamp(vUv.y, 0.0, 1.0), 1.55);
+      float a = clamp(baseAlpha * lowVis * edgeX * fallY, 0.0, 0.90);
+      fragColor = vec4(vExtra.rgb * 1.35, a);
+      return;
+    }
     if (vExtra.w > 0.5) {
       float beamAlpha = vExtra.x * smoothstep(0.28, 0.68, uDayMix) * (1.0 - clamp(max(uRainMix, max(uSnowMix, max(uStormMix, max(uFogMix, uOverMix)))), 0.0, 1.0));
       vec3 beamCol = mix(vec3(1.0, 0.93, 0.78), vec3(1.0, 0.74, 0.46), uDuskMix) * 0.30;
@@ -12473,23 +12484,957 @@ const _CAB_BUILDERS = (function () {
   return { buildCabSafeMax };
 })();
 
+
+// v130 Cherry-Pick 3: remaining Safe Max fleet (Pickup, NYC Bus, Sedan, Delivery Van)
+"use strict";
+// Safe Max (~900-1,300 tri) NYC street fleet for You Dropped The Ball (v130).
+// Vertex format: 13 floats/vertex -> pos(3), norm(3), uv(2), mat(1), extra(4)
+// Local origin: centered at (0, 0, 0), wheels resting on y = 0, facing +Z.
+// Matches buildCabSafeMax() conventions in cab_models.js.
+
+(function (globalScope) {
+  function v3Sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function v3Add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+  function v3Cross(a, b) {
+    return [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0],
+    ];
+  }
+  function v3Norm(a) {
+    const l = Math.hypot(a[0], a[1], a[2]) || 1;
+    return [a[0] / l, a[1] / l, a[2] / l];
+  }
+
+  class CabMeshBuilder {
+    constructor() {
+      this.v = [];
+      this.tris = 0;
+    }
+    pushVert(p, n, uv, mat, ex) {
+      this.v.push(
+        p[0], p[1], p[2],
+        n[0], n[1], n[2],
+        uv[0], uv[1],
+        mat,
+        ex[0], ex[1], ex[2], ex[3]
+      );
+    }
+    addTri(p0, p1, p2, mat, ex, n0, n1, n2) {
+      let fn = n0;
+      if (!fn) {
+        fn = v3Norm(v3Cross(v3Sub(p1, p0), v3Sub(p2, p0)));
+      }
+      this.pushVert(p0, n0 || fn, [0, 0], mat, ex);
+      this.pushVert(p1, n1 || fn, [1, 0], mat, ex);
+      this.pushVert(p2, n2 || fn, [0.5, 1], mat, ex);
+      this.tris += 1;
+    }
+    addQuad(p0, p1, p2, p3, mat, ex, forcedNorm, n0, n1, n2, n3) {
+      const fn = forcedNorm || v3Norm(v3Cross(v3Sub(p1, p0), v3Sub(p2, p0)));
+      this.pushVert(p0, n0 || fn, [0, 0], mat, ex);
+      this.pushVert(p1, n1 || fn, [1, 0], mat, ex);
+      this.pushVert(p2, n2 || fn, [1, 1], mat, ex);
+      this.pushVert(p0, n0 || fn, [0, 0], mat, ex);
+      this.pushVert(p2, n2 || fn, [1, 1], mat, ex);
+      this.pushVert(p3, n3 || fn, [0, 1], mat, ex);
+      this.tris += 2;
+    }
+    addQuadUV(p0, p1, p2, p3, uv0, uv1, uv2, uv3, mat, ex, forcedNorm) {
+      const n = forcedNorm || v3Norm(v3Cross(v3Sub(p1, p0), v3Sub(p2, p0)));
+      this.pushVert(p0, n, uv0, mat, ex);
+      this.pushVert(p1, n, uv1, mat, ex);
+      this.pushVert(p2, n, uv2, mat, ex);
+      this.pushVert(p0, n, uv0, mat, ex);
+      this.pushVert(p2, n, uv2, mat, ex);
+      this.pushVert(p3, n, uv3, mat, ex);
+      this.tris += 2;
+    }
+    addBox(x0, y0, z0, x1, y1, z1, mat, ex) {
+      const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), dz = Math.abs(z1 - z0);
+      this.addQuadUV([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0], [dx, 0], [dx, dy], [0, dy], mat, ex, [0, 0, 1]);
+      this.addQuadUV([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0], [dx, 0], [dx, dy], [0, dy], mat, ex, [0, 0, -1]);
+      this.addQuadUV([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [0, 0], [dz, 0], [dz, dy], [0, dy], mat, ex, [1, 0, 0]);
+      this.addQuadUV([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [0, 0], [dz, 0], [dz, dy], [0, dy], mat, ex, [-1, 0, 0]);
+      this.addQuadUV([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 0], [dx, 0], [dx, dz], [0, dz], mat, ex, [0, 1, 0]);
+      this.addQuadUV([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, 0], [dx, 0], [dx, dz], [0, dz], mat, ex, [0, -1, 0]);
+    }
+    // Tapered frustum / prism between bottom rect (x0b..x1b, z0b..z1b at y0) and top rect (x0t..x1t, z0t..z1t at y1)
+    addFrustum(x0b, x1b, z0b, z1b, y0, x0t, x1t, z0t, z1t, y1, mat, ex, omitBot, omitTop) {
+      const b00 = [x0b, y0, z0b], b10 = [x1b, y0, z0b], b11 = [x1b, y0, z1b], b01 = [x0b, y0, z1b];
+      const t00 = [x0t, y1, z0t], t10 = [x1t, y1, z0t], t11 = [x1t, y1, z1t], t01 = [x0t, y1, z1t];
+      this.addQuad(b01, b11, t11, t01, mat, ex); // +Z front
+      this.addQuad(b10, b00, t00, t10, mat, ex); // -Z rear
+      this.addQuad(b11, b10, t10, t11, mat, ex); // +X right
+      this.addQuad(b00, b01, t01, t00, mat, ex); // -X left
+      if (!omitTop) this.addQuad(t01, t11, t10, t00, mat, ex, [0, 1, 0]);
+      if (!omitBot) this.addQuad(b00, b10, b11, b01, mat, ex, [0, -1, 0]);
+    }
+    // Oriented beam / strut between pA and pB with rectangular cross-section (w, h)
+    addStrut(pA, pB, w, h, mat, ex) {
+      const d = v3Sub(pB, pA);
+      const fwd = v3Norm(d);
+      const upRef = Math.abs(fwd[1]) > 0.92 ? [1, 0, 0] : [0, 1, 0];
+      const right = v3Norm(v3Cross(fwd, upRef));
+      const up = v3Norm(v3Cross(right, fwd));
+      const hw = w * 0.5, hh = h * 0.5;
+      const mk = (base, sx, sy) => [
+        base[0] + right[0] * sx * hw + up[0] * sy * hh,
+        base[1] + right[1] * sx * hw + up[1] * sy * hh,
+        base[2] + right[2] * sx * hw + up[2] * sy * hh,
+      ];
+      const a0 = mk(pA, -1, -1), a1 = mk(pA, 1, -1), a2 = mk(pA, 1, 1), a3 = mk(pA, -1, 1);
+      const b0 = mk(pB, -1, -1), b1 = mk(pB, 1, -1), b2 = mk(pB, 1, 1), b3 = mk(pB, -1, 1);
+      this.addQuad(a0, a1, b1, b0, mat, ex);
+      this.addQuad(a1, a2, b2, b1, mat, ex);
+      this.addQuad(a2, a3, b3, b2, mat, ex);
+      this.addQuad(a3, a0, b0, b3, mat, ex);
+      this.addQuad(b0, b1, b2, b3, mat, ex);
+      this.addQuad(a3, a2, a1, a0, mat, ex);
+    }
+    // Cylinder along X axis (cx, cy, cz), radius r, half-width hw
+    addCylinderX(cx, cy, cz, r, hw, segs, mat, ex, smooth, capNegX, capPosX) {
+      const x0 = cx - hw, x1 = cx + hw;
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        const c0 = Math.cos(a0), s0 = Math.sin(a0);
+        const c1 = Math.cos(a1), s1 = Math.sin(a1);
+        const p00 = [x0, cy + s0 * r, cz + c0 * r];
+        const p10 = [x1, cy + s0 * r, cz + c0 * r];
+        const p11 = [x1, cy + s1 * r, cz + c1 * r];
+        const p01 = [x0, cy + s1 * r, cz + c1 * r];
+        if (smooth) {
+          const n0 = [0, s0, c0], n1 = [0, s1, c1];
+          this.addQuad(p00, p10, p11, p01, mat, ex, null, n0, n0, n1, n1);
+        } else {
+          this.addQuad(p00, p10, p11, p01, mat, ex);
+        }
+        if (capPosX) {
+          this.addTri([x1, cy, cz], p10, p11, mat, ex, [1, 0, 0], [1, 0, 0], [1, 0, 0]);
+        }
+        if (capNegX) {
+          this.addTri([x0, cy, cz], p01, p00, mat, ex, [-1, 0, 0], [-1, 0, 0], [-1, 0, 0]);
+        }
+      }
+    }
+    // Cylinder along arbitrary axis (for steering column, antenna, exhaust tips, headrest posts, lug nuts)
+    addCylinderAxis(pA, pB, rA, rB, segs, mat, ex, smooth, capA, capB) {
+      const d = v3Sub(pB, pA);
+      const axis = v3Norm(d);
+      const upRef = Math.abs(axis[1]) > 0.92 ? [1, 0, 0] : [0, 1, 0];
+      const u = v3Norm(v3Cross(axis, upRef));
+      const v = v3Norm(v3Cross(axis, u));
+      const pt = (base, r, a) => {
+        const c = Math.cos(a), s = Math.sin(a);
+        return [
+          base[0] + (u[0] * c + v[0] * s) * r,
+          base[1] + (u[1] * c + v[1] * s) * r,
+          base[2] + (u[2] * c + v[2] * s) * r,
+        ];
+      };
+      const nrm = (a) => {
+        const c = Math.cos(a), s = Math.sin(a);
+        return v3Norm([u[0] * c + v[0] * s, u[1] * c + v[1] * s, u[2] * c + v[2] * s]);
+      };
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        const q0 = pt(pA, rA, a0), q1 = pt(pA, rA, a1);
+        const q2 = pt(pB, rB, a1), q3 = pt(pB, rB, a0);
+        if (smooth) {
+          const n0 = nrm(a0), n1 = nrm(a1);
+          this.addQuad(q0, q1, q2, q3, mat, ex, null, n0, n1, n1, n0);
+        } else {
+          this.addQuad(q0, q1, q2, q3, mat, ex);
+        }
+        if (capA && rA > 0) {
+          const negAx = [-axis[0], -axis[1], -axis[2]];
+          this.addTri(pA, q1, q0, mat, ex, negAx, negAx, negAx);
+        }
+        if (capB && rB > 0) {
+          this.addTri(pB, q3, q2, mat, ex, axis, axis, axis);
+        }
+      }
+    }
+    // Torus in a plane perpendicular to axis (great for steering wheel rim!)
+    addTorus(center, axisIn, majorR, minorR, majSegs, minSegs, mat, ex) {
+      const axis = v3Norm(axisIn);
+      const upRef = Math.abs(axis[1]) > 0.92 ? [1, 0, 0] : [0, 1, 0];
+      const u = v3Norm(v3Cross(axis, upRef));
+      const v = v3Norm(v3Cross(axis, u));
+      const sample = (i, j) => {
+        const phi = (i / majSegs) * Math.PI * 2;
+        const th = (j / minSegs) * Math.PI * 2;
+        const cp = Math.cos(phi), sp = Math.sin(phi);
+        const ct = Math.cos(th), st = Math.sin(th);
+        const radDir = [u[0] * cp + v[0] * sp, u[1] * cp + v[1] * sp, u[2] * cp + v[2] * sp];
+        const n = v3Norm([
+          radDir[0] * ct + axis[0] * st,
+          radDir[1] * ct + axis[1] * st,
+          radDir[2] * ct + axis[2] * st,
+        ]);
+        const p = [
+          center[0] + radDir[0] * (majorR + minorR * ct) + axis[0] * (minorR * st),
+          center[1] + radDir[1] * (majorR + minorR * ct) + axis[1] * (minorR * st),
+          center[2] + radDir[2] * (majorR + minorR * ct) + axis[2] * (minorR * st),
+        ];
+        return { p, n };
+      };
+      for (let i = 0; i < majSegs; i++) {
+        for (let j = 0; j < minSegs; j++) {
+          const s00 = sample(i, j);
+          const s10 = sample(i + 1, j);
+          const s11 = sample(i + 1, j + 1);
+          const s01 = sample(i, j + 1);
+          this.addQuad(s00.p, s10.p, s11.p, s01.p, mat, ex, null, s00.n, s10.n, s11.n, s01.n);
+        }
+      }
+    }
+    // Smooth lofted grid: grid[i][j] = [x,y,z], computes smooth vertex normals across grid
+    addSmoothGrid(grid, mat, ex, closedJ, flipNorm) {
+      const ni = grid.length;
+      const nj = grid[0].length;
+      const norms = Array.from({ length: ni }, () => Array.from({ length: nj }, () => [0, 0, 0]));
+      const jMax = closedJ ? nj : nj - 1;
+      for (let i = 0; i < ni - 1; i++) {
+        for (let j = 0; j < jMax; j++) {
+          const j1 = (j + 1) % nj;
+          const p00 = grid[i][j], p10 = grid[i + 1][j], p11 = grid[i + 1][j1], p01 = grid[i][j1];
+          let fn = v3Cross(v3Sub(p10, p00), v3Sub(p11, p00));
+          if (flipNorm) fn = [-fn[0], -fn[1], -fn[2]];
+          for (const [ii, jj] of [[i, j], [i + 1, j], [i + 1, j1], [i, j1]]) {
+            norms[ii][jj][0] += fn[0];
+            norms[ii][jj][1] += fn[1];
+            norms[ii][jj][2] += fn[2];
+          }
+        }
+      }
+      for (let i = 0; i < ni; i++) {
+        for (let j = 0; j < nj; j++) {
+          norms[i][j] = v3Norm(norms[i][j]);
+        }
+      }
+      for (let i = 0; i < ni - 1; i++) {
+        for (let j = 0; j < jMax; j++) {
+          const j1 = (j + 1) % nj;
+          const p00 = grid[i][j], p10 = grid[i + 1][j], p11 = grid[i + 1][j1], p01 = grid[i][j1];
+          const n00 = norms[i][j], n10 = norms[i + 1][j], n11 = norms[i + 1][j1], n01 = norms[i][j1];
+          if (flipNorm) {
+            this.addQuad(p00, p01, p11, p10, mat, ex, null, n00, n01, n11, n10);
+          } else {
+            this.addQuad(p00, p10, p11, p01, mat, ex, null, n00, n10, n11, n01);
+          }
+        }
+      }
+    }
+    // Extrude a 2D closed polygon in (z, y) along X from x0 to x1 (profile wound CCW in Z-Y plane -> +X cap normal)
+    addExtrudedZY(pts, x0, x1, mat, ex, capLeft, capRight) {
+      const n = pts.length;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        // side quad
+        this.addQuad(
+          [x0, a[1], a[0]], [x1, a[1], a[0]], [x1, b[1], b[0]], [x0, b[1], b[0]],
+          mat, ex
+        );
+      }
+      // Compute centroid for clean star-convex cap triangulation
+      let cz = 0, cy = 0;
+      for (const p of pts) { cz += p[0]; cy += p[1]; }
+      cz /= n; cy /= n;
+      if (capRight) {
+        for (let i = 0; i < n; i++) {
+          const a = pts[i], b = pts[(i + 1) % n];
+          this.addTri([x1, cy, cz], [x1, a[1], a[0]], [x1, b[1], b[0]], mat, ex, [1, 0, 0], [1, 0, 0], [1, 0, 0]);
+        }
+      }
+      if (capLeft) {
+        for (let i = 0; i < n; i++) {
+          const a = pts[i], b = pts[(i + 1) % n];
+          this.addTri([x0, cy, cz], [x0, b[1], b[0]], [x0, a[1], a[0]], mat, ex, [-1, 0, 0], [-1, 0, 0], [-1, 0, 0]);
+        }
+      }
+    }
+    toResult() {
+      return { data: new Float32Array(this.v), tris: this.tris };
+    }
+  }
+
+  // Shared NYC Yellow Cab palette (MAT 16 style=2 painted/matte, MAT 17 w=7 warm glow, w=8 red glow)
+  const PAL = {
+    yellow:     [0.93, 0.72, 0.10, 2],
+    yellowDeep: [0.82, 0.61, 0.08, 2],
+    yellowTrim: [0.96, 0.77, 0.16, 2],
+    glass:      [0.10, 0.15, 0.22, 2],
+    glassDark:  [0.06, 0.09, 0.14, 2],
+    tire:       [0.07, 0.075, 0.085, 2],
+    rubber:     [0.11, 0.115, 0.125, 2],
+    wheelWell:  [0.04, 0.045, 0.055, 2],
+    bumper:     [0.19, 0.20, 0.22, 2],
+    chrome:     [0.82, 0.85, 0.89, 2],
+    alloy:      [0.72, 0.75, 0.79, 2],
+    rotor:      [0.48, 0.50, 0.54, 2],
+    caliper:    [0.78, 0.12, 0.10, 2],
+    grilleDark: [0.05, 0.055, 0.065, 2],
+    black:      [0.06, 0.065, 0.075, 2],
+    white:      [0.93, 0.94, 0.95, 2],
+    plate:      [0.94, 0.82, 0.34, 2], // classic NY gold plate
+    amber:      [0.98, 0.54, 0.06, 2],
+    headlight:  [1.00, 0.92, 0.72, 7], // MAT 17 warm glow
+    taillight:  [1.00, 0.16, 0.12, 8], // MAT 17 red glow
+    taxiGlow:   [1.00, 0.90, 0.45, 7], // MAT 17 warm glow
+    seatTan:    [0.24, 0.22, 0.20, 2],
+    seatDark:   [0.15, 0.15, 0.16, 2],
+    dashDark:   [0.12, 0.125, 0.14, 2],
+    carpet:     [0.09, 0.09, 0.10, 2],
+    mirrorFace: [0.76, 0.82, 0.88, 2],
+  };
+
+
+  // =========================================================================
+  // Shared Safe Max helpers (same conventions as buildCabSafeMax)
+  // =========================================================================
+  const FLEET = {
+    forest:     [0.10, 0.30, 0.28, 2],
+    forestTrim: [0.16, 0.40, 0.36, 2],
+    forestDeep: [0.07, 0.22, 0.21, 2],
+    burgundy:   [0.40, 0.08, 0.13, 2],
+    burgTrim:   [0.52, 0.12, 0.18, 2],
+    navy:       [0.10, 0.16, 0.34, 2],
+    mtaBlue:    [0.10, 0.28, 0.62, 2],
+    mtaBlueDk:  [0.07, 0.18, 0.42, 2],
+    busWhite:   [0.90, 0.91, 0.93, 2],
+    vanWhite:   [0.88, 0.89, 0.90, 2],
+    vanStripe:  [0.16, 0.34, 0.58, 2],
+    bedFloor:   [0.18, 0.18, 0.19, 2],
+    bedInner:   [0.09, 0.24, 0.23, 2],
+    rollup:     [0.70, 0.73, 0.76, 2],
+    rollupDk:   [0.42, 0.45, 0.48, 2],
+    destAmber:  [0.98, 0.62, 0.10, 2],
+    destGlow:   [1.00, 0.72, 0.22, 7],
+  };
+
+  function wheelCenterY(r, segs) {
+    // lowest polygon vertex rests on y = 0
+    let minS = 0;
+    for (let i = 0; i < segs; i++) minS = Math.min(minS, Math.sin((i / segs) * Math.PI * 2));
+    return -minS * r;
+  }
+
+  function addWheelSM(m, cx, cy, cz, rTire, hw, sideSign, segs) {
+    const rRim = rTire * 0.62;
+    const rHub = rTire * 0.24;
+    const xOut = cx + sideSign * hw;
+    const xRimDish = cx + sideSign * (hw - 0.032);
+    const xHubOut = cx + sideSign * (hw - 0.012);
+    m.addCylinderX(cx, cy, cz, rTire, hw, segs, 16, PAL.tire, true, sideSign > 0, sideSign < 0);
+    const nOut = [sideSign, 0, 0];
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const o0 = [xOut, cy + s0 * rTire, cz + c0 * rTire];
+      const o1 = [xOut, cy + s1 * rTire, cz + c1 * rTire];
+      const r0 = [xOut, cy + s0 * rRim, cz + c0 * rRim];
+      const r1 = [xOut, cy + s1 * rRim, cz + c1 * rRim];
+      const d0 = [xRimDish, cy + s0 * rRim * 0.94, cz + c0 * rRim * 0.94];
+      const d1 = [xRimDish, cy + s1 * rRim * 0.94, cz + c1 * rRim * 0.94];
+      const h0 = [xHubOut, cy + s0 * rHub, cz + c0 * rHub];
+      const h1 = [xHubOut, cy + s1 * rHub, cz + c1 * rHub];
+      if (sideSign > 0) {
+        m.addQuad(o0, o1, r1, r0, 16, PAL.tire, nOut);
+        m.addQuad(r0, r1, d1, d0, 16, PAL.alloy);
+        m.addTri([xRimDish, cy, cz], d0, d1, 16, PAL.alloy, nOut, nOut, nOut);
+        m.addTri([xHubOut, cy, cz], h0, h1, 16, PAL.chrome, nOut, nOut, nOut);
+      } else {
+        m.addQuad(o1, o0, r0, r1, 16, PAL.tire, nOut);
+        m.addQuad(r1, r0, d0, d1, 16, PAL.alloy);
+        m.addTri([xRimDish, cy, cz], d1, d0, 16, PAL.alloy, nOut, nOut, nOut);
+        m.addTri([xHubOut, cy, cz], h1, h0, 16, PAL.chrome, nOut, nOut, nOut);
+      }
+    }
+  }
+
+  function addArchSM(m, sx, cz, cy, rArch, xInner, xOuter, trim, segs) {
+    const thick = 0.052;
+    const nSide = [sx, 0, 0];
+    for (let i = 0; i < segs; i++) {
+      const a0 = Math.PI - (i / segs) * Math.PI;
+      const a1 = Math.PI - ((i + 1) / segs) * Math.PI;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const p0i = [xInner, cy + s0 * rArch, cz + c0 * rArch];
+      const p1i = [xInner, cy + s1 * rArch, cz + c1 * rArch];
+      const p0o = [xOuter, cy + s0 * (rArch + thick), cz + c0 * (rArch + thick)];
+      const p1o = [xOuter, cy + s1 * (rArch + thick), cz + c1 * (rArch + thick)];
+      const p0b = [xOuter, cy + s0 * rArch, cz + c0 * rArch];
+      const p1b = [xOuter, cy + s1 * rArch, cz + c1 * rArch];
+      if (sx > 0) {
+        m.addQuad(p0b, p1b, p1o, p0o, 16, trim, nSide);
+        m.addQuad(p0i, p1i, p1b, p0b, 16, PAL.wheelWell);
+      } else {
+        m.addQuad(p1b, p0b, p0o, p1o, 16, trim, nSide);
+        m.addQuad(p1i, p0i, p0b, p1b, 16, PAL.wheelWell);
+      }
+    }
+  }
+
+  function sideStrip(m, sx, x, y0, y1, z0, z1, col) {
+    if (sx > 0) m.addQuad([x, y0, z1], [x, y0, z0], [x, y1, z0], [x, y1, z1], 16, col, [1, 0, 0]);
+    else m.addQuad([x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0], 16, col, [-1, 0, 0]);
+  }
+
+  function addFourWheels(m, x, r, hw, wzs, segs) {
+    const cy = wheelCenterY(r, segs);
+    for (const sx of [-1, 1]) {
+      for (const wz of wzs) addWheelSM(m, sx * x, cy, wz, r, hw, sx, segs);
+    }
+    return cy;
+  }
+
+  // =========================================================================
+  // 1. PICKUP TRUCK — forest blue, open cargo bed
+  // =========================================================================
+  function buildPickupSafeMax() {
+    const m = new CabMeshBuilder();
+    const P = FLEET.forest, T = FLEET.forestTrim;
+    const segs = 12;
+    const rWheel = 0.245;
+    const wzF = 0.82, wzR = -0.78;
+    const cy = wheelCenterY(rWheel, segs);
+
+    // Undercarriage + frame rails
+    m.addBox(-0.40, 0.12, -1.22, 0.40, 0.30, 1.18, 16, PAL.rubber);
+    m.addBox(-0.46, 0.26, -1.26, 0.46, 0.36, 1.22, 16, PAL.black);
+
+    // Lower painted body: front clip through cab
+    m.addFrustum(-0.52, 0.52, -0.26, 1.16, 0.32, -0.55, 0.55, -0.26, 1.16, 0.58, 16, P, false, true);
+    // Cab lower sides continue a touch rearward under the cab
+    m.addBox(-0.545, 0.34, -0.28, 0.545, 0.62, 0.42, 16, P);
+
+    // Sculpted hood, cowl high, nose lower
+    const hood = {
+      b: [[-0.55, 0.58, 0.40], [0.55, 0.58, 0.40], [0.55, 0.58, 1.16], [-0.55, 0.58, 1.16]],
+      t: [[-0.51, 0.78, 0.40], [0.51, 0.78, 0.40], [0.48, 0.66, 1.16], [-0.48, 0.66, 1.16]],
+    };
+    m.addQuad(hood.t[3], hood.t[2], hood.t[1], hood.t[0], 16, P); // hood top
+    m.addQuad(hood.b[3], hood.b[2], hood.t[2], hood.t[3], 16, P); // nose
+    m.addQuad(hood.b[2], hood.b[1], hood.t[1], hood.t[2], 16, P);
+    m.addQuad(hood.b[0], hood.b[3], hood.t[3], hood.t[0], 16, P);
+    // Hood center crease
+    m.addQuad([-0.018, 0.785, 0.42], [0.018, 0.785, 0.42], [0.016, 0.668, 1.12], [-0.016, 0.668, 1.12], 16, T, [0, 1, 0]);
+
+    // Cab greenhouse: slightly raked windshield, upright rear glass
+    m.addFrustum(-0.48, 0.48, -0.22, 0.40, 0.62, -0.42, 0.42, -0.16, 0.22, 1.16, 16, PAL.glass, true, true);
+    // Roof cap
+    m.addFrustum(-0.43, 0.43, -0.18, 0.24, 1.15, -0.38, 0.38, -0.14, 0.18, 1.22, 16, P, false, false);
+    // Painted pillars
+    for (const sx of [-1, 1]) {
+      m.addStrut([sx * 0.485, 0.63, 0.395], [sx * 0.425, 1.15, 0.215], 0.050, 0.046, 16, P); // A
+      m.addStrut([sx * 0.485, 0.63, -0.21], [sx * 0.425, 1.15, -0.155], 0.055, 0.046, 16, P); // C/rear
+      // Cab side window divider isn't needed (single cab)
+    }
+    // Rear cab panel painted below rear glass already glass; add painted roof rear lip
+    m.addBox(-0.42, 1.10, -0.24, 0.42, 1.20, -0.16, 16, P);
+
+    // Cab roof marker lights (3 amber)
+    for (const mx of [-0.22, 0.0, 0.22]) {
+      m.addBox(mx - 0.045, 1.215, 0.10, mx + 0.045, 1.275, 0.20, 16, PAL.amber);
+      m.addBox(mx - 0.032, 1.225, 0.195, mx + 0.032, 1.265, 0.212, 17, FLEET.destGlow);
+    }
+
+    // ---- Open cargo bed ----
+    const bedZ0 = -1.28, bedZ1 = -0.30;
+    const wallTop = 0.86, floorY = 0.46;
+    // Outer side walls
+    m.addBox(0.48, 0.34, bedZ0, 0.575, wallTop, bedZ1, 16, P);
+    m.addBox(-0.575, 0.34, bedZ0, -0.48, wallTop, bedZ1, 16, P);
+    // Inner side liners (visible inside the bed)
+    m.addBox(0.445, floorY, bedZ0 + 0.06, 0.485, wallTop - 0.03, bedZ1 - 0.02, 16, FLEET.bedInner);
+    m.addBox(-0.485, floorY, bedZ0 + 0.06, -0.445, wallTop - 0.03, bedZ1 - 0.02, 16, FLEET.bedInner);
+    // Bed floor
+    m.addBox(-0.45, floorY - 0.03, bedZ0 + 0.05, 0.45, floorY, bedZ1 - 0.02, 16, FLEET.bedFloor);
+    // Front bulkhead behind cab
+    m.addBox(-0.50, 0.36, bedZ1 - 0.02, 0.50, wallTop, bedZ1 + 0.06, 16, P);
+    m.addBox(-0.445, floorY, bedZ1 - 0.04, 0.445, wallTop - 0.03, bedZ1 - 0.005, 16, FLEET.bedInner);
+    // Rear window of cab facing bed (small)
+    m.addBox(-0.30, 0.78, -0.235, 0.30, 1.06, -0.215, 16, PAL.glassDark);
+
+    // Tailgate (closed) with inner face
+    m.addBox(-0.56, 0.36, bedZ0 - 0.02, 0.56, wallTop - 0.02, bedZ0 + 0.055, 16, P);
+    m.addBox(-0.46, floorY, bedZ0 + 0.055, 0.46, wallTop - 0.06, bedZ0 + 0.075, 16, FLEET.bedInner);
+    // Tailgate handle + latch
+    m.addBox(-0.08, 0.70, bedZ0 - 0.045, 0.08, 0.745, bedZ0 - 0.018, 16, PAL.chrome);
+    // Tailgate top rail
+    m.addBox(-0.57, wallTop - 0.03, bedZ0 - 0.03, 0.57, wallTop + 0.015, bedZ0 + 0.07, 16, T);
+    // Side bed top rails
+    m.addBox(0.475, wallTop - 0.015, bedZ0, 0.585, wallTop + 0.02, bedZ1, 16, T);
+    m.addBox(-0.585, wallTop - 0.015, bedZ0, -0.475, wallTop + 0.02, bedZ1, 16, T);
+
+    // Wheel well humps inside bed
+    for (const sx of [-1, 1]) {
+      const x0 = sx > 0 ? 0.30 : -0.445, x1 = sx > 0 ? 0.445 : -0.30;
+      m.addBox(x0, floorY, wzR - 0.22, x1, floorY + 0.16, wzR + 0.22, 16, FLEET.bedInner);
+    }
+
+    // Wheel arches
+    for (const sx of [-1, 1]) {
+      for (const wz of [wzF, wzR]) {
+        m.addBox(sx > 0 ? 0.28 : -0.40, 0.16, wz - 0.28, sx > 0 ? 0.40 : -0.28, 0.50, wz + 0.28, 16, PAL.wheelWell);
+        addArchSM(m, sx, wz, cy, rWheel + 0.02, sx * 0.545, sx * 0.595, T, 6);
+      }
+    }
+
+    // Chrome front bumper + lower valance (CP3: darker metallic silver-chrome, not bright white)
+    const pickupChrome = [0.46, 0.49, 0.53, 2];
+    m.addBox(-0.57, 0.20, 1.16, 0.57, 0.36, 1.30, 16, pickupChrome);
+    m.addBox(-0.50, 0.16, 1.18, 0.50, 0.22, 1.28, 16, PAL.rubber);
+    // Rear bumper
+    m.addBox(-0.56, 0.18, -1.40, 0.56, 0.32, -1.28, 16, pickupChrome);
+    // Chrome grille, recessed, with vertical bars
+    m.addBox(-0.28, 0.40, 1.155, 0.28, 0.62, 1.195, 16, PAL.grilleDark);
+    for (const gx of [-0.20, -0.10, 0.0, 0.10, 0.20]) {
+      m.addBox(gx - 0.012, 0.415, 1.190, gx + 0.012, 0.605, 1.212, 16, PAL.chrome);
+    }
+    m.addBox(-0.30, 0.615, 1.15, 0.30, 0.645, 1.205, 16, PAL.chrome);
+    // Plate
+    m.addBox(-0.11, 0.225, 1.295, 0.11, 0.315, 1.312, 16, PAL.plate);
+    m.addBox(-0.11, 0.40, -1.305, 0.11, 0.50, -1.285, 16, PAL.plate);
+
+    // Headlights, amber corners, taillights
+    for (const sx of [-1, 1]) {
+      const hx0 = Math.min(sx * 0.32, sx * 0.50), hx1 = Math.max(sx * 0.32, sx * 0.50);
+      m.addBox(hx0, 0.42, 1.15, hx1, 0.60, 1.205, 17, PAL.headlight);
+      m.addBox(hx0, 0.40, 1.145, hx1, 0.415, 1.21, 16, PAL.chrome);
+      const tx0 = Math.min(sx * 0.46, sx * 0.565), tx1 = Math.max(sx * 0.46, sx * 0.565);
+      m.addBox(tx0, 0.50, bedZ0 - 0.03, tx1, 0.78, bedZ0 + 0.01, 17, PAL.taillight);
+    }
+
+    // Side mirrors + door handles + door seam
+    for (const sx of [-1, 1]) {
+      m.addBox(sx > 0 ? 0.50 : -0.62, 0.78, 0.22, sx > 0 ? 0.62 : -0.50, 0.90, 0.32, 16, PAL.black);
+      m.addBox(sx > 0 ? 0.48 : -0.56, 0.80, 0.26, sx > 0 ? 0.56 : -0.48, 0.84, 0.30, 16, PAL.black);
+      const xH0 = sx > 0 ? 0.545 : -0.585, xH1 = sx > 0 ? 0.585 : -0.545;
+      m.addBox(xH0, 0.66, -0.02, xH1, 0.695, 0.08, 16, PAL.chrome);
+      sideStrip(m, sx, sx * 0.552, 0.36, 0.74, -0.20, -0.185, PAL.black);
+      sideStrip(m, sx, sx * 0.552, 0.36, 0.74, 0.30, 0.315, PAL.black);
+    }
+
+    addFourWheels(m, 0.50, rWheel, 0.085, [wzF, wzR], segs);
+    return m.toResult();
+  }
+
+  // =========================================================================
+  // 2. NYC CITY BUS — white body, MTA blue stripe
+  // =========================================================================
+  function buildBusSafeMax() {
+    const m = new CabMeshBuilder();
+    const W = FLEET.busWhite, B = FLEET.mtaBlue;
+    const segs = 10;
+    const rWheel = 0.30;
+    const wzF = 1.35, wzR = -1.25;
+    const cy = wheelCenterY(rWheel, segs);
+    const zF = 2.15, zR = -2.15;
+    const hw = 0.64;
+
+    // Skirt / undercarriage
+    m.addBox(-0.56, 0.16, zR + 0.06, 0.56, 0.40, zF - 0.06, 16, PAL.rubber);
+    // Main white body (lower half upright, upper front slopes back cleanly for windshield)
+    m.addFrustum(-hw, hw, zR, zF, 0.38, -hw, hw, zR, zF, 0.96, 16, W, false, true);
+    m.addFrustum(-hw, hw, zR, zF, 0.96, -hw, hw, zR, zF - 0.14, 1.62, 16, W, true, true);
+    // Roof crown
+    m.addFrustum(-hw + 0.01, hw - 0.01, zR + 0.02, zF - 0.14, 1.61, -hw + 0.08, hw - 0.08, zR + 0.10, zF - 0.22, 1.74, 16, W, false, false);
+
+    // Blue belt stripe along both sides + front + rear
+    for (const sx of [-1, 1]) {
+      sideStrip(m, sx, sx * (hw + 0.006), 0.70, 0.92, zR + 0.04, zF - 0.04, B);
+      sideStrip(m, sx, sx * (hw + 0.006), 0.62, 0.68, zR + 0.04, zF - 0.04, FLEET.mtaBlueDk);
+    }
+    m.addBox(-hw + 0.02, 0.70, zF - 0.01, hw - 0.02, 0.92, zF + 0.012, 16, B);
+    m.addBox(-hw + 0.02, 0.70, zR - 0.012, hw - 0.02, 0.92, zR + 0.01, 16, B);
+
+    // Side windows: dark band with white pillar mullions
+    const winY0 = 1.04, winY1 = 1.50;
+    const winZ0 = -1.85, winZ1 = 1.55;
+    for (const sx of [-1, 1]) {
+      sideStrip(m, sx, sx * (hw + 0.008), winY0, winY1, winZ0, winZ1, PAL.glassDark);
+    }
+    const pillars = [-1.85, -1.42, -0.99, -0.56, -0.13, 0.30, 0.73, 1.16, 1.55];
+    for (const sx of [-1, 1]) {
+      for (const pz of pillars) {
+        const x0 = sx > 0 ? hw - 0.01 : -hw - 0.028;
+        const x1 = sx > 0 ? hw + 0.028 : -hw + 0.01;
+        m.addBox(x0, winY0 - 0.01, pz - 0.028, x1, winY1 + 0.01, pz + 0.028, 16, W);
+      }
+      // Window sill + header rails
+      const x0 = sx > 0 ? hw - 0.005 : -hw - 0.022;
+      const x1 = sx > 0 ? hw + 0.022 : -hw + 0.005;
+      m.addBox(x0, winY0 - 0.025, winZ0, x1, winY0 + 0.01, winZ1, 16, W);
+      m.addBox(x0, winY1 - 0.01, winZ0, x1, winY1 + 0.03, winZ1, 16, W);
+    }
+
+    // Passenger door on right side (+X), front
+    m.addBox(hw - 0.01, 0.40, 1.58, hw + 0.02, 1.50, 1.98, 16, PAL.glassDark);
+    m.addBox(hw + 0.005, 0.40, 1.76, hw + 0.028, 1.50, 1.80, 16, PAL.chrome);
+    m.addBox(hw - 0.005, 1.48, 1.56, hw + 0.03, 1.54, 2.00, 16, W);
+
+    // Sloped front windshield (sits cleanly in front of sloped upper front face)
+    m.addQuad([-0.56, 0.98, zF + 0.016], [0.56, 0.98, zF + 0.016], [0.54, 1.48, zF - 0.095], [-0.54, 1.48, zF - 0.095], 16, PAL.glassDark, [0, 0.22, 0.975]);
+    // Windshield frame & center divider
+    m.addStrut([-0.58, 0.96, zF + 0.016], [-0.56, 1.50, zF - 0.10], 0.045, 0.04, 16, PAL.black);
+    m.addStrut([0.58, 0.96, zF + 0.016], [0.56, 1.50, zF - 0.10], 0.045, 0.04, 16, PAL.black);
+    m.addStrut([0.0, 0.98, zF + 0.020], [0.0, 1.48, zF - 0.09], 0.032, 0.026, 16, PAL.black);
+
+    // Destination header sign above windshield (black housing + glowing amber LED strip)
+    m.addBox(-0.52, 1.50, zF - 0.20, 0.52, 1.68, zF - 0.06, 16, PAL.black);
+    m.addBox(-0.46, 1.53, zF - 0.062, 0.46, 1.65, zF - 0.045, 16, PAL.amber);
+    m.addQuad([-0.44, 1.545, zF - 0.040], [0.44, 1.545, zF - 0.040], [0.44, 1.635, zF - 0.040], [-0.44, 1.635, zF - 0.040], 17, FLEET.destGlow, [0, 0, 1]);
+    // Centered "M14" glyphs proud of amber bar
+    const gz = zF - 0.036;
+    m.addBox(-0.19, 1.555, gz, -0.172, 1.625, gz + 0.010, 16, PAL.black);
+    m.addBox(-0.11, 1.555, gz, -0.092, 1.625, gz + 0.010, 16, PAL.black);
+    m.addStrut([-0.175, 1.62, gz + 0.005], [-0.141, 1.568, gz + 0.005], 0.016, 0.010, 16, PAL.black);
+    m.addStrut([-0.107, 1.62, gz + 0.005], [-0.141, 1.568, gz + 0.005], 0.016, 0.010, 16, PAL.black);
+    m.addBox(-0.02, 1.555, gz, 0.00, 1.625, gz + 0.010, 16, PAL.black);
+    m.addBox(0.08, 1.585, gz, 0.096, 1.625, gz + 0.010, 16, PAL.black);
+    m.addBox(0.13, 1.555, gz, 0.148, 1.625, gz + 0.010, 16, PAL.black);
+    m.addBox(0.08, 1.580, gz, 0.152, 1.596, gz + 0.010, 16, PAL.black);
+
+    // Rear window
+    m.addBox(-0.46, 1.10, zR - 0.014, 0.46, 1.48, zR + 0.004, 16, PAL.glassDark);
+    // Rear engine door seams
+    m.addBox(-0.40, 0.46, zR - 0.012, 0.40, 0.475, zR + 0.002, 16, PAL.black);
+    m.addBox(-0.012, 0.42, zR - 0.012, 0.012, 1.02, zR + 0.002, 16, PAL.black);
+
+    // Roof AC pods
+    m.addBox(-0.28, 1.73, 0.15, 0.28, 1.86, 0.85, 16, [0.78, 0.80, 0.82, 2]);
+    m.addBox(-0.26, 1.73, -1.15, 0.26, 1.84, -0.55, 16, [0.78, 0.80, 0.82, 2]);
+    m.addBox(-0.22, 1.84, 0.22, 0.22, 1.875, 0.78, 16, PAL.alloy);
+
+    // Bumpers
+    m.addBox(-0.66, 0.22, zF - 0.02, 0.66, 0.42, zF + 0.10, 16, PAL.bumper);
+    m.addBox(-0.66, 0.22, zR - 0.10, 0.66, 0.42, zR + 0.02, 16, PAL.bumper);
+    m.addBox(-0.62, 0.28, zF + 0.08, 0.62, 0.36, zF + 0.115, 16, PAL.rubber);
+
+    // Headlights + taillights (CP3: dark bezel + proud lens so headlights read against the white fascia)
+    for (const sx of [-1, 1]) {
+      const hx0 = Math.min(sx * 0.36, sx * 0.56), hx1 = Math.max(sx * 0.36, sx * 0.56);
+      m.addBox(hx0 - 0.028, 0.438, zF - 0.012, hx1 + 0.028, 0.642, zF + 0.018, 16, PAL.black);
+      m.addBox(hx0, 0.458, zF + 0.016, hx1, 0.622, zF + 0.052, 17, PAL.headlight);
+      const tx0 = Math.min(sx * 0.40, sx * 0.58), tx1 = Math.max(sx * 0.40, sx * 0.58);
+      m.addBox(tx0, 0.48, zR - 0.03, tx1, 0.66, zR + 0.005, 17, PAL.taillight);
+    }
+    // Front plate
+    m.addBox(-0.12, 0.26, zF + 0.10, 0.12, 0.36, zF + 0.118, 16, PAL.plate);
+
+    // Mirrors
+    for (const sx of [-1, 1]) {
+      m.addBox(sx > 0 ? hw : -hw - 0.16, 1.18, zF - 0.28, sx > 0 ? hw + 0.16 : -hw, 1.36, zF - 0.18, 16, PAL.black);
+      m.addStrut([sx * hw, 1.22, zF - 0.16], [sx * (hw + 0.12), 1.26, zF - 0.22], 0.025, 0.025, 16, PAL.black);
+    }
+
+    // Wheel wells + arches
+    for (const sx of [-1, 1]) {
+      for (const wz of [wzF, wzR]) {
+        m.addBox(sx > 0 ? 0.34 : -0.46, 0.16, wz - 0.34, sx > 0 ? 0.46 : -0.34, 0.62, wz + 0.34, 16, PAL.wheelWell);
+        addArchSM(m, sx, wz, cy, rWheel + 0.015, sx * (hw - 0.01), sx * (hw + 0.035), W, 6);
+      }
+    }
+
+    addFourWheels(m, 0.55, rWheel, 0.09, [wzF, wzR], segs);
+    return m.toResult();
+  }
+
+  // =========================================================================
+  // 3. COMMUTER SEDAN — burgundy, sleek 4-door
+  // =========================================================================
+  function buildSedanSafeMax() {
+    const m = new CabMeshBuilder();
+    const P = FLEET.burgundy, T = FLEET.burgTrim;
+    const segs = 10;
+    const rWheel = 0.205;
+    const wzF = 0.70, wzR = -0.70;
+    const cy = wheelCenterY(rWheel, segs);
+    const hw = 0.53, hl = 1.16;
+
+    m.addFrustum(-0.45, 0.45, -1.06, 1.06, 0.15, -0.51, 0.51, -1.12, 1.12, 0.28, 16, PAL.rubber, false, true);
+    m.addFrustum(-0.51, 0.51, -1.12, 1.12, 0.28, -0.525, 0.525, -1.11, 1.11, 0.54, 16, P, true, true);
+    // Shoulder
+    m.addFrustum(-0.525, 0.525, -1.11, 1.11, 0.54, -0.48, 0.48, -0.70, 0.50, 0.68, 16, P, true, false);
+
+    // Hood
+    const hoodT = [[-0.47, 0.68, 0.48], [0.47, 0.68, 0.48], [0.43, 0.58, 1.12], [-0.43, 0.58, 1.12]];
+    const hoodB = [[-0.48, 0.54, 0.48], [0.48, 0.54, 0.48], [0.46, 0.54, 1.12], [-0.46, 0.54, 1.12]];
+    m.addQuad(hoodT[3], hoodT[2], hoodT[1], hoodT[0], 16, P);
+    m.addQuad(hoodB[3], hoodB[2], hoodT[2], hoodT[3], 16, P);
+    m.addQuad(hoodB[2], hoodB[1], hoodT[1], hoodT[2], 16, P);
+    m.addQuad(hoodB[0], hoodB[3], hoodT[3], hoodT[0], 16, P);
+
+    // Trunk deck + lip
+    const trT = [[-0.47, 0.68, -0.66], [0.47, 0.68, -0.66], [0.44, 0.62, -1.12], [-0.44, 0.62, -1.12]];
+    const trB = [[-0.48, 0.54, -0.66], [0.48, 0.54, -0.66], [0.46, 0.54, -1.12], [-0.46, 0.54, -1.12]];
+    m.addQuad(trT[0], trT[1], trT[2], trT[3], 16, P);
+    m.addQuad(trB[2], trB[3], trT[3], trT[2], 16, P);
+    m.addQuad(trB[1], trB[2], trT[2], trT[1], 16, P);
+    m.addQuad(trB[3], trB[0], trT[0], trT[3], 16, P);
+    // Trunk lip spoiler
+    m.addBox(-0.40, 0.62, -1.14, 0.40, 0.665, -1.06, 16, T);
+    m.addBox(-0.38, 0.655, -1.15, 0.38, 0.685, -1.08, 16, P);
+
+    // Greenhouse, sleeker / lower than cab, sloped A & C
+    m.addFrustum(-0.45, 0.45, -0.64, 0.46, 0.675, -0.36, 0.36, -0.30, 0.16, 1.04, 16, PAL.glass, true, true);
+    m.addFrustum(-0.37, 0.37, -0.32, 0.18, 1.03, -0.30, 0.30, -0.26, 0.12, 1.075, 16, P, false, false);
+
+    for (const sx of [-1, 1]) {
+      m.addStrut([sx * 0.455, 0.68, 0.455], [sx * 0.365, 1.035, 0.155], 0.042, 0.040, 16, P); // A sloped
+      m.addStrut([sx * 0.448, 0.68, -0.06], [sx * 0.368, 1.035, -0.06], 0.040, 0.032, 16, P); // B
+      m.addStrut([sx * 0.455, 0.68, -0.62], [sx * 0.365, 1.035, -0.30], 0.070, 0.046, 16, P); // C sloped
+    }
+
+    // Bumpers
+    m.addFrustum(-0.535, 0.535, 1.08, 1.20, 0.17, -0.525, 0.525, 1.08, 1.185, 0.32, 16, PAL.bumper, false, false);
+    m.addBox(-0.54, 0.21, 1.13, 0.54, 0.275, 1.208, 16, PAL.rubber);
+    m.addFrustum(-0.535, 0.535, -1.20, -1.08, 0.17, -0.525, 0.525, -1.185, -1.08, 0.32, 16, PAL.bumper, false, false);
+    m.addBox(-0.54, 0.21, -1.208, 0.54, 0.275, -1.13, 16, PAL.rubber);
+
+    // Recessed grille + chrome slats
+    m.addBox(-0.24, 0.36, 1.115, 0.24, 0.52, 1.15, 16, PAL.grilleDark);
+    for (const gy of [0.40, 0.445, 0.49]) {
+      m.addBox(-0.22, gy - 0.009, 1.145, 0.22, gy + 0.009, 1.162, 16, PAL.chrome);
+    }
+    m.addBox(-0.11, 0.20, 1.202, 0.11, 0.29, 1.216, 16, PAL.plate);
+    m.addBox(-0.11, 0.38, -1.145, 0.11, 0.47, -1.128, 16, PAL.plate);
+
+    for (const sx of [-1, 1]) {
+      const hx0 = Math.min(sx * 0.28, sx * 0.44), hx1 = Math.max(sx * 0.28, sx * 0.44);
+      m.addBox(hx0, 0.38, 1.10, hx1, 0.50, 1.155, 17, PAL.headlight);
+      const tx0 = Math.min(sx * 0.30, sx * 0.50), tx1 = Math.max(sx * 0.30, sx * 0.50);
+      m.addBox(tx0, 0.42, -1.155, tx1, 0.54, -1.07, 17, PAL.taillight);
+    }
+
+    // Door seams, handles, mirrors, chrome belt
+    for (const sx of [-1, 1]) {
+      sideStrip(m, sx, sx * 0.528, 0.545, 0.575, -0.62, 0.46, PAL.chrome);
+      for (const zSeam of [-0.48, -0.06, 0.38]) {
+        sideStrip(m, sx, sx * 0.530, 0.30, 0.66, zSeam - 0.007, zSeam + 0.007, PAL.black);
+      }
+      for (const zH of [0.02, -0.36]) {
+        const xH0 = sx > 0 ? 0.50 : -0.548, xH1 = sx > 0 ? 0.548 : -0.50;
+        m.addBox(xH0, 0.575, zH - 0.04, xH1, 0.605, zH + 0.04, 16, PAL.chrome);
+      }
+      m.addBox(sx > 0 ? 0.46 : -0.60, 0.68, 0.30, sx > 0 ? 0.60 : -0.46, 0.76, 0.40, 16, P);
+      m.addBox(sx > 0 ? 0.45 : -0.54, 0.69, 0.33, sx > 0 ? 0.54 : -0.45, 0.725, 0.37, 16, PAL.black);
+    }
+
+    for (const sx of [-1, 1]) {
+      for (const wz of [wzF, wzR]) {
+        m.addBox(sx > 0 ? 0.30 : -0.38, 0.15, wz - 0.24, sx > 0 ? 0.38 : -0.30, 0.44, wz + 0.24, 16, PAL.wheelWell);
+        addArchSM(m, sx, wz, cy, rWheel + 0.01, sx * 0.522, sx * 0.552, T, 5);
+      }
+    }
+
+    addFourWheels(m, 0.468, rWheel, 0.072, [wzF, wzR], segs);
+    return m.toResult();
+  }
+
+  // =========================================================================
+  // 4. BOX DELIVERY VAN — white cargo box, blue stripe, roll-up rear door
+  // =========================================================================
+  function buildDeliveryVanSafeMax() {
+    const m = new CabMeshBuilder();
+    const W = FLEET.vanWhite, S = FLEET.vanStripe;
+    const segs = 10;
+    const rWheel = 0.23;
+    const wzF = 0.95, wzR = -0.85;
+    const cy = wheelCenterY(rWheel, segs);
+
+    // Chassis
+    m.addBox(-0.46, 0.14, -1.42, 0.46, 0.32, 1.42, 16, PAL.rubber);
+
+    // Front cab (distinct, lower than box) with proper sloped hood cap
+    m.addFrustum(-0.54, 0.54, 0.62, 1.42, 0.30, -0.55, 0.55, 0.66, 1.40, 0.64, 16, W, false, false);
+    m.addFrustum(-0.545, 0.545, 0.66, 1.08, 0.64, -0.53, 0.53, 0.66, 1.08, 0.73, 16, W, true, false);
+    // Sloped hood from cowl (z=1.08, y=0.73) to nose (z=1.40, y=0.64)
+    m.addQuad([-0.53, 0.73, 1.08], [0.53, 0.73, 1.08], [0.53, 0.64, 1.40], [-0.53, 0.64, 1.40], 16, W);
+    m.addQuad([0.545, 0.64, 1.08], [0.545, 0.64, 1.40], [0.53, 0.64, 1.40], [0.53, 0.73, 1.08], 16, W);
+    m.addQuad([-0.545, 0.64, 1.40], [-0.545, 0.64, 1.08], [-0.53, 0.73, 1.08], [-0.53, 0.64, 1.40], 16, W);
+    // Cab greenhouse
+    m.addFrustum(-0.50, 0.50, 0.66, 1.08, 0.72, -0.46, 0.46, 0.70, 0.86, 1.18, 16, PAL.glass, true, true);
+    m.addBox(-0.48, 1.16, 0.68, 0.48, 1.24, 0.90, 16, W);
+    for (const sx of [-1, 1]) {
+      m.addStrut([sx * 0.505, 0.73, 1.06], [sx * 0.465, 1.17, 0.86], 0.045, 0.04, 16, W);
+      m.addStrut([sx * 0.505, 0.73, 0.68], [sx * 0.465, 1.17, 0.70], 0.05, 0.04, 16, W);
+    }
+    // Windshield
+    m.addQuad([-0.44, 0.78, 1.085], [0.44, 0.78, 1.085], [0.42, 1.14, 0.875], [-0.42, 1.14, 0.875], 16, PAL.glass, [0, 0.3, 0.95]);
+
+    // Cargo box, taller, starts behind cab
+    m.addBox(-0.62, 0.34, -1.48, 0.62, 1.58, 0.64, 16, W);
+    // Box roof lip
+    m.addBox(-0.64, 1.56, -1.50, 0.64, 1.64, 0.66, 16, [0.80, 0.82, 0.84, 2]);
+    // Blue stripe around box
+    for (const sx of [-1, 1]) {
+      sideStrip(m, sx, sx * 0.626, 0.86, 1.02, -1.46, 0.62, S);
+    }
+    m.addBox(-0.60, 0.86, 0.635, 0.60, 1.02, 0.652, 16, S);
+
+    // Roll-up rear door with horizontal ridges
+    m.addBox(-0.52, 0.42, -1.505, 0.52, 1.50, -1.475, 16, FLEET.rollup);
+    for (let i = 0; i < 8; i++) {
+      const y = 0.50 + i * 0.12;
+      m.addBox(-0.50, y, -1.522, 0.50, y + 0.028, -1.502, 16, FLEET.rollupDk);
+    }
+    // Door frame
+    m.addBox(-0.56, 0.40, -1.51, -0.50, 1.54, -1.47, 16, PAL.alloy);
+    m.addBox(0.50, 0.40, -1.51, 0.56, 1.54, -1.47, 16, PAL.alloy);
+    m.addBox(-0.56, 1.48, -1.515, 0.56, 1.55, -1.47, 16, PAL.alloy);
+
+    // Cab grille + bumper
+    m.addBox(-0.22, 0.38, 1.395, 0.22, 0.56, 1.43, 16, PAL.grilleDark);
+    for (const gy of [0.42, 0.47, 0.52]) {
+      m.addBox(-0.20, gy - 0.008, 1.425, 0.20, gy + 0.008, 1.442, 16, PAL.chrome);
+    }
+    // CP3: subtle vertical grille bars on the delivery-van fascia
+    for (const gx of [-0.12, -0.04, 0.04, 0.12]) {
+      m.addBox(gx - 0.009, 0.392, 1.440, gx + 0.009, 0.548, 1.454, 16, PAL.chrome);
+    }
+    m.addBox(-0.58, 0.18, 1.38, 0.58, 0.34, 1.50, 16, PAL.bumper);
+    m.addBox(-0.60, 0.20, -1.58, 0.60, 0.36, -1.46, 16, PAL.bumper);
+    m.addBox(-0.11, 0.21, 1.495, 0.11, 0.30, 1.51, 16, PAL.plate);
+
+    for (const sx of [-1, 1]) {
+      const hx0 = Math.min(sx * 0.28, sx * 0.46), hx1 = Math.max(sx * 0.28, sx * 0.46);
+      m.addBox(hx0, 0.40, 1.39, hx1, 0.54, 1.44, 17, PAL.headlight);
+      const tx0 = Math.min(sx * 0.50, sx * 0.60), tx1 = Math.max(sx * 0.50, sx * 0.60);
+      m.addBox(tx0, 0.42, -1.525, tx1, 0.62, -1.475, 17, PAL.taillight);
+      // Marker lights on box top corners
+      const mx0 = Math.min(sx * 0.50, sx * 0.60), mx1 = Math.max(sx * 0.50, sx * 0.60);
+      m.addBox(mx0, 1.50, 0.62, mx1, 1.56, 0.665, 16, PAL.amber);
+      m.addBox(mx0, 1.50, -1.50, mx1, 1.56, -1.455, 17, PAL.taillight);
+      // Mirrors
+      m.addBox(sx > 0 ? 0.52 : -0.70, 0.86, 0.92, sx > 0 ? 0.70 : -0.52, 1.04, 1.02, 16, PAL.black);
+      // Cab door seam
+      sideStrip(m, sx, sx * 0.555, 0.36, 0.72, 0.78, 0.795, PAL.black);
+    }
+
+    // Wheel wells
+    for (const sx of [-1, 1]) {
+      for (const wz of [wzF, wzR]) {
+        const outer = wz === wzF ? 0.56 : 0.63;
+        m.addBox(sx > 0 ? 0.30 : -0.42, 0.15, wz - 0.26, sx > 0 ? 0.42 : -0.30, 0.50, wz + 0.26, 16, PAL.wheelWell);
+        addArchSM(m, sx, wz, cy, rWheel + 0.012, sx * (outer - 0.02), sx * (outer + 0.03), wz === wzF ? W : [0.78, 0.80, 0.82, 2], 5);
+      }
+    }
+
+    addFourWheels(m, 0.50, rWheel, 0.078, [wzF, wzR], segs);
+    return m.toResult();
+  }
+
+  globalScope.buildPickupSafeMax = buildPickupSafeMax;
+  globalScope.buildBusSafeMax = buildBusSafeMax;
+  globalScope.buildSedanSafeMax = buildSedanSafeMax;
+  globalScope.buildDeliveryVanSafeMax = buildDeliveryVanSafeMax;
+  globalScope.FleetModels = {
+    buildPickupSafeMax,
+    buildBusSafeMax,
+    buildSedanSafeMax,
+    buildDeliveryVanSafeMax,
+  };
+})(typeof window !== "undefined" ? window : globalThis);
+
 // v130 Cherry-Pick 2: every street vehicle uses the Safe Max Yellow Cab, built ONCE in local space
 // (wheels on STREET_Y, facing its travel direction) and uploaded to its own static VBO/VAO at init.
 // Per frame only a uModel translation (laneX, 0, cz) moves it (zero CPU rebuilds, zero GC churn).
-let _CAB_SAFE_LOCAL = null;
-function buildStreetCarLocalMesh(idx) {
-  const c = _STREET_CARS[idx];
-  const STREET_Y = -2.65;
-  if (!_CAB_SAFE_LOCAL) _CAB_SAFE_LOCAL = _CAB_BUILDERS.buildCabSafeMax().data;
-  const src = _CAB_SAFE_LOCAL;
+// Slot order matches _STREET_CARS: 0 Yellow Cab, 1 Commuter Sedan, 2 Pickup Truck, 3 Box Delivery Van, 4 NYC City Bus
+const _STREET_FLEET_KIND = ["cab", "sedan", "pickup", "van", "bus"];
+const _STREET_FLEET_LOCAL = {};
+function streetFleetLocal(idx) {
+  const kind = _STREET_FLEET_KIND[idx] || "cab";
+  if (_STREET_FLEET_LOCAL[kind]) return _STREET_FLEET_LOCAL[kind];
+  let built;
+  if (kind === "sedan") built = buildSedanSafeMax();
+  else if (kind === "pickup") built = buildPickupSafeMax();
+  else if (kind === "van") built = buildDeliveryVanSafeMax();
+  else if (kind === "bus") built = buildBusSafeMax();
+  else built = _CAB_BUILDERS.buildCabSafeMax();
+  _STREET_FLEET_LOCAL[kind] = built.data;
+  return built.data;
+}
+function placeStreetLocal(src, flip, STREET_Y) {
   const out = new Float32Array(src.length);
-  const flip = c.dir < 0; // -Z lanes: bake a PI yaw (negate x/z of position + normal)
   for (let i = 0; i < src.length; i += 13) {
     for (let k = 0; k < 13; k++) out[i + k] = src[i + k];
     out[i + 1] = src[i + 1] + STREET_Y;
     if (flip) { out[i] = -src[i]; out[i + 2] = -src[i + 2]; out[i + 3] = -src[i + 3]; out[i + 5] = -src[i + 5]; }
   }
   return out;
+}
+function buildStreetCarLocalMesh(idx) {
+  const c = _STREET_CARS[idx];
+  const STREET_Y = -2.65;
+  const src = streetFleetLocal(idx);
+  const flip = c.dir < 0; // -Z lanes: bake a PI yaw (negate x/z of position + normal)
+  return placeStreetLocal(src, flip, STREET_Y);
+}
+// v130 Cherry-Pick 3: static local night light-pool per vehicle.
+// Local space faces +Z, y=0 at the road. Twin warm-white headlight cones ahead of the front bumper,
+// twin crimson taillight/brake pools just behind the rear bumper. MAT 10, extra.w > 1.5 selects the night-beam branch.
+// extra.w - 2.0 = peak alpha (headlights ~0.56, taillights ~0.44).
+const _STREET_LIGHT_SPEC = {
+  cab:    { front: 1.21, rear: -1.21, hx: 0.35, tx: 0.36, beamLen: 3.80, tailLen: 1.70, nearHW: 0.24, farHW: 1.02, tailNear: 0.28, tailFar: 0.62 },
+  sedan:  { front: 1.22, rear: -1.21, hx: 0.34, tx: 0.36, beamLen: 3.70, tailLen: 1.65, nearHW: 0.23, farHW: 0.98, tailNear: 0.27, tailFar: 0.58 },
+  pickup: { front: 1.31, rear: -1.40, hx: 0.38, tx: 0.40, beamLen: 3.90, tailLen: 1.75, nearHW: 0.25, farHW: 1.05, tailNear: 0.30, tailFar: 0.64 },
+  van:    { front: 1.51, rear: -1.58, hx: 0.37, tx: 0.42, beamLen: 3.85, tailLen: 1.75, nearHW: 0.25, farHW: 1.05, tailNear: 0.30, tailFar: 0.66 },
+  bus:    { front: 2.27, rear: -2.25, hx: 0.46, tx: 0.49, beamLen: 4.20, tailLen: 1.90, nearHW: 0.28, farHW: 1.15, tailNear: 0.34, tailFar: 0.74 },
+};
+function buildStreetCarLightLocalMesh(idx) {
+  const c = _STREET_CARS[idx];
+  const kind = _STREET_FLEET_KIND[idx] || "cab";
+  const s = _STREET_LIGHT_SPEC[kind];
+  const m = new MeshBuilder();
+  const yBeam = 0.020;
+  const yCore = 0.024;
+  const headCol = [1.00, 0.94, 0.78, 2.62];
+  const headCore = [1.00, 0.96, 0.82, 2.54];
+  const tailCol = [1.00, 0.14, 0.08, 2.50];
+  for (const sx of [-1, 1]) {
+    const cx = sx * s.hx;
+    const z0 = s.front + 0.02;
+    const z1 = s.front + s.beamLen;
+    const spread = sx * 0.10;
+    m.addQuad(
+      [cx - s.nearHW, yBeam, z0],
+      [cx + s.nearHW, yBeam, z0],
+      [cx + spread + s.farHW, yBeam, z1],
+      [cx + spread - s.farHW, yBeam, z1],
+      [0, 0], [1, 0], [1, 1], [0, 1],
+      10, headCol, [0, 1, 0]
+    );
+    m.addQuad(
+      [cx - s.nearHW * 0.55, yCore, z0 + 0.02],
+      [cx + s.nearHW * 0.55, yCore, z0 + 0.02],
+      [cx + spread * 0.6 + s.farHW * 0.48, yCore, s.front + s.beamLen * 0.72],
+      [cx + spread * 0.6 - s.farHW * 0.48, yCore, s.front + s.beamLen * 0.72],
+      [0, 0], [1, 0], [1, 1], [0, 1],
+      10, headCore, [0, 1, 0]
+    );
+    const tx = sx * s.tx;
+    const rz0 = s.rear - 0.02;
+    const rz1 = s.rear - s.tailLen;
+    m.addQuad(
+      [tx - s.tailNear, yBeam, rz0],
+      [tx + s.tailNear, yBeam, rz0],
+      [tx + s.tailFar, yBeam, rz1],
+      [tx - s.tailFar, yBeam, rz1],
+      [0, 0], [1, 0], [1, 1], [0, 1],
+      10, tailCol, [0, 1, 0]
+    );
+  }
+  const STREET_Y = -2.65;
+  return placeStreetLocal(m.toFloat32(), c.dir < 0, STREET_Y);
 }
 function getStreetCarCount() { return _STREET_CARS.length; }
 // Pre-allocated pose buffers (zero per-frame allocation)
@@ -12980,6 +13925,7 @@ window.REAL_APT_SCENE = {
   buildWeatherCurtainsMesh,
   buildStreetCarsMesh,
   buildStreetCarLocalMesh,
+  buildStreetCarLightLocalMesh,
   getStreetCarCount,
   updateStreetCarPoses,
   getStreetCarPoseZ,
@@ -13107,7 +14053,9 @@ let vaoWeather = null, vboWeather = null, countWeather = 0;
 let vaoCars = null, vboCars = null, carsCap = 0;
 // v130 Cherry-Pick #3: static per-vehicle VAO/VBOs for the original lightweight fleet
 const streetCarStatic = [];
+const streetCarLightStatic = [];
 let streetCarDrawCallsLastFrame = 0;
+let streetCarLightDrawCallsLastFrame = 0;
 const streetCarZLastFrame = new Float32Array(5);
 let vaoDyn = null, vboDyn = null, dynCap = 0, dynCount = 0;
 // v128 WIP: dynamic sealed pack stack on the album end table
@@ -13344,10 +14292,14 @@ function init() {
 
     if (S.buildStreetCarLocalMesh && S.getStreetCarCount) {
       streetCarStatic.length = 0;
+      streetCarLightStatic.length = 0;
       const nCars = S.getStreetCarCount();
       for (let i = 0; i < nCars; i++) {
         const sm = createStaticMesh(S.buildStreetCarLocalMesh(i));
         streetCarStatic.push(sm);
+        if (S.buildStreetCarLightLocalMesh) {
+          streetCarLightStatic.push(createStaticMesh(S.buildStreetCarLightLocalMesh(i)));
+        }
       }
     }
 
@@ -13621,6 +14573,31 @@ function render(params) {
     gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
   }
 
+  // 4a-lights. v130 Cherry-Pick 3: night-only headlight cones + red taillight ground glow.
+  // Same strict window-only culling as the cars. uNight = 1 - dayMix.
+  streetCarLightDrawCallsLastFrame = 0;
+  const streetNightAmt = 1.0 - dayMix;
+  if (streetCarLightStatic.length > 0 && streetNightAmt > 0.05 && S.updateStreetCarPoses && streetCarsVisible(params.view, cam)) {
+    const nLights = S.getStreetCarCount ? S.getStreetCarCount() : streetCarLightStatic.length;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.depthMask(false);
+    for (let i = 0; i < nLights && i < streetCarLightStatic.length; i++) {
+      const lm = streetCarLightStatic[i];
+      if (!lm || lm.count <= 0) continue;
+      const tr = buildTransform(S.getStreetCarPoseX(i), 0, S.getStreetCarPoseZ(i), S.getStreetCarPoseYaw(i), 0, 0, 1);
+      gl.uniformMatrix4fv(locs.uModel, false, tr.M);
+      gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
+      gl.bindVertexArray(lm.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, lm.count);
+      streetCarLightDrawCallsLastFrame++;
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+    gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+  }
+
   // 4b. Pass 21 + v130 Pass 3: True 3D Multi-Depth Outdoor Rain, Snow, Storm & Rolling Fog Curtains (MAT 18)
   if (vaoWeather && countWeather > 0 && (rainMix > 0.05 || snowMix > 0.05 || stormMix > 0.05 || fogMix > 0.05)) {
     gl.enable(gl.BLEND);
@@ -13697,7 +14674,7 @@ function prepareExternal() {
 window.REAL_APT_GL = { render, prepareExternal, updateCalendarTexture, updateCorkboardTexture, isReady: () => ready,
   size: () => ({ w: RW, h: RH, scale: resScale, avgMs: +perfAvg.toFixed(2), steps: perfSteps }),
   markDirty, setVisible, isLayered: () => glLayered, getCanvas: () => canvas,
-  perfStats: () => ({ ...glPerfStats, streetCarDrawCalls: streetCarDrawCallsLastFrame, streetCarStaticCount: streetCarStatic.length, streetCarZ: Array.from(streetCarZLastFrame) }) };
+  perfStats: () => ({ ...glPerfStats, streetCarDrawCalls: streetCarDrawCallsLastFrame, streetCarLightDrawCalls: streetCarLightDrawCallsLastFrame, streetCarStaticCount: streetCarStatic.length, streetCarZ: Array.from(streetCarZLastFrame) }) };
 })();
 
 /* ==== v127 Real 3D V4 Apartment (main apartment screen renderer + input + 3D cat) ==== */

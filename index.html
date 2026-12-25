@@ -6410,11 +6410,27 @@ void main() {
   vec3 toBulb = uBulbPos - vPos;
   float bulbDist = length(toBulb);
   vec3 Lb = toBulb / max(bulbDist, 0.001);
-  float bulbAtt = 1.0 / (1.0 + 0.42 * bulbDist + 0.62 * bulbDist * bulbDist);
-  float nightWarmth = mix(2.55, 0.96, uDayMix);
-  vec3 bulbRad = vec3(3.35, 2.15, 1.02) * uLightMix * bulbAtt * nightWarmth * (0.985 + 0.015 * sin(uTime * 19.0));
-  // Pass 5: at night the tungsten pool falls off faster with distance so corners/floor edges sink into shadow
-  bulbRad *= mix(1.0, 1.30 / (1.0 + 0.42 * bulbDist * bulbDist), 1.0 - uDayMix);
+  // YDTB-302: Lb.y > 0 means the surface sits below the bulb; Lb.y < 0 means it sits above (ceiling).
+  float belowBulb = smoothstep(-0.18, 0.62, Lb.y);
+  float aboveBulb = smoothstep(0.00, 0.72, -Lb.y);
+  float nightBulb = 1.0 - uDayMix;
+  // Push the ceiling hotspot farther away in the falloff so the plaster keeps a warm glow without blowing out.
+  float shapedDist = bulbDist + aboveBulb * mix(0.22, 0.72, nightBulb);
+  // Gentler quadratic falloff so the tiled floor (~2.2 m under the bulb) still gets a real warm pool.
+  float bulbAtt = 1.0 / (1.0 + 0.36 * shapedDist + 0.36 * shapedDist * shapedDist);
+  float nightWarmth = mix(2.35, 0.96, uDayMix);
+  vec3 bulbRad = vec3(3.25, 2.10, 1.00) * uLightMix * bulbAtt * nightWarmth * (0.985 + 0.015 * sin(uTime * 19.0));
+  // Milder night distance shaping than Pass 5, and mostly spared on downward rays so the floor is not sunk.
+  float nightFall = 1.22 / (1.0 + 0.20 * bulbDist * bulbDist);
+  bulbRad *= mix(1.0, nightFall, nightBulb * mix(0.85, 0.55, belowBulb));
+  // Tame upward light and downward-facing ceiling normals; keep a natural warm ceiling glow.
+  float ceilFace = smoothstep(0.05, 0.80, -N.y);
+  float ceilTame = mix(1.0, mix(0.74, 0.46, nightBulb), clamp(max(aboveBulb, ceilFace * 0.90), 0.0, 1.0));
+  bulbRad *= ceilTame;
+  // Exchange some of that top intensity downward and sideways onto floor, lower walls, door, desk and stool.
+  float sideBulb = (1.0 - aboveBulb) * (1.0 - belowBulb);
+  float downBoost = 1.0 + belowBulb * mix(0.12, 0.38, nightBulb) + sideBulb * mix(0.04, 0.16, nightBulb);
+  bulbRad *= downBoost;
   if (vPos.y < 0.76 && vPos.x < -1.32 && vPos.z > 1.98 && vPos.z < 3.62) {
     bulbRad *= 0.18;
   }
@@ -6505,8 +6521,11 @@ void main() {
   vec3 ambNight = vec3(0.016, 0.022, 0.046) * nightAmt; // Pass 5: lower cool night fill
   vec3 ambient = (ambWarm + ambDay + ambNight) * albedo * ao;
   // Pass 4: slightly deeper night floor so the Edison pool, moonlit window & CRT spill read moodier
-  if (mat == 1 && vPos.y < 0.05) ambient *= mix(1.0, 0.50, nightAmt);
-  ambient *= mix(1.0, 0.55, nightAmt); // Pass 5: deeper night ambient everywhere (day unchanged)
+  if (mat == 1 && vPos.y < 0.05) ambient *= mix(1.0, mix(0.50, 0.56, uLightMix), nightAmt);
+  ambient *= mix(1.0, mix(0.55, 0.58, uLightMix), nightAmt); // night ambient stays deeper when the bulb is off
+  // YDTB-302: subtle warm room bounce from the hanging bulb, strongest on the lower room, off when the bulb is off.
+  float bounceLow = 1.0 - smoothstep(0.15, 2.55, vPos.y);
+  ambient += vec3(0.040, 0.026, 0.014) * albedo * uLightMix * nightAmt * (0.25 + 0.75 * bounceLow) * ao;
 
   // Pass 5: night mood - deepen shadows in room corners, along baseboards, and under the desk (scaled by nightAmt only)
   float nightShade = 1.0;
@@ -6515,7 +6534,7 @@ void main() {
     float dZE = min(vPos.z, 5.45 - vPos.z);
     float cornerD = min(dWX, dZE);
     nightShade *= mix(0.42, 1.0, smoothstep(0.0, 0.95, cornerD));
-    nightShade *= mix(0.50, 1.0, smoothstep(0.0, 0.38, vPos.y));
+    nightShade *= mix(mix(0.50, 0.58, uLightMix), 1.0, smoothstep(0.0, 0.38, vPos.y));
     float dDeskN = length(vec2(max(0.0, vPos.x - (-1.36)), max(0.0, max(2.02 - vPos.z, vPos.z - 3.58))));
     if (vPos.x < -1.30 || dDeskN < 0.6) nightShade *= mix(0.55, 1.0, smoothstep(0.0, 0.55, dDeskN + (vPos.y > 0.80 ? 1.0 : 0.0)));
   }

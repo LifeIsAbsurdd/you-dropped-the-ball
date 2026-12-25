@@ -24725,36 +24725,229 @@ function buildAlbumMesh() {
 function buildLivingStreetMeshes() {
   const T = [1, 1, 1, 5]; // MAT 16 style=5 -> tinted by uCarPaint!
 
-  // 1) Pedestrian Torso (~72 tris): tapered jacket/shirt + collar
-  const mTorso = new MeshBuilder();
-  mTorso.addBox(-0.165, 0.00, -0.095, 0.165, 0.44, 0.095, 16, T);
-  mTorso.addBox(-0.185, 0.38, -0.105, 0.185, 0.54, 0.105, 16, T);
-  mTorso.addBox(-0.085, 0.54, -0.070, 0.085, 0.59, 0.070, 16, T);
+  const T_SH = [0.80, 0.80, 0.83, 5];  // shaded tintable accent (lapels, cuffs, hood)
+  const T_LT = [1.08, 1.08, 1.10, 5];  // lighter tintable highlight
+  const C_SHIRT = [0.94, 0.93, 0.91, 2];
+  const C_BELT  = [0.14, 0.12, 0.11, 2];
+  const C_BRASS = [0.84, 0.68, 0.28, 2];
+  const C_DARK  = [0.12, 0.13, 0.16, 2];
+  const C_SHOE  = [0.16, 0.14, 0.13, 2];
+  const C_SOLE  = [0.88, 0.87, 0.83, 2];
+  const C_TIE   = [0.74, 0.16, 0.18, 2];
 
-  // 2) Pedestrian Head (~60 tris): neck + octagonal-feel head
+  // 1a) male_normal (common): tailored athletic male torso, structured shoulders, shirt V, tie & lapels
+  const mTorsoMaleNormal = new MeshBuilder();
+  mTorsoMaleNormal.addCyl([0, -0.05, 0], [0, 0.43, 0], 0.156, 0.172, 8, 16, T);
+  mTorsoMaleNormal.addBox(-0.200, 0.40, -0.102, 0.200, 0.532, 0.102, 16, T);
+  mTorsoMaleNormal.addBox(-0.068, 0.29,  0.082, 0.068, 0.540, 0.125, 16, C_SHIRT);
+  mTorsoMaleNormal.addBox(-0.020, 0.22,  0.115, 0.020, 0.510, 0.136, 16, C_TIE);
+  mTorsoMaleNormal.addBox(-0.112, 0.31,  0.095, -0.052, 0.535, 0.132, 16, T_SH);
+  mTorsoMaleNormal.addBox( 0.052, 0.31,  0.095,  0.112, 0.535, 0.132, 16, T_SH);
+  mTorsoMaleNormal.addBox(-0.160, -0.04,-0.112,  0.160, 0.012, 0.112, 16, C_BELT);
+
+  // 1b) female_normal (common): tapered waist, softer shoulders, flared overcoat hem & belted waist
+  const mTorsoFemaleNormal = new MeshBuilder();
+  mTorsoFemaleNormal.addCyl([0, -0.16, 0], [0, 0.07, 0], 0.184, 0.136, 8, 16, T);   // flared coat skirt
+  mTorsoFemaleNormal.addCyl([0,  0.07, 0], [0, 0.36, 0], 0.134, 0.152, 8, 16, T);   // tapered waist -> chest
+  mTorsoFemaleNormal.addCyl([0,  0.36, 0], [0, 0.52, 0], 0.152, 0.144, 8, 16, T);   // softer upper torso
+  mTorsoFemaleNormal.addBox(-0.168, 0.40, -0.088, 0.168, 0.520, 0.088, 16, T);      // narrower shoulders
+  mTorsoFemaleNormal.addBox(-0.062, 0.33,  0.075, 0.062, 0.525, 0.118, 16, C_SHIRT);// inner blouse V
+  mTorsoFemaleNormal.addBox(-0.105, 0.34,  0.090, -0.048, 0.525, 0.128, 16, T_SH);  // lapel L
+  mTorsoFemaleNormal.addBox( 0.048, 0.34,  0.090,  0.105, 0.525, 0.128, 16, T_SH);  // lapel R
+  mTorsoFemaleNormal.addBox(-0.146, 0.05, -0.108,  0.146, 0.098, 0.108, 16, C_BELT);// waist belt
+  mTorsoFemaleNormal.addBox(-0.024, 0.045, 0.104,  0.024, 0.104, 0.120, 16, C_BRASS);
+
+  // 1c) male_heavy (sprinkled in): broader plus-size male build with rounded belly, wide shoulders, hoodie pocket & hood
+  const mTorsoMaleHeavy = new MeshBuilder();
+  mTorsoMaleHeavy.addCyl([0, -0.05, 0.015], [0, 0.18, 0.028], 0.218, 0.236, 8, 16, T); // full lower belly
+  mTorsoMaleHeavy.addCyl([0,  0.18, 0.028], [0, 0.44, 0.010], 0.236, 0.205, 8, 16, T); // broad chest
+  mTorsoMaleHeavy.addBox(-0.238, 0.39, -0.125, 0.238, 0.535, 0.125, 16, T);            // wide shoulders
+  mTorsoMaleHeavy.addBox(-0.135, 0.06,  0.175, 0.135, 0.210, 0.245, 16, T_SH);         // hoodie front pocket
+  mTorsoMaleHeavy.addBox(-0.125, 0.44, -0.200, 0.125, 0.560, -0.085, 16, T_SH);        // bunched hood back
+  mTorsoMaleHeavy.addBox(-0.048, 0.34,  0.180, -0.030, 0.515, 0.202, 16, C_SHIRT);     // drawstring L
+  mTorsoMaleHeavy.addBox( 0.030, 0.34,  0.180,  0.048, 0.515, 0.202, 16, C_SHIRT);     // drawstring R
+
+  // 1d) female_heavy (sprinkled in): fuller plus-size clothed female silhouette with cozy draped coat, fuller bust & hips
+  const mTorsoFemaleHeavy = new MeshBuilder();
+  mTorsoFemaleHeavy.addCyl([0, -0.16, -0.010], [0, 0.08, 0.005], 0.232, 0.212, 8, 16, T); // fuller coat hem/hips
+  mTorsoFemaleHeavy.addCyl([0,  0.08,  0.005], [0, 0.34, 0.020], 0.212, 0.208, 8, 16, T); // fuller mid/bust
+  mTorsoFemaleHeavy.addCyl([0,  0.34,  0.010], [0, 0.52, 0.000], 0.202, 0.162, 8, 16, T); // upper shoulder taper
+  mTorsoFemaleHeavy.addBox(-0.205, 0.39, -0.110, 0.205, 0.520, 0.110, 16, T);             // soft full shoulders
+  mTorsoFemaleHeavy.addBox(-0.072, 0.33,  0.115, 0.072, 0.525, 0.175, 16, C_SHIRT);       // blouse V
+  mTorsoFemaleHeavy.addBox(-0.125, 0.34,  0.130, -0.056, 0.525, 0.185, 16, T_SH);         // lapel L
+  mTorsoFemaleHeavy.addBox( 0.056, 0.34,  0.130,  0.125, 0.525, 0.185, 16, T_SH);         // lapel R
+  mTorsoFemaleHeavy.addBox(-0.215, 0.06, -0.165,  0.215, 0.110, 0.175, 16, C_BELT);       // wide belt
+
+  // 1e) female_busty (rarer sprinkled variant): slim waist, sculpted curvy clothed upper-chest/bust jacket silhouette
+  const mTorsoFemaleBusty = new MeshBuilder();
+  mTorsoFemaleBusty.addCyl([0, -0.10, -0.012], [0, 0.08, 0.00], 0.176, 0.112, 8, 16, T);  // fitted hip -> slimmer waist
+  mTorsoFemaleBusty.addCyl([0,  0.08, 0.00], [0, 0.26, 0.02], 0.112, 0.150, 8, 16, T);    // sculpted slim midriff
+  mTorsoFemaleBusty.addCyl([0,  0.26, 0.01], [0, 0.51, 0.00], 0.150, 0.142, 8, 16, T);    // upper torso
+  // v130cp28 polish: stronger forward clothed bust so the side profile reads at window distance
+  mTorsoFemaleBusty.addCyl([-0.064, 0.245, 0.128], [-0.058, 0.392, 0.162], 0.090, 0.074, 8, 16, T_LT);
+  mTorsoFemaleBusty.addCyl([ 0.064, 0.245, 0.128], [ 0.058, 0.392, 0.162], 0.090, 0.074, 8, 16, T_LT);
+  mTorsoFemaleBusty.addBox(-0.166, 0.40, -0.085, 0.166, 0.520, 0.085, 16, T);             // trim shoulders
+  mTorsoFemaleBusty.addBox(-0.052, 0.38,  0.095, 0.052, 0.525, 0.142, 16, C_SHIRT);       // crisp neckline V
+  mTorsoFemaleBusty.addBox(-0.128, 0.05, -0.098, 0.128, 0.095, 0.102, 16, C_BELT);        // waist belt
+
+  // 1f) female_curvy_hip (rarer sprinkled variant): slim waist + accentuated curvy clothed hip & rear/glute silhouette
+  const mTorsoFemaleCurvyHip = new MeshBuilder();
+  mTorsoFemaleCurvyHip.addCyl([0,  0.08, 0.00], [0, 0.35, 0.00], 0.108, 0.146, 8, 16, T); // slimmer waist -> upper torso
+  mTorsoFemaleCurvyHip.addCyl([0,  0.35, 0.00], [0, 0.52, 0.00], 0.146, 0.140, 8, 16, T); // trim upper chest
+  // v130cp28 polish: wider hips + stronger rear curve so the side profile reads at window distance
+  mTorsoFemaleCurvyHip.addCyl([0, -0.16, -0.055], [0, 0.09, -0.006], 0.228, 0.116, 8, 16, T_SH);
+  mTorsoFemaleCurvyHip.addCyl([-0.082, -0.145, -0.128], [-0.072, 0.035, -0.092], 0.108, 0.086, 8, 16, T_SH);
+  mTorsoFemaleCurvyHip.addCyl([ 0.082, -0.145, -0.128], [ 0.072, 0.035, -0.092], 0.108, 0.086, 8, 16, T_SH);
+  mTorsoFemaleCurvyHip.addBox(-0.164, 0.40, -0.085, 0.164, 0.520, 0.085, 16, T);          // trim shoulders
+  mTorsoFemaleCurvyHip.addBox(-0.055, 0.34,  0.078, 0.055, 0.525, 0.122, 16, C_SHIRT);    // collar V
+  mTorsoFemaleCurvyHip.addBox(-0.126, 0.06, -0.100, 0.126, 0.105, 0.100, 16, C_BELT);     // cinched belt
+
+  // 2) Sculpted Beveled Head (~72 tris): neck + tapered jaw + cheeks + rounded crown + nose + ears
   const mHead = new MeshBuilder();
-  mHead.addCyl([0, 0.00, 0], [0, 0.06, 0], 0.048, 0.048, 6, 16, T);
-  mHead.addCyl([0, 0.05, 0], [0, 0.23, 0], 0.095, 0.092, 8, 16, T);
-  mHead.addBox(-0.075, 0.21, -0.075, 0.075, 0.255, 0.075, 16, T);
+  mHead.addCyl([0, -0.02, 0], [0, 0.065, 0], 0.050, 0.048, 6, 16, T);
+  mHead.addCyl([0, 0.055, 0], [0, 0.130, 0], 0.072, 0.096, 8, 16, T);
+  mHead.addCyl([0, 0.130, 0], [0, 0.225, 0], 0.096, 0.094, 8, 16, T);
+  mHead.addCyl([0, 0.225, 0], [0, 0.268, 0], 0.094, 0.062, 8, 16, T);
+  mHead.addBox(-0.016, 0.120, 0.088, 0.016, 0.165, 0.114, 16, T_SH);
+  mHead.addBox(-0.106, 0.132, -0.018, -0.088, 0.180, 0.018, 16, T_SH);
+  mHead.addBox( 0.088, 0.132, -0.018,  0.106, 0.180, 0.018, 16, T_SH);
 
-  // 3) Pedestrian Hair (~36 tris)
-  const mHair = new MeshBuilder();
-  mHair.addBox(-0.102, 0.17, -0.105, 0.102, 0.270, 0.098, 16, T);
-  mHair.addBox(-0.098, 0.09, -0.106, 0.098, 0.20, -0.040, 16, T);
+  // 3a) Short Cropped Hair (~40 tris)
+  const mHairCrop = new MeshBuilder();
+  mHairCrop.addCyl([0, 0.195, -0.008], [0, 0.275, -0.008], 0.104, 0.080, 8, 16, T);
+  mHairCrop.addBox(-0.096, 0.105, -0.108, 0.096, 0.215, -0.032, 16, T);
+  mHairCrop.addBox(-0.084, 0.215,  0.035, 0.084, 0.268,  0.108, 16, T_SH);
 
-  // 4) Pedestrian Arm (~44 tris): shoulder-pivoted at (0,0,0), extends -Y
-  const mArm = new MeshBuilder();
-  mArm.addBox(-0.052, -0.46, -0.052, 0.052, 0.02, 0.052, 16, T);
-  mArm.addBox(-0.042, -0.55, -0.042, 0.042, -0.45, 0.042, 16, T);
+  // 3b) Hair Bun (~48 tris)
+  const mHairBun = new MeshBuilder();
+  mHairBun.addCyl([0, 0.185, -0.006], [0, 0.276, -0.006], 0.104, 0.082, 8, 16, T);
+  mHairBun.addBox(-0.098, 0.115, -0.106, 0.098, 0.210, -0.025, 16, T);
+  mHairBun.addCyl([0, 0.235, -0.085], [0, 0.258, -0.148], 0.044, 0.052, 8, 16, T);
+  mHairBun.addCyl([0, 0.230, -0.075], [0, 0.242, -0.102], 0.049, 0.049, 8, 16, C_DARK);
 
-  // 5) Pedestrian Leg (~48 tris): hip-pivoted at (0,0,0), extends -Y with shoe
-  const mLeg = new MeshBuilder();
-  mLeg.addBox(-0.068, -0.71, -0.068, 0.068, 0.02, 0.068, 16, T);
-  mLeg.addBox(-0.070, -0.78, -0.072, 0.070, -0.70, 0.115, 16, T);
+  // 3c) Flowing Ponytail (~50 tris)
+  const mHairPonytail = new MeshBuilder();
+  mHairPonytail.addCyl([0, 0.185, -0.006], [0, 0.274, -0.006], 0.104, 0.082, 8, 16, T);
+  mHairPonytail.addBox(-0.098, 0.110, -0.106, 0.098, 0.215, -0.022, 16, T);
+  mHairPonytail.addCyl([0, 0.205, -0.095], [0, 0.130, -0.175], 0.042, 0.036, 6, 16, T);
+  mHairPonytail.addCyl([0, 0.130, -0.175], [0, 0.020, -0.190], 0.036, 0.018, 6, 16, T_SH);
 
-  // 6) Briefcase (~12 tris): for Event 5 9-5 Office Worker
+  // 3d) NYC Knit Beanie (~52 tris)
+  const mHatBeanie = new MeshBuilder();
+  mHatBeanie.addCyl([0, 0.195, -0.004], [0, 0.235, -0.004], 0.109, 0.107, 8, 16, T_SH);
+  mHatBeanie.addCyl([0, 0.235, -0.006], [0, 0.305, -0.012], 0.104, 0.056, 8, 16, T);
+  mHatBeanie.addCyl([0, 0.298, -0.012], [0, 0.342, -0.014], 0.032, 0.026, 6, 16, T_LT);
+  mHatBeanie.addBox(-0.098, 0.125, -0.102, 0.098, 0.200, -0.038, 16, [0.16, 0.12, 0.09, 2]);
+
+  // 3e) Baseball Cap (~48 tris)
+  const mHatCap = new MeshBuilder();
+  mHatCap.addCyl([0, 0.200, -0.004], [0, 0.278, -0.004], 0.105, 0.076, 8, 16, T);
+  mHatCap.addBox(-0.090, 0.195, 0.055, 0.090, 0.214, 0.175, 16, T_SH);
+  mHatCap.addBox(-0.015, 0.275, -0.018, 0.015, 0.290, 0.012, 16, T_SH);
+  mHatCap.addBox(-0.096, 0.115, -0.104, 0.096, 0.205, -0.035, 16, [0.18, 0.13, 0.09, 2]);
+
+  // 3f) Face Accents: Glasses / Sunglasses (~28 tris)
+  const mGlasses = new MeshBuilder();
+  const C_LENS = [0.16, 0.24, 0.32, 2];
+  mGlasses.addBox(-0.078, 0.150, 0.088, -0.014, 0.188, 0.106, 16, C_LENS);
+  mGlasses.addBox( 0.014, 0.150, 0.088,  0.078, 0.188, 0.106, 16, C_LENS);
+  mGlasses.addBox(-0.084, 0.178, 0.092,  0.084, 0.192, 0.108, 16, C_DARK);
+  mGlasses.addBox(-0.098, 0.168, -0.015, -0.080, 0.180, 0.098, 16, C_DARK);
+  mGlasses.addBox( 0.080, 0.168, -0.015,  0.098, 0.180, 0.098, 16, C_DARK);
+
+  // 3g) Cozy NYC Scarf (~36 tris)
+  const mScarf = new MeshBuilder();
+  mScarf.addCyl([0, 0.495, 0], [0, 0.575, 0], 0.108, 0.102, 8, 16, T);
+  mScarf.addBox(-0.068, 0.240, 0.092, 0.008, 0.520, 0.134, 16, T_SH);
+
+  // 3h) Commuter Backpack (~44 tris)
+  const mBackpack = new MeshBuilder();
+  mBackpack.addBox(-0.135, 0.11, -0.255, 0.135, 0.46, -0.115, 16, T);
+  mBackpack.addBox(-0.110, 0.13, -0.288, 0.110, 0.30, -0.248, 16, T_SH);
+  mBackpack.addBox(-0.138, 0.18, -0.120, -0.102, 0.52,  0.112, 16, C_DARK);
+  mBackpack.addBox( 0.102, 0.18, -0.120,  0.138, 0.52,  0.112, 16, C_DARK);
+
+  // 3i) Crossbody Messenger Bag (~36 tris)
+  const mMessenger = new MeshBuilder();
+  mMessenger.addBox( 0.165, -0.10, -0.125, 0.250, 0.14, 0.125, 16, T);
+  mMessenger.addBox( 0.238,  0.00, -0.115, 0.262, 0.13, 0.115, 16, T_SH);
+  mMessenger.addBox( 0.254,  0.00, -0.025, 0.268, 0.04, 0.025, 16, C_BRASS);
+  mMessenger.addCyl([-0.145, 0.52, 0.108], [0.200, 0.12, 0.075], 0.018, 0.018, 4, 16, C_BELT);
+  mMessenger.addCyl([-0.145, 0.52,-0.108], [0.200, 0.12,-0.075], 0.018, 0.018, 4, 16, C_BELT);
+
+  // 4) Two-Segment Articulated Arms: shoulder-pivoted upper (L=0.26) + elbow-pivoted lower (L=0.20) + sculpted hand
+  const mArmUpper = new MeshBuilder();
+  mArmUpper.addCyl([0, 0.02, 0], [0, -0.265, 0], 0.056, 0.046, 6, 16, T);
+
+  const mArmLower = new MeshBuilder();
+  mArmLower.addCyl([0, 0.015, 0], [0, -0.195, 0], 0.046, 0.038, 6, 16, T);
+  mArmLower.addCyl([0, -0.175, 0], [0, -0.210, 0], 0.042, 0.040, 6, 16, T_SH);
+
+  const mHand = new MeshBuilder();
+  mHand.addBox(-0.032, -0.088, -0.028, 0.032, 0.005, 0.034, 16, T);
+
+  // 5) Two-Segment Articulated Legs + Actual Sculpted Shoes/Boots: thigh (L=0.37) + calf+shoe (L=0.41)
+  const mLegUpper = new MeshBuilder();
+  mLegUpper.addCyl([0, 0.02, 0], [0, -0.375, 0], 0.076, 0.062, 6, 16, T);
+
+  const mLegLower = new MeshBuilder();
+  mLegLower.addCyl([0, 0.015, 0], [0, -0.320, 0], 0.062, 0.050, 6, 16, T);
+  mLegLower.addBox(-0.056, -0.388, -0.068, 0.056, -0.312, 0.118, 16, C_SHOE);
+  mLegLower.addBox(-0.050, -0.388,  0.078, 0.050, -0.335, 0.142, 16, C_SHOE);
+  mLegLower.addBox(-0.060, -0.412, -0.072, 0.060, -0.384, 0.146, 16, C_SOLE);
+
+  // 6) Sculpted Handheld Props Pack (static VBOs, ~24-78 tris each, 0 CPU rebuilds)
+  // 6a) Structured Leather Briefcase (~44 tris)
   const mBrief = new MeshBuilder();
-  mBrief.addBox(-0.042, -0.25, -0.165, 0.042, 0.00, 0.165, 16, T);
+  mBrief.addBox(-0.050, -0.275, -0.185, 0.050, -0.020, 0.185, 16, T);
+  mBrief.addBox(-0.055, -0.115, -0.180, 0.055, -0.025, 0.180, 16, T_SH);
+  mBrief.addBox(-0.014, -0.020, -0.065, 0.014,  0.032, -0.045, 16, C_DARK);
+  mBrief.addBox(-0.014, -0.020,  0.045, 0.014,  0.032,  0.065, 16, C_DARK);
+  mBrief.addBox(-0.016,  0.018, -0.065, 0.016,  0.042,  0.065, 16, C_DARK);
+  mBrief.addBox(-0.058, -0.128, -0.105, 0.058, -0.095, -0.075, 16, C_BRASS);
+  mBrief.addBox(-0.058, -0.128,  0.075, 0.058, -0.095,  0.105, 16, C_BRASS);
+
+  // 6b) NYC Paper Coffee Cup (~44 tris): tapered cup + kraft sleeve + domed white lid
+  const mPropCoffee = new MeshBuilder();
+  mPropCoffee.addCyl([0, -0.045, 0], [0, 0.115, 0], 0.032, 0.044, 8, 16, [0.95, 0.95, 0.93, 2]);
+  mPropCoffee.addCyl([0,  0.002, 0], [0, 0.066, 0], 0.039, 0.044, 8, 16, [0.70, 0.50, 0.30, 2]);
+  mPropCoffee.addCyl([0,  0.112, 0], [0, 0.130, 0], 0.048, 0.048, 8, 16, [0.98, 0.98, 0.99, 2]);
+  mPropCoffee.addCyl([0,  0.128, 0], [0, 0.148, 0], 0.044, 0.034, 8, 16, [0.96, 0.96, 0.98, 2]);
+
+  // 6c) Grocery Tote Bag with Baguette & Greens (~58 tris)
+  const mPropTote = new MeshBuilder();
+  mPropTote.addBox(-0.075, -0.34, -0.155, 0.075, -0.04, 0.155, 16, T);
+  mPropTote.addBox(-0.078, -0.14, -0.158, 0.078, -0.06, 0.158, 16, T_SH);
+  mPropTote.addCyl([-0.042, -0.04, -0.08], [-0.025, 0.05, 0.0], 0.012, 0.012, 4, 16, C_DARK);
+  mPropTote.addCyl([-0.042, -0.04,  0.08], [-0.025, 0.05, 0.0], 0.012, 0.012, 4, 16, C_DARK);
+  mPropTote.addCyl([ 0.042, -0.04, -0.08], [ 0.025, 0.05, 0.0], 0.012, 0.012, 4, 16, C_DARK);
+  mPropTote.addCyl([ 0.042, -0.04,  0.08], [ 0.025, 0.05, 0.0], 0.012, 0.012, 4, 16, C_DARK);
+  mPropTote.addCyl([-0.015, -0.06, -0.05], [-0.035, 0.15, -0.11], 0.036, 0.028, 6, 16, [0.84, 0.60, 0.28, 2]);
+  mPropTote.addBox( 0.005, -0.05,  0.02,  0.065, 0.11, 0.11, 16, [0.22, 0.60, 0.26, 2]);
+  mPropTote.addBox(-0.040, -0.05,  0.04,  0.025, 0.09, 0.13, 16, [0.30, 0.70, 0.30, 2]);
+
+  // 6d) Smartphone (~24 tris)
+  const mPropPhone = new MeshBuilder();
+  mPropPhone.addBox(-0.044, -0.012, -0.075, 0.044, 0.008, 0.075, 16, C_DARK);
+  mPropPhone.addBox(-0.038,  0.006, -0.066, 0.038, 0.014, 0.066, 16, [0.76, 0.90, 1.00, 2]);
+
+  // 6e) NYC Pizza Box (~36 tris)
+  const mPropPizza = new MeshBuilder();
+  mPropPizza.addBox(-0.225, -0.030, -0.225, 0.225, 0.025, 0.225, 16, [0.93, 0.89, 0.81, 2]);
+  mPropPizza.addBox(-0.232,  0.012, -0.232, 0.232, 0.032, 0.232, 16, [0.96, 0.92, 0.85, 2]);
+  mPropPizza.addBox(-0.115,  0.030, -0.095, 0.115, 0.036, 0.095, 16, [0.82, 0.18, 0.15, 2]);
+  mPropPizza.addBox(-0.075,  0.034, -0.055, 0.075, 0.039, 0.055, 16, [0.18, 0.56, 0.24, 2]);
+
+  // 6f) Rolling Carry-On Suitcase (~68 tris)
+  const mPropSuitcase = new MeshBuilder();
+  mPropSuitcase.addBox(-0.165, -0.78, -0.105, 0.165, -0.32, 0.105, 16, T);
+  mPropSuitcase.addBox(-0.172, -0.66, -0.110, 0.172, -0.62, 0.110, 16, T_SH);
+  mPropSuitcase.addBox(-0.172, -0.52, -0.110, 0.172, -0.48, 0.110, 16, T_SH);
+  mPropSuitcase.addCyl([-0.068, -0.32, 0], [-0.068, 0.00, 0], 0.012, 0.012, 4, 16, C_DARK);
+  mPropSuitcase.addCyl([ 0.068, -0.32, 0], [ 0.068, 0.00, 0], 0.012, 0.012, 4, 16, C_DARK);
+  mPropSuitcase.addBox(-0.082, -0.015, -0.018, 0.082, 0.018, 0.018, 16, C_DARK);
+  mPropSuitcase.addCyl([-0.12, -0.82, -0.06], [-0.12, -0.77, -0.06], 0.038, 0.038, 6, 16, C_DARK);
+  mPropSuitcase.addCyl([ 0.12, -0.82, -0.06], [ 0.12, -0.77, -0.06], 0.038, 0.038, 6, 16, C_DARK);
 
   // 7) Dog Body (~56 tris): torso + chest + neck
   const mDogBody = new MeshBuilder();
@@ -24777,9 +24970,15 @@ function buildLivingStreetMeshes() {
   const mDogTail = new MeshBuilder();
   mDogTail.addCyl([0, 0, 0], [0, 0.24, -0.30], 0.045, 0.022, 5, 16, T);
 
-  // 11) Leash (~16 tris): unit segment along +Z (0..1)
+  // 11) Leash with realistic catenary sag (~48 tris): 6 segments along +Z (0..1) dipping naturally in -Y
   const mLeash = new MeshBuilder();
-  mLeash.addCyl([0, 0, 0], [0, 0, 1.0], 0.011, 0.011, 5, 16, T);
+  const L_SEG = 6;
+  for (let i = 0; i < L_SEG; i++) {
+    const u0 = i / L_SEG, u1 = (i + 1) / L_SEG;
+    const sag0 = -0.22 * 4 * u0 * (1 - u0);
+    const sag1 = -0.22 * 4 * u1 * (1 - u1);
+    mLeash.addCyl([0, sag0, u0], [0, sag1, u1], 0.012, 0.012, 4, 16, T);
+  }
 
   // 12) Hood Smoke Puff (~32 tris): faceted puffball
   const mSmoke = new MeshBuilder();
@@ -24822,27 +25021,32 @@ function buildLivingStreetMeshes() {
   mLitterCup.addCyl([0, -0.055, 0], [0,  0.048, 0], 0.070, 0.080, 8, 16, CB);
   mLitterCup.addCyl([0,  0.10, 0], [0,  0.132, 0], 0.090, 0.084, 8, 16, CW);
 
-  // 17) Reusable 3D Canopy Umbrella (normal upright dome, tinted by uCarPaint via MAT 16 style=5)
+  // 17) Upgraded 12-Panel Canopy Umbrella with Curved J-Handle, Visible Ribs & Ferrule Tip (~78 tris)
   const mUmbrellaNormal = new MeshBuilder();
-  const USHAFT = [0.12, 0.13, 0.16, 2];
-  mUmbrellaNormal.addCyl([0, 0.0, 0], [0, 0.76, 0], 0.014, 0.012, 6, 16, USHAFT);
-  mUmbrellaNormal.addBox(-0.022, -0.04, -0.022, 0.022, 0.04, 0.055, 16, USHAFT);
-  const NSEG = 8;
-  const uRad = 0.50, uRimY = 0.56, uTopY = 0.78;
-  for (let i = 0; i < NSEG; i++) {
-    const a0 = (i / NSEG) * Math.PI * 2;
-    const a1 = ((i + 1) / NSEG) * Math.PI * 2;
-    const x0 = Math.cos(a0) * uRad, z0 = Math.sin(a0) * uRad;
-    const x1 = Math.cos(a1) * uRad, z1 = Math.sin(a1) * uRad;
-    const xm0 = x0 * 0.52, zm0 = z0 * 0.52, ym = 0.715;
-    const xm1 = x1 * 0.52, zm1 = z1 * 0.52;
+  const USHAFT = [0.14, 0.15, 0.18, 2];
+  const UWOOD  = [0.42, 0.24, 0.12, 2];
+  mUmbrellaNormal.addCyl([0, 0.0, 0], [0, 0.88, 0], 0.014, 0.012, 6, 16, USHAFT);
+  mUmbrellaNormal.addCyl([0, 0.00, 0.000], [0, -0.055, 0.022], 0.016, 0.015, 5, 16, UWOOD);
+  mUmbrellaNormal.addCyl([0,-0.055, 0.022], [0, -0.042, 0.082], 0.015, 0.014, 5, 16, UWOOD);
+  mUmbrellaNormal.addCyl([0,-0.042, 0.082], [0,  0.016, 0.092], 0.014, 0.013, 5, 16, UWOOD);
+  const U_SEG = 12;
+  const uTopY = 0.91, uRimY = 0.65, uR = 0.52;
+  for (let i = 0; i < U_SEG; i++) {
+    const a0 = (i / U_SEG) * Math.PI * 2;
+    const a1 = ((i + 1) / U_SEG) * Math.PI * 2;
+    const x0 = Math.cos(a0) * uR, z0 = Math.sin(a0) * uR;
+    const x1 = Math.cos(a1) * uR, z1 = Math.sin(a1) * uR;
+    const xm0 = x0 * 0.56, zm0 = z0 * 0.56, xm1 = x1 * 0.56, zm1 = z1 * 0.56;
+    const ym = 0.82;
     const xt0 = x0 * 0.05, zt0 = z0 * 0.05, xt1 = x1 * 0.05, zt1 = z1 * 0.05;
-    mUmbrellaNormal.addQuad([xt0, uTopY, zt0], [xt1, uTopY, zt1], [xm1, ym, zm1], [xm0, ym, zm0], [0,0],[1,0],[1,1],[0,1], 16, T);
-    mUmbrellaNormal.addQuad([xm0, ym, zm0], [xm1, ym, zm1], [xt1, uTopY - 0.015, zt1], [xt0, uTopY - 0.015, zt0], [0,0],[1,0],[1,1],[0,1], 16, T);
-    mUmbrellaNormal.addQuad([xm0, ym, zm0], [xm1, ym, zm1], [x1, uRimY, z1], [x0, uRimY, z0], [0,0],[1,0],[1,1],[0,1], 16, T);
-    mUmbrellaNormal.addQuad([x0, uRimY, z0], [x1, uRimY, z1], [xm1, ym - 0.015, zm1], [xm0, ym - 0.015, zm0], [0,0],[1,0],[1,1],[0,1], 16, T);
+    const panelCol = (i % 2 === 0) ? T : T_SH;
+    mUmbrellaNormal.addQuad([xt0, uTopY, zt0], [xt1, uTopY, zt1], [xm1, ym, zm1], [xm0, ym, zm0], [0,0],[1,0],[1,1],[0,1], 16, panelCol);
+    mUmbrellaNormal.addQuad([xm0, ym, zm0], [xm1, ym, zm1], [x1, uRimY, z1], [x0, uRimY, z0], [0,0],[1,0],[1,1],[0,1], 16, panelCol);
+    if (i % 2 === 0) {
+      mUmbrellaNormal.addCyl([0, 0.72, 0], [x0 * 0.94, uRimY + 0.01, z0 * 0.94], 0.005, 0.004, 3, 16, USHAFT);
+    }
   }
-  mUmbrellaNormal.addCyl([0, uTopY, 0], [0, uTopY + 0.07, 0], 0.014, 0.006, 5, 16, USHAFT);
+  mUmbrellaNormal.addCyl([0, uTopY, 0], [0, uTopY + 0.085, 0], 0.015, 0.006, 5, 16, USHAFT);
 
   // 18) Inverted Inside-Out Umbrella (Twice Polish Fix 3: smooth flared upward cone + clean curved J-handle + neat tucked ribs — zero starburst spikes!)
   const mUmbrellaInverted = new MeshBuilder();
@@ -24877,12 +25081,35 @@ function buildLivingStreetMeshes() {
   }
 
   return {
-    pedTorso: mTorso.toFloat32(),
+    pedTorso: mTorsoMaleNormal.toFloat32(),
+    pedTorsoMaleNormal: mTorsoMaleNormal.toFloat32(),
+    pedTorsoFemaleNormal: mTorsoFemaleNormal.toFloat32(),
+    pedTorsoMaleHeavy: mTorsoMaleHeavy.toFloat32(),
+    pedTorsoFemaleHeavy: mTorsoFemaleHeavy.toFloat32(),
+    pedTorsoFemaleBusty: mTorsoFemaleBusty.toFloat32(),
+    pedTorsoFemaleCurvyHip: mTorsoFemaleCurvyHip.toFloat32(),
     pedHead: mHead.toFloat32(),
-    pedHair: mHair.toFloat32(),
-    pedArm: mArm.toFloat32(),
-    pedLeg: mLeg.toFloat32(),
+    pedHair: mHairCrop.toFloat32(),
+    pedHairCrop: mHairCrop.toFloat32(),
+    pedHairBun: mHairBun.toFloat32(),
+    pedHairPonytail: mHairPonytail.toFloat32(),
+    pedHatBeanie: mHatBeanie.toFloat32(),
+    pedHatCap: mHatCap.toFloat32(),
+    pedGlasses: mGlasses.toFloat32(),
+    pedScarf: mScarf.toFloat32(),
+    pedBackpack: mBackpack.toFloat32(),
+    pedMessenger: mMessenger.toFloat32(),
+    pedArmUpper: mArmUpper.toFloat32(),
+    pedArmLower: mArmLower.toFloat32(),
+    pedHand: mHand.toFloat32(),
+    pedLegUpper: mLegUpper.toFloat32(),
+    pedLegLower: mLegLower.toFloat32(),
     pedBrief: mBrief.toFloat32(),
+    propCoffee: mPropCoffee.toFloat32(),
+    propTote: mPropTote.toFloat32(),
+    propPhone: mPropPhone.toFloat32(),
+    propPizza: mPropPizza.toFloat32(),
+    propSuitcase: mPropSuitcase.toFloat32(),
     dogBody: mDogBody.toFloat32(),
     dogHead: mDogHead.toFloat32(),
     dogLeg: mDogLeg.toFloat32(),
@@ -25289,6 +25516,18 @@ function evaluateLivingStreetFrame(now, windStrength, weatherKind) {
     }
     _lsState.elapsed = id ? t : 0;
   }
+  // Weighted pedestrian body-type spawner (68% normal, 22% heavy/plus-size, 10% rarer curvy variants)
+  const _pickPedBodyType = (seed, vary) => {
+    const salt = (vary && _lsState && _lsState.startNow) ? (_lsState.startNow * 0.001) : 0;
+    const r = ((Math.sin(((seed || 1) + salt * 0.173) * 127.1 + 311.7) * 43758.5453) % 1 + 1) % 1;
+    if (r < 0.34) return "male_normal";
+    if (r < 0.68) return "female_normal";
+    if (r < 0.80) return "male_heavy";
+    if (r < 0.90) return "female_heavy";
+    if (r < 0.95) return "female_busty";
+    return "female_curvy_hip";
+  };
+
   if (!id && !hasWind) return null;
   const peds = [], dogs = [], cars = [], smokes = [], hazards = [], hoods = [], taxiDoors = [], litter = [];
 
@@ -25341,7 +25580,7 @@ function evaluateLivingStreetFrame(now, windStrength, weatherKind) {
         armRPitch: waving ? (-2.45 + 0.18 * Math.sin(t * 7.0)) : (crouch > 0 ? -0.9 : 0),
         armRRoll: waving ? (-0.38 - 0.24 * Math.sin(t * 8.5)) : 0,
         armLPitch: waving ? -0.15 : (crouch > 0 ? -0.8 : 0),
-        shirt: [0.16, 0.34, 0.64], pants: [0.58, 0.50, 0.36], skin: [0.84, 0.66, 0.52], hair: [0.16, 0.12, 0.09],
+        bodyType: _pickPedBodyType(11, true), hairStyle: "cap", bag: "messenger", bagCol: [0.46, 0.28, 0.14], shirt: [0.16, 0.34, 0.64], pants: [0.58, 0.50, 0.36], skin: [0.84, 0.66, 0.52], hair: [0.16, 0.12, 0.09],
       });
     }
     let cx = _LS_FAR_LANE_X, cz = 16.0, cyaw = Math.PI;
@@ -25383,7 +25622,7 @@ function evaluateLivingStreetFrame(now, windStrength, weatherKind) {
       armRPitch: -0.45,
       armRRoll: -0.18,
       armLPitch: 0,
-      shirt: [0.18, 0.44, 0.28], pants: [0.20, 0.28, 0.42], skin: [0.88, 0.72, 0.58], hair: [0.34, 0.21, 0.11],
+      bodyType: _pickPedBodyType(23, true), hairStyle: "beanie", scarf: [0.84, 0.30, 0.22], shirt: [0.18, 0.44, 0.28], pants: [0.20, 0.28, 0.42], skin: [0.88, 0.72, 0.58], hair: [0.34, 0.21, 0.11],
     });
     const dx = 11.78;
     const dz = pz + 0.84;
@@ -25421,7 +25660,7 @@ function evaluateLivingStreetFrame(now, windStrength, weatherKind) {
       armRPitch: chatting ? (-0.55 - 0.55 * talkA * Math.sin(t * 9.0)) : 0,
       armLPitch: chatting ? (-0.35 - 0.35 * talkA) : 0,
       armRRoll: chatting ? -0.18 : 0,
-      shirt: [0.86, 0.20, 0.14], pants: [0.16, 0.18, 0.24], skin: [0.85, 0.68, 0.54], hair: [0.12, 0.10, 0.09],
+      bodyType: _pickPedBodyType(37, true), hairStyle: "bun", propL: "coffee", shirt: [0.86, 0.20, 0.14], pants: [0.16, 0.18, 0.24], skin: [0.85, 0.68, 0.54], hair: [0.12, 0.10, 0.09],
     });
     peds.push({
       x: 12.26, y: _LS_WALK_Y, z: zB,
@@ -25431,7 +25670,7 @@ function evaluateLivingStreetFrame(now, windStrength, weatherKind) {
       armRPitch: chatting ? (-0.50 - 0.55 * talkB * Math.sin(t * 8.5 + 1.0)) : 0,
       armLPitch: chatting ? (-0.30 - 0.35 * talkB) : 0,
       armRRoll: chatting ? -0.16 : 0,
-      shirt: [0.10, 0.62, 0.66], pants: [0.62, 0.56, 0.44], skin: [0.56, 0.38, 0.26], hair: [0.10, 0.09, 0.08],
+      bodyType: _pickPedBodyType(53, true), hairStyle: "ponytail", bag: "backpack", bagCol: [0.24, 0.28, 0.38], propL: "tote", propLCol: [0.84, 0.76, 0.60], shirt: [0.10, 0.62, 0.66], pants: [0.62, 0.56, 0.44], skin: [0.56, 0.38, 0.26], hair: [0.10, 0.09, 0.08],
     });
   } else if (id === "car_breakdown") {
     // v130cp17: roadside fix exit sequence (driver exits, opens hood, works ~10s, closes hood, gets back in, drives away).
@@ -25580,7 +25819,7 @@ function evaluateLivingStreetFrame(now, windStrength, weatherKind) {
         armRPitch: -0.10,
         armLPitch: 0,
         armRRoll: 0.06,
-        briefcase: true,
+        bodyType: "male_normal", hairStyle: "crop", glasses: true, briefcase: true, propL: "coffee",
         shirt: [0.08, 0.09, 0.14], pants: [0.07, 0.07, 0.10], skin: [0.84, 0.67, 0.53], hair: [0.22, 0.16, 0.11],
       });
     }
@@ -25649,12 +25888,14 @@ function evaluateLivingStreetFrame(now, windStrength, weatherKind) {
     const Z_MIN = -18.0, Z_MAX = 24.0, Z_SPAN = Z_MAX - Z_MIN;
     const wrapZ = (z) => Z_MIN + ((((z - Z_MIN) % Z_SPAN) + Z_SPAN) % Z_SPAN);
 
-    // 3 colorful umbrella-carrying pedestrians walking steadily across full-width sidewalk bounds (Rain & Storm)
-    const ambPeds = [
+    // 3 colorful umbrella-carrying pedestrians walking steadily across full-width sidewalk bounds (Rain & Storm only)
+    const umbWeather = String(weatherKind || "").toLowerCase();
+    const umbrellasAllowed = umbWeather === "rain" || umbWeather === "rainy" || umbWeather === "drizzle" || umbWeather === "storm" || umbWeather === "thunder" || umbWeather === "thunderstorm";
+    const ambPeds = umbrellasAllowed ? [
       { x: 12.10, z0: -1.8, v:  0.82, dir:  1, umb: [0.90, 0.16, 0.18], shirt: [0.22, 0.28, 0.38], pants: [0.14, 0.15, 0.20], skin: [0.86, 0.69, 0.55], hair: [0.14, 0.10, 0.08] },
       { x: 12.42, z0:  9.2, v: -0.76, dir: -1, umb: [0.96, 0.78, 0.12], shirt: [0.14, 0.22, 0.42], pants: [0.18, 0.18, 0.22], skin: [0.58, 0.40, 0.28], hair: [0.09, 0.08, 0.07] },
       { x: 12.24, z0:  7.8, v:  0.74, dir:  1, umb: [0.10, 0.72, 0.70], shirt: [0.54, 0.44, 0.32], pants: [0.16, 0.17, 0.22], skin: [0.82, 0.64, 0.50], hair: [0.24, 0.16, 0.10] },
-    ];
+    ] : [];
     for (let i = 0; i < ambPeds.length; i++) {
       const ap = ambPeds[i];
       const pz = wrapZ(ap.z0 + wt * ap.v);
@@ -25669,6 +25910,7 @@ function evaluateLivingStreetFrame(now, windStrength, weatherKind) {
         armLPitch: 0,
         armRRoll: 0.05,
         umbrella: { col: ap.umb, inverted: false },
+        bodyType: _pickPedBodyType(70 + i * 17),
         shirt: ap.shirt, pants: ap.pants, skin: ap.skin, hair: ap.hair,
       });
     }
@@ -27068,13 +27310,31 @@ function render(params) {
         lsDraws++;
       }
 
+      // Helper: distal joint end of a -Y limb segment of length L rotated by Ry(yaw)*Rx(pitch)*Rz(roll)
+      const limbEnd = (tx, ty, tz, yaw, pitch, roll, L) => {
+        const cy = Math.cos(yaw || 0), sy = Math.sin(yaw || 0);
+        const cp = Math.cos(pitch || 0), sp = Math.sin(pitch || 0);
+        const cr = Math.cos(roll || 0), sr = Math.sin(roll || 0);
+        const r01 = -cy * sr + sy * sp * cr;
+        const r11 =  cp * cr;
+        const r21 =  sy * sr + cy * sp * cr;
+        return [tx - L * r01, ty - L * r11, tz - L * r21];
+      };
+
       for (let i = 0; i < lsFrame.peds.length; i++) {
         const p = lsFrame.peds[i];
         const PS = 0.8988; // pedH 1.62*PS = 1.456 m = 0.80 * live doorH (1.82 m)
+        const bt = p.bodyType || "male_normal";
+        const isHeavy = (bt === "male_heavy" || bt === "female_heavy");
+        const isFem   = (bt === "female_normal" || bt === "female_heavy" || bt === "female_busty" || bt === "female_curvy_hip");
+        const shX = bt === "male_heavy" ? 0.250 : bt === "female_heavy" ? 0.220 : isFem ? 0.185 : 0.215;
+        const hpX = bt === "male_heavy" ? 0.118 : bt === "female_heavy" ? 0.116 : bt === "female_curvy_hip" ? 0.106 : 0.092;
+        const limbW = isHeavy ? 1.18 : isFem ? 0.90 : 1.0;
+        const thighW = bt === "female_curvy_hip" ? 1.14 : limbW;
+
         const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
         const bob = Math.abs(Math.sin(p.walkPhase)) * 0.03 * (p.walkAmp > 0 ? 1 : 0);
         const hipY = p.y + 0.78 * PS + bob;
-        const shY = hipY + 0.50 * PS;
         const legSwing = Math.sin(p.walkPhase) * p.walkAmp;
         const armSwing = -legSwing * 0.75;
         const bPitch = p.pitch || 0, bRoll = p.roll || 0;
@@ -27088,42 +27348,116 @@ function render(params) {
           const y2 = y1 * cp - z1 * sp, z2 = y1 * sp + z1 * cp;
           return [p.x + x1 * cy + z2 * sy, hipY + y2, p.z - x1 * sy + z2 * cy];
         };
-        drawPart(livingStreetStatic.pedTorso, p.x, hipY, p.z, p.yaw, bPitch, bRoll, PS, PS, PS, p.shirt);
-        let hdX = p.x, hdZ = p.z, hdY = hipY + 0.57 * PS;
+
+        // 1) Sculpted Body-Type Torso + Optional Scarf & Bag
+        const torsoMesh = bt === "female_normal"    ? livingStreetStatic.pedTorsoFemaleNormal
+                        : bt === "male_heavy"       ? livingStreetStatic.pedTorsoMaleHeavy
+                        : bt === "female_heavy"     ? livingStreetStatic.pedTorsoFemaleHeavy
+                        : bt === "female_busty"     ? livingStreetStatic.pedTorsoFemaleBusty
+                        : bt === "female_curvy_hip" ? livingStreetStatic.pedTorsoFemaleCurvyHip
+                        : livingStreetStatic.pedTorsoMaleNormal;
+        drawPart(torsoMesh, p.x, hipY, p.z, p.yaw, bPitch, bRoll, PS, PS, PS, p.shirt);
+        if (p.scarf) {
+          drawPart(livingStreetStatic.pedScarf, p.x, hipY, p.z, p.yaw, bPitch, bRoll, PS, PS, PS, p.scarf);
+        }
+        if (p.bag === "backpack") {
+          drawPart(livingStreetStatic.pedBackpack, p.x, hipY, p.z, p.yaw, bPitch, bRoll, PS * (isHeavy ? 1.12 : 1.0), PS, PS * (isHeavy ? 1.12 : 1.0), p.bagCol || [0.22, 0.28, 0.42]);
+        } else if (p.bag === "messenger") {
+          drawPart(livingStreetStatic.pedMessenger, p.x, hipY, p.z, p.yaw, bPitch, bRoll, PS * (isHeavy ? 1.12 : 1.0), PS, PS, p.bagCol || [0.46, 0.28, 0.16]);
+        }
+
+        // 2) Beveled Head + Hairstyle/Headwear + Optional Glasses
+        let hdX = p.x, hdZ = p.z, hdY = hipY + 0.54 * PS;
         if (p.blownAway) {
-          [hdX, hdY, hdZ] = rotBody(0, 0.57 * PS, 0);
+          [hdX, hdY, hdZ] = rotBody(0, 0.54 * PS, 0);
         } else if (bPitch) {
-          const hOff = 0.57 * PS;
+          const hOff = 0.54 * PS;
           hdY = hipY + hOff * Math.cos(bPitch);
           hdX = p.x + hOff * Math.sin(bPitch) * sy;
           hdZ = p.z + hOff * Math.sin(bPitch) * cy;
         }
-        drawPart(livingStreetStatic.pedHead, hdX, hdY, hdZ, p.yaw, p.blownAway ? bPitch : 0, bRoll, PS, PS, PS, p.skin);
-        drawPart(livingStreetStatic.pedHair, hdX, hdY, hdZ, p.yaw, p.blownAway ? bPitch : 0, bRoll, PS, PS, PS, p.hair);
-        const [l1x, l1y, l1z] = rotBody(-0.095 * PS, 0, 0);
-        const [l2x, l2y, l2z] = rotBody( 0.095 * PS, 0, 0);
-        drawPart(livingStreetStatic.pedLeg, l1x, l1y, l1z, p.yaw, (p.blownAway ? bPitch : 0) + legSwing, bRoll, PS, PS, PS, p.pants);
-        drawPart(livingStreetStatic.pedLeg, l2x, l2y, l2z, p.yaw, (p.blownAway ? bPitch : 0) - legSwing, bRoll, PS, PS, PS, p.pants);
-        const [a1x, a1y, a1z] = rotBody(-0.215 * PS, 0.50 * PS, 0);
-        const [a2x, a2y, a2z] = rotBody( 0.215 * PS, 0.50 * PS, 0);
-        const rPitch = (p.armRPitch || 0) + (p.armRPitch ? 0 : armSwing);
-        const lPitch = (p.armLPitch || 0) + (p.armLPitch ? 0 : -armSwing);
-        drawPart(livingStreetStatic.pedArm, a1x, a1y, a1z, p.yaw, (p.blownAway ? bPitch * 0.45 : 0) + rPitch, (p.armRRoll || 0) + bRoll, PS, PS, PS, p.shirt);
-        drawPart(livingStreetStatic.pedArm, a2x, a2y, a2z, p.yaw, (p.blownAway ? bPitch * 0.45 : 0) + lPitch, bRoll, PS, PS, PS, p.shirt);
-        if (p.briefcase) {
-          const ax = 0.215 * PS * cy, az = -0.215 * PS * sy;
-          drawPart(livingStreetStatic.pedBrief, p.x - ax * 1.25, shY - 0.52 * PS, p.z - az * 1.25, p.yaw, 0, 0, 0.937, 0.937, 0.937, [0.55, 0.32, 0.14]);
+        const hPitch = p.blownAway ? bPitch : 0;
+        drawPart(livingStreetStatic.pedHead, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, p.skin);
+        const hairMesh = p.hairStyle === "bun"      ? livingStreetStatic.pedHairBun
+                       : p.hairStyle === "ponytail" ? livingStreetStatic.pedHairPonytail
+                       : p.hairStyle === "beanie"   ? livingStreetStatic.pedHatBeanie
+                       : p.hairStyle === "cap"      ? livingStreetStatic.pedHatCap
+                       : livingStreetStatic.pedHairCrop;
+        drawPart(hairMesh, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, p.hair);
+        if (p.glasses) {
+          drawPart(livingStreetStatic.pedGlasses, hdX, hdY, hdZ, p.yaw, hPitch, bRoll, PS, PS, PS, [1, 1, 1]);
         }
-        if (p.umbrella) {
+
+        // 3) Two-Segment Articulated Legs (Thigh -> Natural Knee Bend -> Calf + Sculpted Shoes)
+        const [l1x, l1y, l1z] = rotBody(-hpX * PS, 0, 0);
+        const [l2x, l2y, l2z] = rotBody( hpX * PS, 0, 0);
+        const baseLegPitch = p.blownAway ? bPitch : 0;
+        const l1Pitch = baseLegPitch + legSwing;
+        const l2Pitch = baseLegPitch - legSwing;
+        const k1Bend = p.walkAmp > 0 ? Math.max(0.06, 0.36 * Math.max(0, Math.cos(p.walkPhase)) + 0.22 * Math.max(0, legSwing)) : 0.04;
+        const k2Bend = p.walkAmp > 0 ? Math.max(0.06, 0.36 * Math.max(0, -Math.cos(p.walkPhase)) + 0.22 * Math.max(0, -legSwing)) : 0.04;
+        drawPart(livingStreetStatic.pedLegUpper, l1x, l1y, l1z, p.yaw, l1Pitch, bRoll, PS * thighW, PS, PS * thighW, p.pants);
+        const [k1x, k1y, k1z] = limbEnd(l1x, l1y, l1z, p.yaw, l1Pitch, bRoll, 0.37 * PS);
+        drawPart(livingStreetStatic.pedLegLower, k1x, k1y, k1z, p.yaw, l1Pitch + k1Bend, bRoll, PS * limbW, PS, PS * limbW, p.pants);
+
+        drawPart(livingStreetStatic.pedLegUpper, l2x, l2y, l2z, p.yaw, l2Pitch, bRoll, PS * thighW, PS, PS * thighW, p.pants);
+        const [k2x, k2y, k2z] = limbEnd(l2x, l2y, l2z, p.yaw, l2Pitch, bRoll, 0.37 * PS);
+        drawPart(livingStreetStatic.pedLegLower, k2x, k2y, k2z, p.yaw, l2Pitch + k2Bend, bRoll, PS * limbW, PS, PS * limbW, p.pants);
+
+        // 4) Two-Segment Articulated Arms (Upper Arm -> Natural Elbow Bend -> Forearm + Skin Hand)
+        const [a1x, a1y, a1z] = rotBody(-shX * PS, 0.49 * PS, 0);
+        const [a2x, a2y, a2z] = rotBody( shX * PS, 0.49 * PS, 0);
+        const rPitch = (p.blownAway ? bPitch * 0.45 : 0) + (p.armRPitch || 0) + (p.armRPitch ? 0 : armSwing);
+        const lPitch = (p.blownAway ? bPitch * 0.45 : 0) + (p.armLPitch || 0) + (p.armLPitch ? 0 : -armSwing);
+        const rRoll  = (p.armRRoll || 0) + bRoll;
+        const lRoll  = (p.armLRoll || 0) + bRoll;
+        const rElbow = p.armRElbow != null ? p.armRElbow : (p.walkAmp > 0 ? (-0.28 - 0.16 * Math.max(0, -armSwing)) : -0.18);
+        const lElbow = p.armLElbow != null ? p.armLElbow : (p.walkAmp > 0 ? (-0.28 - 0.16 * Math.max(0,  armSwing)) : -0.18);
+
+        drawPart(livingStreetStatic.pedArmUpper, a1x, a1y, a1z, p.yaw, rPitch, rRoll, PS * limbW, PS, PS * limbW, p.shirt);
+        const [e1x, e1y, e1z] = limbEnd(a1x, a1y, a1z, p.yaw, rPitch, rRoll, 0.26 * PS);
+        drawPart(livingStreetStatic.pedArmLower, e1x, e1y, e1z, p.yaw, rPitch + rElbow, rRoll, PS * limbW, PS, PS * limbW, p.shirt);
+        const [h1x, h1y, h1z] = limbEnd(e1x, e1y, e1z, p.yaw, rPitch + rElbow, rRoll, 0.20 * PS);
+        drawPart(livingStreetStatic.pedHand, h1x, h1y, h1z, p.yaw, rPitch + rElbow, rRoll, PS, PS, PS, p.skin);
+
+        drawPart(livingStreetStatic.pedArmUpper, a2x, a2y, a2z, p.yaw, lPitch, lRoll, PS * limbW, PS, PS * limbW, p.shirt);
+        const [e2x, e2y, e2z] = limbEnd(a2x, a2y, a2z, p.yaw, lPitch, lRoll, 0.26 * PS);
+        drawPart(livingStreetStatic.pedArmLower, e2x, e2y, e2z, p.yaw, lPitch + lElbow, lRoll, PS * limbW, PS, PS * limbW, p.shirt);
+        const [h2x, h2y, h2z] = limbEnd(e2x, e2y, e2z, p.yaw, lPitch + lElbow, lRoll, 0.20 * PS);
+        drawPart(livingStreetStatic.pedHand, h2x, h2y, h2z, p.yaw, lPitch + lElbow, lRoll, PS, PS, PS, p.skin);
+
+        // 5) Sculpted Handheld Props attached to exact hand positions
+        const drawHeldProp = (kind, hx, hy, hz, col) => {
+          if (!kind) return;
+          if (kind === "briefcase") {
+            drawPart(livingStreetStatic.pedBrief, hx, hy - 0.04 * PS, hz, p.yaw, 0, 0, PS, PS, PS, col || [0.48, 0.26, 0.12]);
+          } else if (kind === "coffee") {
+            drawPart(livingStreetStatic.propCoffee, hx, hy + 0.01 * PS, hz, p.yaw, 0, 0, PS * 1.15, PS * 1.15, PS * 1.15, [1, 1, 1]);
+          } else if (kind === "tote") {
+            drawPart(livingStreetStatic.propTote, hx, hy - 0.05 * PS, hz, p.yaw, 0, 0, PS, PS, PS, col || [0.84, 0.76, 0.60]);
+          } else if (kind === "phone") {
+            drawPart(livingStreetStatic.propPhone, hx + 0.09 * PS * cy + 0.03 * PS * sy, hy + 0.02 * PS, hz - 0.09 * PS * sy + 0.03 * PS * cy, p.yaw, -0.58, 0, PS * 1.2, PS * 1.2, PS * 1.2, [1, 1, 1]);
+          } else if (kind === "pizza") {
+            const mx = (h1x + h2x) * 0.5 + 0.08 * PS * sy;
+            const my = (h1y + h2y) * 0.5 + 0.03 * PS;
+            const mz = (h1z + h2z) * 0.5 + 0.08 * PS * cy;
+            drawPart(livingStreetStatic.propPizza, mx, my, mz, p.yaw, 0, 0, PS * 1.05, PS * 1.05, PS * 1.05, [1, 1, 1]);
+          } else if (kind === "suitcase") {
+            drawPart(livingStreetStatic.propSuitcase, hx, hy - 0.02 * PS, hz, p.yaw, 0.42, 0, PS * 1.02, PS * 1.02, PS * 1.02, col || [0.56, 0.16, 0.18]);
+          }
+        };
+        if (p.briefcase && !p.propR) drawHeldProp("briefcase", h1x, h1y, h1z, [0.48, 0.26, 0.12]);
+        if (p.propR) drawHeldProp(p.propR, h1x, h1y, h1z, p.propRCol);
+        if (p.propL) drawHeldProp(p.propL, h2x, h2y, h2z, p.propLCol);
+
+        const umbWx = String(params.weather || "").toLowerCase();
+        if (p.umbrella && (umbWx === "rain" || umbWx === "rainy" || umbWx === "drizzle" || umbWx === "storm" || umbWx === "thunder" || umbWx === "thunderstorm")) {
           const umbMesh = p.umbrella.inverted ? livingStreetStatic.umbrellaInverted : livingStreetStatic.umbrellaNormal;
           if (p.blownAway) {
             const [ux, uy, uz] = rotBody(-0.18 * PS, 0.78 * PS, 0.22 * PS);
             drawPart(umbMesh, ux, uy, uz, p.yaw, bPitch + 0.22, bRoll * 0.7, PS * 1.05, PS * 1.05, PS * 1.05, p.umbrella.col);
           } else {
-            const ux = p.x - 0.16 * PS * cy + 0.12 * PS * sy;
-            const uz = p.z + 0.16 * PS * sy + 0.12 * PS * cy;
-            const uy = shY - 0.04 * PS;
-            drawPart(umbMesh, ux, uy, uz, p.yaw, (p.pitch || 0) + 0.10 * windStrength, 0.08 * Math.sin(p.walkPhase), PS, PS, PS, p.umbrella.col);
+            drawPart(umbMesh, h1x, h1y + 0.02 * PS, h1z, p.yaw, (p.pitch || 0) + 0.10 * windStrength, 0.06 * Math.sin(p.walkPhase), PS * 1.08, PS * 1.08, PS * 1.08, p.umbrella.col);
           }
         }
       }

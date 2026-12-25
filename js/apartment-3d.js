@@ -4532,7 +4532,7 @@ function ensureRoomOnMain() {
     albumAnim = {
       dir: -1,
       t0: performance.now(),
-      dur: 580,
+      dur: 1180,
       camFrom: { ...cam },
       camTo: { ...sc },
       doneCalled: false,
@@ -5452,7 +5452,7 @@ function computeAlbumPose(now) {
   const yaw = lerpAngleShort(ALBUM_REST_POSE.yaw, cam.yaw, e);
   const pitch = lerp(ALBUM_REST_POSE.pitch, -cam.pitch, e);
   const roll = lerp(ALBUM_REST_POSE.roll, 0, e);
-  albumFadeAlpha = rawP > 0.78 ? easeInOutCubic((rawP - 0.78) / 0.22) : 0;
+  albumFadeAlpha = rawP > 0.52 ? easeInOutCubic((rawP - 0.52) / 0.48) : 0;
   return { x: px, y: py, z: pz, yaw, pitch, roll };
 }
 const PACK_MID_U = (ALB.tableU0 + ALB.tableU1) * 0.5;
@@ -5497,6 +5497,11 @@ function hitPackTable(p) {
 }
 function albumScreenOpen() {
   try {
+    // v131 WIP cp3: game-core lives in a separate IIFE after the modular split, so call its bridge.
+    if (typeof window.__ydtbOpenAlbumScreen === "function") {
+      window.__ydtbOpenAlbumScreen();
+      return;
+    }
     if (typeof l0 !== "undefined") l0 = true;
     if (typeof Il !== "undefined") Il = null;
     if (typeof Nn !== "undefined") Nn = 0;
@@ -5518,7 +5523,7 @@ function openAlbumFromRoom() {
   albumAnim = {
     dir: 1,
     t0: performance.now(),
-    dur: 760,
+    dur: 1280,
     camFrom: { ...cam },
     camTo: { ...ALBUM_CAM },
     doneCalled: false,
@@ -5535,7 +5540,7 @@ function previewAlbumGrab(p) {
   cam.z = lerp(sc.z, ALBUM_CAM.z, ce);
   cam.yaw = lerpAngleShort(sc.yaw, ALBUM_CAM.yaw, ce);
   cam.pitch = lerp(sc.pitch, ALBUM_CAM.pitch, ce);
-  albumAnim = { dir: 1, t0: performance.now(), dur: 760, camFrom: { ...sc }, camTo: { ...ALBUM_CAM }, doneCalled: false, previewP: cp };
+  albumAnim = { dir: 1, t0: performance.now(), dur: 1280, camFrom: { ...sc }, camTo: { ...ALBUM_CAM }, doneCalled: false, previewP: cp };
   return computeAlbumPose(performance.now());
 }
 function clearAlbumPreview() {

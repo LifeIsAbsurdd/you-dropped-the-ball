@@ -5209,8 +5209,10 @@ layout(location = 1) in vec3 aNorm;
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in float aMat;
 layout(location = 4) in vec4 aExtra;
+layout(location = 5) in vec3 aWheelTag; // street cars only: (axleY, axleZ, wheelRadius); (0,0,0) = chassis
 
 uniform mat4 uViewProj;
+uniform float uWheelDist; // street cars only: signed distance rolled along local +Z (0 elsewhere)
 uniform mat4 uModel;
 uniform mat3 uNormMat;
 
@@ -5221,9 +5223,23 @@ out float vMat;
 out vec4 vExtra;
 
 void main() {
-  vec4 wp = uModel * vec4(aPos, 1.0);
+  vec3 lp = aPos;
+  vec3 ln = aNorm;
+  // v130 WIP: GPU vertex-shader wheel spin (zero extra draw calls). Positive angle rolls the wheel top toward local +Z (forward).
+  if (aWheelTag.z > 0.001) {
+    float ang = uWheelDist / aWheelTag.z;
+    float c = cos(ang), sn = sin(ang);
+    float dy = lp.y - aWheelTag.x;
+    float dz = lp.z - aWheelTag.y;
+    lp.y = aWheelTag.x + dy * c - dz * sn;
+    lp.z = aWheelTag.y + dy * sn + dz * c;
+    float ny = ln.y, nz = ln.z;
+    ln.y = ny * c - nz * sn;
+    ln.z = ny * sn + nz * c;
+  }
+  vec4 wp = uModel * vec4(lp, 1.0);
   vPos = wp.xyz;
-  vNorm = normalize(uNormMat * aNorm);
+  vNorm = normalize(uNormMat * ln);
   vUv = aUv;
   vMat = aMat;
   vExtra = aExtra;
@@ -20496,6 +20512,413 @@ const _CAR_PALETTES = {
   ],
 };
 
+// v130 WIP: wheel-arch Z-fighting fix (arch cutouts, >=0.026m clearance) + spoke/lug contrast, applied to all 22 live Safe Max builders.
+const YDTB_WHEEL_FIX = (function () {
+
+  // Wheel-arch clearance + spoke contrast post-processor for Safe Max street vehicles.
+  const CLEAR = 0.026;      // minimum X clearance between body panels and tire outer face
+  const ARCH_GAP = 0.014;   // radial gap of the cut around the tire
+
+  const TIRE = [0.07, 0.075, 0.085];
+  const isTireTri = (v, i) => [0, 13, 26].every(k => v[i + k + 8] === 16 && Math.abs(v[i + k + 9] - TIRE[0]) < 1e-4 && Math.abs(v[i + k + 10] - TIRE[1]) < 1e-4 && Math.abs(v[i + k + 11] - TIRE[2]) < 1e-4);
+
+  function triList(v) { const T = []; for (let i = 0; i < v.length; i += 39) T.push(i); return T; }
+  const P = (v, i, k) => [v[i + k * 13], v[i + k * 13 + 1], v[i + k * 13 + 2]];
+
+  function findWheels(v) {
+    const tris = triList(v).filter(i => isTireTri(v, i));
+    const cent = tris.map(i => [0, 1, 2].map(k => (v[i + k] + v[i + 13 + k] + v[i + 26 + k]) / 3));
+    const parent = tris.map((_, i) => i);
+    const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+    for (let a = 0; a < tris.length; a++) for (let b = a + 1; b < tris.length; b++) {
+      const A = cent[a], B = cent[b];
+      if (Math.sign(A[0]) !== Math.sign(B[0])) continue;
+      if (Math.abs(A[0] - B[0]) < 0.3 && Math.abs(A[2] - B[2]) < 0.25 && Math.abs(A[1] - B[1]) < 0.45) parent[find(a)] = find(b);
+    }
+    const groups = new Map();
+    tris.forEach((t, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(t); });
+    const wheels = [];
+    const bounds = (list) => {
+      let xmin = 1e9, xmax = -1e9, ymin = 1e9, ymax = -1e9, zmin = 1e9, zmax = -1e9;
+      for (const i of list) for (let k = 0; k < 3; k++) { const p = P(v, i, k); xmin = Math.min(xmin, p[0]); xmax = Math.max(xmax, p[0]); ymin = Math.min(ymin, p[1]); ymax = Math.max(ymax, p[1]); zmin = Math.min(zmin, p[2]); zmax = Math.max(zmax, p[2]); }
+      return { xmin, xmax, ymin, ymax, zmin, zmax };
+    };
+    for (const g of groups.values()) {
+      if (g.length < 12) continue; // tire-colored decals (limo door handles etc.)
+      const b = bounds(g);
+      if (b.ymin > 0.05) continue; // rear-mounted spare (axis along Z) — not a rolling road wheel
+      // split dual/tandem wheels merged along Z
+      const rEst = (b.ymax - b.ymin) / 2;
+      let parts = [g];
+      if (b.zmax - b.zmin > 2 * rEst * 1.25) {
+        const zc = (b.zmin + b.zmax) / 2;
+        parts = [g.filter((i, j) => { const c = [0,1,2].map(k => (v[i+k]+v[i+13+k]+v[i+26+k])/3); return c[2] >= zc; }), g.filter((i) => { const c = [0,1,2].map(k => (v[i+k]+v[i+13+k]+v[i+26+k])/3); return c[2] < zc; })];
+      }
+      for (const part of parts) {
+        if (!part.length) continue;
+        const bb = bounds(part);
+        const cz = (bb.zmin + bb.zmax) / 2;
+        let r = 0, cySum = 0, n = 0;
+        for (const i of part) for (let k = 0; k < 3; k++) { const p = P(v, i, k); cySum += p[1]; n++; }
+        // axle height: tire rests on y=0 -> cy = max radial... use (ymin+ymax)/2
+        const cy = (bb.ymin + bb.ymax) / 2;
+        for (const i of part) for (let k = 0; k < 3; k++) { const p = P(v, i, k); r = Math.max(r, Math.hypot(p[1] - cy, p[2] - cz)); }
+        const side = (bb.xmin + bb.xmax) >= 0 ? 1 : -1;
+        wheels.push({ side, cy, cz, r, xmin: bb.xmin, xmax: bb.xmax, xOut: side > 0 ? bb.xmax : bb.xmin, xIn: side > 0 ? bb.xmin : bb.xmax, tireTris: new Set(part) });
+      }
+    }
+    return wheels;
+  }
+
+  function wheelOfVertexSet(v, i, wheels) {
+    // returns wheel if triangle i belongs to that wheel assembly (tire/rim/hub/spokes/lugs)
+    for (const w of wheels) {
+      let ok = true;
+      for (let k = 0; k < 3 && ok; k++) {
+        const p = P(v, i, k);
+        const xo = w.side > 0 ? p[0] : -p[0];
+        const outMax = (w.side > 0 ? w.xmax : -w.xmin) + 0.03;
+        const inMin = (w.side > 0 ? w.xmin : -w.xmax) - 0.012;
+        if (xo > outMax || xo < inMin) ok = false;
+        if (Math.hypot(p[1] - w.cy, p[2] - w.cz) > w.r + 0.006) ok = false;
+      }
+      if (ok) return w;
+    }
+    return null;
+  }
+
+  // ---- polygon clipping helpers (operate on vertices = arrays of 13 floats) ----
+  function lerpV(a, b, t) { const o = new Array(a.length); for (let k = 0; k < a.length; k++) o[k] = a[k] + (b[k] - a[k]) * t; return o; }
+  function distYZ(p, w) { return Math.hypot(p[1] - w.cy, p[2] - w.cz); }
+  function segCircle(a, b, w, R) {
+    // returns t values in (0,1) where segment crosses circle
+    const ay = a[1] - w.cy, az = a[2] - w.cz, dy = b[1] - a[1], dz = b[2] - a[2];
+    const A = dy * dy + dz * dz; if (A < 1e-14) return [];
+    const B = 2 * (ay * dy + az * dz), C = ay * ay + az * az - R * R;
+    const disc = B * B - 4 * A * C; if (disc <= 0) return [];
+    const s = Math.sqrt(disc); const out = [];
+    for (const t of [(-B - s) / (2 * A), (-B + s) / (2 * A)]) if (t > 1e-7 && t < 1 - 1e-7) out.push(t);
+    return out.sort((x, y) => x - y);
+  }
+  function containsYZ(tri, w) {
+    const s = (p1, p2, p3) => (p1[1] - p3[1]) * (p2[2] - p3[2]) - (p2[1] - p3[1]) * (p1[2] - p3[2]);
+    const c = [0, w.cy, w.cz];
+    const d1 = s(c, tri[0], tri[1]), d2 = s(c, tri[1], tri[2]), d3 = s(c, tri[2], tri[0]);
+    const neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(neg && pos);
+  }
+  function triAreaYZ(t) { return Math.abs((t[1][1] - t[0][1]) * (t[2][2] - t[0][2]) - (t[2][1] - t[0][1]) * (t[1][2] - t[0][2])) / 2; }
+
+  // Clip triangle to OUTSIDE circle. Returns list of polygons (arrays of verts).
+  function clipOutside(tri, w, R, depth = 0) {
+    const d = tri.map(p => distYZ(p, w));
+    const inside = d.map(x => x < R - 1e-7);
+    const cross = [0, 1, 2].some(e => segCircle(tri[e], tri[(e + 1) % 3], w, R).length > 0);
+    if (!cross) {
+      if (inside.every(Boolean)) return [];
+      if (containsYZ(tri, w) && d.every(x => x >= R)) {
+        // circle fully inside triangle -> split into 4 and recurse
+        if (depth > 6) return [tri];
+        const m01 = lerpV(tri[0], tri[1], 0.5), m12 = lerpV(tri[1], tri[2], 0.5), m20 = lerpV(tri[2], tri[0], 0.5);
+        const subs = [[tri[0], m01, m20], [m01, tri[1], m12], [m20, m12, tri[2]], [m01, m12, m20]];
+        return subs.flatMap(s => clipOutside(s, w, R, depth + 1));
+      }
+      return [tri];
+    }
+    // Build boundary path of outside portions, inserting arc points
+    const path = [];
+    const n = 3;
+    for (let e = 0; e < n; e++) {
+      const a = tri[e], b = tri[(e + 1) % n];
+      const aIn = distYZ(a, w) < R - 1e-7;
+      if (!aIn) path.push({ p: a, arc: false });
+      const ts = segCircle(a, b, w, R);
+      for (const t of ts) path.push({ p: lerpV(a, b, t), arc: true });
+    }
+    if (path.length < 3) return [];
+    // Insert arc points between consecutive arc nodes that are connected through outside
+    const out = [];
+    for (let i = 0; i < path.length; i++) {
+      const cur = path[i], nxt = path[(i + 1) % path.length];
+      out.push(cur.p);
+      if (cur.arc && nxt.arc) {
+        // arc from cur to nxt is part of boundary only if the midpoint of the arc (short way) is outside the triangle? 
+        // Boundary arc is the one outside the triangle interior. Determine by testing midpoint of chord vs triangle: if chord midpoint is inside triangle, the arc bulging... 
+        const a0 = Math.atan2(cur.p[2] - w.cz, cur.p[1] - w.cy);
+        const a1 = Math.atan2(nxt.p[2] - w.cz, nxt.p[1] - w.cy);
+        let da = a1 - a0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+        const midA = a0 + da / 2;
+        const my = w.cy + Math.cos(midA) * R, mz = w.cz + Math.sin(midA) * R;
+        // chord midpoint
+        const chy = (cur.p[1] + nxt.p[1]) / 2, chz = (cur.p[2] + nxt.p[2]) / 2;
+        const chordInsideTri = pointInTriYZ(chy, chz, tri);
+        // If chord midpoint is inside the triangle, the region between chord and arc (toward center) is inside triangle -> the outside boundary follows the arc.
+        // If chord midpoint is outside triangle, arc between them lies outside triangle -> not boundary.
+        if (chordInsideTri && Math.abs(da) > 1e-4) {
+          const steps = Math.max(1, Math.ceil(Math.abs(da) / (Math.PI / 7)));
+          for (let s = 1; s < steps; s++) {
+            const a = a0 + da * s / steps;
+            const q = lerpV(cur.p, nxt.p, s / steps); // interpolate attributes
+            q[1] = w.cy + Math.cos(a) * R; q[2] = w.cz + Math.sin(a) * R;
+            out.push(q);
+          }
+        }
+      }
+    }
+    return [out];
+  }
+  function pointInTriYZ(y, z, tri) {
+    const s = (p1y, p1z, p2, p3) => (p1y - p3[1]) * (p2[2] - p3[2]) - (p2[1] - p3[1]) * (p1z - p3[2]);
+    const d1 = s(y, z, tri[0], tri[1]), d2 = s(y, z, tri[1], tri[2]), d3 = s(y, z, tri[2], tri[0]);
+    const neg = d1 < -1e-12 || d2 < -1e-12 || d3 < -1e-12, pos = d1 > 1e-12 || d2 > 1e-12 || d3 > 1e-12;
+    return !(neg && pos);
+  }
+
+  function fixWheelArches(src, opts = {}) {
+    const v = Array.from(src);
+    const wheels = findWheels(v);
+    const tris = triList(v);
+    const owner = tris.map(i => wheelOfVertexSet(v, i, wheels));
+    const out = [];
+    const stats = { clipped: 0, wheels: wheels.length };
+    const MAXE = 0.024;
+    const yzLen = (a, b) => Math.hypot(a[1]-b[1], a[2]-b[2]);
+    const conflicts = (tri, w) => {
+      const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3;
+      if (Math.sign(cx) !== w.side && Math.abs(cx) > 0.05) return false;
+      if (triAreaYZ(tri) < 1e-10) return false;
+      const R = w.r + ARCH_GAP;
+      const ds = tri.map(p => distYZ(p, w));
+      const overlap = ds.some(d => d < R) || containsYZ(tri, w) || [0,1,2].some(e => segCircle(tri[e], tri[(e+1)%3], w, R).length);
+      if (!overlap) return false;
+      const inSpan = tri.some(p => (w.side > 0 ? p[0] > w.xIn + 0.01 : p[0] < w.xIn - 0.01));
+      if (!inSpan) return false;
+      const outD = tri.map(p => w.side > 0 ? p[0] - w.xOut : w.xOut - p[0]);
+      if (Math.max(...outD) <= -CLEAR) return false;
+      return true;
+    };
+    const sub = (tri, depth, active) => {
+      const ws = active.filter(w => conflicts(tri, w));
+      if (!ws.length) return [tri];
+      // Entirely outside every conflicting arch circle -> keep whole (no subdivision needed)
+      const outsideAll = ws.every(w => {
+        const R = w.r + ARCH_GAP;
+        if (!tri.every(p => distYZ(p, w) >= R - 1e-9)) return false;
+        if (containsYZ(tri, w)) return false;
+        return ![0,1,2].some(e => segCircle(tri[e], tri[(e+1)%3], w, R).length);
+      });
+      if (outsideAll) return [tri];
+      const cen = [0,1,2].map(k => (tri[0][k] + tri[1][k] + tri[2][k]) / 3);
+      const insideAny = ws.some(w => distYZ(cen, w) < w.r + ARCH_GAP);
+      const maxE = Math.max(yzLen(tri[0], tri[1]), yzLen(tri[1], tri[2]), yzLen(tri[2], tri[0]));
+      if (maxE <= MAXE || depth > 12) return insideAny ? [] : [tri];
+      const m01 = lerpV(tri[0], tri[1], 0.5), m12 = lerpV(tri[1], tri[2], 0.5), m20 = lerpV(tri[2], tri[0], 0.5);
+      return [[tri[0], m01, m20], [m01, tri[1], m12], [m20, m12, tri[2]], [m01, m12, m20]].flatMap(t => sub(t, depth + 1, ws));
+    };
+    tris.forEach((i, ti) => {
+      const tri0 = [0, 1, 2].map(k => Array.from(v.slice(i + k * 13, i + k * 13 + 13)));
+      if (owner[ti]) { out.push(...tri0[0], ...tri0[1], ...tri0[2]); return; }
+      const res = sub(tri0, 0, wheels);
+      if (!(res.length === 1 && res[0] === tri0)) stats.clipped++;
+      for (const t of res) out.push(...t[0], ...t[1], ...t[2]);
+    });
+    return { data: new Float32Array(out), wheels, stats };
+  }
+  function area3(t) {
+    const u = [t[1][0]-t[0][0], t[1][1]-t[0][1], t[1][2]-t[0][2]], w = [t[2][0]-t[0][0], t[2][1]-t[0][1], t[2][2]-t[0][2]];
+    return Math.hypot(u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]) / 2;
+  }
+
+  // Ear clipping in the YZ plane (handles concave arc bites).
+  function earClip(poly) {
+    let pts = poly.slice();
+    // drop consecutive duplicates
+    pts = pts.filter((p, i) => { const q = pts[(i + 1) % pts.length]; return Math.hypot(p[1]-q[1], p[2]-q[2]) > 1e-7 || Math.abs(p[0]-q[0]) > 1e-7; });
+    if (pts.length < 3) return [];
+    const area = pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p[1] * q[2] - q[1] * p[2]; }, 0);
+    if (area < 0) pts.reverse();
+    const res = [];
+    let guard = 0;
+    const cross = (a, b, c) => (b[1]-a[1])*(c[2]-a[2]) - (b[2]-a[2])*(c[1]-a[1]);
+    const inTri = (p, a, b, c) => {
+      const d1 = cross(a, b, p), d2 = cross(b, c, p), d3 = cross(c, a, p);
+      const neg = d1 < -1e-12 || d2 < -1e-12 || d3 < -1e-12, pos = d1 > 1e-12 || d2 > 1e-12 || d3 > 1e-12;
+      return !(neg && pos);
+    };
+    while (pts.length > 3 && guard++ < 500) {
+      let clipped = false;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[(i + pts.length - 1) % pts.length], b = pts[i], c = pts[(i + 1) % pts.length];
+        if (cross(a, b, c) <= 1e-12) continue;
+        let any = false;
+        for (let j = 0; j < pts.length; j++) {
+          if (j === i || j === (i + pts.length - 1) % pts.length || j === (i + 1) % pts.length) continue;
+          if (inTri(pts[j], a, b, c)) { any = true; break; }
+        }
+        if (any) continue;
+        res.push([a, b, c]); pts.splice(i, 1); clipped = true; break;
+      }
+      if (!clipped) break;
+    }
+    if (pts.length === 3) res.push([pts[0], pts[1], pts[2]]);
+    else if (pts.length > 3) { for (let k = 1; k + 1 < pts.length; k++) res.push([pts[0], pts[k], pts[k+1]]); }
+    return res;
+  }
+
+  // ---- spoke / lug contrast for solid single-color rims ----
+  function addSpokeContrast(data, wheels) {
+    const v = Array.from(data);
+    const T = triList(v);
+    const out = v.slice();
+    let added = 0; const touched = [];
+    for (const w of wheels) {
+      const own = [];
+      for (const i of T) {
+        const ok = [0,1,2].every(k => { const p = P(v, i, k); const xo = w.side > 0 ? p[0] : -p[0]; return xo <= (w.side > 0 ? w.xmax : -w.xmin) + 0.03 && xo >= (w.side > 0 ? w.xmin : -w.xmax) - 0.012 && Math.hypot(p[1]-w.cy, p[2]-w.cz) <= w.r + 0.006; });
+        if (ok) own.push(i);
+      }
+      const hasDarkDish = own.some(i => Math.abs(v[i+9]-0.05)<0.01 && Math.abs(v[i+10]-0.05)<0.01 && Math.abs(v[i+11]-0.06)<0.01);
+      const hasLugs = own.some(i => Math.abs(v[i+9]-0.34)<0.01 && Math.abs(v[i+10]-0.35)<0.01);
+      // outer face plane of rim dish: outermost non-tire side-facing wheel triangle
+      let dishX = null, dishR = 0, capX = null, capR = 0;
+      const sx = w.side;
+      for (const i of own) {
+        if (Math.abs(v[i+3]) < 0.5) continue;
+        const tire = isTireTri(v, i);
+        if (tire) continue;
+        const xs = [0,1,2].map(k => v[i+k*13]);
+        if (!xs.every(x => Math.abs(x - xs[0]) < 1e-5)) continue;
+        const x = xs[0];
+        let rmax = 0; for (let k=0;k<3;k++){ const p=P(v,i,k); rmax=Math.max(rmax, Math.hypot(p[1]-w.cy, p[2]-w.cz)); }
+        const xo = sx*x;
+        if (dishX === null || xo > sx*dishX + 1e-6) { dishX = x; dishR = rmax; }
+        else if (Math.abs(x - dishX) < 1e-6) dishR = Math.max(dishR, rmax);
+      }
+      if (hasDarkDish || hasLugs || dishX === null) continue;
+      // chrome hub cap?
+      for (const i of own) {
+        if (Math.abs(v[i+3]) < 0.5) continue;
+        const xs = [0,1,2].map(k => v[i+k*13]);
+        if (!xs.every(x => Math.abs(x - xs[0]) < 1e-5)) continue;
+        if (sx*xs[0] > sx*dishX + 1e-6) { capX = xs[0]; let rmax=0; for (let k=0;k<3;k++){ const p=P(v,i,k); rmax=Math.max(rmax, Math.hypot(p[1]-w.cy,p[2]-w.cz)); } capR = Math.max(capR, rmax); }
+      }
+      const template = own[0];
+      const base = Array.from(v.slice(template, template + 13));
+      const nOut = [sx, 0, 0];
+      const pushTri = (a, b, c, col) => {
+        const tri = sx > 0 ? [a, b, c] : [a, c, b];
+        for (const p of tri) {
+          const q = base.slice();
+          q[0]=p[0]; q[1]=p[1]; q[2]=p[2]; q[3]=nOut[0]; q[4]=0; q[5]=0; q[8]=16; q[9]=col[0]; q[10]=col[1]; q[11]=col[2]; q[12]=2;
+          out.push(...q);
+        }
+        added++;
+      };
+      const xOutAbs = sx * w.xOut;
+      if (capX !== null && sx*capX > xOutAbs - 0.004) {
+        // solid chrome cap (police steelie): 5 dark lug dots just proud of the cap
+        const xF = capX + sx*0.0025;
+        const lugR = capR * 0.62, dot = capR * 0.17;
+        for (let k=0;k<5;k++) {
+          const a = -Math.PI/2 + k*Math.PI*2/5;
+          const cyk = w.cy + Math.sin(a)*lugR, czk = w.cz + Math.cos(a)*lugR;
+          for (let s=0;s<6;s++) {
+            const b0 = s/6*Math.PI*2, b1 = (s+1)/6*Math.PI*2;
+            pushTri([xF, cyk, czk], [xF, cyk + Math.sin(b0)*dot, czk + Math.cos(b0)*dot], [xF, cyk + Math.sin(b1)*dot, czk + Math.cos(b1)*dot], [0.08,0.085,0.095]);
+          }
+        }
+        touched.push(`${w.side}@${w.cz.toFixed(2)} lugs`);
+      } else {
+        // solid alloy dish: 5 dark spoke slots between hub and rim edge
+        const xF = dishX + sx*0.003;
+        const rHub = Math.max(capR, dishR*0.30) + dishR*0.06;
+        const rOuter = dishR * 0.90;
+        const dark = [0.10, 0.105, 0.115];
+        for (let k=0;k<5;k++) {
+          const a = -Math.PI/2 + k*Math.PI*2/5 + Math.PI/5;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const tz = -sa, ty = ca;
+          const wHub = dishR*0.11, wTip = dishR*0.20;
+          const z0 = w.cz + ca*rHub, y0 = w.cy + sa*rHub;
+          const z1 = w.cz + ca*rOuter, y1 = w.cy + sa*rOuter;
+          const p0 = [xF, y0 + ty*wHub, z0 + tz*wHub];
+          const p1 = [xF, y0 - ty*wHub, z0 - tz*wHub];
+          const p2 = [xF, y1 - ty*wTip, z1 - tz*wTip];
+          const p3 = [xF, y1 + ty*wTip, z1 + tz*wTip];
+          pushTri(p0, p3, p2, dark); pushTri(p0, p2, p1, dark);
+        }
+        touched.push(`${w.side}@${w.cz.toFixed(2)} spokes`);
+      }
+    }
+    return { data: new Float32Array(out), added, touched };
+  }
+  function prepareVehicleMesh(src) {
+    const fixed = fixWheelArches(src);
+    const sp = addSpokeContrast(fixed.data, findWheels(fixed.data));
+    return { data: sp.data, wheels: fixed.wheels, spokesAdded: sp.added, touched: sp.touched };
+  }
+
+  // Tag wheel vertices with (axleY, axleZ, radius) and expand stride 13 -> 16 (adds aWheelTag vec3: axleY, axleZ, radius).
+  function tagWheelVertices(data, yShift) {
+    const wheels = findWheels(data);
+    const n = data.length / 13;
+    const out = new Float32Array(n * 16);
+    const triOwner = [];
+    for (let i = 0; i < data.length; i += 39) {
+      let owner = null;
+      for (const w of wheels) {
+        let ok = true;
+        for (let k = 0; k < 3 && ok; k++) {
+          const o = i + k * 13;
+          const x = data[o], y = data[o+1], z = data[o+2];
+          const xo = w.side > 0 ? x : -x;
+          if (xo > (w.side > 0 ? w.xmax : -w.xmin) + 0.03 || xo < (w.side > 0 ? w.xmin : -w.xmax) - 0.012) ok = false;
+          if (Math.hypot(y - w.cy, z - w.cz) > w.r + 0.006) ok = false;
+        }
+        if (ok) { owner = w; break; }
+      }
+      for (let k = 0; k < 3; k++) {
+        const si = i + k * 13, di = (i / 13 + k) * 16;
+        for (let c = 0; c < 13; c++) out[di + c] = data[si + c];
+        out[di + 1] += yShift;
+        if (owner) { out[di + 13] = owner.cy + yShift; out[di + 14] = owner.cz; out[di + 15] = owner.r; }
+        else { out[di + 13] = 0; out[di + 14] = 0; out[di + 15] = 0; }
+      }
+
+      triOwner.push(owner);
+    }
+    return { out, wheels };
+  }
+
+  return { prepareVehicleMesh, tagWheelVertices, findWheels };
+})();
+{
+  const cache = new Map();
+  const wrap = (fn) => function (...args) { const res = fn.apply(this, args); if (!res || !res.data) return res; let fixed = cache.get(res.data); if (!fixed) { fixed = YDTB_WHEEL_FIX.prepareVehicleMesh(res.data).data; cache.set(res.data, fixed); } const out = Object.assign({}, res); out.data = fixed; out.tris = fixed.length / 39; return out; };
+  if (typeof buildCabSafeMax === 'function') { const w = wrap(buildCabSafeMax); buildCabSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildCabSafeMax = w; }
+  if (typeof buildPickupSafeMax === 'function') { const w = wrap(buildPickupSafeMax); buildPickupSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildPickupSafeMax = w; }
+  if (typeof buildBusSafeMax === 'function') { const w = wrap(buildBusSafeMax); buildBusSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildBusSafeMax = w; }
+  if (typeof buildSedanSafeMax === 'function') { const w = wrap(buildSedanSafeMax); buildSedanSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildSedanSafeMax = w; }
+  if (typeof buildDeliveryVanSafeMax === 'function') { const w = wrap(buildDeliveryVanSafeMax); buildDeliveryVanSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildDeliveryVanSafeMax = w; }
+  if (typeof buildSportsCarSafeMax === 'function') { const w = wrap(buildSportsCarSafeMax); buildSportsCarSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildSportsCarSafeMax = w; }
+  if (typeof buildTruckBoatSafeMax === 'function') { const w = wrap(buildTruckBoatSafeMax); buildTruckBoatSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildTruckBoatSafeMax = w; }
+  if (typeof buildFireTruckSafeMax === 'function') { const w = wrap(buildFireTruckSafeMax); buildFireTruckSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildFireTruckSafeMax = w; }
+  if (typeof buildIceCreamTruckSafeMax === 'function') { const w = wrap(buildIceCreamTruckSafeMax); buildIceCreamTruckSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildIceCreamTruckSafeMax = w; }
+  if (typeof buildMuscleCarSafeMax === 'function') { const w = wrap(buildMuscleCarSafeMax); buildMuscleCarSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildMuscleCarSafeMax = w; }
+  if (typeof buildAmbulanceSafeMax === 'function') { const w = wrap(buildAmbulanceSafeMax); buildAmbulanceSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildAmbulanceSafeMax = w; }
+  if (typeof buildTruckJetSkiSafeMax === 'function') { const w = wrap(buildTruckJetSkiSafeMax); buildTruckJetSkiSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildTruckJetSkiSafeMax = w; }
+  if (typeof buildGarbageTruckSafeMax === 'function') { const w = wrap(buildGarbageTruckSafeMax); buildGarbageTruckSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildGarbageTruckSafeMax = w; }
+  if (typeof buildFoodTruckSafeMax === 'function') { const w = wrap(buildFoodTruckSafeMax); buildFoodTruckSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildFoodTruckSafeMax = w; }
+  if (typeof buildSuvSafeMax === 'function') { const w = wrap(buildSuvSafeMax); buildSuvSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildSuvSafeMax = w; }
+  if (typeof buildStretchLimoSafeMax === 'function') { const w = wrap(buildStretchLimoSafeMax); buildStretchLimoSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildStretchLimoSafeMax = w; }
+  if (typeof buildMailTruckSafeMax === 'function') { const w = wrap(buildMailTruckSafeMax); buildMailTruckSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildMailTruckSafeMax = w; }
+  if (typeof buildConcreteMixerSafeMax === 'function') { const w = wrap(buildConcreteMixerSafeMax); buildConcreteMixerSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildConcreteMixerSafeMax = w; }
+  if (typeof buildCamperVanSafeMax === 'function') { const w = wrap(buildCamperVanSafeMax); buildCamperVanSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildCamperVanSafeMax = w; }
+  if (typeof buildHatchbackSafeMax === 'function') { const w = wrap(buildHatchbackSafeMax); buildHatchbackSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildHatchbackSafeMax = w; }
+  if (typeof buildTowTruckSafeMax === 'function') { const w = wrap(buildTowTruckSafeMax); buildTowTruckSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildTowTruckSafeMax = w; }
+  if (typeof buildBeaterSedanSafeMax === 'function') { const w = wrap(buildBeaterSedanSafeMax); buildBeaterSedanSafeMax = w; if (typeof globalThis !== 'undefined') globalThis.buildBeaterSedanSafeMax = w; }
+}
+
 const _STREET_FLEET_SPEC = [
   // Live 6 (audited)
   { id: "cab",          name: "Yellow Cab",             fn: () => buildCabSafeMax(),            paintable: false, halfLen: 1.23, front: 1.23, rear: -1.22, hx: 0.36, tx: 0.36, beamLen: 3.80, tailLen: 1.70, nearHW: 0.24, farHW: 1.02, tailNear: 0.28, tailFar: 0.62 },
@@ -20539,7 +20962,6 @@ function buildFleetModelMesh(modelIdx) {
     data = new Float32Array(a.length);
     for (let i = 0; i < a.length; i += 13) {
       for (let k = 0; k < 13; k++) data[i + k] = a[i + k];
-      data[i + 1] = a[i + 1] + STREET_Y;
       if (a[i + 8] === 16) {
         const dr = a[i + 9] - b[i + 9];
         const dg = a[i + 10] - b[i + 10];
@@ -20558,9 +20980,10 @@ function buildFleetModelMesh(modelIdx) {
     data = new Float32Array(src.length);
     for (let i = 0; i < src.length; i += 13) {
       for (let k = 0; k < 13; k++) data[i + k] = src[i + k];
-      data[i + 1] = src[i + 1] + STREET_Y;
     }
   }
+  // GPU wheel spin: expand to 16 floats/vertex, append aWheelTag (axleY, axleZ, radius); applies STREET_Y.
+  data = YDTB_WHEEL_FIX.tagWheelVertices(data, STREET_Y).out;
   _STREET_FLEET_LOCAL[modelIdx] = data;
   return data;
 }
@@ -20727,6 +21150,8 @@ function updateStreetCarPoses(now) {
     for (let i = 0; i < _STREET_SLOTS.length; i++) {
       const s = _STREET_SLOTS[i];
       s.z += s.dir * s.speed * dt;
+      // Wheel roll distance along local +Z (both lanes face their travel direction via yaw); freezes when speed is 0.
+      s.wheelDist = (s.wheelDist || 0) + s.speed * dt;
       const hl = _STREET_FLEET_SPEC[s.modelIdx].halfLen;
       if (s.dir > 0 && s.z > zMax + hl + 2.0) {
         const nextIdx = drawNextFleetModel();
@@ -20754,6 +21179,7 @@ function getStreetCarModelIdx(i) { return _STREET_CAR_MODEL_IDX[i]; }
 function getStreetCarPaintR(i) { return _STREET_CAR_PAINT[i * 3]; }
 function getStreetCarPaintG(i) { return _STREET_CAR_PAINT[i * 3 + 1]; }
 function getStreetCarPaintB(i) { return _STREET_CAR_PAINT[i * 3 + 2]; }
+function getStreetCarWheelDist(i) { const s = _STREET_SLOTS[i]; return s ? (s.wheelDist || 0) : 0; }
 
 function setTestStreetModels(specList) {
   if (!specList) {
@@ -21260,6 +21686,7 @@ window.REAL_APT_SCENE = {
   getStreetCarPaintR,
   getStreetCarPaintG,
   getStreetCarPaintB,
+  getStreetCarWheelDist,
   setTestStreetModels,
   buildCatMesh,
   getCatMeshVersion: () => (catV2Rig && catV2Rig.evalCount ? catV2Rig.evalCount() : -1),
@@ -21446,6 +21873,24 @@ function createStaticMesh(data) {
   return { vao, vbo, count: data.length / 13 };
 }
 
+// v130 WIP: street-car VBOs use 16 floats/vertex (adds aWheelTag vec3 at location 5 for GPU wheel spin).
+function createStreetCarMesh(data) {
+  const vao = gl.createVertexArray();
+  const vbo = gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  const ST = 16 * 4;
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, ST, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, ST, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, ST, 24);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, ST, 32);
+  gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, ST, 36);
+  gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 3, gl.FLOAT, false, ST, 52);
+  gl.bindVertexArray(null);
+  return { vao, vbo, count: data.length / 16 };
+}
+
 // Pass 10: anisotropic filtering (up to 16x) for crisp oblique/zoomed text & materials
 let anisoExt = null, anisoMax = 0;
 function applyAniso() {
@@ -21596,7 +22041,7 @@ function init() {
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg",
       "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque",
-      "uCarPaint", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
+      "uCarPaint", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
     for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
 
@@ -21625,7 +22070,7 @@ function init() {
       streetCarLightStatic.length = 0;
       const nModels = S.getFleetModelCount ? S.getFleetModelCount() : S.getStreetCarCount();
       for (let i = 0; i < nModels; i++) {
-        const sm = createStaticMesh(S.buildStreetCarLocalMesh(i));
+        const sm = createStreetCarMesh(S.buildStreetCarLocalMesh(i));
         streetCarStatic.push(sm);
         if (S.buildStreetCarLightLocalMesh) {
           streetCarLightStatic.push(createStaticMesh(S.buildStreetCarLightLocalMesh(i)));
@@ -21899,12 +22344,14 @@ function render(params) {
       if (locs.uCarPaint && S.getStreetCarPaintR) {
         gl.uniform3f(locs.uCarPaint, S.getStreetCarPaintR(i), S.getStreetCarPaintG(i), S.getStreetCarPaintB(i));
       }
+      if (locs.uWheelDist) gl.uniform1f(locs.uWheelDist, S.getStreetCarWheelDist ? S.getStreetCarWheelDist(i) : 0);
       gl.bindVertexArray(sm.vao);
       gl.drawArrays(gl.TRIANGLES, 0, sm.count);
       streetCarDrawCallsLastFrame++;
       streetCarZLastFrame[i] = pz;
     }
     if (locs.uCarPaint) gl.uniform3f(locs.uCarPaint, 1.0, 1.0, 1.0);
+    if (locs.uWheelDist) gl.uniform1f(locs.uWheelDist, 0.0);
     gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
   }

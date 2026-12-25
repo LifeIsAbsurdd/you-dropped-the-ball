@@ -6261,26 +6261,28 @@ void main() {
           vec2 noseXZ = lp.xz + fwd * lp.w;
           vec2 tailXZ = lp.xz - fwd * ld.y;
 
-          // Headlight analytical directional cone pool (zero polygons, zero pointy tips)
+          // Twin left/right headlight cones: near-bumper dark gap + U-shaped center pocket that meshes ahead
           vec2 dH = vPos.xz - noseXZ;
           float fwdD = dot(dH, fwd);
-          if (fwdD > -0.25 && fwdD < 13.5) {
+          if (fwdD > -0.05 && fwdD < 13.5) {
             float latRaw = dot(dH, rgt);
-            float latD = abs(latRaw);
-            float coneW = mix(halfW * 1.05, halfW * 3.45, clamp(fwdD / 10.5, 0.0, 1.0));
-            float sideF = smoothstep(coneW, 0.0, latD);
-            sideF = sideF * sideF * (3.0 - 2.0 * sideF);
-            float latL = abs(latRaw - halfW * 0.56);
-            float latR = abs(latRaw + halfW * 0.56);
-            float dual = 0.72 + 0.28 * max(exp(-latL * latL * 2.8), exp(-latR * latR * 2.8)) * smoothstep(5.2, 0.4, fwdD);
-            float fwdF = smoothstep(-0.22, 0.60, fwdD) * (1.0 / (1.0 + 0.115 * fwdD * fwdD)) * smoothstep(13.2, 2.0, fwdD);
-            float hPool = sideF * fwdF * dual;
-            extEmissive += vec3(1.00, 0.92, 0.72) * hPool * 0.78 * carLightVis * (1.0 + wetRoad * 0.48);
+            float lampSep = clamp(halfW * 0.60, 0.56, 0.62);
+            float coneHalfW = 0.22 + 0.34 * max(0.0, fwdD - 0.55);
+            coneHalfW = min(coneHalfW, max(1.45, halfW * 1.85));
+            float beamL = smoothstep(coneHalfW, coneHalfW * 0.12, abs(latRaw - lampSep));
+            float beamR = smoothstep(coneHalfW, coneHalfW * 0.12, abs(latRaw + lampSep));
+            beamL = beamL * beamL * (3.0 - 2.0 * beamL);
+            beamR = beamR * beamR * (3.0 - 2.0 * beamR);
+            float twin = 1.0 - (1.0 - beamL) * (1.0 - beamR);
+            float nearGap = smoothstep(0.65, 1.95, fwdD);
+            float fwdF = nearGap * (1.0 / (1.0 + 0.115 * fwdD * fwdD)) * smoothstep(13.2, 2.0, fwdD);
+            float hPool = twin * fwdF;
+            extEmissive += vec3(1.00, 0.92, 0.72) * hPool * 0.86 * carLightVis * (1.0 + wetRoad * 0.48);
             if (wetRoad > 0.05) {
               vec3 lightPosH = vec3(noseXZ.x, lp.y + 0.62, noseXZ.y);
               vec3 Lh = normalize(lightPosH - vPos);
               vec3 Rh = reflect(-Lh, N);
-              float specH = pow(max(dot(Rh, V), 0.0), 16.0) * smoothstep(13.0, 0.35, fwdD) * smoothstep(coneW * 1.12, 0.0, latD) * smoothstep(-0.10, 0.45, fwdD);
+              float specH = pow(max(dot(Rh, V), 0.0), 16.0) * smoothstep(13.0, 1.10, fwdD) * twin * nearGap;
               extEmissive += vec3(1.00, 0.95, 0.80) * specH * 1.05 * wetRoad * wetTex * carLightVis;
             }
           }
@@ -6293,13 +6295,13 @@ void main() {
             float tConeW = mix(halfW * 1.08, halfW * 2.20, clamp(rearD / 4.8, 0.0, 1.0));
             float tSide = smoothstep(tConeW, 0.0, latT);
             tSide = tSide * tSide;
-            float tFwd = smoothstep(-0.18, 0.32, rearD) * (1.0 / (1.0 + 0.38 * rearD * rearD)) * smoothstep(5.8, 0.7, rearD);
+            float tFwd = smoothstep(0.38, 1.20, rearD) * (1.0 / (1.0 + 0.38 * rearD * rearD)) * smoothstep(5.8, 0.7, rearD);
             float tPool = tSide * tFwd;
             extEmissive += vec3(1.00, 0.14, 0.07) * tPool * 0.60 * carLightVis * (1.0 + wetRoad * 0.65);
             if (wetRoad > 0.05) {
               vec3 lightPosT = vec3(tailXZ.x, lp.y + 0.58, tailXZ.y);
               vec3 Lt = normalize(lightPosT - vPos);
-              float specT = pow(max(dot(reflect(-Lt, N), V), 0.0), 14.0) * smoothstep(5.8, 0.2, rearD) * tSide * smoothstep(-0.10, 0.28, rearD);
+              float specT = pow(max(dot(reflect(-Lt, N), V), 0.0), 14.0) * smoothstep(5.8, 0.2, rearD) * tSide * smoothstep(0.38, 1.20, rearD);
               extEmissive += vec3(1.00, 0.18, 0.09) * specT * 0.85 * wetRoad * wetTex * carLightVis;
             }
           }
@@ -22836,8 +22838,8 @@ function buildFleetLightMesh(modelIdx) {
   const yFloor = STREET_Y + 0.06;
 
   // Soft additive colors (MAT 10: vExtra.w - 2.0 = peak alpha; < 2.70 stays night/low-vis only)
-  const beamHorizCol = [1.00, 0.93, 0.75, 2.24];
-  const beamVertCol  = [1.00, 0.93, 0.75, 2.22];
+  const beamHorizCol = [1.00, 0.93, 0.75, 2.14];
+  const beamVertCol  = [1.00, 0.93, 0.75, 2.12];
   const lensHaloCol  = [1.00, 0.95, 0.80, 2.58];
   const tailHaloCol  = [1.00, 0.12, 0.07, 2.62];
 
@@ -22848,7 +22850,8 @@ function buildFleetLightMesh(modelIdx) {
     const cx = sx * b.hx;
     const zLens = zFront + 0.014;
     const zTip = zLens + airLen;
-    const yTip = Math.max(yFloor, hy - airLen * 0.18);
+    // cp20: level the air-beam pitch so it projects forward ahead of the lens instead of diving into the asphalt at the bumper
+    const yTip = Math.max(yFloor, hy - airLen * 0.045);
     const spread = sx * 0.14;
 
     // A1. Subtle angled 3D volumetric headlight air beam — horizontal feathered ribbon (2 tris)

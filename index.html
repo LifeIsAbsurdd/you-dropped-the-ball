@@ -5965,6 +5965,11 @@ void main() {
         // Passing car red taillights (w=8)
         float vis = mix(0.45, 1.45, lowVis);
         col = vec3(2.5, 0.24, 0.16) * vis;
+      } else if (vExtra.w > 10.5) {
+        // v130cp11: right-side grey building shop glass (w=11) — dark reflective tint by day, warm inviting interior glow at night
+        float shopNight = max(nightAmt, uDuskMix * 0.72);
+        vec3 shopDay = mix(vec3(0.055, 0.075, 0.105), vec3(0.16, 0.22, 0.28), 0.35 + 0.25 * uDayMix);
+        col = mix(shopDay, vec3(1.62, 1.08, 0.52), shopNight);
       } else if (vExtra.w > 9.5) {
         // v130cp8: NYC Police Car lightbar BLUE strobe bank (w=10) - crisp bright police blue, readable by day
         float vis = mix(0.85, 1.55, lowVis);
@@ -6100,6 +6105,9 @@ void main() {
         float yBot = (style == 0) ? 0.20 : 0.22;
         float yTop = (style == 0) ? 0.82 : 0.84;
         float inWin = step(xPad, wF.x) * step(wF.x, 1.0 - xPad) * step(yBot, wF.y) * step(wF.y, yTop);
+        // v130cp11: drop ground-floor procedural windows on the right-side grey storefront front (-X) facade
+        // so blue apartment glass cannot poke through or sit glued behind the shopfront.
+        if (N.x < -0.5 && vPos.x > 12.45 && vPos.x < 12.85 && vPos.z > -9.05 && vPos.z < -2.15 && wId.y < 0.5) inWin = 0.0;
         // Pass 24: proper horizontal edge margins on the angled side walls (+/-Z faces) — any window
         // whose cell would be clipped by (or crowd) a vertical building corner is dropped entirely,
         // so no bright lit slivers appear right against the corners.
@@ -10925,7 +10933,138 @@ function buildStaticScene() {
         addFireEscape(x0, (z0 + z1) * 0.5, Math.max(STREET_Y + 2.4, yTop - 4.2), 2);
       }
       // v130 Pass 3: Street-level blocky building doors, stoops, storefronts & awnings
-      {
+      if (Math.abs(z0 - (-9.0)) < 0.05 && Math.abs(z1 - (-2.2)) < 0.05) {
+        // v130cp11: cohesive NYC neighborhood storefront on the right-side grey limestone building.
+        // Recess is built outward from the facade so the solid building box never hides the interior.
+        const yWalk = STREET_Y + 0.14;
+        const xf = x0;                 // facade plane
+        const xBack = xf - 0.03;       // interior back wall, just in front of facade
+        const xFront = xf - 0.26;      // front trim / mullion plane
+        const zL = z0 + 0.10, zR = z1 - 0.10;
+        const frame = [0.13, 0.12, 0.11, 2];
+        const bronze = [0.34, 0.26, 0.16, 2];
+        const tile = [0.20, 0.24, 0.23, 2];
+        const tileLip = [0.30, 0.32, 0.30, 2];
+        const pier = [0.36, 0.34, 0.31, 2];
+        const shelf = [0.16, 0.11, 0.08, 2];
+        const counter = [0.22, 0.15, 0.10, 2];
+        const awnG = [0.11, 0.30, 0.20, 2];
+        const awnC = [0.84, 0.78, 0.64, 2];
+        const fascia = [0.09, 0.18, 0.14, 2];
+        const brass = [0.78, 0.64, 0.30, 2];
+        const glass = [1.0, 0.86, 0.58, 11];
+
+        // +Z is screen-left in the window view, so the shop door sits on the high-Z side
+        // where it stays visible beside the display window instead of being cut off at the right frame.
+        const zPierL0 = zR - 0.22, zPierL1 = zR;
+        const zDoor1 = zPierL0, zDoor0 = zDoor1 - 1.15;
+        const zPierM1 = zDoor0, zPierM0 = zPierM1 - 0.18;
+        const zWin1 = zPierM0, zWin0 = zL + 0.22;
+        const zPierR0 = zL, zPierR1 = zWin0;
+
+        const yBulk = yWalk + 0.46;
+        const yGlassTop = yWalk + 1.90;
+        const yDoorTop = yWalk + 1.82;
+        const yTrans0 = yWalk + 1.86;
+        const yTrans1 = yWalk + 2.04;
+        const yHead = yWalk + 2.16;
+
+        // Stone side piers grounding the shop on the sidewalk
+        m.addBox(xFront - 0.02, yWalk, zPierL0, xf + 0.01, yHead, zPierL1, 16, pier);
+        m.addBox(xFront - 0.02, yWalk, zPierM0, xf + 0.01, yHead, zPierM1, 16, pier);
+        m.addBox(xFront - 0.02, yWalk, zPierR0, xf + 0.01, yHead, zPierR1, 16, pier);
+
+        // Low tile bulkhead under the display glass and door
+        m.addBox(xFront, yWalk, zDoor0, xf - 0.01, yBulk, zWin1, 16, tile);
+        m.addBox(xFront - 0.015, yBulk - 0.035, zDoor0, xFront + 0.01, yBulk, zWin1, 16, tileLip);
+
+        // Recessed interior back wall (shop glass tint / night glow)
+        m.addBox(xBack, yBulk, zWin0, xBack + 0.025, yGlassTop, zWin1, 17, glass);
+        // Interior side reveals showing real depth
+        m.addBox(xBack, yBulk, zWin0, xFront, yGlassTop, zWin0 + 0.03, 16, frame);
+        m.addBox(xBack, yBulk, zWin1 - 0.03, xFront, yGlassTop, zWin1, 16, frame);
+        m.addBox(xBack, yGlassTop - 0.03, zWin0, xFront, yGlassTop, zWin1, 16, frame);
+
+        // Understated counter + shelf silhouettes inside the recess
+        m.addBox(xBack + 0.03, yBulk, zWin0 + 0.18, xBack + 0.16, yBulk + 0.42, zWin1 - 0.22, 16, counter);
+        m.addBox(xBack + 0.03, yBulk + 0.78, zWin0 + 0.22, xBack + 0.12, yBulk + 0.84, zWin0 + 1.15, 16, shelf);
+        m.addBox(xBack + 0.03, yBulk + 1.12, zWin0 + 0.28, xBack + 0.12, yBulk + 1.18, zWin0 + 1.05, 16, shelf);
+
+        // Front charcoal/bronze display frame
+        m.addBox(xFront - 0.03, yBulk, zWin0, xFront + 0.02, yGlassTop, zWin0 + 0.055, 16, frame);
+        m.addBox(xFront - 0.03, yBulk, zWin1 - 0.055, xFront + 0.02, yGlassTop, zWin1, 16, frame);
+        m.addBox(xFront - 0.03, yGlassTop - 0.055, zWin0, xFront + 0.02, yGlassTop + 0.02, zWin1, 16, frame);
+        m.addBox(xFront - 0.03, yBulk - 0.02, zWin0, xFront + 0.02, yBulk + 0.045, zWin1, 16, bronze);
+
+        // Vertical and horizontal mullions across the display window
+        const winSpan = zWin1 - zWin0;
+        for (let k = 1; k <= 2; k++) {
+          const mz = zWin0 + winSpan * (k / 3);
+          m.addBox(xFront - 0.025, yBulk, mz - 0.028, xFront + 0.01, yGlassTop, mz + 0.028, 16, frame);
+        }
+        const my = yBulk + (yGlassTop - yBulk) * 0.62;
+        m.addBox(xFront - 0.025, my - 0.026, zWin0, xFront + 0.01, my + 0.026, zWin1, 16, frame);
+
+        // Recessed glass shop door + transom
+        m.addBox(xBack, yBulk, zDoor0 + 0.06, xBack + 0.025, yDoorTop, zDoor1 - 0.06, 17, glass);
+        m.addBox(xBack, yTrans0, zDoor0 + 0.06, xBack + 0.025, yTrans1, zDoor1 - 0.06, 17, glass);
+        m.addBox(xBack, yBulk, zDoor0, xFront, yTrans1, zDoor0 + 0.05, 16, frame);
+        m.addBox(xBack, yBulk, zDoor1 - 0.05, xFront, yTrans1, zDoor1, 16, frame);
+        // Door frame at front plane
+        m.addBox(xFront - 0.03, yBulk, zDoor0, xFront + 0.02, yTrans1 + 0.04, zDoor0 + 0.06, 16, frame);
+        m.addBox(xFront - 0.03, yBulk, zDoor1 - 0.06, xFront + 0.02, yTrans1 + 0.04, zDoor1, 16, frame);
+        m.addBox(xFront - 0.03, yDoorTop, zDoor0, xFront + 0.02, yTrans0, zDoor1, 16, frame);
+        m.addBox(xFront - 0.03, yTrans1, zDoor0, xFront + 0.02, yTrans1 + 0.05, zDoor1, 16, bronze);
+        // Door glass mullion + brass handle
+        const dzc = (zDoor0 + zDoor1) * 0.5;
+        m.addBox(xFront - 0.02, yBulk + 0.04, dzc - 0.022, xFront + 0.005, yDoorTop - 0.02, dzc + 0.022, 16, frame);
+        m.addBox(xFront - 0.02, yBulk + (yDoorTop - yBulk) * 0.55, zDoor0 + 0.08, xFront + 0.005, yBulk + (yDoorTop - yBulk) * 0.55 + 0.04, zDoor1 - 0.08, 16, frame);
+        m.addBox(xFront - 0.055, yWalk + 0.92, zDoor1 - 0.22, xFront - 0.02, yWalk + 1.16, zDoor1 - 0.17, 16, brass);
+
+        // Header band under the awning
+        m.addBox(xFront - 0.02, yHead - 0.06, zL, xf + 0.01, yHead, zR, 16, frame);
+
+        // Sloped fabric awning: back high at the wall, front lower, with side cheeks and a hanging valance
+        const zA0 = zL - 0.02, zA1 = zR + 0.02;
+        const xAwBack = xf - 0.02;
+        const xAwFront = xf - 0.92;
+        const yAwBack = yWalk + 2.34;
+        const yAwFront = yWalk + 1.98;
+        const stripes = 8;
+        for (let i = 0; i < stripes; i++) {
+          const za = zA0 + (zA1 - zA0) * (i / stripes);
+          const zb = zA0 + (zA1 - zA0) * ((i + 1) / stripes);
+          const col = (i % 2 === 0) ? awnG : awnC;
+          m.addQuad(
+            [xAwBack, yAwBack, za], [xAwFront, yAwFront, za], [xAwFront, yAwFront, zb], [xAwBack, yAwBack, zb],
+            [0, 0], [1, 0], [1, 1], [0, 1], 16, col, [-0.35, 0.94, 0]
+          );
+          // underside
+          m.addQuad(
+            [xAwBack, yAwBack - 0.025, zb], [xAwFront, yAwFront - 0.025, zb], [xAwFront, yAwFront - 0.025, za], [xAwBack, yAwBack - 0.025, za],
+            [0, 0], [1, 0], [1, 1], [0, 1], 16, [col[0] * 0.72, col[1] * 0.72, col[2] * 0.72, 2], [0.2, -0.98, 0]
+          );
+        }
+        // Front valance
+        m.addBox(xAwFront - 0.02, yAwFront - 0.22, zA0, xAwFront + 0.03, yAwFront, zA1, 16, awnG);
+        m.addBox(xAwFront - 0.025, yAwFront - 0.24, zA0, xAwFront - 0.005, yAwFront - 0.20, zA1, 16, awnC);
+        // Side cheeks
+        const cheek = (z, n) => {
+          m.addQuad(
+            [xAwBack, yAwBack, z], [xAwFront, yAwFront, z], [xAwFront, yAwFront - 0.22, z], [xAwBack, yAwBack - 0.34, z],
+            [0, 0], [1, 0], [1, 1], [0, 1], 16, awnG, n
+          );
+        };
+        cheek(zA0, [0, 0, -1]);
+        cheek(zA1, [0, 0, 1]);
+
+        // Clean sign fascia directly above the awning
+        m.addBox(xf - 0.10, yWalk + 2.38, zL, xf - 0.01, yWalk + 2.74, zR, 16, fascia);
+        m.addBox(xf - 0.115, yWalk + 2.38, zL, xf - 0.09, yWalk + 2.42, zR, 16, bronze);
+        m.addBox(xf - 0.115, yWalk + 2.70, zL, xf - 0.09, yWalk + 2.74, zR, 16, bronze);
+        m.addBox(xf - 0.115, yWalk + 2.38, zL, xf - 0.09, yWalk + 2.74, zL + 0.04, 16, bronze);
+        m.addBox(xf - 0.115, yWalk + 2.38, zR - 0.04, xf - 0.09, yWalk + 2.74, zR, 16, bronze);
+      } else {
         const yWalk = STREET_Y + 0.14;
         const zMid = (z0 + z1) * 0.5;
         const spanZ = z1 - z0;
@@ -22107,10 +22246,10 @@ const _STREET_FLEET_SPEC = [
 // Sedan roof = 1.075 -> target 0.68 * 1.82 = 1.2376 -> scale 1.151.
 const _STREET_CAR_SCALE = 1.15;
 const _STREET_SPEED_MULT = {
-  cab: 1.02, sedan: 1.00, pickup: 0.96, van: 0.50, bus: 0.50, sport: 1.25,
-  boat_truck: 0.50, fire_truck: 0.95, ice_cream: 0.50, muscle: 1.18, ambulance: 1.08,
-  jetski_truck: 0.50, garbage: 0.50, food_truck: 0.50, suv: 1.00, limo: 0.85,
-  mail_truck: 0.85, mixer: 0.50, camper: 0.85, hatchback: 1.00, tow_truck: 0.50,
+  cab: 1.02, sedan: 1.00, pickup: 0.96, van: 0.714, bus: 0.714, sport: 1.25,
+  boat_truck: 0.714, fire_truck: 0.95, ice_cream: 0.714, muscle: 1.15, ambulance: 1.08,
+  jetski_truck: 0.714, garbage: 0.714, food_truck: 0.714, suv: 1.00, limo: 0.86,
+  mail_truck: 0.86, mixer: 0.714, camper: 0.86, hatchback: 1.00, tow_truck: 0.714,
   beater: 0.92, police_car: 1.05,
 };
 for (const sp of _STREET_FLEET_SPEC) {
@@ -22263,10 +22402,10 @@ const _STREET_SLOTS = [
   { laneX: 10.15, dir: -1, speed: 4.7, z:  40.0, modelIdx: 5, paint: [1, 1, 1] },
 ];
 // v130cp8: per-vehicle speed profiles. slot.baseSpeed = lane cruising speed of a 1.00x car.
-const _STREET_SPEED_SCALE = 1.25; // v130cp9: overall +25% base speed, all class ratios preserved
+const _STREET_SPEED_SCALE = 5.63 / 4.45; // v130cp11: regular-car lane average ~5.63 m/s (~12.6 mph); lanes 4.2 and 4.7
 function _streetSpeedMultFor(s) {
   const spec = _STREET_FLEET_SPEC[s.modelIdx] || _STREET_FLEET_SPEC[0];
-  if (spec.id === "police_car" && s.policeLightsOn) return 1.30; // responding with lights on
+  if (spec.id === "police_car" && s.policeLightsOn) return 1.44; // v130cp11: lights on, +15% over sports car
   return spec.speedMult != null ? spec.speedMult : 1.0;
 }
 function _streetAssignModel(s, mIdx, policeOverride) {

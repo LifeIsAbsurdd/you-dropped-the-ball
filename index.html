@@ -14819,6 +14819,44 @@ let _lastWindowGlRenderMs = -1e9;
 const _haloGradC = { ctx: null, lm: NaN, x: NaN, y: NaN, g: null };
 const _moteGradC = new Array(18).fill(null);
 const _vigGradC = { ctx: null, lm: NaN, lw: 0, lh: 0, g: null };
+// Bloom fix (v128 WIP): restore true additive Edison bulb halo + daytime dust motes on the layered path.
+// Perf Pass 1 made #c a transparent overlay above #glc, so "lighter" draws on #c became source-over once
+// the browser composited the overlay. The same draws now go to #bloomc, a layer between #glc and #c that is
+// composited with mix-blend-mode: plus-lighter (exact additive, same 2D rasterization, no readback).
+let _bloomCv = null, _bloomCtx = null, _bloomOk = null, _bloomShown = false;
+function _bloomSupported() {
+  if (_bloomOk === null) {
+    try { _bloomOk = !!(window.CSS && CSS.supports && CSS.supports("mix-blend-mode", "plus-lighter")); } catch (_) { _bloomOk = false; }
+  }
+  return _bloomOk;
+}
+function _bloomLayer(hostCtx, active) {
+  if (!_bloomSupported()) return null;
+  const hc = hostCtx && hostCtx.canvas;
+  if (!hc) return null;
+  if (!_bloomCv) {
+    if (!active) return null;
+    const wrap = hc.parentElement;
+    if (!wrap) return null;
+    const cv = document.createElement("canvas");
+    cv.id = "bloomc";
+    cv.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;image-rendering:auto;z-index:0;display:none;mix-blend-mode:plus-lighter;";
+    wrap.insertBefore(cv, hc);
+    _bloomCv = cv;
+    _bloomCtx = cv.getContext("2d");
+    if (!_bloomCtx) { _bloomOk = false; return null; }
+  }
+  if (!active) {
+    if (_bloomShown) { _bloomShown = false; _bloomCv.style.display = "none"; }
+    return null;
+  }
+  if (_bloomCv.width !== hc.width || _bloomCv.height !== hc.height) { _bloomCv.width = hc.width; _bloomCv.height = hc.height; }
+  const m = hostCtx.getTransform();
+  _bloomCtx.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+  _bloomCtx.clearRect(-4, -4, LW + 8, LH + 8);
+  if (!_bloomShown) { _bloomShown = true; _bloomCv.style.display = "block"; }
+  return _bloomCtx;
+}
 function _cachedHaloGrad(c, lm, x, y) {
   if (_haloGradC.g && _haloGradC.ctx === c && _haloGradC.lm === lm && _haloGradC.x === x && _haloGradC.y === y) return _haloGradC.g;
   const g = c.createRadialGradient(x, y, 1, x, y, 68);
@@ -15061,12 +15099,16 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
 
   if (glCanvas) {
     const useLayered = !!(window.REAL_APT_GL && window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered()) && !doorOpenFlag && doorProg <= 0.001;
+    let bloomFx = null;
     if (useLayered) {
       // Perf Pass 1 (Fix 2): zero-blit DOM-layered WebGL canvas behind transparent 2D overlay canvas
       window.REAL_APT_GL.setVisible(true);
       ctx.clearRect(0, 0, LW, LH);
       aptPerfStats.glBlitSkipCount++;
+      // Bloom fix: additive halo/motes layer (plus-lighter) between #glc and #c
+      bloomFx = _bloomLayer(ctx, true);
     } else {
+      _bloomLayer(ctx, false);
       // Fallback or PLAY door swing (so Ae.irisSnap captures the full 3D room snapshot)
       const cvHost = ctx.canvas;
       const sameSz = cvHost && glCanvas.width === cvHost.width && glCanvas.height === cvHost.height;
@@ -15080,23 +15122,24 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       ctx.imageSmoothingEnabled = smPrev; ctx.imageSmoothingQuality = sqPrev;
     }
 
+    const fx = bloomFx || ctx;
     // Photoreal Edison bulb warm bloom halo
     if (showBulb && lightMix > 0.04) {
       const pBulb = proj([BULB.x, BULB.y - 0.01, BULB.z]);
       if (pBulb.d > NEAR) {
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
+        fx.save();
+        fx.globalCompositeOperation = "lighter";
         const g1 = _cachedHaloGrad(ctx, lightMix, pBulb.x, pBulb.y);
-        ctx.fillStyle = g1;
-        ctx.beginPath(); ctx.arc(pBulb.x, pBulb.y, 68, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
+        fx.fillStyle = g1;
+        fx.beginPath(); fx.arc(pBulb.x, pBulb.y, 68, 0, Math.PI * 2); fx.fill();
+        fx.restore();
       }
     }
 
     // Delicate soft bokeh dust motes strictly inside the diagonal window sunbeam shaft
     if (ti.dayMix > 0.25 && !stormy && view === "room") {
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
+      fx.save();
+      fx.globalCompositeOperation = "lighter";
       const tSec = now * 0.001;
       for (let i = 0; i < 18; i++) {
         const s1 = hash2(i, 11.3), s2 = hash2(i, 29.7), s3 = hash2(i, 47.1);
@@ -15114,16 +15157,17 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
           const rad = 1.6 + s3 * 1.5;
           const alpha = 0.24 * tw * ti.dayMix;
           const mg = _cachedMoteGrad(ctx, i, rad, alpha.toFixed(3));
-          ctx.save();
-          ctx.translate(pm.x, pm.y);
-          ctx.fillStyle = mg;
-          ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
+          fx.save();
+          fx.translate(pm.x, pm.y);
+          fx.fillStyle = mg;
+          fx.beginPath(); fx.arc(0, 0, rad, 0, Math.PI * 2); fx.fill();
+          fx.restore();
         }
       }
-      ctx.restore();
+      fx.restore();
     }
   } else {
+    _bloomLayer(ctx, false);
     drawQ.length = 0;
     buildRoom(now, lightMix, ti, powerOnFlag !== false);
     drawCat(now, lightMix, ti);

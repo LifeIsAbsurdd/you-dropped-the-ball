@@ -6162,10 +6162,29 @@ void main() {
         float cwBar = step(0.48, fract((vPos.x - 6.65) * 1.15)) * step(6.8, vPos.x) * step(vPos.x, 11.2) * step(2.2, vPos.z) * step(vPos.z, 4.2);
         baseCol = mix(baseCol, vec3(0.86, 0.86, 0.84) * (0.35 + 0.65 * uDayMix), cwBar * 0.78);
       }
-      float lampCell = abs(fract((vPos.z + 16.0) / 9.5) - 0.5) * 9.5;
-      float lampPool = exp(-lampCell * lampCell * 0.16) * exp(-pow((vPos.x - 9.0) * 0.20, 2.0));
-      float lampVis = max(nightAmt, max(uRainMix * 0.50, max(uStormMix * 0.72, fogAmt * 0.55)));
-      extEmissive += vec3(0.66, 0.42, 0.16) * lampPool * lampVis * (1.0 + uRainMix * 0.55);
+      // v130 Pass 7: the old pool peaked BETWEEN lamps (fract-0.5) and barely fell off across X
+      // (exp(-((x-9)*0.20)^2) ~= 0.78 at the curbs), and its 0.66 emissive tonemapped to cream.
+      // Night asphalt now gets a small cool fill, and streetlamps cast soft localized pools
+      // centered on the actual lamp heads (z = -16 + k*9.5, heads at x ~= 7.02 and 11.02).
+      float roadMarkDash = 0.0;
+      float roadMarkCross = 0.0;
+      if (isWalk < 0.5) {
+        float inCrossN = step(1.9, vPos.z) * step(vPos.z, 4.5);
+        roadMarkDash = smoothstep(0.15, 0.05, abs(vPos.x - 9.0)) * step(0.45, fract(vPos.z * 0.28)) * (1.0 - inCrossN);
+        roadMarkCross = step(0.48, fract((vPos.x - 6.65) * 1.15)) * step(6.8, vPos.x) * step(vPos.x, 11.2) * step(2.2, vPos.z) * step(vPos.z, 4.2);
+      }
+      extEmissive += vec3(0.020, 0.024, 0.036) * nightAmt * grain;
+      float lampZf = fract((vPos.z + 16.0) / 9.5);
+      float lampDz = min(lampZf, 1.0 - lampZf) * 9.5;
+      float lampPoolZ = exp(-(lampDz * lampDz) / (1.45 * 1.45));
+      float lampDxL = vPos.x - 7.02;
+      float lampDxR = vPos.x - 11.02;
+      float lampPoolX = max(exp(-(lampDxL * lampDxL) / (1.20 * 1.20)), exp(-(lampDxR * lampDxR) / (1.20 * 1.20)));
+      float lampPool = lampPoolZ * lampPoolX;
+      float lampVis = max(nightAmt, max(uRainMix * 0.35, max(uStormMix * 0.45, fogAmt * 0.35)));
+      extEmissive += vec3(0.58, 0.36, 0.13) * 0.30 * lampPool * lampVis * (1.0 + uRainMix * 0.35);
+      extEmissive += vec3(0.55, 0.40, 0.09) * roadMarkDash * 0.085 * nightAmt;
+      extEmissive += vec3(0.50, 0.51, 0.53) * roadMarkCross * 0.095 * nightAmt;
       if (uRainMix > 0.1 || uStormMix > 0.1) {
         extRough = 0.20;
         float wet = max(uRainMix, uStormMix);
@@ -13092,34 +13111,36 @@ function buildCabUltraMesh() {
 function buildCarHeadlightBeamsMesh() {
   const m = new MeshBuilder();
   // Local car space: origin at (0,0,0), facing +Z, resting slightly above y=0 to avoid street Z-fighting
-  for (const sx of [-0.35, 0.35]) {
-    // Wide soft outer golden headlight spread
+  // v130 Pass 7: narrow twin left/right beams. MAT 10 alpha = w - 2.0, so 2.18/2.20/2.11 => peak ~0.18/0.20/0.11.
+  for (const sx of [-0.36, 0.36]) {
+    const farX = sx * 1.22;
+    // Soft outer twin beam
     m.addQuad(
-      [sx - 0.22, 0.035, 1.15],
-      [sx + 0.22, 0.035, 1.15],
-      [sx + sx * 0.35 + 1.05, 0.035, 4.95],
-      [sx + sx * 0.35 - 1.05, 0.035, 4.95],
+      [sx - 0.11, 0.035, 1.16],
+      [sx + 0.11, 0.035, 1.16],
+      [farX + 0.28, 0.035, 4.05],
+      [farX - 0.28, 0.035, 4.05],
       [0, 0], [1, 0], [1, 1], [0, 1],
-      10, [1.0, 0.88, 0.56, 2.52], [0, 1, 0]
+      10, [1.0, 0.86, 0.55, 2.18], [0, 1, 0]
     );
-    // Bright focused inner headlight core
+    // Focused inner core
     m.addQuad(
-      [sx - 0.13, 0.042, 1.16],
-      [sx + 0.13, 0.042, 1.16],
-      [sx + sx * 0.22 + 0.52, 0.042, 3.50],
-      [sx + sx * 0.22 - 0.52, 0.042, 3.50],
+      [sx - 0.055, 0.040, 1.18],
+      [sx + 0.055, 0.040, 1.18],
+      [farX + 0.13, 0.040, 3.25],
+      [farX - 0.13, 0.040, 3.25],
       [0, 0], [1, 0], [1, 1], [0, 1],
-      10, [1.0, 0.96, 0.78, 2.48], [0, 1, 0]
+      10, [1.0, 0.94, 0.74, 2.20], [0, 1, 0]
     );
   }
-  // Subtle crimson taillight road spill behind rear bumper
+  // Tight subtle crimson taillight spill behind rear bumper
   m.addQuad(
-    [-0.60, 0.036, -1.15],
-    [ 0.60, 0.036, -1.15],
-    [ 0.98, 0.036, -2.75],
-    [-0.98, 0.036, -2.75],
+    [-0.40, 0.036, -1.16],
+    [ 0.40, 0.036, -1.16],
+    [ 0.52, 0.036, -2.05],
+    [-0.52, 0.036, -2.05],
     [0, 0], [1, 0], [1, 1], [0, 1],
-    10, [1.0, 0.16, 0.10, 2.38], [0, 1, 0]
+    10, [0.95, 0.12, 0.08, 2.11], [0, 1, 0]
   );
   return m.toFloat32();
 }

@@ -5272,6 +5272,8 @@ uniform vec3 uCatPos;
 uniform vec3 uBulbPos;
 uniform vec3 uSunDir;
 uniform vec3 uCarPaint;
+uniform vec4 uCarLightPos[6];
+uniform vec4 uCarLightDir[6];
 uniform sampler2D uTexPainting;
 uniform sampler2D uTexProps;
 uniform sampler2D uTexCalendar;
@@ -6223,6 +6225,65 @@ void main() {
       extEmissive += vec3(0.58, 0.36, 0.13) * 0.30 * lampPool * lampVis * (1.0 + uRainMix * 0.35);
       extEmissive += vec3(0.55, 0.40, 0.09) * roadMarkDash * 0.085 * nightAmt;
       extEmissive += vec3(0.50, 0.51, 0.53) * roadMarkCross * 0.095 * nightAmt;
+      // Shader-driven per-pixel analytical car headlight & taillight road pools + wet-asphalt rain sheen (0 extra draw calls)
+      float carLightVis = max(nightAmt, max(uStormMix * 0.45, uFogMix * 0.35));
+      if (carLightVis > 0.02 && vPos.x > 5.0 && vPos.x < 14.0) {
+        float wetRoad = clamp(max(uRainMix, uStormMix), 0.0, 1.0);
+        float wetTex = 0.68 + 0.32 * vnoise2(sUv * 2.6);
+        for (int k = 0; k < 6; k++) {
+          vec4 lp = uCarLightPos[k];
+          if (lp.w <= 0.001) continue;
+          vec4 ld = uCarLightDir[k];
+          vec2 fwd = ld.xz;
+          vec2 rgt = vec2(-fwd.y, fwd.x);
+          float halfW = ld.w;
+          vec2 noseXZ = lp.xz + fwd * lp.w;
+          vec2 tailXZ = lp.xz - fwd * ld.y;
+
+          // Headlight analytical directional cone pool (zero polygons, zero pointy tips)
+          vec2 dH = vPos.xz - noseXZ;
+          float fwdD = dot(dH, fwd);
+          if (fwdD > -0.25 && fwdD < 13.5) {
+            float latRaw = dot(dH, rgt);
+            float latD = abs(latRaw);
+            float coneW = mix(halfW * 1.05, halfW * 3.45, clamp(fwdD / 10.5, 0.0, 1.0));
+            float sideF = smoothstep(coneW, 0.0, latD);
+            sideF = sideF * sideF * (3.0 - 2.0 * sideF);
+            float latL = abs(latRaw - halfW * 0.56);
+            float latR = abs(latRaw + halfW * 0.56);
+            float dual = 0.72 + 0.28 * max(exp(-latL * latL * 2.8), exp(-latR * latR * 2.8)) * smoothstep(5.2, 0.4, fwdD);
+            float fwdF = smoothstep(-0.22, 0.60, fwdD) * (1.0 / (1.0 + 0.115 * fwdD * fwdD)) * smoothstep(13.2, 2.0, fwdD);
+            float hPool = sideF * fwdF * dual;
+            extEmissive += vec3(1.00, 0.92, 0.72) * hPool * 0.78 * carLightVis * (1.0 + wetRoad * 0.48);
+            if (wetRoad > 0.05) {
+              vec3 lightPosH = vec3(noseXZ.x, lp.y + 0.62, noseXZ.y);
+              vec3 Lh = normalize(lightPosH - vPos);
+              vec3 Rh = reflect(-Lh, N);
+              float specH = pow(max(dot(Rh, V), 0.0), 16.0) * smoothstep(13.0, 0.35, fwdD) * smoothstep(coneW * 1.12, 0.0, latD) * smoothstep(-0.10, 0.45, fwdD);
+              extEmissive += vec3(1.00, 0.95, 0.80) * specH * 1.05 * wetRoad * wetTex * carLightVis;
+            }
+          }
+
+          // Taillight analytical rearward crimson wash
+          vec2 dT = vPos.xz - tailXZ;
+          float rearD = dot(dT, -fwd);
+          if (rearD > -0.18 && rearD < 5.8) {
+            float latT = abs(dot(dT, rgt));
+            float tConeW = mix(halfW * 1.08, halfW * 2.20, clamp(rearD / 4.8, 0.0, 1.0));
+            float tSide = smoothstep(tConeW, 0.0, latT);
+            tSide = tSide * tSide;
+            float tFwd = smoothstep(-0.18, 0.32, rearD) * (1.0 / (1.0 + 0.38 * rearD * rearD)) * smoothstep(5.8, 0.7, rearD);
+            float tPool = tSide * tFwd;
+            extEmissive += vec3(1.00, 0.14, 0.07) * tPool * 0.60 * carLightVis * (1.0 + wetRoad * 0.65);
+            if (wetRoad > 0.05) {
+              vec3 lightPosT = vec3(tailXZ.x, lp.y + 0.58, tailXZ.y);
+              vec3 Lt = normalize(lightPosT - vPos);
+              float specT = pow(max(dot(reflect(-Lt, N), V), 0.0), 14.0) * smoothstep(5.8, 0.2, rearD) * tSide * smoothstep(-0.10, 0.28, rearD);
+              extEmissive += vec3(1.00, 0.18, 0.09) * specT * 0.85 * wetRoad * wetTex * carLightVis;
+            }
+          }
+        }
+      }
       if (uRainMix > 0.1 || uStormMix > 0.1) {
         extRough = 0.20;
         float wet = max(uRainMix, uStormMix);
@@ -6236,6 +6297,50 @@ void main() {
       }
       float tex = 0.88 + 0.24 * vnoise2(vPos.zy * 2.4 + vPos.xy * 1.8);
       baseCol *= tex;
+      // Car-to-car night lighting: headlights illuminate rear bumper/trunk ahead; taillights glow on hood/grille behind
+      float carSurfVis = max(nightAmt, max(uStormMix * 0.45, uFogMix * 0.35));
+      if (carSurfVis > 0.02 && vPos.x > 6.2 && vPos.x < 11.8 && vPos.y > -2.75 && vPos.y < 0.9) {
+        for (int k = 0; k < 6; k++) {
+          vec4 lp = uCarLightPos[k];
+          if (lp.w <= 0.001) continue;
+          vec4 ld = uCarLightDir[k];
+          vec2 fwd = ld.xz;
+          vec2 rgt = vec2(-fwd.y, fwd.x);
+          float halfW = ld.w;
+          vec2 noseXZ = lp.xz + fwd * lp.w;
+          vec2 tailXZ = lp.xz - fwd * ld.y;
+
+          // Warm-white headlights onto the rear of the car directly ahead (fwdD > 0.25 excludes self)
+          vec2 dH = vPos.xz - noseXZ;
+          float fwdD = dot(dH, fwd);
+          if (fwdD > 0.25 && fwdD < 10.5) {
+            float latD = abs(dot(dH, rgt));
+            float coneW = mix(halfW * 1.20, halfW * 3.15, clamp(fwdD / 9.0, 0.0, 1.0));
+            float sideF = smoothstep(coneW, 0.0, latD);
+            vec3 lightPosH = vec3(noseXZ.x, lp.y + 0.62, noseXZ.y);
+            vec3 toLight = normalize(lightPosH - vPos);
+            float ndl = max(dot(N, toLight), 0.0);
+            float hMask = smoothstep(2.1, 0.15, vPos.y - lp.y);
+            float att = smoothstep(0.25, 0.65, fwdD) * (1.0 / (1.0 + 0.13 * fwdD * fwdD)) * smoothstep(10.5, 2.0, fwdD);
+            extEmissive += (baseCol * 0.72 + vec3(0.28)) * vec3(1.00, 0.92, 0.74) * (sideF * ndl * hMask * att) * 1.55 * carSurfVis;
+          }
+
+          // Crimson taillights onto the hood/grille of the car directly behind (rearD > 0.25 excludes self)
+          vec2 dT = vPos.xz - tailXZ;
+          float rearD = dot(dT, -fwd);
+          if (rearD > 0.25 && rearD < 6.8) {
+            float latT = abs(dot(dT, rgt));
+            float tConeW = mix(halfW * 1.20, halfW * 2.25, clamp(rearD / 6.0, 0.0, 1.0));
+            float tSide = smoothstep(tConeW, 0.0, latT);
+            vec3 lightPosT = vec3(tailXZ.x, lp.y + 0.58, tailXZ.y);
+            vec3 toLightT = normalize(lightPosT - vPos);
+            float ndlT = max(dot(N, toLightT), 0.0);
+            float hMaskT = smoothstep(1.8, 0.15, vPos.y - lp.y);
+            float attT = smoothstep(0.25, 0.55, rearD) * (1.0 / (1.0 + 0.26 * rearD * rearD)) * smoothstep(6.8, 1.2, rearD);
+            extEmissive += (baseCol * 0.62 + vec3(0.38)) * vec3(1.00, 0.14, 0.07) * (tSide * ndlT * hMaskT * attT) * 1.25 * carSurfVis;
+          }
+        }
+      }
     }
 
     // Automatic Snow Dusting on Upward-Facing Rooftops, Cornices, Exterior Sill & Sidewalks!
@@ -6289,8 +6394,8 @@ void main() {
       // v130cp8: police strobe ground pools (extra.w = 2.80) keep a subtle floor at dusk/day.
       float policeDay = step(2.70, vExtra.w) * 0.30;
       float lowVis = max(max(nightBoost, policeDay), max(uStormMix * 0.45, uFogMix * 0.35));
-      float edgeX = smoothstep(0.0, 0.42, vUv.x) * smoothstep(1.0, 0.58, vUv.x);
-      float fallY = smoothstep(0.0, 0.08, vUv.y) * pow(1.0 - clamp(vUv.y, 0.0, 1.0), 1.55);
+      float edgeX = smoothstep(0.0, 0.46, vUv.x) * smoothstep(1.0, 0.54, vUv.x);
+      float fallY = smoothstep(0.0, 0.12, vUv.y) * pow(1.0 - clamp(vUv.y, 0.0, 1.0), 1.75);
       float a = clamp(baseAlpha * lowVis * edgeX * fallY, 0.0, 0.90);
       fragColor = vec4(vExtra.rgb * 1.35, a);
       return;
@@ -22636,7 +22741,51 @@ function buildFleetModelMesh(modelIdx) {
   // GPU wheel spin: expand to 16 floats/vertex, append aWheelTag (axleY, axleZ, radius); applies STREET_Y.
   data = YDTB_WHEEL_FIX.tagWheelVertices(data, STREET_Y).out;
   _STREET_FLEET_LOCAL[modelIdx] = data;
+  // Exact empirical geometry bounds in final scaled space (for flush lens anchoring & uCarLights)
+  let minZ = Infinity, maxZ = -Infinity, maxAbsX = 0;
+  const lySpec = _FLEET_LIGHT_Y[spec.id] || [0.50, 0.54];
+  const hyScaled = lySpec[0] * _STREET_CAR_SCALE;
+  const tyScaled = lySpec[1] * _STREET_CAR_SCALE;
+  for (let i = 0; i < data.length; i += 16) {
+    const vx = Math.abs(data[i]);
+    const vz = data[i + 2];
+    if (vz < minZ) minZ = vz;
+    if (vz > maxZ) maxZ = vz;
+    if (vx > maxAbsX) maxAbsX = vx;
+  }
+  let frontFaceZ = -Infinity, rearFaceZ = Infinity;
+  let frontMaxX = 0, rearMaxX = 0;
+  for (let i = 0; i < data.length; i += 16) {
+    const vx = Math.abs(data[i]);
+    const vy = data[i + 1] - STREET_Y;
+    const vz = data[i + 2];
+    if (vy >= Math.max(0.18, hyScaled - 0.32) && vy <= hyScaled + 0.32 && vz >= maxZ - 0.28) {
+      if (vz > frontFaceZ) frontFaceZ = vz;
+      if (vx > frontMaxX) frontMaxX = vx;
+    }
+    if (vy >= Math.max(0.18, tyScaled - 0.32) && vy <= tyScaled + 0.32 && vz <= minZ + 0.28) {
+      if (vz < rearFaceZ) rearFaceZ = vz;
+      if (vx > rearMaxX) rearMaxX = vx;
+    }
+  }
+  if (!isFinite(frontFaceZ)) frontFaceZ = maxZ;
+  if (!isFinite(rearFaceZ)) rearFaceZ = minZ;
+  const hxScaled = Math.min(spec.hx * _STREET_CAR_SCALE, Math.max(0.28, (frontMaxX || maxAbsX) - 0.14));
+  const txScaled = Math.min(spec.tx * _STREET_CAR_SCALE, Math.max(0.28, (rearMaxX || maxAbsX) - 0.14));
+  _STREET_FLEET_BOUNDS[modelIdx] = {
+    id: spec.id,
+    minZ, maxZ,
+    frontFaceZ, rearFaceZ,
+    halfW: Math.max(0.55, maxAbsX),
+    hx: hxScaled, tx: txScaled,
+    hy: hyScaled, ty: tyScaled,
+  };
   return data;
+}
+const _STREET_FLEET_BOUNDS = new Array(_STREET_FLEET_SPEC.length);
+function getFleetLightBounds(modelIdx) {
+  if (!_STREET_FLEET_BOUNDS[modelIdx]) buildFleetModelMesh(modelIdx);
+  return _STREET_FLEET_BOUNDS[modelIdx];
 }
 
 const _FLEET_LIGHT_Y = {
@@ -22649,131 +22798,78 @@ const _FLEET_LIGHT_Y = {
 };
 
 function buildFleetLightMesh(modelIdx) {
-  const s = _STREET_FLEET_SPEC[modelIdx] || _STREET_FLEET_SPEC[0];
+  const b = getFleetLightBounds(modelIdx);
   const m = new MeshBuilder();
-  const yBeam = 0.020;
-  const yCore = 0.025;
-  // Fleet spec front/rear are unscaled model-local extents (same space as the body mesh);
-  // the single _STREET_CAR_SCALE pass at the end scales lights and body identically.
-  const zFront = s.front;
-  const zRear = s.rear;
-  const ly = _FLEET_LIGHT_Y[s.id] || [0.50, 0.54];
-  const hy = ly[0];
-  const ty = ly[1];
+  const STREET_Y = -2.65;
+
+  // Coordinates are already in FINAL scaled model space (zero second _STREET_CAR_SCALE pass!).
+  // Headlight/taillight halos sit 0.018 m proud of the exact empirical front/rear mesh face.
+  const zFront = b.frontFaceZ;
+  const zRear = b.rearFaceZ;
+  const hy = b.hy + STREET_Y;
+  const ty = b.ty + STREET_Y;
+  const yFloor = STREET_Y + 0.06;
 
   // Soft additive colors (MAT 10: vExtra.w - 2.0 = peak alpha; < 2.70 stays night/low-vis only)
-  const beamHorizCol = [1.00, 0.93, 0.74, 2.38];
-  const beamVertCol  = [1.00, 0.93, 0.74, 2.36];
-  const lensHaloCol  = [1.00, 0.95, 0.80, 2.56];
-  const roadOuterCol = [1.00, 0.92, 0.73, 2.50];
-  const roadCoreCol  = [1.00, 0.95, 0.80, 2.40];
-  const tailHaloCol  = [1.00, 0.12, 0.07, 2.60];
-  const tailWashCol  = [1.00, 0.11, 0.06, 2.50];
+  const beamHorizCol = [1.00, 0.93, 0.75, 2.24];
+  const beamVertCol  = [1.00, 0.93, 0.75, 2.22];
+  const lensHaloCol  = [1.00, 0.95, 0.80, 2.58];
+  const tailHaloCol  = [1.00, 0.12, 0.07, 2.62];
 
-  const addTri = (p0, p1, p2, uv0, uv1, uv2, col, n) => {
-    m.pushVert(p0, n, uv0, 10, col);
-    m.pushVert(p1, n, uv1, 10, col);
-    m.pushVert(p2, n, uv2, 10, col);
-  };
-
-  // v130cp13: soft cone-shaped ground pool. A narrow apex at the bumper fans out to a
-  // rounded multi-segment arc. UVs: apex (0.5, vApex); arc point k has u = k/segs
-  // (0 and 1 on the two side rays -> edgeX fades both sides to 0) and v = vArc
-  // (1.0 -> fallY = 0 along the whole curved leading arc). No straight far edge, no corners.
-  const addGroundCone = (cx, apexZ, dir, len, halfAngle, y, col, segs, vApex, vArc) => {
-    const apex = [cx, y, apexZ];
-    const arc = [];
-    for (let k = 0; k <= segs; k++) {
-      const t = k / segs;
-      const th = -halfAngle + 2 * halfAngle * t;
-      // Slightly flatten the arc radius toward the sides so the cone stays elongated.
-      const r = len * (1.0 - 0.18 * Math.pow(Math.abs(th) / halfAngle, 2));
-      arc.push({ p: [cx + Math.sin(th) * r, y, apexZ + dir * Math.cos(th) * r], u: t });
-    }
-    for (let k = 0; k < segs; k++) {
-      addTri(apex, arc[k].p, arc[k + 1].p,
-        [0.5, vApex], [arc[k].u, vArc], [arc[k + 1].u, vArc],
-        col, [0, 1, 0]);
-    }
-  };
-
-  // ~11.5 deg downward beam pitch from lens height hy down to road surface
-  const airLen = Math.max(2.25, Math.min(s.beamLen * 0.90, (hy - 0.025) / 0.2035));
+  // Short, subtle, ultra-soft volumetric air beam right at the headlight lens (ZERO floor-cone polygons!)
+  const airLen = Math.max(1.85, Math.min(2.65, (b.hy - 0.05) / 0.24));
 
   for (const sx of [-1, 1]) {
-    const cx = sx * s.hx;
-    const zLens = zFront + 0.02;
+    const cx = sx * b.hx;
+    const zLens = zFront + 0.014;
     const zTip = zLens + airLen;
-    const yTip = 0.025;
-    const spread = sx * 0.15;
+    const yTip = Math.max(yFloor, hy - airLen * 0.18);
+    const spread = sx * 0.14;
 
-    // A1. Angled 3D volumetric headlight beam — horizontal sloped feathered ribbon (2 tris)
+    // A1. Subtle angled 3D volumetric headlight air beam — horizontal feathered ribbon (2 tris)
     m.addQuad(
-      [cx - 0.13, hy, zLens],
-      [cx + 0.13, hy, zLens],
-      [cx + spread + 0.68, yTip, zTip],
-      [cx + spread - 0.68, yTip, zTip],
+      [cx - 0.14, hy, zLens],
+      [cx + 0.14, hy, zLens],
+      [cx + spread + 0.54, yTip, zTip],
+      [cx + spread - 0.54, yTip, zTip],
       [0, 0], [1, 0], [1, 1], [0, 1],
       10, beamHorizCol, [0, 1, 0]
     );
 
-    // A2. Angled 3D volumetric headlight beam — vertical side-profile feathered ribbon (2 tris)
+    // A2. Subtle angled 3D volumetric headlight air beam — vertical side-profile feathered ribbon (2 tris)
     m.addQuad(
       [cx, hy - 0.10, zLens],
       [cx, hy + 0.10, zLens],
-      [cx + spread * 0.85, yTip + 0.62, zTip],
-      [cx + spread * 0.85, yTip, zTip],
+      [cx + spread * 0.80, yTip + 0.44, zTip],
+      [cx + spread * 0.80, yTip - 0.04, zTip],
       [0, 0], [1, 0], [1, 1], [0, 1],
       10, beamVertCol, [sx, 0, 0]
     );
 
-    // A3. Warm-white headlight lens emissive halo right on the housing (2 tris)
-    const zHalo = zLens + 0.015;
+    // A3. Warm-white headlight lens emissive halo flush on the actual front housing (2 tris)
+    const zHalo = zFront + 0.018;
     m.addQuad(
-      [cx - 0.22, hy - 0.12, zHalo],
-      [cx + 0.22, hy - 0.12, zHalo],
-      [cx + 0.22, hy + 0.26, zHalo],
-      [cx - 0.22, hy + 0.26, zHalo],
+      [cx - 0.23, hy - 0.13, zHalo],
+      [cx + 0.23, hy - 0.13, zHalo],
+      [cx + 0.23, hy + 0.27, zHalo],
+      [cx - 0.23, hy + 0.27, zHalo],
       [0, 0], [1, 0], [1, 1], [0, 1],
       10, lensHaloCol, [0, 0, 1]
     );
 
-    // B1. Soft cone-shaped asphalt headlight pool: apex just ahead of the bumper,
-    // rounded arc out to ~1.28x beamLen, half-angle ~24 deg (6 segments, 6 tris)
-    const coneLen = s.beamLen * 1.30;
-    const coneHalf = Math.atan2(s.farHW * 1.25, coneLen);
-    addGroundCone(cx + spread * 0.8, zFront + 0.30, 1, coneLen, coneHalf, yBeam, roadOuterCol, 6, 0.0, 1.0);
-
-    // B2. Inner beam-impact hotspot cone, narrower and shorter (4 segments, 4 tris)
-    const coreLen = s.beamLen * 0.92;
-    const coreHalf = Math.atan2(s.farHW * 0.62, coreLen);
-    addGroundCone(cx + spread * 0.5, zFront + 0.70, 1, coreLen, coreHalf, yCore, roadCoreCol, 4, 0.02, 0.94);
-
-    // C1. Subtle crimson emissive halo right on the rear taillight housing (2 tris)
-    const tx = sx * s.tx;
-    const zTailHalo = zRear - 0.025;
+    // C1. Crimson taillight lens emissive halo flush on the actual rear housing (2 tris)
+    const tx = sx * b.tx;
+    const zTailHalo = zRear - 0.018;
     m.addQuad(
-      [tx - 0.22, ty - 0.12, zTailHalo],
-      [tx + 0.22, ty - 0.12, zTailHalo],
-      [tx + 0.22, ty + 0.26, zTailHalo],
-      [tx - 0.22, ty + 0.26, zTailHalo],
+      [tx - 0.23, ty - 0.13, zTailHalo],
+      [tx + 0.23, ty - 0.13, zTailHalo],
+      [tx + 0.23, ty + 0.27, zTailHalo],
+      [tx - 0.23, ty + 0.27, zTailHalo],
       [0, 0], [1, 0], [1, 1], [0, 1],
       10, tailHaloCol, [0, 0, -1]
     );
-
-    // C2. Soft cone-shaped rearward red wash behind the rear bumper (5 segments, 5 tris)
-    const washLen = s.tailLen * 1.25;
-    const washHalf = Math.atan2(s.tailFar * 1.15, washLen);
-    addGroundCone(tx + sx * 0.06, zRear - 0.12, -1, washLen, washHalf, yBeam, tailWashCol, 5, 0.0, 1.0);
   }
-  const src = m.toFloat32();
-  const STREET_Y = -2.65;
-  for (let i = 0; i < src.length; i += 13) {
-    src[i] *= _STREET_CAR_SCALE;
-    src[i + 1] = src[i + 1] * _STREET_CAR_SCALE + STREET_Y;
-    src[i + 2] *= _STREET_CAR_SCALE;
-  }
-  return src;
+  return m.toFloat32();
 }
 
 // Fisher-Yates shuffled-bag spawner (all 23 models, no back-to-back repeats across bag boundaries)
@@ -25046,6 +25142,7 @@ window.REAL_APT_SCENE = {
   buildStreetCarsMesh,
   buildStreetCarLocalMesh,
   buildStreetCarLightLocalMesh,
+  getFleetLightBounds,
   getStreetCarCount,
   updateStreetCarPoses,
   getStreetCarPoseZ,
@@ -25202,6 +25299,8 @@ let policeFlashStatic = null;
 let streetCarDrawCallsLastFrame = 0;
 let streetCarLightDrawCallsLastFrame = 0;
 const streetCarZLastFrame = new Float32Array(6);
+const carLightPosBuf = new Float32Array(24);
+const carLightDirBuf = new Float32Array(24);
 let vaoDyn = null, vboDyn = null, dynCap = 0, dynCount = 0;
 let vaoPaint = null, vboPaint = null, paintCap = 0, paintCount = 0, lastPaintKey = "";
 // v128 WIP: dynamic sealed pack stack on the album end table
@@ -25448,7 +25547,7 @@ function init() {
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg",
       "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque",
-      "uCarPaint", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
+      "uCarPaint", "uCarLightPos", "uCarLightDir", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
     for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
 
@@ -25637,6 +25736,45 @@ function render(params) {
   gl.disable(gl.BLEND);
   gl.depthMask(true);
 
+  // 0. Update street car poses & upload uCarLightPos[6] / uCarLightDir[6] ONCE before static street + cars (0 extra draw calls)
+  const streetCarsVisNow = streetCarStatic.length > 0 && S.updateStreetCarPoses && streetCarsVisible(params.view, cam);
+  const nStreetCarsNow = streetCarsVisNow ? S.updateStreetCarPoses(now) : 0;
+  const streetLightVisNow = Math.max(1.0 - dayMix, Math.max(stormMix * 0.45, fogMix * 0.35));
+  carLightPosBuf.fill(0);
+  carLightDirBuf.fill(0);
+  if (streetCarsVisNow && streetLightVisNow > 0.02 && nStreetCarsNow > 0) {
+    const cands = [];
+    for (let i = 0; i < nStreetCarsNow; i++) {
+      const pz = S.getStreetCarPoseZ(i);
+      const distWin = Math.abs(pz - 3.0);
+      if (distWin > 32.0) continue;
+      const px = S.getStreetCarPoseX(i);
+      const yaw = S.getStreetCarPoseYaw(i);
+      const mIdx = S.getStreetCarModelIdx ? S.getStreetCarModelIdx(i) : i;
+      const b = S.getFleetLightBounds ? S.getFleetLightBounds(mIdx) : null;
+      const fLen = b ? b.frontFaceZ : 1.8;
+      const rLen = b ? -b.rearFaceZ : 1.8;
+      const hw = b ? b.halfW : 0.72;
+      cands.push({ dist: distWin, x: px, z: pz, fx: Math.sin(yaw), fz: Math.cos(yaw), fLen, rLen, hw });
+    }
+    cands.sort((a, b) => a.dist - b.dist);
+    const nUpload = Math.min(6, cands.length);
+    for (let k = 0; k < nUpload; k++) {
+      const c = cands[k];
+      const o = k * 4;
+      carLightPosBuf[o]     = c.x;
+      carLightPosBuf[o + 1] = -2.65;
+      carLightPosBuf[o + 2] = c.z;
+      carLightPosBuf[o + 3] = c.fLen;
+      carLightDirBuf[o]     = c.fx;
+      carLightDirBuf[o + 1] = c.rLen;
+      carLightDirBuf[o + 2] = c.fz;
+      carLightDirBuf[o + 3] = c.hw;
+    }
+  }
+  if (locs.uCarLightPos) gl.uniform4fv(locs.uCarLightPos, carLightPosBuf);
+  if (locs.uCarLightDir) gl.uniform4fv(locs.uCarLightDir, carLightDirBuf);
+
   // 1. Static Room + Brick + Floor + Props
   gl.uniformMatrix4fv(locs.uModel, false, ID_M);
   gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
@@ -25790,8 +25928,8 @@ function render(params) {
   // 4a-cars. v130 Cherry-Pick #3: original lightweight street cars from static VBOs, moved by uModel,
   // drawn ONLY when the camera can see out the +X window (strict window-only culling).
   streetCarDrawCallsLastFrame = 0;
-  if (streetCarStatic.length > 0 && S.updateStreetCarPoses && streetCarsVisible(params.view, cam)) {
-    const nCars = S.updateStreetCarPoses(now);
+  if (streetCarsVisNow && nStreetCarsNow > 0) {
+    const nCars = nStreetCarsNow;
     for (let i = 0; i < nCars; i++) {
       const mIdx = S.getStreetCarModelIdx ? S.getStreetCarModelIdx(i) : i;
       const sm = streetCarStatic[mIdx];

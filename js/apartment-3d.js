@@ -3120,7 +3120,9 @@ function syncBackingStore(screen, tentFlag, altRoomFlag) {
   const cv = document.getElementById("c");
   if (!cv) return;
   const wantTentGL = screen === "main" && !!tentFlag && !altRoomFlag && !!window.REAL_TENT;
-  const wantGL = ((screen === "main" || screen === "pc" || screen === "window") && !tentFlag && !altRoomFlag) || wantTentGL;
+  // v131 WIP cp4: keep the 3D room (album held at its closest pose) visible behind the opened room album for the matched crossfade
+  const albumRoomBackdrop = (screen === "albums" || screen === "albumView") && !!window.__ydtbAlbumRoomMatch && view === "albumZoom";
+  const wantGL = (((screen === "main" || screen === "pc" || screen === "window") || albumRoomBackdrop) && !tentFlag && !altRoomFlag) || wantTentGL;
   // Perf Pass 1 (Fix 5): keep #c hi-DPI backing store locked across Computer <-> Card Sets/Net/Bony Cards/etc.
   // so 2D computer app transitions incur ZERO canvas backing-store reallocations (fixes 15 FPS spike).
   const want = ((wantGL || PC_SUB_SCREENS.has(screen)) && !tentFlag && !altRoomFlag) || wantTentGL;
@@ -5393,6 +5395,7 @@ const ALBUM_CAM = (() => {
 })();
 let albumAnim = null;
 let albumFadeAlpha = 0;
+let albumApproachP = 0;
 function easeInOutCubic(t) {
   t = clamp(t, 0, 1);
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -5404,6 +5407,12 @@ function lerpAngleShort(a, b, t) {
 function computeAlbumPose(now) {
   if (!albumAnim) {
     albumFadeAlpha = 0;
+    // v131 WIP cp4: while the opened album screen is up, hold the 3D album at its closest transition pose
+    if (view === "albumZoom") {
+      const Bz = basis(cam);
+      const dz = 0.29;
+      return { x: cam.x + Bz.f[0] * dz, y: cam.y + Bz.f[1] * dz, z: cam.z + Bz.f[2] * dz, yaw: cam.yaw, pitch: -cam.pitch, roll: 0 };
+    }
     return ALBUM_REST_POSE;
   }
   const an = albumAnim;
@@ -5426,7 +5435,8 @@ function computeAlbumPose(now) {
       an.doneCalled = true;
       if (an.dir > 0) {
         view = "albumZoom";
-        albumFadeAlpha = 1;
+        albumFadeAlpha = 0;
+        albumApproachP = 1;
         albumAnim = null;
         albumScreenOpen();
       } else {
@@ -5452,7 +5462,9 @@ function computeAlbumPose(now) {
   const yaw = lerpAngleShort(ALBUM_REST_POSE.yaw, cam.yaw, e);
   const pitch = lerp(ALBUM_REST_POSE.pitch, -cam.pitch, e);
   const roll = lerp(ALBUM_REST_POSE.roll, 0, e);
-  albumFadeAlpha = rawP > 0.52 ? easeInOutCubic((rawP - 0.52) / 0.48) : 0;
+  // v131 WIP cp4: no early fade-to-dark; the album UI crossfades in over the final approach (see drawAlbumRoomOverlay)
+  albumFadeAlpha = 0;
+  albumApproachP = rawP;
   return { x: px, y: py, z: pz, yaw, pitch, roll };
 }
 const PACK_MID_U = (ALB.tableU0 + ALB.tableU1) * 0.5;
@@ -5575,6 +5587,12 @@ function inEndTableFootprint(x, z, pad) {
   return along >= ALB.tableU0 - pu && along <= ALB.tableU1 + pu && off >= -0.02 - pad && off <= ALB.tableDepth + pad;
 }
 function drawAlbumRoomOverlay(ctx) {
+  // v131 WIP cp4: crossfade the matched album UI in over the last stretch of the approach, finishing right as the 3D album reaches full closeness
+  if (albumAnim && albumAnim.dir > 0 && albumApproachP > 0.84 && typeof window.__ydtbDrawAlbumMatched === "function") {
+    const fp = clamp((albumApproachP - 0.84) / 0.16, 0, 1);
+    const fe = fp * fp * fp * (fp * (fp * 6 - 15) + 10);
+    try { window.__ydtbDrawAlbumMatched(fe); } catch (e) { console.warn("album match draw", e); }
+  }
   if (albumFadeAlpha > 0.005) {
     ctx.save();
     ctx.fillStyle = "rgba(18, 11, 8, " + clamp(albumFadeAlpha, 0, 1).toFixed(3) + ")";

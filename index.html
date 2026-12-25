@@ -6190,7 +6190,12 @@ void main() {
         baseCol = mix(vec3(0.08, 0.085, 0.10), vec3(0.38, 0.37, 0.35), uDayMix) * grain * (1.0 - paver);
       } else {
         float inCross = step(1.9, vPos.z) * step(vPos.z, 4.5);
-        float dash = smoothstep(0.15, 0.05, abs(vPos.x - 9.0)) * step(0.45, fract(vPos.z * 0.28)) * (1.0 - inCross);
+        // v130cp17: drop the WHOLE dash segment if it touches the crosswalk buffer, so no clipped yellow stub remains beside the stripes.
+        float dashSeg = floor(vPos.z * 0.28);
+        float dashSegA = (dashSeg + 0.45) / 0.28;
+        float dashSegB = (dashSeg + 1.0) / 0.28;
+        float dashHitsCross = step(dashSegA, 4.5 + 0.35) * step(1.9 - 0.35, dashSegB);
+        float dash = smoothstep(0.15, 0.05, abs(vPos.x - 9.0)) * step(0.45, fract(vPos.z * 0.28)) * (1.0 - max(inCross, dashHitsCross));
         baseCol = mix(baseCol, vec3(0.84, 0.66, 0.18) * (0.34 + 0.66 * uDayMix), dash * 0.85);
         float cwBar = step(0.48, fract((vPos.x - 6.65) * 1.15)) * step(6.8, vPos.x) * step(vPos.x, 11.2) * step(2.2, vPos.z) * step(vPos.z, 4.2);
         baseCol = mix(baseCol, vec3(0.86, 0.86, 0.84) * (0.35 + 0.65 * uDayMix), cwBar * 0.78);
@@ -22826,6 +22831,7 @@ function _streetSpeedMultFor(s) {
   return spec.speedMult != null ? spec.speedMult : 1.0;
 }
 function _streetAssignModel(s, mIdx, policeOverride) {
+  s._bdPass = 0; s._nudgeX = 0; s._yawOff = 0;
   s.modelIdx = mIdx;
   s.paint = pickFleetPaint(mIdx);
   const spec = _STREET_FLEET_SPEC[mIdx];
@@ -22885,7 +22891,7 @@ function _syncSlotPoseBuffers() {
     const s = _STREET_SLOTS[i];
     _STREET_CAR_POSE_X[i] = s.laneX + (s._nudgeX || 0);
     _STREET_CAR_POSE_Z[i] = s.z;
-    _STREET_CAR_POSE_YAW[i] = s.dir < 0 ? Math.PI : 0;
+    _STREET_CAR_POSE_YAW[i] = (s.dir < 0 ? Math.PI : 0) + (s._yawOff || 0);
     _STREET_CAR_MODEL_IDX[i] = s.modelIdx;
     _STREET_CAR_PAINT[i * 3] = s.paint[0];
     _STREET_CAR_PAINT[i * 3 + 1] = s.paint[1];
@@ -22899,6 +22905,242 @@ function getFleetModelCount() { return _STREET_FLEET_SPEC.length; }
 function getFleetNames() { return _STREET_FLEET_SPEC.map(s => s.name); }
 function buildStreetCarLocalMesh(modelIdx) { return buildFleetModelMesh(modelIdx); }
 function buildStreetCarLightLocalMesh(modelIdx) { return buildFleetLightMesh(modelIdx); }
+
+
+// ===== v130cp17: Event 4 breakdown — lane block, queue, oncoming-gap S-curve go-around =====
+// Measured mesh half-extents (world metres, 1.15 scale baked) per fleet model.
+const _BD_MESH_HL = [1.410, 1.398, 1.610, 1.817, 2.608, 1.566, 3.506, 2.432, 2.122, 1.617, 2.519, 2.997, 2.686, 2.192, 2.308, 2.622, 2.107, 2.828, 2.156, 1.971, 3.222, 1.452, 1.547];
+const _BD_MESH_HW = [0.707, 0.690, 0.713, 0.805, 0.920, 0.851, 0.874, 0.920, 1.058, 0.897, 0.897, 0.874, 0.989, 1.196, 0.966, 0.874, 0.897, 0.978, 0.920, 0.920, 0.943, 0.690, 0.690];
+const _BD_PASS_LANE_X = 7.85;     // opposite (+Z) lane centre
+const _BD_BLOCK_LANE_X = 10.15;   // blocked (-Z) lane centre
+let _bdHoldZone = null;           // keeps the corridor alive until every passing car has merged back
+function _bdHL(s) { return _BD_MESH_HL[s.modelIdx] || 1.6; }
+function _bdHW(s) { return _BD_MESH_HW[s.modelIdx] || 0.9; }
+function _bdSmooth(t) { t = t < 0 ? 0 : (t > 1 ? 1 : t); return t * t * (3 - 2 * t); }
+
+// Lateral offset (relative to blocked lane centre) and heading for a -Z car whose centre is at z.
+function _bdPathAt(z, P) {
+  const span = P.shiftLen;
+  let lat = 0, dlat = 0; // dlat = d(offset)/dz
+  const full = _BD_PASS_LANE_X - _BD_BLOCK_LANE_X;
+  if (z >= P.zOutStart) { lat = 0; dlat = 0; }
+  else if (z > P.zOutEnd) {
+    const u = (P.zOutStart - z) / span;
+    lat = full * _bdSmooth(u);
+    dlat = full * (6 * u * (1 - u)) * (-1 / span);
+  } else if (z >= P.zBackStart) { lat = full; dlat = 0; }
+  else if (z > P.zBackEnd) {
+    const u = (P.zBackStart - z) / span;
+    lat = full * (1 - _bdSmooth(u));
+    dlat = -full * (6 * u * (1 - u)) * (-1 / span);
+  } else { lat = 0; dlat = 0; }
+  // Travel direction is -Z: velocity ~ (dlat * dz, dz) with dz < 0. Heading yaw = atan2(vx, vz).
+  const yaw = Math.atan2(-dlat, -1);
+  return { lat, yaw };
+}
+
+function _bdPlan(zone) {
+  const rear = zone.z + zone.halfLen;    // +Z end (traffic approaches from here)
+  const front = zone.z - zone.halfLen;   // -Z end
+  const shiftLen = 10.5;
+  const zOutEnd = rear + 3.9;
+  const zOutStart = zOutEnd + shiftLen;
+  const zBackStart = front - 3.9;
+  const zBackEnd = zBackStart - shiftLen;
+  return { rear, front, shiftLen, zOutEnd, zOutStart, zBackStart, zBackEnd };
+}
+
+function _bdTrafficStep(slots, dt, zoneNow) {
+  if (zoneNow) _bdHoldZone = zoneNow;
+  let anyPassing = false;
+  for (let i = 0; i < slots.length; i++) if (slots[i]._bdPass === 1) anyPassing = true;
+  const zone = zoneNow || (anyPassing ? _bdHoldZone : null);
+  if (!zoneNow && !anyPassing) _bdHoldZone = null;
+
+  // Relax lateral offsets when nothing is going on.
+  if (!zone) {
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      if (s._bdPass === 1) s._bdPass = 2;
+      if (s._nudgeX) { s._nudgeX *= Math.max(0, 1 - 4 * dt); if (Math.abs(s._nudgeX) < 0.005) s._nudgeX = 0; }
+      if (s._yawOff) { s._yawOff *= Math.max(0, 1 - 4 * dt); if (Math.abs(s._yawOff) < 0.002) s._yawOff = 0; }
+    }
+    return;
+  }
+  const P = _bdPlan(zone);
+  const blocking = zone.mode !== "depart";
+
+  // Classify blocked-lane (-Z) cars.
+  const behind = [];
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (s.active === false || s.dir >= 0) continue;
+    if (s._bdPass == null) s._bdPass = 0;
+    const hl = _bdHL(s);
+    const frontBumper = s.z - hl;
+    if (s._bdPass === 1) {
+      if (s.z <= P.zBackEnd - 0.5) s._bdPass = 2; // merged back
+      continue;
+    }
+    if (s._bdPass === 2) {
+      // Passed already; reset once it respawns far up the street.
+      if (s.z > P.zOutStart + 20) s._bdPass = 0;
+      continue;
+    }
+    // Already alongside the breakdown (centre between its bumpers): steer out and continue forward.
+    if (s.z < P.rear && s.z > P.front) {
+      s._bdPass = 1;
+      continue;
+    }
+    // Behind the breakdown (including cars already past the stop line): queue, and pass only on a clear gap.
+    if (s.z >= P.rear) behind.push(s);
+  }
+
+  // Order queue: closest to the breakdown (smallest z) first.
+  behind.sort((a, b) => a.z - b.z);
+  let passingNow = null;
+  for (let i = 0; i < slots.length; i++) if (slots[i]._bdPass === 1 && slots[i].dir < 0) passingNow = slots[i];
+
+  // Lead queued car decides whether to pull out.
+  if (blocking && behind.length && !passingNow) {
+    const lead = behind[0];
+    const hl = _bdHL(lead);
+    const atLine = (lead.z - hl) <= P.zOutStart + 0.6;
+    if (atLine && _bdOncomingGapClear(slots, P, lead)) {
+      lead._bdPass = 1;
+      passingNow = lead;
+      behind.shift();
+    }
+  }
+
+  // Speed caps for queued cars.
+  if (blocking) {
+    let prevStopFront = null; // z of the rear bumper of the car ahead in the queue
+    for (let q = 0; q < behind.length; q++) {
+      const s = behind[q];
+      const hl = _bdHL(s);
+      let stopCenter;
+      if (q === 0) stopCenter = P.zOutStart + hl;
+      else {
+        const a = behind[q - 1];
+        stopCenter = a.z + _bdHL(a) + 1.6 + hl;
+        // never creep past the stop line
+        stopCenter = Math.max(stopCenter, P.zOutStart + hl);
+      }
+      const dist = s.z - stopCenter; // >0 means still approaching the stop point
+      const cap = dist <= 0.08 ? 0 : Math.sqrt(2 * 2.8 * Math.max(0, dist));
+      s._nextSpeed = Math.min(s._nextSpeed, cap);
+      if (dist <= 0.08) s._nextSpeed = Math.min(s._nextSpeed, 0);
+    }
+  } else {
+    // Breakdown is driving away: follow it at a safe gap, no passing.
+    for (let q = 0; q < behind.length; q++) {
+      const s = behind[q];
+      const hl = _bdHL(s);
+      let gapToLead, leadSpeed;
+      if (q === 0) {
+        gapToLead = (s.z - hl) - (zone.z + zone.halfLen);
+        leadSpeed = zone.speed || 0;
+      } else {
+        const a = behind[q - 1];
+        gapToLead = (s.z - hl) - (a.z + _bdHL(a));
+        leadSpeed = a._nextSpeed || 0;
+      }
+      const cap = gapToLead <= 1.2 ? Math.max(0, leadSpeed * 0.6) : leadSpeed + Math.sqrt(2 * 2.4 * Math.max(0, gapToLead - 1.2));
+      s._nextSpeed = Math.min(s._nextSpeed, cap);
+    }
+  }
+
+  // Passing cars: keep moving (don't crawl), follow only if something is ahead in the pass path.
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (s._bdPass !== 1 || s.dir >= 0 || s.active === false) continue;
+    const cruise = Math.max(2.6, Math.min(s.targetSpeed || 4.5, 4.6));
+    if (s._nextSpeed < cruise) s._nextSpeed = Math.min(cruise, s._nextSpeed + 3.0 * dt + 0.4);
+    // don't rear-end a previous passer that is still ahead in the corridor
+    for (let j = 0; j < slots.length; j++) {
+      const o = slots[j];
+      if (o === s || o.dir >= 0 || o.active === false || o._bdPass !== 1) continue;
+      if (o.z < s.z) {
+        const gap = (s.z - _bdHL(s)) - (o.z + _bdHL(o));
+        if (gap < 2.0) s._nextSpeed = Math.min(s._nextSpeed, Math.max(0, (o.speed || 0) * 0.8));
+      }
+    }
+  }
+
+  // Lateral pose from path, smoothed toward target so escapes never snap.
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (s.dir >= 0 || s.active === false) continue;
+    let wantLat = 0, wantYaw = 0;
+    if (s._bdPass === 1) {
+      const pp = _bdPathAt(s.z, P);
+      wantLat = pp.lat; wantYaw = pp.yaw - Math.PI;
+      while (wantYaw > Math.PI) wantYaw -= Math.PI * 2;
+      while (wantYaw < -Math.PI) wantYaw += Math.PI * 2;
+    }
+    const k = Math.min(1, 6 * dt);
+    s._nudgeX = (s._nudgeX || 0) + (wantLat - (s._nudgeX || 0)) * k;
+    s._yawOff = (s._yawOff || 0) + (wantYaw - (s._yawOff || 0)) * k;
+    if (s._bdPass !== 1 && Math.abs(s._nudgeX) < 0.004) s._nudgeX = 0;
+  }
+
+  // Oncoming (+Z) lane yields to a car that is out in the opposite lane.
+  let occ = null;
+  let anyPassState = false;
+  for (let i = 0; i < slots.length; i++) if (slots[i]._bdPass === 1 && slots[i].dir < 0 && slots[i].active !== false) anyPassState = true;
+  if (anyPassState) occ = { lo: P.zBackEnd - 1.0, hi: P.zOutStart + 1.0 };
+  for (let i = 0; i < slots.length && false; i++) {
+    const s = slots[i];
+    if (s._bdPass === 1 && s.dir < 0 && s.active !== false && Math.abs(s._nudgeX || 0) > 0.35) {
+      const lo = s.z - _bdHL(s), hi = s.z + _bdHL(s);
+      if (!occ) occ = { lo, hi };
+      else { occ.lo = Math.min(occ.lo, lo); occ.hi = Math.max(occ.hi, hi); }
+    }
+  }
+  if (occ) {
+    for (let i = 0; i < slots.length; i++) {
+      const o = slots[i];
+      if (o.dir <= 0 || o.active === false) continue;
+      const hl = _bdHL(o);
+      const front = o.z + hl;
+      const stopFront = occ.lo - 2.2;
+      if (front <= stopFront + 0.05 || o.z - hl > occ.hi) {
+        if (front > stopFront + 0.05 && o.z - hl > occ.hi) continue; // already past
+        const dist = stopFront - front;
+        if (o.z - hl > occ.hi) continue;
+        const cap = dist <= 0.08 ? 0 : Math.sqrt(2 * 2.8 * Math.max(0, dist));
+        o._nextSpeed = Math.min(o._nextSpeed, cap);
+      } else if (o.z + hl > occ.lo && o.z - hl < occ.hi) {
+        // already overlapping the corridor longitudinally: keep going to clear it
+      }
+    }
+  }
+}
+
+function _bdOncomingGapClear(slots, P, lead) {
+  const corridorLo = P.zBackEnd - 3.0;
+  const corridorHi = P.zOutStart + 2.0;
+  // Estimate time for the lead car to finish the pass.
+  const hl = _bdHL(lead);
+  const dist = Math.max(0, (lead.z) - P.zBackEnd) + hl;
+  const passTime = dist / 4.2 + 0.8;
+  for (let i = 0; i < slots.length; i++) {
+    const o = slots[i];
+    if (o.dir <= 0 || o.active === false) continue;
+    const oh = _bdHL(o);
+    const oFront = o.z + oh;
+    const oRear = o.z - oh;
+    if (oRear > lead.z - _bdHL(lead) + 0.5) continue; // already ahead of the lead car and moving away (+Z)
+    if (oFront > corridorLo && oRear < corridorHi) return false; // inside corridor, approaching or alongside
+    // Oncoming cars yield once a passer is out, so the gap only needs room for them to brake.
+    const spd = Math.max(o.speed || 0, o.targetSpeed || 0, 3.0);
+    const brakeDist = (spd * spd) / (2 * 2.6) + 6.0;
+    const distToCorridor = corridorLo - oFront;
+    if (distToCorridor < brakeDist) return false;
+  }
+  return true;
+}
 
 function updateStreetCarPoses(now) {
   if (!_streetTestFreeze) {
@@ -22919,11 +23161,7 @@ function updateStreetCarPoses(now) {
       if (s.baseSpeed == null) s.baseSpeed = s.speed * _STREET_SPEED_SCALE;
       s.speedMult = _streetSpeedMultFor(s);
       s.targetSpeed = s.baseSpeed * s.speedMult;
-      s._nudgeX = 0;
-      if (_bdZone && s.dir < 0 && s.z > _bdZone.z - 4.5 && s.z < _bdZone.z + 7.0) {
-        s.targetSpeed *= 0.36; // Living Street Event 4: -Z lane slows and eases around the broken-down car
-        s._nudgeX = -0.38;
-      }
+      s._nudgeX = s._nudgeX || 0;
       let lead = null, leadGap = Infinity;
       for (let j = 0; j < slots.length; j++) {
         if (j === i) continue;
@@ -22951,6 +23189,7 @@ function updateStreetCarPoses(now) {
       s._nextSpeed = Math.max(0, ns);
       s._leadGap = lead ? leadGap : Infinity;
     }
+    _bdTrafficStep(slots, dt, _bdZone);
     // 2) Integrate
     const hornT = (now || 0) * 0.001;
     for (let i = 0; i < slots.length; i++) {
@@ -24039,6 +24278,21 @@ function buildLivingStreetMeshes() {
     leash: mLeash.toFloat32(),
     smoke: mSmoke.toFloat32(),
     hazard: mHazard.toFloat32(),
+    hoodPanel: (() => {
+      // Hinged hood panel, origin at the cowl hinge, extends toward local +Z (nose). MAT 16 style 5 tinted by paint.
+      const mh = new MeshBuilder();
+      const L = 0.736, W = 0.525, TH = 0.032;
+      mh.addBox(-W, 0.0, 0.0, W, TH, L, 16, [1, 1, 1, 5]);
+      mh.addBox(-W * 0.92, -0.012, 0.02, W * 0.92, 0.0, L - 0.02, 16, [0.10, 0.10, 0.11, 5]);
+      return mh.toFloat32();
+    })(),
+    engineBay: (() => {
+      const mb = new MeshBuilder();
+      // Dark engine bay sitting just proud of the closed hood so the open hood reveals an engine, not paint.
+      mb.addBox(-0.46, -1.852, 0.58, 0.46, -1.828, 1.25, 16, [0.07, 0.07, 0.08, 0]);
+      mb.addBox(-0.22, -1.828, 0.74, 0.20, -1.790, 1.10, 16, [0.16, 0.16, 0.18, 0]);
+      return mb.toFloat32();
+    })(),
   };
 }
 
@@ -24102,7 +24356,7 @@ const _LS_DURATIONS = {
   cab_hail: 15.0,
   dog_walker: 14.0,
   sidewalk_chat: 14.5,
-  car_breakdown: 16.0,
+  car_breakdown: 38.0,
   office_worker: 9.0,
 };
 
@@ -24127,6 +24381,7 @@ const LivingStreetDirector = {
     }
     _lsState.activeId = mapped;
     _lsState.startNow = performance.now();
+    if (mapped === "car_breakdown") _bdSeparateStartTraffic();
     _lsState.simlishFired = false;
     _lsState.schedule = getOfficeWorkerSchedule(new Date());
     if (seekSec != null && Number.isFinite(Number(seekSec))) {
@@ -24137,10 +24392,6 @@ const LivingStreetDirector = {
         if (s.z > -4.0 && s.z < 11.0) {
           s.z = (s.dir > 0) ? -14.0 - i * 4.5 : 22.0 + i * 4.5;
         }
-      }
-      if (mapped === "car_breakdown" && _STREET_SLOTS.length >= 4) {
-        _STREET_SLOTS[3].z = 10.0;
-        _STREET_SLOTS[3]._nudgeX = -0.38;
       }
       _syncSlotPoseBuffers();
     } else {
@@ -24169,11 +24420,78 @@ const LivingStreetDirector = {
 };
 window.LivingStreetDirector = LivingStreetDirector;
 
-function getStreetBreakdownZone() {
-  if (_lsState.activeId === "car_breakdown" && _lsState.elapsed >= 1.5 && _lsState.elapsed <= 15.5) {
-    return { x: _LS_PULLOVER_X, z: 5.85 };
+// v130cp17 roadside-fix timeline (seconds from event start)
+
+// If a -Z car is sitting on the off-screen breakdown start, move it behind the breakdown (still off-screen) so nothing overlaps.
+function _bdSeparateStartTraffic() {
+  const startZ = 40.0;
+  const bdHalf = 1.40;
+  for (let i = 0; i < _STREET_SLOTS.length; i++) {
+    const s = _STREET_SLOTS[i];
+    if (s.dir >= 0 || s.active === false) continue;
+    const hl = (typeof _bdHL === "function") ? _bdHL(s) : 2.0;
+    const overlap = (s.z - hl) < (startZ + bdHalf + 1.0) && (s.z + hl) > (startZ - bdHalf - 1.0);
+    if (overlap) {
+      s.z = startZ + bdHalf + hl + 2.4;
+      s._bdPass = 0;
+      s._nudgeX = 0;
+      s._yawOff = 0;
+    }
   }
-  return null;
+  if (typeof _syncSlotPoseBuffers === "function") _syncSlotPoseBuffers();
+}
+
+const _BD_T = {
+  park: 6.5,
+  exit: 7.0,
+  walkFront: 9.2,
+  hoodOpen: 10.2,
+  workEnd: 20.2,
+  hoodClosed: 21.2,
+  backDoor: 23.2,
+  inside: 24.1,
+  depart: 24.4,
+  end: 38.0,
+};
+function _bdPoseAt(t) {
+  // Returns live breakdown car pose + phase info.
+  const approach = _lsSmooth(t / _BD_T.park);
+  // Start far up the -Z lane (off-screen) so the breakdown never pops in on top of traffic.
+  const pull = _lsSmooth((t - 3.6) / (_BD_T.park - 3.6));
+  let cx = _lsLerp(_LS_FAR_LANE_X, _LS_PULLOVER_X, pull);
+  let cz = _lsLerp(40.0, 5.85, approach);
+  let cyaw = Math.PI - 0.14 * Math.sin(pull * Math.PI);
+  let speed = 0;
+  let mode = "block";
+  if (t >= _BD_T.depart) {
+    mode = "depart";
+    const td = t - _BD_T.depart;
+    const acc = 1.5;
+    const vMax = 5.4;
+    const tAcc = vMax / acc;
+    let dist;
+    if (td < tAcc) { speed = acc * td; dist = 0.5 * acc * td * td; }
+    else { speed = vMax; dist = 0.5 * acc * tAcc * tAcc + vMax * (td - tAcc); }
+    cz = 5.85 - dist;
+    const merge = _lsSmooth(td / 2.6);
+    cx = _lsLerp(_LS_PULLOVER_X, _LS_FAR_LANE_X, merge);
+    cyaw = Math.PI + 0.12 * Math.sin(merge * Math.PI);
+  }
+  return { x: cx, z: cz, yaw: cyaw, speed, mode };
+}
+function getStreetBreakdownZone() {
+  if (_lsState.activeId !== "car_breakdown") return null;
+  const t = _lsState.elapsed;
+  if (t < 0.35) return null;
+  const pose = _bdPoseAt(t);
+  if (pose.z < -46.0) return null; // driven fully off-screen, past following traffic
+  return {
+    x: pose.x, z: pose.z,
+    halfLen: 1.40, halfWid: 0.69,
+    speed: pose.speed,
+    mode: pose.mode,
+    dir: -1,
+  };
 }
 
 function _lsClamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
@@ -24225,6 +24543,7 @@ function evaluateLivingStreetFrame(now) {
   const cars = [];
   const smokes = [];
   const hazards = [];
+  const hoods = [];
 
   if (id === "cab_hail") {
     const walkIn = _lsSmooth(t / 2.2);
@@ -24331,12 +24650,12 @@ function evaluateLivingStreetFrame(now) {
       shirt: [0.10, 0.62, 0.66], pants: [0.62, 0.56, 0.44], skin: [0.56, 0.38, 0.26], hair: [0.10, 0.09, 0.08],
     });
   } else if (id === "car_breakdown") {
-    const pull = _lsSmooth(t / 3.0);
-    const cx = _lsLerp(_LS_FAR_LANE_X, _LS_PULLOVER_X, pull);
-    const cz = _lsLerp(13.5, 5.85, pull);
-    const cyaw = Math.PI - 0.14 * Math.sin(pull * Math.PI);
+    // v130cp17: roadside fix exit sequence (driver exits, opens hood, works ~10s, closes hood, gets back in, drives away).
+    const pose = _bdPoseAt(t);
+    const cx = pose.x, cz = pose.z, cyaw = pose.yaw;
     cars.push({ modelIdx: 1, x: cx, z: cz, yaw: cyaw, paint: [0.24, 0.38, 0.58] });
-    const hazardOn = (t >= 1.8) && (Math.floor(t * 2.0) % 2 === 0);
+
+    const hazardOn = (t >= 1.8) && (t < _BD_T.depart) && (Math.floor(t * 2.0) % 2 === 0);
     if (hazardOn) {
       const hy = _LS_STREET_Y + 0.66 * _LS_CAR_K;
       const hxOff = 0.60 * _LS_CAR_K, hzOff = 1.36 * _LS_CAR_K;
@@ -24347,18 +24666,112 @@ function evaluateLivingStreetFrame(now) {
         { x: cx + hxOff, y: hy, z: cz + hzOff }
       );
     }
-    if (t >= 2.2) {
-      const hoodZ = cz - 0.82;
-      for (let k = 0; k < 7; k++) {
+
+    // Hood: 0 closed .. 1 open (~42 deg). Opens after driver reaches the front, closes after the repair.
+    let hoodOpen = 0;
+    if (t >= _BD_T.walkFront && t < _BD_T.hoodOpen) hoodOpen = _lsSmooth((t - _BD_T.walkFront) / (_BD_T.hoodOpen - _BD_T.walkFront));
+    else if (t >= _BD_T.hoodOpen && t < _BD_T.workEnd) hoodOpen = 1;
+    else if (t >= _BD_T.workEnd && t < _BD_T.hoodClosed) hoodOpen = 1 - _lsSmooth((t - _BD_T.workEnd) / (_BD_T.hoodClosed - _BD_T.workEnd));
+
+    // Steam/smoke from the engine: starts after the stop, tapers off while the driver works, gone once the hood is shut.
+    let smokeAmt = 0;
+    if (t >= 2.2 && t < _BD_T.hoodOpen) smokeAmt = 1;
+    else if (t >= _BD_T.hoodOpen && t < _BD_T.workEnd) smokeAmt = 1 - 0.92 * _lsSmooth((t - _BD_T.hoodOpen) / (_BD_T.workEnd - _BD_T.hoodOpen));
+    else if (t >= _BD_T.workEnd && t < _BD_T.hoodClosed + 0.6) smokeAmt = 0.08 * (1 - _lsClamp01((t - _BD_T.workEnd) / 1.4));
+    if (smokeAmt > 0.03) {
+      const hoodZ = cz - 0.95;
+      const nPuff = smokeAmt > 0.5 ? 7 : (smokeAmt > 0.18 ? 4 : 2);
+      for (let k = 0; k < nPuff; k++) {
         const age = ((t * 0.65 + k / 7.0) % 1.0);
         const sy = _LS_STREET_Y + 0.82 + age * 1.65;
         const sx = cx + Math.sin(age * 4.5 + k * 1.7) * 0.18 + age * 0.15;
         const sz = hoodZ + Math.cos(age * 3.8 + k * 2.1) * 0.16 - age * 0.12;
-        const sc = 0.45 + age * 1.15;
+        const sc = (0.45 + age * 1.15) * (0.45 + 0.55 * smokeAmt);
         const lum = _lsLerp(0.86, 0.66, age);
         smokes.push({ x: sx, y: sy, z: sz, scale: sc, rot: age * 2.5 + k, col: [lum, lum + 0.01, lum + 0.03] });
       }
     }
+
+    // Driver-side door is the curb side (yaw PI flips local -X to world +X). Sidewalk is just past the curb.
+    const doorZ = cz - 0.10;
+    const sideX = 11.98;          // sidewalk, clear of the curb-flush body (body outer edge ~11.48)
+    const frontZ = cz - 1.40 - 0.62; // in front of the nose, on the asphalt
+    const frontX = cx + 0.10;
+    let driver = null;
+    if (t >= _BD_T.exit && t < _BD_T.inside) {
+      let px = sideX, pz = doorZ, py = _LS_WALK_Y, yaw = -Math.PI * 0.5, walking = false, lean = 0, work = 0;
+      if (t < _BD_T.exit + 0.7) {
+        // step out of the door onto the sidewalk
+        const u = _lsSmooth((t - _BD_T.exit) / 0.7);
+        px = _lsLerp(cx + 0.55, sideX, u);
+        py = _lsLerp(_LS_STREET_Y, _LS_WALK_Y, u);
+        yaw = Math.PI * 0.5;
+        walking = true;
+      } else if (t < _BD_T.walkFront) {
+        // walk along the sidewalk to the front, then step down in front of the nose
+        const u = _lsClamp01((t - (_BD_T.exit + 0.7)) / (_BD_T.walkFront - _BD_T.exit - 0.7));
+        walking = true;
+        if (u < 0.62) {
+          const v = u / 0.62;
+          px = sideX;
+          pz = _lsLerp(doorZ, frontZ, v);
+          yaw = Math.PI; // walking toward -Z
+        } else {
+          const v = _lsSmooth((u - 0.62) / 0.38);
+          px = _lsLerp(sideX, frontX, v);
+          pz = frontZ;
+          py = _lsLerp(_LS_WALK_Y, _LS_STREET_Y, v);
+          yaw = -Math.PI * 0.5; // facing the car (+X?)
+        }
+      } else if (t < _BD_T.hoodClosed) {
+        px = frontX; pz = frontZ; py = _LS_STREET_Y;
+        yaw = 0; // face +Z, toward the hood/engine
+        if (t >= _BD_T.hoodOpen && t < _BD_T.workEnd) {
+          work = 1;
+          lean = 0.42 + 0.08 * Math.sin(t * 5.2);
+        } else if (t < _BD_T.hoodOpen) {
+          lean = 0.25 * hoodOpen; // lifting the hood
+        } else {
+          lean = 0.22 * hoodOpen; // lowering the hood
+        }
+      } else if (t < _BD_T.backDoor) {
+        const u = _lsClamp01((t - _BD_T.hoodClosed) / (_BD_T.backDoor - _BD_T.hoodClosed));
+        walking = true;
+        if (u < 0.38) {
+          const v = _lsSmooth(u / 0.38);
+          px = _lsLerp(frontX, sideX, v);
+          pz = frontZ;
+          py = _lsLerp(_LS_STREET_Y, _LS_WALK_Y, v);
+          yaw = Math.PI * 0.5;
+        } else {
+          const v = (u - 0.38) / 0.62;
+          px = sideX;
+          pz = _lsLerp(frontZ, doorZ, v);
+          py = _LS_WALK_Y;
+          yaw = 0; // walking toward +Z back to the door
+        }
+      } else {
+        // get back in through the driver door
+        const u = _lsSmooth((t - _BD_T.backDoor) / (_BD_T.inside - _BD_T.backDoor));
+        px = _lsLerp(sideX, cx + 0.45, u);
+        pz = doorZ;
+        py = _lsLerp(_LS_WALK_Y, _LS_STREET_Y, u);
+        yaw = -Math.PI * 0.5;
+        walking = u < 0.85;
+      }
+      driver = {
+        x: px, y: py, z: pz, yaw,
+        walkPhase: walking ? t * 7.0 : 0,
+        walkAmp: walking ? 0.55 : 0,
+        pitch: lean,
+        armRPitch: work ? (-1.15 + 0.35 * Math.sin(t * 6.0)) : (lean > 0 ? -0.9 : 0),
+        armLPitch: work ? (-1.05 + 0.35 * Math.sin(t * 6.0 + 1.7)) : (lean > 0 ? -0.8 : 0),
+        shirt: [0.78, 0.74, 0.66], pants: [0.18, 0.20, 0.28], skin: [0.86, 0.68, 0.54], hair: [0.14, 0.10, 0.08],
+      };
+      peds.push(driver);
+    }
+
+    hoods.push({ x: cx, z: cz, yaw: cyaw, open: hoodOpen, paint: [0.24, 0.38, 0.58] });
   } else if (id === "office_worker") {
     if (t < 6.8) {
       let px = 12.16, py = _LS_WALK_Y, pz = 0.4, yaw = 0;
@@ -24389,7 +24802,7 @@ function evaluateLivingStreetFrame(now) {
     }
   }
 
-  return { id, t, peds, dogs, cars, smokes, hazards };
+  return { id, t, peds, dogs, cars, smokes, hazards, hoods };
 }
 
 function buildPaintingMiniGameMesh(ps) {
@@ -25456,7 +25869,7 @@ function render(params) {
         const shY = hipY + 0.50 * PS;
         const legSwing = Math.sin(p.walkPhase) * p.walkAmp;
         const armSwing = -legSwing * 0.75;
-        drawPart(livingStreetStatic.pedTorso, p.x, hipY, p.z, p.yaw, 0, 0, PS, PS, PS, p.shirt);
+        drawPart(livingStreetStatic.pedTorso, p.x, hipY, p.z, p.yaw, p.pitch || 0, 0, PS, PS, PS, p.shirt);
         drawPart(livingStreetStatic.pedHead, p.x, hipY + 0.57 * PS, p.z, p.yaw, 0, 0, PS, PS, PS, p.skin);
         drawPart(livingStreetStatic.pedHair, p.x, hipY + 0.57 * PS, p.z, p.yaw, 0, 0, PS, PS, PS, p.hair);
         const lx = 0.095 * PS * cy, lz = -0.095 * PS * sy;
@@ -25503,6 +25916,22 @@ function render(params) {
       for (let i = 0; i < lsFrame.smokes.length; i++) {
         const sm = lsFrame.smokes[i];
         drawPart(livingStreetStatic.smoke, sm.x, sm.y, sm.z, sm.rot, sm.rot * 0.5, 0, sm.scale, sm.scale * 0.85, sm.scale, sm.col);
+      }
+
+      if (lsFrame.hoods) {
+        for (let i = 0; i < lsFrame.hoods.length; i++) {
+          const hd = lsFrame.hoods[i];
+          if (!hd || hd.open < 0.02) continue;
+          const ang = hd.open * (42 * Math.PI / 180);
+          // Engine bay cover (car-local, yaw matches the breakdown car)
+          if (livingStreetStatic.engineBay) drawPart(livingStreetStatic.engineBay, hd.x, 0, hd.z, hd.yaw, 0, 0, 1, 1, 1, [1, 1, 1]);
+          // Hinge at the cowl: local z = +0.552, y = -1.868. yaw PI maps local +Z to world -Z.
+          const cy = Math.cos(hd.yaw), sy = Math.sin(hd.yaw);
+          const hingeZ = hd.z + 0.552 * cy;
+          const hingeX = hd.x + 0.552 * sy;
+          const hingeY = -1.868 + 0.020;
+          if (livingStreetStatic.hoodPanel) drawPart(livingStreetStatic.hoodPanel, hingeX, hingeY, hingeZ, hd.yaw, -ang, 0, 1, 1, 1, hd.paint || [0.24, 0.38, 0.58]);
+        }
       }
 
       for (let i = 0; i < lsFrame.hazards.length; i++) {

@@ -24414,6 +24414,43 @@ function buildLivingStreetMeshes() {
       mh.addBox(-W * 0.92, -0.012, 0.02, W * 0.92, 0.0, L - 0.02, 16, [0.10, 0.10, 0.11, 5]);
       return mh.toFloat32();
     })(),
+    // v130cp22 taxi rear curbside door (hinge-local: origin at B-pillar hinge, door extends toward local -Z = rear,
+    // outer face toward local -X = curb side). Yellow lower panel + checker band + chrome handle + yellow window frame + dark glass.
+    taxiDoor: (() => {
+      const md = new MeshBuilder();
+      const S = 1.15, L = 0.545 * S, TH = 0.034;
+      const yB = -2.65 + 0.30 * S, yBelt = -2.65 + 0.715 * S, yT = -2.65 + 1.085 * S;
+      const YEL = [0.93, 0.72, 0.10, 2], GLASS = [0.07, 0.10, 0.15, 2], BLK = [0.06, 0.065, 0.075, 2];
+      const WHT = [0.93, 0.94, 0.95, 2], CHR = [0.72, 0.75, 0.79, 2], INNER = [0.20, 0.17, 0.13, 2];
+      md.addBox(-TH, yB, -L, 0.0, yT, 0.0, 16, YEL);
+      // inner door card (seen from the sidewalk once the door swings open)
+      md.addBox(-0.004, yB + 0.03, -L + 0.02, 0.003, yBelt - 0.02, -0.02, 16, INNER);
+      // dark rear-window glass, inset inside a yellow frame
+      md.addBox(-TH - 0.004, yBelt + 0.045, -L + 0.055, -TH, yT - 0.05, -0.05, 16, GLASS);
+      // NYC checker band (alternating black / white tiles) across the lower panel
+      const yC0 = -2.65 + 0.50 * S, yC1 = -2.65 + 0.575 * S;
+      const zA = -L + 0.012, zBw = L - 0.024, nT = 5, dz = zBw / nT;
+      for (let i = 0; i < nT; i++) {
+        const z0 = zA + i * dz, z1 = z0 + dz;
+        md.addBox(-TH - 0.004, yC0, z0, -TH, yC1, z1, 16, (i % 2 === 0) ? BLK : WHT);
+      }
+      // chrome pull handle near the rear (free) edge
+      md.addBox(-TH - 0.014, -2.65 + 0.605 * S, -L + 0.075, -TH, -2.65 + 0.638 * S, -L + 0.175, 16, CHR);
+      return md.toFloat32();
+    })(),
+    // Recessed dark rear cabin behind the open doorway (car-local, drawn at the cab pose).
+    taxiCabin: (() => {
+      const mc = new MeshBuilder();
+      const S = 1.15;
+      const xO = -(0.535 * S + 0.007);
+      const zR = -0.575 * S, zF = -0.052 * S;
+      const yB = -2.65 + 0.31 * S, yT = -2.65 + 1.07 * S, yBelt = -2.65 + 0.715 * S;
+      mc.addBox(xO - 0.004, yB, zR, xO, yT, zF, 16, [0.035, 0.035, 0.042, 0]);
+      // rear bench seat back + cushion hint
+      mc.addBox(xO - 0.0055, yB + 0.10, zR + 0.05, xO - 0.004, yBelt - 0.10, zF - 0.05, 16, [0.17, 0.15, 0.12, 0]);
+      mc.addBox(xO - 0.0065, yB + 0.06, zR + 0.04, xO - 0.0055, yB + 0.16, zF - 0.04, 16, [0.11, 0.10, 0.09, 0]);
+      return mc.toFloat32();
+    })(),
     engineBay: (() => {
       const mb = new MeshBuilder();
       // Dark engine bay sitting just proud of the closed hood so the open hood reveals an engine, not paint.
@@ -24672,24 +24709,57 @@ function evaluateLivingStreetFrame(now) {
   const smokes = [];
   const hazards = [];
   const hoods = [];
+  const taxiDoors = [];
 
   if (id === "cab_hail") {
+    // v130cp22 rear-door boarding: cab stops -> rear curbside door swings open (passenger steps back out of its swing)
+    // -> passenger walks to the doorway -> steps in and ducks inside -> door closes -> 0.4 s beat -> cab accelerates away.
+    const CAB = { open0: 6.0, open1: 6.9, walk0: 7.0, walk1: 8.1, in0: 8.1, in1: 9.05, close0: 9.2, close1: 10.1, depart: 10.5, depDur: 4.4 };
+    let doorOpen = 0;
+    if (t >= CAB.open0 && t < CAB.open1) doorOpen = _lsSmooth((t - CAB.open0) / (CAB.open1 - CAB.open0));
+    else if (t >= CAB.open1 && t < CAB.close0) doorOpen = 1;
+    else if (t >= CAB.close0 && t < CAB.close1) doorOpen = 1 - _lsSmooth((t - CAB.close0) / (CAB.close1 - CAB.close0));
+
     const walkIn = _lsSmooth(t / 2.2);
-    const boardP = _lsSmooth((t - 7.5) / 1.7);
-    if (t < 9.2) {
-      const px = (t < 7.5) ? _lsLerp(12.35, _LS_CURB_X, walkIn) : _lsLerp(_LS_CURB_X, 11.20, boardP);
-      const py = (t < 7.5) ? _LS_WALK_Y : _lsLerp(_LS_WALK_Y, _LS_STREET_Y, _lsSmooth((t - 7.6) / 0.5));
-      const pz = 4.25;
-      const walking = (t < 2.15) || (t >= 7.5);
-      const waving = (t >= 2.0 && t < 7.6);
+    if (t < CAB.in1) {
+      let px, py = _LS_WALK_Y, pz = 4.25, yaw = -Math.PI * 0.5, walking = false, crouch = 0;
+      if (t < 5.9) {
+        px = _lsLerp(12.35, _LS_CURB_X, walkIn);
+        walking = t < 2.15;
+      } else if (t < CAB.walk0) {
+        // step back and toward the rear so the outward-swinging door never sweeps through the passenger
+        const u = _lsSmooth((t - 5.9) / 0.9);
+        px = _lsLerp(_LS_CURB_X, 12.34, u);
+        pz = _lsLerp(4.25, 4.62, u);
+        yaw = Math.PI * 0.5; // facing the cab while backing away
+        walking = u < 0.98;
+      } else if (t < CAB.walk1) {
+        // walk up to the open doorway (rear side of the opening, clear of the swung door)
+        const u = _lsSmooth((t - CAB.walk0) / (CAB.walk1 - CAB.walk0));
+        px = _lsLerp(12.34, 11.66, u);
+        pz = _lsLerp(4.62, 4.40, u);
+        yaw = -Math.PI * 0.5 - 0.25;
+        walking = u < 0.97;
+      } else {
+        // step inward through the doorway, ducking under the roof, sliding behind the dark cabin recess
+        const u = _lsSmooth((t - CAB.in0) / (CAB.in1 - CAB.in0));
+        px = _lsLerp(11.66, 10.98, u);
+        pz = _lsLerp(4.40, 4.25, u);
+        py = _lsLerp(_LS_WALK_Y, _LS_STREET_Y - 0.22, u);
+        yaw = -Math.PI * 0.5;
+        crouch = 0.55 * u;
+        walking = u < 0.6;
+      }
+      const waving = (t >= 2.0 && t < 5.9);
       peds.push({
         x: px, y: py, z: pz,
-        yaw: -Math.PI * 0.5,
+        yaw,
+        pitch: crouch,
         walkPhase: walking ? t * 7.5 : 0,
         walkAmp: walking ? 0.55 : 0.0,
-        armRPitch: waving ? (-2.45 + 0.18 * Math.sin(t * 7.0)) : 0,
+        armRPitch: waving ? (-2.45 + 0.18 * Math.sin(t * 7.0)) : (crouch > 0 ? -0.9 : 0),
         armRRoll: waving ? (-0.38 - 0.24 * Math.sin(t * 8.5)) : 0,
-        armLPitch: waving ? -0.15 : 0,
+        armLPitch: waving ? -0.15 : (crouch > 0 ? -0.8 : 0),
         shirt: [0.16, 0.34, 0.64], pants: [0.58, 0.50, 0.36], skin: [0.84, 0.66, 0.52], hair: [0.16, 0.12, 0.09],
       });
     }
@@ -24700,18 +24770,21 @@ function evaluateLivingStreetFrame(now) {
       const pull = _lsSmooth((t - 3.2) / 2.4);
       cx = _lsLerp(_LS_FAR_LANE_X, _LS_CAB_PULLOVER_X, pull);
       cyaw = Math.PI - 0.16 * Math.sin(pull * Math.PI);
-    } else if (t < 9.5) {
+    } else if (t < CAB.depart) {
       cx = _LS_CAB_PULLOVER_X;
       cz = 3.875;
       cyaw = Math.PI;
     } else {
-      const dep = _lsSmooth((t - 9.5) / 5.5);
-      const merge = _lsSmooth((t - 9.5) / 2.2);
+      // smooth acceleration away (ease-in), then merge back into the travel lane
+      const td = t - CAB.depart;
+      const dep = _lsSmooth(td / CAB.depDur);
+      const merge = _lsSmooth(td / 2.2);
       cx = _lsLerp(_LS_CAB_PULLOVER_X, _LS_FAR_LANE_X, merge);
       cz = _lsLerp(3.875, -18.0, dep);
       cyaw = Math.PI + 0.16 * Math.sin(merge * Math.PI);
     }
     cars.push({ modelIdx: 0, x: cx, z: cz, yaw: cyaw, paint: [1, 1, 1] });
+    taxiDoors.push({ x: cx, z: cz, yaw: cyaw, open: doorOpen });
   } else if (id === "dog_walker") {
     const p = t / 14.0;
     const pz = _lsLerp(1.2, 12.2, p);
@@ -24930,7 +25003,7 @@ function evaluateLivingStreetFrame(now) {
     }
   }
 
-  return { id, t, peds, dogs, cars, smokes, hazards, hoods };
+  return { id, t, peds, dogs, cars, smokes, hazards, hoods, taxiDoors };
 }
 
 function buildPaintingMiniGameMesh(ps) {
@@ -26281,8 +26354,16 @@ function render(params) {
         const legSwing = Math.sin(p.walkPhase) * p.walkAmp;
         const armSwing = -legSwing * 0.75;
         drawPart(livingStreetStatic.pedTorso, p.x, hipY, p.z, p.yaw, p.pitch || 0, 0, PS, PS, PS, p.shirt);
-        drawPart(livingStreetStatic.pedHead, p.x, hipY + 0.57 * PS, p.z, p.yaw, 0, 0, PS, PS, PS, p.skin);
-        drawPart(livingStreetStatic.pedHair, p.x, hipY + 0.57 * PS, p.z, p.yaw, 0, 0, PS, PS, PS, p.hair);
+        let hdX = p.x, hdZ = p.z, hdY = hipY + 0.57 * PS;
+        if (p.pitch) {
+          // pitched torso carries the head forward/down (used for ducking into the taxi)
+          const hOff = 0.57 * PS;
+          hdY = hipY + hOff * Math.cos(p.pitch);
+          hdX = p.x + hOff * Math.sin(p.pitch) * sy;
+          hdZ = p.z + hOff * Math.sin(p.pitch) * cy;
+        }
+        drawPart(livingStreetStatic.pedHead, hdX, hdY, hdZ, p.yaw, 0, 0, PS, PS, PS, p.skin);
+        drawPart(livingStreetStatic.pedHair, hdX, hdY, hdZ, p.yaw, 0, 0, PS, PS, PS, p.hair);
         const lx = 0.095 * PS * cy, lz = -0.095 * PS * sy;
         drawPart(livingStreetStatic.pedLeg, p.x - lx, hipY, p.z - lz, p.yaw, legSwing, 0, PS, PS, PS, p.pants);
         drawPart(livingStreetStatic.pedLeg, p.x + lx, hipY, p.z + lz, p.yaw, -legSwing, 0, PS, PS, PS, p.pants);
@@ -26342,6 +26423,24 @@ function render(params) {
           const hingeX = hd.x + 0.552 * sy;
           const hingeY = -1.868 + 0.020;
           if (livingStreetStatic.hoodPanel) drawPart(livingStreetStatic.hoodPanel, hingeX, hingeY, hingeZ, hd.yaw, -ang, 0, 1, 1, 1, hd.paint || [0.24, 0.38, 0.58]);
+        }
+      }
+
+      // v130cp22: taxi rear curbside door (hinged at the B-pillar) + dark cabin recess
+      if (lsFrame.taxiDoors) {
+        for (let i = 0; i < lsFrame.taxiDoors.length; i++) {
+          const td = lsFrame.taxiDoors[i];
+          if (!td) continue;
+          const dcy = Math.cos(td.yaw), dsy = Math.sin(td.yaw);
+          if (td.open > 0.015 && livingStreetStatic.taxiCabin) {
+            drawPart(livingStreetStatic.taxiCabin, td.x, 0, td.z, td.yaw, 0, 0, 1, 1, 1, [1, 1, 1]);
+          }
+          // Hinge: car-local (-0.631, -0.046) on the curb side (local -X), B-pillar front edge of the rear door.
+          const hlx = -0.631, hlz = -0.046;
+          const hingeX = td.x + hlx * dcy + hlz * dsy;
+          const hingeZ = td.z - hlx * dsy + hlz * dcy;
+          const ang = td.open * (68 * Math.PI / 180);
+          if (livingStreetStatic.taxiDoor) drawPart(livingStreetStatic.taxiDoor, hingeX, 0, hingeZ, td.yaw + ang, 0, 0, 1, 1, 1, [1, 1, 1]);
         }
       }
 

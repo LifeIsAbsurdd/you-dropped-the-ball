@@ -11248,56 +11248,7 @@ function buildStaticScene() {
     m.addBox(lx0 - 0.028, WIN.y1 + 0.025, lz - 0.044, lx0 - 0.018, WIN.y1 + 0.039, lz + 0.044, 5, brassHw);   // grip bar
   }
 
-  // --- 12. Hero CROOKED MESSED-UP WALL PAINTING (Pass 9: Left Wall above Computer Desk!) ---
-  // Centered cleanly above CRT monitor (monitor top y = 1.334, z = 2.53..3.03; ceiling y = 3.00)
-  const pC = [-XW, 1.98, 3.08];
-  const pT = [0, 0, 1]; // tangent along left wall (+Z)
-  const pN = [1, 0, 0]; // inward normal toward room (+X)
-  const pU = [0, 1, 0];
-  // Keep painting visibly crooked / ajar (-10.5 deg)!
-  const tilt = -10.5 * Math.PI / 180;
-  const ct = Math.cos(tilt), st = Math.sin(tilt);
-  const rT = [pT[0]*ct + pU[0]*st, pT[1]*ct + pU[1]*st, pT[2]*ct + pU[2]*st];
-  const rU = [-pT[0]*st + pU[0]*ct, -pT[1]*st + pU[1]*ct, -pT[2]*st + pU[2]*ct];
-  const ptOnPaint = (u, v, off) => [
-    pC[0] + rT[0]*u + rU[0]*v + pN[0]*off,
-    pC[1] + rT[1]*u + rU[1]*v + pN[1]*off,
-    pC[2] + rT[2]*u + rU[2]*v + pN[2]*off
-  ];
-  const pw = 0.34, ph = 0.42, fw = 0.046, fOff = 0.034;
-  // Soft cast shadow on left plaster wall behind crooked frame
-  m.addQuad(
-    ptOnPaint(-pw-fw+0.015, -ph-fw-0.020, 0.003), ptOnPaint(pw+fw+0.018, -ph-fw-0.020, 0.003),
-    ptOnPaint(pw+fw+0.018, ph+fw-0.014, 0.003), ptOnPaint(-pw-fw+0.015, ph+fw-0.014, 0.003),
-    [0,0],[1,0],[1,1],[0,1], 3, [0.15, 0.12, 0.09, 0], pN
-  );
-  // Distressed oil painting canvas (MAT 4)
-  m.addQuad(
-    ptOnPaint(-pw, -ph, 0.014), ptOnPaint(pw, -ph, 0.014),
-    ptOnPaint(pw, ph, 0.014), ptOnPaint(-pw, ph, 0.014),
-    [0, 1], [1, 1], [1, 0], [0, 0], 4, [1,1,1,0], pN
-  );
-  // 4-sided 3D scuffed wooden picture frame bars
-  const frCol = [0.30, 0.20, 0.12, 0];
-  const addFrameBar = (u0, v0, u1, v1) => {
-    const f0 = ptOnPaint(u0, v0, fOff), f1 = ptOnPaint(u1, v0, fOff), f2 = ptOnPaint(u1, v1, fOff), f3 = ptOnPaint(u0, v1, fOff);
-    const b0 = ptOnPaint(u0, v0, 0.002), b1 = ptOnPaint(u1, v0, 0.002), b2 = ptOnPaint(u1, v1, 0.002), b3 = ptOnPaint(u0, v1, 0.002);
-    m.addQuad(f0, f1, f2, f3, [0,0],[1,0],[1,0.2],[0,0.2], 2, frCol, pN);
-    m.addQuad(b0, b1, f1, f0, [0,0],[1,0],[1,0.1],[0,0.1], 2, frCol);
-    m.addQuad(b2, b3, f3, f2, [0,0],[1,0],[1,0.1],[0,0.1], 2, frCol);
-    m.addQuad(b1, b2, f2, f1, [0,0],[1,0],[1,0.1],[0,0.1], 2, frCol);
-    m.addQuad(b3, b0, f0, f3, [0,0],[1,0],[1,0.1],[0,0.1], 2, frCol);
-  };
-  addFrameBar(-pw-fw, ph, pw+fw, ph+fw);   // Top bar
-  addFrameBar(-pw-fw, -ph-fw, pw+fw, -ph); // Bottom bar
-  addFrameBar(-pw-fw, -ph, -pw, ph);       // Left bar
-  addFrameBar(pw, -ph, pw+fw, ph);         // Right bar
-  // Exposed wall nail + sagging wire above crooked frame
-  const nailP = [pC[0] + pU[0]*0.56 + pN[0]*0.005, pC[1] + pU[1]*0.56 + pN[1]*0.005, pC[2] + pU[2]*0.56 + pN[2]*0.005];
-  const nailTip = [nailP[0]+pN[0]*0.025, nailP[1]+pN[1]*0.025, nailP[2]+pN[2]*0.025];
-  m.addCyl(nailP, nailTip, 0.009, 0.011, 6, 5, [0.38, 0.34, 0.30, 0]);
-  m.addCyl(nailP, ptOnPaint(-pw*0.65, ph+fw*0.5, 0.012), 0.003, 0.003, 4, 5, [0.32, 0.30, 0.28, 0]);
-  m.addCyl(nailP, ptOnPaint(pw*0.65, ph+fw*0.5, 0.012), 0.003, 0.003, 4, 5, [0.32, 0.30, 0.28, 0]);
+  // --- 12. Hero CROOKED WALL PAINTING moved to dynamic buildPaintingMiniGameMesh() ---
 
   // --- 13. Tactile 3D Wall Calendar (Back-Left 45-deg Chamfer Wall -> CALENDAR) ---
   const blPt = (u, y, off) => [
@@ -24139,8 +24090,230 @@ function evaluateLivingStreetFrame(now) {
   return { id, t, peds, dogs, cars, smokes, hazards };
 }
 
+function buildPaintingMiniGameMesh(ps) {
+  const m = new MeshBuilder();
+  const s = ps || {};
+  const tiltDeg = Number.isFinite(s.tiltDeg) ? s.tiltDeg : -13.5;
+  const nudgeZ = Number.isFinite(s.nudgeZ) ? s.nudgeZ : -0.042;
+  const nailDepth = Math.max(0, Math.min(1, Number.isFinite(s.nailDepth) ? s.nailDepth : 0.0));
+  const hammerShow = !!s.hammerShow;
+  const hammerHeld = !!s.hammerHeld;
+  const hammerSwing = Math.max(0, Math.min(1, Number.isFinite(s.hammerSwing) ? s.hammerSwing : 0.0));
+  const sparkMix = Math.max(0, Math.min(1, Number.isFinite(s.sparkMix) ? s.sparkMix : 0.0));
+  const glintMix = Math.max(0, Math.min(1, Number.isFinite(s.glintMix) ? s.glintMix : 0.0));
+  const bobPhase = Number.isFinite(s.bobPhase) ? s.bobPhase : 0.0;
+  const locked = !!s.locked;
+
+  const pN = [1, 0, 0];
+  const nailWall = [-XW + 0.003, 2.54, 3.08];
+  const sagY = -0.014 * (1 - nailDepth);
+  const pC = [-XW, 1.98 + sagY, 3.08 + nudgeZ];
+
+  const tilt = tiltDeg * Math.PI / 180;
+  const ct = Math.cos(tilt), st = Math.sin(tilt);
+  const rT = [0, st, ct];
+  const rU = [0, ct, -st];
+  const ptOnPaint = (u, v, off) => [
+    pC[0] + pN[0] * off,
+    pC[1] + rT[1] * u + rU[1] * v,
+    pC[2] + rT[2] * u + rU[2] * v
+  ];
+
+  const pw = 0.34, ph = 0.42, fw = 0.048, fOff = 0.036;
+
+  // Plaster pinhole shadow behind nail
+  const holeR = 0.020 + 0.006 * (1 - nailDepth);
+  m.addQuad(
+    [-XW + 0.0025, nailWall[1] - holeR, nailWall[2] - holeR],
+    [-XW + 0.0025, nailWall[1] - holeR, nailWall[2] + holeR],
+    [-XW + 0.0025, nailWall[1] + holeR, nailWall[2] + holeR],
+    [-XW + 0.0025, nailWall[1] + holeR, nailWall[2] - holeR],
+    [0,0],[1,0],[1,1],[0,1], 3, [0.16, 0.13, 0.10, 0], pN
+  );
+
+  // Soft cast shadow on left plaster wall behind frame
+  const shOff = 0.018 + 0.010 * (1 - nailDepth);
+  m.addQuad(
+    ptOnPaint(-pw - fw + 0.014, -ph - fw - shOff, 0.003),
+    ptOnPaint( pw + fw + 0.020, -ph - fw - shOff, 0.003),
+    ptOnPaint( pw + fw + 0.020,  ph + fw - 0.012, 0.003),
+    ptOnPaint(-pw - fw + 0.014,  ph + fw - 0.012, 0.003),
+    [0,0],[1,0],[1,1],[0,1], 3, [0.14, 0.11, 0.08, 0], pN
+  );
+
+  // Distressed oil painting canvas (MAT 4 -> uTexPainting)
+  m.addQuad(
+    ptOnPaint(-pw, -ph, 0.015), ptOnPaint(pw, -ph, 0.015),
+    ptOnPaint( pw,  ph, 0.015), ptOnPaint(-pw,  ph, 0.015),
+    [0, 1], [1, 1], [1, 0], [0, 0], 4, [1, 1, 1, 0], pN
+  );
+
+  // 4-sided 3D scuffed wooden picture frame + subtle gilded inner lip
+  const frCol = [0.32, 0.21, 0.13, 0];
+  const lipCol = [0.54, 0.42, 0.24, 0];
+  const addFrameBar = (u0, v0, u1, v1, col, frontOff) => {
+    const f0 = ptOnPaint(u0, v0, frontOff), f1 = ptOnPaint(u1, v0, frontOff), f2 = ptOnPaint(u1, v1, frontOff), f3 = ptOnPaint(u0, v1, frontOff);
+    const b0 = ptOnPaint(u0, v0, 0.003),    b1 = ptOnPaint(u1, v0, 0.003),    b2 = ptOnPaint(u1, v1, 0.003),    b3 = ptOnPaint(u0, v1, 0.003);
+    m.addQuad(f0, f1, f2, f3, [0,0],[1,0],[1,0.2],[0,0.2], 2, col, pN);
+    m.addQuad(b0, b1, f1, f0, [0,0],[1,0],[1,0.1],[0,0.1], 2, col);
+    m.addQuad(b2, b3, f3, f2, [0,0],[1,0],[1,0.1],[0,0.1], 2, col);
+    m.addQuad(b1, b2, f2, f1, [0,0],[1,0],[1,0.1],[0,0.1], 2, col);
+    m.addQuad(b3, b0, f0, f3, [0,0],[1,0],[1,0.1],[0,0.1], 2, col);
+  };
+  addFrameBar(-pw - fw, ph, pw + fw, ph + fw, frCol, fOff);
+  addFrameBar(-pw - fw, -ph - fw, pw + fw, -ph, frCol, fOff);
+  addFrameBar(-pw - fw, -ph, -pw, ph, frCol, fOff);
+  addFrameBar(pw, -ph, pw + fw, ph, frCol, fOff);
+  const lw = 0.011;
+  addFrameBar(-pw, ph - lw, pw, ph, lipCol, 0.023);
+  addFrameBar(-pw, -ph, pw, -ph + lw, lipCol, 0.023);
+  addFrameBar(-pw, -ph + lw, -pw + lw, ph - lw, lipCol, 0.023);
+  addFrameBar(pw - lw, -ph + lw, pw, ph - lw, lipCol, 0.023);
+
+  // --- 3D PROTRUDING IRON NAIL (starts almost all the way out -> sinks flush!) ---
+  const nailLen = 0.008 + (1 - nailDepth) * 0.098;
+  const droopY = -0.014 * (1 - nailDepth);
+  const nailTip = [nailWall[0] + nailLen, nailWall[1] + droopY, nailWall[2]];
+  const nailHeadEnd = [nailTip[0] + 0.010, nailTip[1] + droopY * 0.08, nailTip[2]];
+  const wireAnchor = [nailWall[0] + Math.min(nailLen * 0.42, 0.026), nailWall[1] + droopY * 0.35, nailWall[2]];
+
+  if (nailLen > 0.013) {
+    const shLen = nailLen * 0.72;
+    m.addQuad(
+      [-XW + 0.003, nailWall[1] - 0.006, nailWall[2] - 0.006],
+      [-XW + 0.003, nailWall[1] - shLen - 0.010, nailWall[2] + shLen * 0.35 - 0.006],
+      [-XW + 0.003, nailWall[1] - shLen - 0.010, nailWall[2] + shLen * 0.35 + 0.010],
+      [-XW + 0.003, nailWall[1] + 0.006, nailWall[2] + 0.008],
+      [0,0],[1,0],[1,1],[0,1], 3, [0.16, 0.13, 0.10, 0], pN
+    );
+  }
+
+  // Dynamic hanging wire from nail shaft to frame top eyelets
+  const wireCol = [0.34, 0.32, 0.29, 0];
+  m.addCyl(wireAnchor, ptOnPaint(-pw * 0.62, ph + fw * 0.45, 0.012), 0.0032, 0.0032, 5, 5, wireCol);
+  m.addCyl(wireAnchor, ptOnPaint( pw * 0.62, ph + fw * 0.45, 0.012), 0.0032, 0.0032, 5, 5, wireCol);
+
+  const shaftCol = [0.52, 0.54, 0.58, 0];
+  const headCol = locked ? [0.92, 0.85, 0.56, 0] : [0.76, 0.79, 0.84, 0];
+  m.addCyl(nailWall, nailTip, 0.0085, 0.0105, 10, 5, shaftCol);
+  m.addCyl(nailTip, nailHeadEnd, 0.023, 0.025, 12, 5, headCol);
+
+  // Subtle diegetic golden metallic star-glint on flush locked nail
+  if (locked && glintMix > 0.02) {
+    const gCol = [1.0, 0.94, 0.62, 0];
+    const gr = 0.042 * glintMix;
+    const gx = nailHeadEnd[0] + 0.008, gy = nailHeadEnd[1], gz = nailHeadEnd[2];
+    m.addCyl([gx, gy - gr, gz], [gx, gy + gr, gz], 0.003, 0.003, 4, 5, gCol);
+    m.addCyl([gx, gy, gz - gr], [gx, gy, gz + gr], 0.003, 0.003, 4, 5, gCol);
+    const dg = gr * 0.62;
+    m.addCyl([gx, gy - dg, gz - dg], [gx, gy + dg, gz + dg], 0.0022, 0.0022, 4, 5, gCol);
+    m.addCyl([gx, gy - dg, gz + dg], [gx, gy + dg, gz - dg], 0.0022, 0.0022, 4, 5, gCol);
+  }
+
+  // --- LOW-POLY 3D CLAW HAMMER ---
+  // Rests naturally on the right side (hand/arm zone, clear of painting) when !hammerHeld.
+  // When hammerHeld, rises cleanly above-right of the nail (handle angled up-right, NEVER covering canvas!)
+  // and swings down into nailHeadEnd on downward swipe!
+  if (hammerShow) {
+    const bob = Math.sin(bobPhase) * 0.012;
+    const steelCol = hammerHeld ? [0.88, 0.90, 0.95, 0] : [0.74, 0.77, 0.82, 0];
+    const darkSteel = hammerHeld ? [0.56, 0.60, 0.68, 0] : [0.46, 0.49, 0.54, 0];
+    const woodCol = hammerHeld ? [0.76, 0.53, 0.28, 0] : [0.64, 0.44, 0.23, 0];
+    const gripCol = [0.16, 0.17, 0.20, 0];
+
+    const buildHammer = (toWorld) => {
+      const addLocalBox = (x0, y0, z0, x1, y1, z1, mat, col) => {
+        const p000 = toWorld(x0, y0, z0), p100 = toWorld(x1, y0, z0);
+        const p110 = toWorld(x1, y1, z0), p010 = toWorld(x0, y1, z0);
+        const p001 = toWorld(x0, y0, z1), p101 = toWorld(x1, y0, z1);
+        const p111 = toWorld(x1, y1, z1), p011 = toWorld(x0, y1, z1);
+        m.addQuad(p001, p101, p111, p011, [0,0],[1,0],[1,1],[0,1], mat, col);
+        m.addQuad(p100, p000, p010, p110, [0,0],[1,0],[1,1],[0,1], mat, col);
+        m.addQuad(p101, p100, p110, p111, [0,0],[1,0],[1,1],[0,1], mat, col);
+        m.addQuad(p000, p001, p011, p010, [0,0],[1,0],[1,1],[0,1], mat, col);
+        m.addQuad(p011, p111, p110, p010, [0,0],[1,0],[1,1],[0,1], mat, col);
+        m.addQuad(p000, p100, p101, p001, [0,0],[1,0],[1,1],[0,1], mat, col);
+      };
+      // Striking poll facing -lx
+      m.addCyl(toWorld(0.0, 0, 0), toWorld(0.036, 0, 0), 0.027, 0.022, 10, 5, steelCol);
+      // Main forged cheek block
+      addLocalBox(0.032, -0.022, -0.022, 0.106, 0.024, 0.022, 5, darkSteel);
+      // Split claw prongs (+lx)
+      addLocalBox(0.102, -0.014, -0.020, 0.152, 0.018, -0.005, 5, steelCol);
+      addLocalBox(0.102, -0.014,  0.005, 0.152, 0.018,  0.020, 5, steelCol);
+      addLocalBox(0.144, -0.034, -0.018, 0.172, -0.002, -0.005, 5, steelCol);
+      addLocalBox(0.144, -0.034,  0.005, 0.172, -0.002,  0.018, 5, steelCol);
+      // Hickory wooden handle along -ly (in rest mode) or +lz (in held mode via transform)
+      m.addCyl(toWorld(0.068, 0.024, 0), toWorld(0.072, -0.22, 0), 0.015, 0.018, 8, 2, woodCol);
+      // Rubberized lower grip
+      m.addCyl(toWorld(0.072, -0.21, 0), toWorld(0.076, -0.34, 0), 0.019, 0.021, 8, 5, gripCol);
+    };
+
+    if (!hammerHeld) {
+      // Resting upright/angled cleanly on the right side of the view (right hand/arm zone, clear of painting!)
+      const rx = -XW + 0.34;
+      const ry = 2.04 + bob;
+      const rz = 3.55;
+      // Rotate slightly toward the viewer so the claw, steel poll, and wooden handle read clearly in 3D
+      const yawR = -0.38, rollR = 0.14;
+      const cy = Math.cos(yawR), sy = Math.sin(yawR);
+      const cr = Math.cos(rollR), sr = Math.sin(rollR);
+      buildHammer((lx, ly, lz) => {
+        const x1 = lx * cy - lz * sy;
+        const z1 = lx * sy + lz * cy;
+        const y2 = ly * cr - z1 * sr;
+        const z2 = ly * sr + z1 * cr;
+        return [rx + x1, ry + y2, rz + z2];
+      });
+    } else {
+      // Held in hand above-right of the nail, handle angled to the right (+Z) so it NEVER covers the painting!
+      // Swings down onto nailHeadEnd as hammerSwing goes 0 -> 1.
+      const sw = hammerSwing;
+      const hitX = nailHeadEnd[0] + 0.010;
+      const hitY = nailHeadEnd[1];
+      const hitZ = nailHeadEnd[2];
+      // Ready pose sits slightly up & back (+X, +Y, +Z), swinging down into hit point
+      const liftY = (1 - sw) * 0.14 + bob * (1 - sw);
+      const backX = (1 - sw) * 0.12;
+      const backZ = (1 - sw) * 0.08;
+      // Swing pitch angle around Z-like wrist axis (cocked upward at sw=0, level impact at sw=1)
+      const tiltA = (1 - sw) * 0.62;
+      const ca = Math.cos(tiltA), sa = Math.sin(tiltA);
+      // Map local hammer (-ly handle) to point toward +Z/+Y (right hand holding handle clear of canvas!)
+      buildHammer((lx, ly, lz) => {
+        // Re-orient handle (-ly) to extend toward +Z (right) and slightly +X (toward player hand) & +Y (above frame)
+        // At sw=1: striking face (0,0,0) contacts nailHeadEnd along -X; handle goes to (+0.08, +0.05, +0.34)
+        const hx = lx * 0.96 - ly * 0.24;
+        const hy = lz * 0.90 - ly * 0.16;
+        const hz = -ly * 0.96 - lx * 0.18;
+        // Apply upward cock rotation around Z/X
+        const rx = hx * ca - hy * sa;
+        const ry = hx * sa + hy * ca;
+        return [hitX + backX + rx, hitY + liftY + ry, hitZ + backZ + hz];
+      });
+    }
+  }
+
+  // --- IMPACT SPARKS & PLASTER DUST ON STRIKE ---
+  if (sparkMix > 0.02) {
+    const spCol = [1.0, 0.90, 0.48, 0];
+    const dustCol = [0.85, 0.80, 0.72, 0];
+    const rad = 0.072 + (1 - sparkMix) * 0.088;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.35;
+      const r0 = rad * 0.42, r1 = rad * (0.95 + (i % 2) * 0.38);
+      const p0 = [nailHeadEnd[0] + 0.008, nailHeadEnd[1] + Math.sin(a) * r0, nailHeadEnd[2] + Math.cos(a) * r0];
+      const p1 = [nailHeadEnd[0] + 0.024, nailHeadEnd[1] + Math.sin(a) * r1, nailHeadEnd[2] + Math.cos(a) * r1];
+      m.addCyl(p0, p1, 0.0075 * sparkMix, 0.0014, 4, 5, i % 3 === 0 ? dustCol : spCol);
+    }
+  }
+
+  return new Float32Array(m.v);
+}
+
 window.REAL_APT_SCENE = {
   makePaintingCanvas,
+  buildPaintingMiniGameMesh,
   makeCorkboardCanvas,
   CORK_LAYOUT,
   makePropsAtlas,
@@ -24315,6 +24488,7 @@ let streetCarDrawCallsLastFrame = 0;
 let streetCarLightDrawCallsLastFrame = 0;
 const streetCarZLastFrame = new Float32Array(6);
 let vaoDyn = null, vboDyn = null, dynCap = 0, dynCount = 0;
+let vaoPaint = null, vboPaint = null, paintCap = 0, paintCount = 0, lastPaintKey = "";
 // v128 WIP: dynamic sealed pack stack on the album end table
 let vaoPack = null, vboPack = null, packCap = 0, packCountV = 0, lastPackN = -1;
 // v130 WIP Pass 2: dynamic transformable 3D Card Album mesh
@@ -24619,6 +24793,12 @@ function init() {
     gl.bindBuffer(gl.ARRAY_BUFFER, vboDyn);
     setupAttribs();
 
+    vaoPaint = gl.createVertexArray();
+    vboPaint = gl.createBuffer();
+    gl.bindVertexArray(vaoPaint);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vboPaint);
+    setupAttribs();
+
     vaoPack = gl.createVertexArray();
     vboPack = gl.createBuffer();
     gl.bindVertexArray(vaoPack);
@@ -24742,11 +24922,40 @@ function render(params) {
   gl.disable(gl.BLEND);
   gl.depthMask(true);
 
-  // 1. Static Room + Brick + Floor + Crooked Painting + Props
+  // 1. Static Room + Brick + Floor + Props
   gl.uniformMatrix4fv(locs.uModel, false, ID_M);
   gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
   gl.bindVertexArray(vaoStatic);
   gl.drawArrays(gl.TRIANGLES, 0, countStatic);
+
+  // 1b. Dynamic 3D Crooked Painting + Protruding Nail + Floating/Held 3D Claw Hammer
+  if (S.buildPaintingMiniGameMesh && vaoPaint) {
+    const ps = params.paintState || null;
+    const pKey = ps
+      ? [Math.round((ps.tiltDeg||0)*20), Math.round((ps.nudgeZ||0)*1000), Math.round((ps.nailDepth||0)*200), ps.hammerShow?1:0, ps.hammerHeld?1:0, Math.round((ps.hammerSwing||0)*100), Math.round((ps.sparkMix||0)*50), Math.round((ps.glintMix||0)*40), Math.round((ps.bobPhase||0)*12), ps.locked?1:0].join("|")
+      : "default";
+    if (pKey !== lastPaintKey) {
+      const pData = S.buildPaintingMiniGameMesh(ps);
+      lastPaintKey = pKey;
+      paintCount = pData.length / 13;
+      if (pData.length > 0) {
+        gl.bindVertexArray(vaoPaint);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboPaint);
+        if (pData.byteLength <= paintCap) {
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, pData);
+        } else {
+          gl.bufferData(gl.ARRAY_BUFFER, pData, gl.DYNAMIC_DRAW);
+          paintCap = pData.byteLength;
+        }
+      }
+    }
+    if (paintCount > 0) {
+      gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+      gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+      gl.bindVertexArray(vaoPaint);
+      gl.drawArrays(gl.TRIANGLES, 0, paintCount);
+    }
+  }
 
   // 2. Swinging 3D PLAY Door
   const swingAngle = -doorProg * 1.48;
@@ -25164,6 +25373,233 @@ function wrapAngle(a) {
   return a - Math.PI;
 }
 const PC_CAM = { x: -1.262, y: 1.124, z: 2.78, yaw: -Math.PI / 2, pitch: -0.004 }; // Pass 7: tighter framing (~86% viewport width) with recessed 3D CRT bezel hugging edges
+const PAINT_CAM = { x: -XW + 1.12, y: 2.08, z: 3.16, yaw: -Math.PI / 2, pitch: -0.01 };
+
+// ---------- Pass 2: 100% Diegetic Crooked Painting Nail Mini-Game ----------
+const paintMG = {
+  tiltDeg: -13.5,
+  tiltVel: 0,
+  nudgeZ: -0.042,
+  nailDepth: 0.0,     // 0 = almost all the way out, 1 = flush locked!
+  strikes: 0,
+  locked: false,
+  hammerHeld: false,  // false = resting on right side; true = picked up in hand ready to swipe down!
+  hammerAnim: 0,
+  hammerSwing: 0,
+  sparkMix: 0,
+  glintMix: 0,
+  bobPhase: 0,
+  frozenPose: false,
+  drag: null,         // { mode: 'painting' | 'hammerSwipe', id, startX, startY, lastX, lastY, swiped }
+};
+
+function getPaintingRenderState() {
+  return {
+    tiltDeg: paintMG.tiltDeg,
+    nudgeZ: paintMG.nudgeZ,
+    nailDepth: paintMG.nailDepth,
+    hammerShow: view === "painting",
+    hammerHeld: paintMG.hammerHeld,
+    hammerSwing: paintMG.hammerSwing,
+    sparkMix: paintMG.sparkMix,
+    glintMix: paintMG.glintMix,
+    bobPhase: paintMG.bobPhase,
+    locked: paintMG.locked
+  };
+}
+
+function isPaintingLevel() {
+  return Math.abs(paintMG.tiltDeg) <= 3.0 && Math.abs(paintMG.nudgeZ) <= 0.028;
+}
+
+function nudgePainting(deltaDeg) {
+  if (paintMG.locked) return;
+  paintMG.frozenPose = false;
+  const gripScale = 1.0 - 0.50 * paintMG.nailDepth;
+  const d = deltaDeg * gripScale;
+  paintMG.tiltDeg = clamp(paintMG.tiltDeg + d, -22, 22);
+  paintMG.nudgeZ = clamp(paintMG.nudgeZ + d * 0.0028, -0.08, 0.08);
+  paintMG.tiltVel *= 0.45;
+}
+
+function strikePaintingNail() {
+  if (paintMG.locked || paintMG.hammerAnim > 0.12) return false;
+  paintMG.frozenPose = false;
+  paintMG.hammerHeld = true;
+  paintMG.hammerAnim = 1.0;
+  paintMG.hammerSwing = 1.0;
+  paintMG.sparkMix = 1.0;
+  sndTink(0.75);
+
+  const level = isPaintingLevel();
+  if (level) {
+    paintMG.strikes = Math.min(4, paintMG.strikes + 1);
+    if (paintMG.nailDepth >= 0.76 || paintMG.strikes >= 4) {
+      paintMG.nailDepth = 1.0;
+      paintMG.tiltDeg = 0;
+      paintMG.tiltVel = 0;
+      paintMG.nudgeZ = 0;
+      paintMG.locked = true;
+      paintMG.hammerHeld = false;
+      paintMG.glintMix = 1.0;
+    } else {
+      paintMG.nailDepth = Math.min(0.84, paintMG.nailDepth + 0.28);
+      const joltDir = (paintMG.strikes % 2 === 1) ? 1 : -1;
+      const gripDamp = 1.0 - 0.38 * paintMG.nailDepth;
+      paintMG.tiltDeg = clamp(paintMG.tiltDeg + joltDir * (5.8 * gripDamp), -18, 18);
+      paintMG.tiltVel = joltDir * (34 * gripDamp);
+      paintMG.nudgeZ = clamp(paintMG.nudgeZ + joltDir * (0.014 * gripDamp), -0.06, 0.06);
+    }
+  } else {
+    paintMG.nailDepth = Math.min(0.72, paintMG.nailDepth + 0.08);
+    const joltDir = paintMG.tiltDeg >= 0 ? 1 : -1;
+    paintMG.tiltVel = joltDir * 44;
+    paintMG.tiltDeg = clamp(paintMG.tiltDeg + joltDir * 4.5, -21, 21);
+  }
+  return true;
+}
+
+function updatePaintingMiniGame(dt) {
+  if (paintMG.frozenPose) return;
+  paintMG.bobPhase = (paintMG.bobPhase + dt * 2.4) % (Math.PI * 2);
+  if (paintMG.hammerAnim > 0) {
+    paintMG.hammerAnim = Math.max(0, paintMG.hammerAnim - dt * 3.6);
+    paintMG.hammerSwing = paintMG.hammerAnim > 0.65 ? 1.0 : easeIO(paintMG.hammerAnim / 0.65);
+  } else {
+    paintMG.hammerSwing = 0;
+  }
+  if (paintMG.sparkMix > 0) paintMG.sparkMix = Math.max(0, paintMG.sparkMix - dt * 3.0);
+  if (paintMG.locked) {
+    paintMG.glintMix = 0.55 + 0.45 * Math.sin(paintMG.bobPhase * 1.4);
+  }
+  if (!paintMG.locked && view === "painting") {
+    const grip = 0.14 + 0.86 * paintMG.nailDepth;
+    if (Math.abs(paintMG.tiltDeg) > 1.8 && !(paintMG.drag && paintMG.drag.mode === "painting")) {
+      const drift = Math.sign(paintMG.tiltDeg) * (2.4 * (1 - grip * 0.82));
+      paintMG.tiltVel += drift * dt;
+    }
+    const damping = Math.exp(-(3.2 + grip * 7.5) * dt);
+    paintMG.tiltVel *= damping;
+    paintMG.tiltDeg = clamp(paintMG.tiltDeg + paintMG.tiltVel * dt, -22, 22);
+    paintMG.nudgeZ = clamp(paintMG.nudgeZ + paintMG.tiltVel * 0.0014 * dt, -0.075, 0.075);
+  }
+}
+
+// Screen-space hit tests for direct 3D touch on painting & right-side resting 3D hammer
+function hitPainting(p) {
+  const sp = screenPoly([
+    [-XW + 0.04, 1.48, 2.66],
+    [-XW + 0.04, 1.48, 3.50],
+    [-XW + 0.04, 2.62, 3.50],
+    [-XW + 0.04, 2.62, 2.66]
+  ]);
+  return !!(sp && pointInPoly(p.x, p.y, sp));
+}
+
+function getPaintingHammerRestScreenRect() {
+  updateProj();
+  const r = polyBounds([
+    [-XW + 0.34, 1.66, 3.44],
+    [-XW + 0.34, 1.66, 3.68],
+    [-XW + 0.34, 2.18, 3.68],
+    [-XW + 0.34, 2.18, 3.44]
+  ]);
+  if (!r) return { x: LW * 0.72, y: LH * 0.36, w: LW * 0.26, h: LH * 0.34 };
+  return { x: r.x - 14, y: r.y - 14, w: r.w + 28, h: r.h + 28 };
+}
+
+function getPaintingCanvasScreenRect() {
+  updateProj();
+  const r = polyBounds([
+    [-XW + 0.03, 1.50, 2.68],
+    [-XW + 0.03, 1.50, 3.46],
+    [-XW + 0.03, 2.46, 3.46],
+    [-XW + 0.03, 2.46, 2.68]
+  ]);
+  if (!r) return { x: LW * 0.14, y: LH * 0.30, w: LW * 0.56, h: LH * 0.42 };
+  return r;
+}
+
+function hitRestingHammer(p) {
+  const hr = getPaintingHammerRestScreenRect();
+  return hitRect(hr, p);
+}
+
+function zoomPainting(instant) {
+  if ((view === "room" || view === "painting") && !camAnim) {
+    clearRoomPan();
+    paintMG.frozenPose = false;
+    paintMG.drag = null;
+    if (instant) {
+      camAnim = null;
+      view = "painting";
+      cam = { ...PAINT_CAM };
+    } else {
+      sndTink(0.5);
+      startCam(PAINT_CAM, "painting");
+    }
+    return true;
+  }
+  return false;
+}
+
+function setPaintingMiniGameState(state) {
+  if (state === "exit") {
+    paintMG.frozenPose = false;
+    paintMG.hammerHeld = false;
+    camAnim = null;
+    view = "room";
+    cam = spotCam(currentSpot());
+    return { view, state: "exit" };
+  }
+  clearRoomPan();
+  camAnim = null;
+  view = "painting";
+  cam = { ...PAINT_CAM };
+  paintMG.drag = null;
+  paintMG.frozenPose = true;
+  if (state === "crooked") {
+    paintMG.tiltDeg = -13.5;
+    paintMG.tiltVel = 0;
+    paintMG.nudgeZ = -0.042;
+    paintMG.nailDepth = 0.0;
+    paintMG.strikes = 0;
+    paintMG.locked = false;
+    paintMG.hammerHeld = false;
+    paintMG.hammerAnim = 0;
+    paintMG.hammerSwing = 0.0;
+    paintMG.sparkMix = 0.0;
+    paintMG.glintMix = 0.0;
+    paintMG.bobPhase = 0.4;
+  } else if (state === "hammering") {
+    paintMG.tiltDeg = 3.4;
+    paintMG.tiltVel = 0;
+    paintMG.nudgeZ = 0.010;
+    paintMG.nailDepth = 0.55;
+    paintMG.strikes = 2;
+    paintMG.locked = false;
+    paintMG.hammerHeld = true;
+    paintMG.hammerAnim = 0.85;
+    paintMG.hammerSwing = 0.98;
+    paintMG.sparkMix = 0.95;
+    paintMG.glintMix = 0.0;
+    paintMG.bobPhase = 0.0;
+  } else if (state === "locked") {
+    paintMG.tiltDeg = 0.0;
+    paintMG.tiltVel = 0;
+    paintMG.nudgeZ = 0.0;
+    paintMG.nailDepth = 1.0;
+    paintMG.strikes = 4;
+    paintMG.locked = true;
+    paintMG.hammerHeld = false;
+    paintMG.hammerAnim = 0;
+    paintMG.hammerSwing = 0.0;
+    paintMG.sparkMix = 0.0;
+    paintMG.glintMix = 0.92;
+    paintMG.bobPhase = 0.4;
+  }
+  return { view, state, ...getPaintingRenderState() };
+}
 const CAL = { u0: 0.56, u1: 0.94, yBot: 1.12, yMid: 1.65, yTop: 2.18, offTop: 0.016, offBot: 0.020 };
 const CAL_MID_U = (CAL.u0 + CAL.u1) * 0.5;
 const CAL_CX = -XW + (XW - XB) * CAL_MID_U + Math.SQRT1_2 * 0.018;
@@ -28088,6 +28524,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   ctx = g;
   const now = performance.now();
   const dt = lastT ? Math.min(0.14, Math.max(0, (now - lastT) / 1000)) : 0.016;
+  updatePaintingMiniGame(dt);
   lastT = now;
 
   // Camera & projection
@@ -28221,6 +28658,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         cat,
         packCount: heldPackCount(),
         albumPose: computeAlbumPose(now),
+        paintState: getPaintingRenderState(),
         sunDir: ti.sunDir,
         view
       });
@@ -28385,6 +28823,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
   } else if (view === "corkboard" && !camAnim) {
     if (!corkNoteZoom && !corkHandPicker) stepBackRect = drawCenteredButton(LW / 2 - 52, LH - 38, 104, 26, "STEP BACK", true);
+  } else if (view === "painting" && !camAnim) {
+    stepBackRect = drawCenteredButton(10, 10, 92, 24, "STEP BACK", true);
   } else if (view === "room" && !camAnim) {
     const lbl = solarAnim ? "CYCLING" : (ti.isNight ? "TO DAY" : "TO NIGHT");
     sunCycleRect = drawCenteredButton(LW - 76, 10, 68, 22, lbl, true);
@@ -28406,7 +28846,7 @@ function syncHotspots(regFn, wObj, playMeta, lightMeta) {
   if (Array.isArray(wObj._labels)) wObj._labels.length = 0;
   if (Array.isArray(wObj._dots)) wObj._dots.length = 0;
 
-  if (view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard") {
+  if (view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard" || view === "painting") {
     wObj.stepBack = stepBackRect ? { ...stepBackRect } : null;
     wObj.sunCycle = null;
     wObj.play = wObj.pc = wObj.window = wObj.lightsw = wObj.profile = null;
@@ -28517,6 +28957,27 @@ function onPointerDown(ev, p) {
     return false;
   }
   if (view === "calendar") return false;
+  if (view === "painting") {
+    if (stepBackRect && hitRect(stepBackRect, p)) return false;
+    if (paintMG.locked) return true;
+    paintMG.frozenPose = false;
+    if (!paintMG.hammerHeld) {
+      // Tap resting 3D hammer on right side -> pick it up into hand!
+      if (hitRestingHammer(p)) {
+        paintMG.hammerHeld = true;
+        paintMG.hammerSwing = 0;
+        sndTink(0.55);
+        return true;
+      }
+      // Touch & drag directly on the 3D painting -> rotate/level by eye!
+      paintMG.drag = { mode: "painting", id: ev.pointerId, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, swiped: false };
+      return true;
+    } else {
+      // Holding hammer: prepare downward swipe to strike, OR quick tap on painting/right rest zone to put hammer down!
+      paintMG.drag = { mode: "hammerSwipe", id: ev.pointerId, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, swiped: false };
+      return true;
+    }
+  }
   if (view === "corkboard") {
     if (!corkNoteZoom && !corkHandPicker && stepBackRect && hitRect(stepBackRect, p)) return false;
     if (corkHandPicker) {
@@ -28559,6 +29020,7 @@ function onPointerDown(ev, p) {
     let tap = null;
     if (albKind) tap = { kind: albKind };
     else if (hitCorkboard(p)) tap = { kind: "cork" };
+    else if (hitPainting(p)) tap = { kind: "painting" };
     else if (hitWindowArea(p)) {
       tap = { kind: "window" };
       winLongPress = { id: ev.pointerId, from: "room", startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, t0: performance.now(), fired: false };
@@ -28597,6 +29059,24 @@ function onPointerMove(ev, p) {
   if (corkHandPicker && corkHandPicker.swipe && corkHandPicker.swipe.id === ev.pointerId) {
     corkHandPicker.swipe.lastX = p.x;
     corkHandPicker.swipe.lastY = p.y;
+    return true;
+  }
+  if (paintMG.drag && paintMG.drag.id === ev.pointerId) {
+    const d = paintMG.drag;
+    const dx = p.x - d.lastX;
+    d.lastX = p.x;
+    d.lastY = p.y;
+    if (d.mode === "painting") {
+      nudgePainting(dx * 0.22);
+    } else if (d.mode === "hammerSwipe" && !d.swiped) {
+      const totalDy = p.y - d.startY;
+      // Preview subtle wind-up/down-swing and trigger strike once downward swipe >= 26px!
+      paintMG.hammerSwing = clamp(totalDy / 32, 0, 0.72);
+      if (totalDy >= 26) {
+        d.swiped = true;
+        strikePaintingNail();
+      }
+    }
     return true;
   }
   if (winLookDrag && winLookDrag.id === ev.pointerId) {
@@ -28692,6 +29172,21 @@ function onPointerUp(ev) {
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;
   }
+  if (paintMG.drag && paintMG.drag.id === ev.pointerId) {
+    const d = paintMG.drag;
+    paintMG.drag = null;
+    if (d.mode === "hammerSwipe" && !d.swiped) {
+      const dist = Math.hypot(d.lastX - d.startX, d.lastY - d.startY);
+      paintMG.hammerSwing = 0;
+      // Quick tap on painting or right rest zone puts hammer back down so player can re-level
+      if (dist <= 12) {
+        paintMG.hammerHeld = false;
+        sndTink(0.45);
+      }
+    }
+    try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
+    return true;
+  }
   if (winLookDrag && winLookDrag.id === ev.pointerId) {
     winLookDrag = null;
     winLongPress = null;
@@ -28716,6 +29211,7 @@ function onPointerUp(ev) {
       if (d.tap.kind === "album") openAlbumFromRoom();
       else if (d.tap.kind === "packs") openPacksFromRoom();
       else if (d.tap.kind === "cork") zoomCorkboard();
+      else if (d.tap.kind === "painting") zoomPainting();
       else if (d.tap.kind === "window") { if (!wlp || !wlp.fired) zoomWindow(); }
       else if (d.tap.kind === "spot") moveToSpot(d.tap.spotId);
     }
@@ -29132,7 +29628,10 @@ function zoomCorkboard() {
   return false;
 }
 function stepBack() {
-  if ((view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard") && !camAnim) {
+  if ((view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard" || view === "painting") && !camAnim) {
+    paintMG.drag = null;
+    paintMG.hammerHeld = false;
+    paintMG.frozenPose = false;
     if (petGrab) { petGrab = null; stopRealPurrHook(); }
     winLookDrag = null;
     winLongPress = null;
@@ -31396,6 +31895,16 @@ addEventListener("keydown", (ev) => {
 
 catReset();
 
+try {
+  window.addEventListener("keydown", (ev) => {
+    if (view !== "painting" || camAnim) return;
+    if (ev.key === "ArrowLeft" || ev.key === "a" || ev.key === "A") { nudgePainting(-2.2); ev.preventDefault(); }
+    else if (ev.key === "ArrowRight" || ev.key === "d" || ev.key === "D") { nudgePainting(2.2); ev.preventDefault(); }
+    else if (ev.key === " " || ev.key === "Enter") { if (paintMG.hammerHeld) strikePaintingNail(); else paintMG.hammerHeld = true; ev.preventDefault(); }
+    else if (ev.key === "Escape") { stepBack(); ev.preventDefault(); }
+  });
+} catch (_) {}
+
 window.REAL_APT = {
   isReady: () => true,
   syncBackingStore,
@@ -31441,6 +31950,13 @@ window.REAL_APT = {
   getHandPickerState: () => corkHandPicker ? { open: true, idx: corkHandPicker.idx, hits: corkHandHits } : { open: false },
   zoomCalendar,
   zoomCorkboard,
+  zoomPainting,
+  setPaintingMiniGameState,
+  getPaintingMiniGameState: () => ({ view, ...getPaintingRenderState(), strikes: paintMG.strikes }),
+  getPaintingHammerRestScreenRect,
+  getPaintingCanvasScreenRect,
+  nudgePainting,
+  strikePaintingNail,
   getCorkboardState: () => {
     const st = getCorkboardLiveState();
     return { activeHandId: st.activeHandId, hands: st.hands.map((h) => ({ id: h.id, name: h.name })), rank: st.rank, title: st.title, bosses: st.bosses, checkpoint: st.checkpoint, worthText: st.worthText, goals: st.goals, tasks: st.tasks, noteZoom: corkNoteZoom ? corkNoteZoom.id : null, toast: corkToast ? corkToast.txt : null };

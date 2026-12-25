@@ -5213,6 +5213,8 @@ layout(location = 5) in vec3 aWheelTag; // street cars only: (axleY, axleZ, whee
 
 uniform mat4 uViewProj;
 uniform float uWheelDist; // street cars only: signed distance rolled along local +Z (0 elsewhere)
+uniform float uTime;
+uniform float uWindStrength; // 0.05 clear, ~0.48 rain, 1.0 storm
 uniform mat4 uModel;
 uniform mat3 uNormMat;
 
@@ -5236,6 +5238,21 @@ void main() {
     float ny = ln.y, nz = ln.z;
     ln.y = ny * c - nz * sn;
     ln.z = ny * sn + nz * c;
+  } else if (aWheelTag.z < -0.5) {
+    // Wind-reactive NYC storefront flag GPU vertex wave (zero CPU rebuilds, 1 draw call)
+    // Polish Fix 1: Clear = calm droop, Rain = lively sway, Storm = vigorous whipping wave!
+    float u = aWheelTag.x; // 0 at pole .. 1 at free trailing edge
+    float v = aWheelTag.y; // 0 bottom .. 1 top
+    float w = clamp(uWindStrength, 0.0, 1.0);
+    float droop = (1.0 - smoothstep(0.0, 0.55, w)) * u * u * 0.34;
+    float freq = mix(2.2, 16.0, w);
+    float amp = mix(0.008, 0.34, w * w * 0.55 + w * 0.45) * pow(max(u, 0.001), 0.78);
+    float wave1 = sin(u * 6.8 - uTime * freq + v * 1.45) * amp;
+    float wave2 = sin(u * 13.2 - uTime * (freq * 1.72) - v * 2.3) * (amp * 0.42 * w);
+    lp.x += wave1 + wave2;
+    lp.y += -droop + wave1 * 0.58 + wave2 * 0.45 + u * w * 0.24;
+    lp.z += u * w * 0.10 - abs(wave1) * 0.22;
+    ln = normalize(ln + vec3(-(wave1 * 3.8 + wave2 * 2.8), wave1 * 1.2 - droop * 0.5, -wave1 * 1.4));
   }
   vec4 wp = uModel * vec4(lp, 1.0);
   vPos = wp.xyz;
@@ -5314,6 +5331,92 @@ float fbm2(vec2 p) {
     a *= 0.5;
   }
   return v;
+}
+
+// --- Glass Pane Raindrop & Gravity Rivulet Procedural Helpers (MAT 20, v130cp24 elongated & spaced polish) ---
+// Returns vec4(dropMask, trailMask, normX, normY)
+vec4 glassRivuletLayer(vec2 p, vec2 grid, float t, float seed, float keepProb, float wiggleAmp) {
+  vec2 st = p * grid;
+  float colId = floor(st.x);
+  float colSeed = hash12(vec2(colId + seed * 19.3, seed * 7.1));
+  float colSpeed = 0.24 + 0.34 * hash12(vec2(colId + 3.7, seed * 13.1));
+  st.y += t * colSpeed + colSeed * 9.0;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+
+  float h = hash12(id + vec2(seed * 31.7, seed * 11.3));
+  if (h > keepProb) return vec4(0.0);
+
+  float wig = sin(p.y * 15.0 + colSeed * 40.0 + sin(p.y * 6.5 + h * 17.0) * 1.3) * wiggleAmp;
+  float xOff = (hash12(id + vec2(5.2, 8.9)) - 0.5) * 0.44 + wig;
+  float slidePhase = fract(t * (0.34 + 0.24 * colSpeed) + h * 6.2831);
+  float slip = slidePhase - sin(slidePhase * 6.2831) * 0.08;
+  float yHead = mix(0.38, -0.38, slip);
+
+  // Sleek vertically elongated teardrop head
+  vec2 dVec = vec2((gv.x - xOff) * 1.50, (gv.y - yHead) * (grid.x / max(grid.y, 0.5)) * 0.50);
+  float dropR = mix(0.095, 0.175, hash12(id + vec2(17.1, 2.3)));
+  float dDist = length(dVec);
+  float dropMask = smoothstep(dropR, dropR * 0.32, dDist);
+  vec2 dNorm = (dDist < dropR) ? (dVec / max(dropR, 0.001)) : vec2(0.0);
+
+  // Longer tapering wet rivulet trail ABOVE the descending drop head
+  float above = clamp((gv.y - yHead) / max(0.68, 0.5 - yHead), 0.0, 1.0);
+  float inTrailY = step(yHead, gv.y) * smoothstep(0.98, 0.06, above);
+  float trailW = mix(dropR * 0.46, dropR * 0.11, above);
+  float tx = abs(gv.x - xOff) * 1.50;
+  float trailLine = smoothstep(trailW, trailW * 0.18, tx) * inTrailY * (1.0 - above * 0.58);
+
+  // Sparse elongated micro-wake streaks along the wet trail
+  float wakeCellY = fract(gv.y * 3.5 + h * 13.0) - 0.5;
+  vec2 wakeVec = vec2((gv.x - xOff) * 2.4, wakeCellY * 0.92);
+  float wakeR = mix(0.14, 0.055, above);
+  float wakeMask = smoothstep(wakeR, wakeR * 0.28, length(wakeVec)) * inTrailY * 0.65;
+  vec2 wakeNorm = (length(wakeVec) < wakeR) ? (wakeVec / max(wakeR, 0.001)) : vec2(0.0);
+
+  float finalDrop = max(dropMask, wakeMask);
+  vec2 finalNorm = (dropMask >= wakeMask) ? dNorm : wakeNorm;
+  return vec4(finalDrop, trailLine, finalNorm.x, finalNorm.y);
+}
+
+// Clinging glass teardrop beads (spread out & vertically elongated): returns vec3(mask, normX, normY)
+vec3 glassStaticBeads(vec2 p, float scale, float seed, float keepProb, float minR, float maxR) {
+  vec2 st = p * scale;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  float h = hash12(id + vec2(seed * 41.3, seed * 19.7));
+  if (h > keepProb) return vec3(0.0);
+  vec2 jit = (vec2(hash12(id + vec2(3.1, 17.4)), hash12(id + vec2(29.2, 6.7))) - 0.5) * 0.62;
+  vec2 dv = gv - jit;
+  // Pronounced gravity-sagging teardrop elongation (breaks any round-dot look)
+  dv.x *= 1.18;
+  dv.y *= 0.66;
+  float r = mix(minR, maxR, hash12(id + vec2(11.8, 23.5)));
+  float d = length(dv);
+  float m = smoothstep(r, r * 0.30, d);
+  vec2 n = (d < r) ? (dv / max(r, 0.001)) : vec2(0.0);
+  return vec3(m, n.x, n.y);
+}
+
+// Exterior concrete windowsill concentric raindrop splash ripple grid
+// Returns vec2(ringIntensity, crownSplash)
+vec2 sillSplashGrid(vec2 xz, float scale, float t, float speed, float seed, float density) {
+  vec2 st = xz * scale;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  float h = hash12(id + vec2(seed * 27.1, seed * 13.7));
+  if (h > density) return vec2(0.0);
+  vec2 jit = (vec2(hash12(id + vec2(7.3, 19.1)), hash12(id + vec2(31.7, 5.9))) - 0.5) * 0.46;
+  float phase = fract(t * (speed * (0.75 + 0.5 * h)) + h * 7.13);
+  float d = length(gv - jit);
+  float r1 = phase * 0.46;
+  float ring1 = exp(-pow((d - r1) / 0.036, 2.0));
+  float r2 = max(0.0, (phase - 0.14) * 0.42);
+  float ring2 = step(0.14, phase) * exp(-pow((d - r2) / 0.030, 2.0)) * 0.55;
+  float fade = pow(1.0 - phase, 1.45) * smoothstep(0.0, 0.06, phase);
+  float rings = (ring1 + ring2) * fade;
+  float crown = smoothstep(0.065, 0.012, d) * smoothstep(0.18, 0.0, phase);
+  return vec2(rings, crown);
 }
 
 // --- ACES Filmic Tone Mapping ---
@@ -5765,7 +5868,7 @@ void main() {
 
   // Pass 21: Shared Outdoor Sky & Atmospheric Haze Palette
   // (Used by MAT 8 Sky Dome, MAT 16 3D City Buildings & Street, MAT 17 Beacons/Lamps, MAT 18 3D Rain/Snow)
-  if (mat == 8 || mat == 16 || mat == 17 || mat == 18 || mat == 19) {
+  if (mat == 8 || mat == 16 || mat == 17 || mat == 18 || mat == 19 || mat == 20) {
     float fogAmt = max(uFogMix, uOverMix);
     float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, max(uStormMix, fogAmt * 0.96))), 0.0, 1.0);
     float nightAmt = 1.0 - uDayMix;
@@ -6051,89 +6154,120 @@ void main() {
       return;
     }
 
-    // ---- MAT 18: True 3D Depth-Tested Glass Pane + Multi-Depth Exterior Rain/Storm/Snow/Fog Curtains ----
+    // ---- MAT 20: Window Glass Pane Raindrops, Gravity Rivulets & Wet Condensation (strictly pane-clipped) ----
+    if (mat == 20) {
+      float wet = clamp(uWetness, 0.0, 1.0);
+      float stormAmt = clamp(uStormMix, 0.0, 1.0);
+      float rainActive = clamp(max(uRainMix, uStormMix), 0.0, 1.0);
+      if (wet <= 0.005 && rainActive <= 0.02) discard;
+
+      // Strict per-pane UV border clip (1.4% inner feather) so ZERO drops/rivulets ever bleed onto muntins or wood sash
+      float edgeClip = smoothstep(0.0, 0.014, vUv.x) * smoothstep(1.0, 0.986, vUv.x)
+                     * smoothstep(0.0, 0.014, vUv.y) * smoothstep(1.0, 0.986, vUv.y);
+      if (edgeClip <= 0.001) discard;
+
+      float paneSeed = vExtra.x;
+      float paneAspect = max(0.5, vExtra.y);
+      vec2 p = vec2(vUv.x * paneAspect, vUv.y);
+
+      // Wind slant: Rain ~3 deg (gentle gravity), Storm ~16 deg (wind-driven diagonal streaks!)
+      float slant = mix(0.052, 0.285, stormAmt);
+      vec2 pSlant = vec2(p.x + p.y * slant, p.y);
+
+      float rivTime = uTime * mix(0.22, mix(0.95, 1.55, stormAmt), rainActive);
+      float effWet = max(wet, rainActive * 0.45);
+
+      // User Polish Fix: wider-spaced, longer rivulets & elongated teardrops (zero dotted-grid look!)
+      float prob1 = mix(0.32, 0.54, stormAmt) * smoothstep(0.04, 0.35, effWet);
+      vec4 riv1 = glassRivuletLayer(pSlant, vec2(5.4, 1.55), rivTime, paneSeed + 1.0, prob1, mix(0.055, 0.036, stormAmt));
+
+      vec4 riv2 = vec4(0.0);
+      if (stormAmt > 0.02) {
+        vec2 pSlant2 = vec2(p.x + p.y * (slant * 1.18) + 0.37, p.y + 0.19);
+        riv2 = glassRivuletLayer(pSlant2, vec2(7.8, 2.0), rivTime * 1.28, paneSeed + 5.7, 0.48 * stormAmt * effWet, 0.032);
+      }
+
+      // Spread-out clinging teardrop beads (medium + fine)
+      float beadProb1 = mix(0.26, 0.48, stormAmt) * smoothstep(0.05, 0.40, effWet);
+      vec3 bead1 = glassStaticBeads(p + vec2(0.11, 0.07), 10.5, paneSeed + 2.3, beadProb1, 0.095, 0.195);
+      float beadProb2 = mix(0.20, 0.42, stormAmt) * smoothstep(0.10, 0.50, effWet);
+      vec3 bead2 = glassStaticBeads(p + vec2(0.43, 0.29), 18.5, paneSeed + 8.1, beadProb2, 0.085, 0.165);
+
+      float dropMask = max(max(riv1.x, riv2.x), max(bead1.x * 0.90, bead2.x * 0.68));
+      float trailMask = max(riv1.y, riv2.y * 0.95) * mix(0.55, 1.0, rainActive);
+
+      vec2 dn = vec2(0.0);
+      float bestM = 0.0;
+      if (riv1.x > bestM) { bestM = riv1.x; dn = riv1.zw; }
+      if (riv2.x > bestM) { bestM = riv2.x; dn = riv2.zw; }
+      if (bead1.x * 0.90 > bestM) { bestM = bead1.x * 0.90; dn = bead1.yz; }
+      if (bead2.x * 0.68 > bestM) { bestM = bead2.x * 0.68; dn = bead2.yz; }
+
+      vec3 domeN = normalize(vec3(-1.0, dn.y * 0.85, dn.x * 0.85));
+      vec3 skyL = normalize(vec3(-0.35, 0.82, -0.45));
+      vec3 streetL = normalize(vec3(0.42, -0.55, 0.35));
+      float specTop = pow(max(dot(reflect(-skyL, domeN), V), 0.0), 16.0);
+      float specPin = pow(max(dot(domeN, normalize(skyL + V)), 0.0), 42.0);
+      float rimDark = smoothstep(-0.15, 0.85, -dn.y) * dropMask;
+      float rimBright = smoothstep(0.10, 0.90, dn.y) * dropMask;
+      float streetGlint = pow(max(dot(domeN, normalize(streetL + V)), 0.0), 14.0) * nightAmt;
+
+      float condNoise = 0.65 + 0.35 * fbm2(p * 4.5 + paneSeed * 3.1);
+      float condHaze = smoothstep(0.55, 0.0, vUv.y) * effWet * 0.13 * condNoise;
+      float wetFilm = effWet * (0.040 + 0.032 * stormAmt);
+
+      vec3 skyTint = mix(vec3(0.48, 0.60, 0.78), vec3(0.86, 0.92, 0.99), uDayMix);
+      vec3 warmStreet = vec3(1.00, 0.72, 0.36) * nightAmt;
+      vec3 dropCol = mix(skyTint * 0.42, skyTint * 1.15, rimBright);
+      dropCol = mix(dropCol, vec3(0.05, 0.08, 0.14) * (0.4 + 0.6 * uDayMix), rimDark * 0.58);
+      dropCol += (skyTint * 1.35 + vec3(0.55) * uDayMix) * (specTop * 0.55 + specPin * 1.45);
+      dropCol += warmStreet * (streetGlint * 1.25 + rimBright * 0.35);
+      dropCol += vec3(0.72, 0.82, 1.00) * lightning * (0.65 + specTop * 1.15);
+
+      vec3 trailCol = mix(skyTint * 0.72 + warmStreet * 0.22, vec3(0.95, 0.97, 1.0), 0.35 * uDayMix)
+                    + vec3(0.58, 0.68, 0.92) * lightning * 0.55;
+      vec3 hazeCol = mix(vec3(0.30, 0.38, 0.50), vec3(0.76, 0.83, 0.90), uDayMix) + warmStreet * 0.10
+                   + vec3(0.40, 0.50, 0.72) * lightning * 0.35;
+
+      float aDrop = dropMask * (0.56 + 0.30 * specPin + 0.18 * rimDark);
+      float aTrail = trailMask * (0.24 + 0.14 * stormAmt);
+      float aTotal = clamp((wetFilm + condHaze + aTrail * (1.0 - dropMask * 0.5) + aDrop) * edgeClip, 0.0, 0.88);
+
+      vec3 finalCol = hazeCol * (wetFilm + condHaze)
+                    + trailCol * aTrail * (1.0 - dropMask * 0.5)
+                    + dropCol * aDrop;
+      finalCol /= max(aTotal / max(edgeClip, 0.001), 0.08);
+      finalCol = acesFilm(finalCol * 1.08);
+      finalCol = pow(max(finalCol, vec3(0.0)), vec3(1.0 / 2.2));
+      fragColor = vec4(finalCol, aTotal);
+      return;
+    }
+
+    // ---- MAT 18: True 3D Multi-Depth Exterior Rain/Storm/Snow/Fog Curtains ----
     if (mat == 18) {
-      float layer = vExtra.x; // -1.0 = depth-tested window glass pane, 0.0..1.0 = exterior near..far curtains
+      float layer = vExtra.x; // 0.0..1.0 = exterior near..far curtains
       float alpha = 0.0;
       vec3 col = vec3(1.0);
 
-      // v130cp23: Depth-tested 3D window glass pane (occluded cleanly in hardware by wooden sashes, mullions & interior sill!)
-      if (layer < -0.5) {
-        float glassWet = max(uWetness, max(uRainMix, uStormMix));
-        if (glassWet > 0.02) {
-          float activeR = max(uRainMix, uStormMix);
-          vec2 gUv = vec2(vPos.z, vPos.y);
-          // Subtle moody wet-glass tint & bottom sill condensation
-          float cond = smoothstep(1.55, 1.04, vPos.y) * 0.11 * glassWet;
-          vec3 gTint = mix(vec3(0.18, 0.24, 0.34), vec3(0.55, 0.64, 0.76), uDayMix);
-          col = gTint + vec3(0.42, 0.52, 0.70) * lightning * 0.45;
-          alpha = (0.045 * activeR + cond);
-
-          // Static/clinging fine water beads (linger & fade out with uWetness while drying)
-          vec2 bGrid = gUv * vec2(26.0, 26.0);
-          vec2 bCell = floor(bGrid);
-          vec2 bF = fract(bGrid) - 0.5;
-          float bRnd = hash12(bCell + 13.7);
-          float bThresh = mix(0.86, 0.64, clamp(glassWet * (0.75 + 0.35 * uStormMix), 0.0, 1.0));
-          if (bRnd > bThresh) {
-            vec2 bOff = (vec2(hash12(bCell + 2.3), hash12(bCell + 7.1)) - 0.5) * 0.56;
-            vec2 bd = bF - bOff;
-            bd.y *= 0.82; // slight teardrop elongation
-            float br = mix(0.06, 0.14, hash12(bCell + 19.4)) * (0.55 + 0.45 * glassWet);
-            float bead = smoothstep(br, br * 0.25, length(bd));
-            float spec = smoothstep(br * 0.45, br * 0.08, length(bd - vec2(-br * 0.28, br * 0.28)));
-            vec3 bCol = mix(vec3(0.32, 0.40, 0.54), vec3(0.86, 0.92, 0.98), uDayMix * 0.7 + spec * 0.85) + vec3(0.5, 0.6, 0.8) * lightning;
-            float ba = bead * (0.28 + 0.34 * spec) * glassWet;
-            col = mix(col, bCol, clamp(ba * 1.8, 0.0, 1.0));
-            alpha = max(alpha, ba);
-          }
-
-          // Sliding downward raindrop rivulets on the glass (active during rain/storm, 2x livelier in Storm!)
-          if (activeR > 0.05) {
-            vec2 rGrid = vec2(gUv.x * 13.5, gUv.y * 2.6);
-            vec2 rCell = floor(rGrid);
-            float rRnd = hash12(vec2(rCell.x, 41.3));
-            float rKeep = step(mix(0.58, 0.32, uStormMix), rRnd);
-            if (rKeep > 0.5) {
-              float spd = (0.14 + 0.22 * hash12(vec2(rCell.x, 7.9))) * mix(1.0, 1.65, uStormMix);
-              float ySlide = fract(gUv.y * 1.35 + uTime * spd + rRnd * 11.0);
-              float wiggle = sin(gUv.y * 18.0 + rRnd * 25.0) * 0.08;
-              float rx = fract(rGrid.x) - 0.5 - (hash12(vec2(rCell.x, 19.1)) - 0.5) * 0.50 + wiggle;
-              float headD = length(vec2(rx, (ySlide - 0.16) * 2.4));
-              float head = smoothstep(0.11, 0.02, headD);
-              float headSpec = smoothstep(0.055, 0.01, length(vec2(rx + 0.025, (ySlide - 0.17) * 2.4)));
-              float trail = smoothstep(0.055, 0.012, abs(rx)) * smoothstep(0.15, 0.20, ySlide) * smoothstep(0.68, 0.18, ySlide) * 0.42;
-              float ra = max(head * 0.52, trail) * activeR;
-              vec3 rCol = mix(vec3(0.50, 0.60, 0.74), vec3(0.94, 0.97, 1.0), 0.4 + 0.45 * uDayMix + headSpec * 0.5) + vec3(0.55, 0.66, 0.88) * lightning;
-              col = mix(col, rCol, clamp(ra * 2.0, 0.0, 1.0));
-              alpha = max(alpha, ra);
-            }
-          }
-        }
-        if (alpha < 0.012) discard;
-        fragColor = vec4(col, clamp(alpha, 0.0, 0.72));
-        return;
-      }
-
       if (uRainMix > 0.05 || uStormMix > 0.05) {
-        // v130cp23: Clear Rain (~50% volume, gentler slant) vs Storm (2x volume, steep wind slant, dramatic speed!)
+        // v130cp24 Polish: Spread-out, sleekly elongated falling rain streaks (~50% Rain vs 2x Storm volume!)
         float rMix = max(uRainMix, uStormMix);
         float isStorm = uStormMix;
-        float dens = mix(8.5, 17.5, layer) * mix(1.0, 1.42, isStorm);
-        float speed = mix(6.0, 9.6, layer) * mix(1.0, 1.55, isStorm);
-        float slant = (0.85 + layer * 0.25) + isStorm * 2.45;
-        vec2 p = vec2(vPos.z * dens + vPos.y * slant, vPos.y * mix(0.62, 1.02, layer) + uTime * speed);
+        float dens = mix(4.6, 9.6, layer) * mix(1.0, 1.38, isStorm);
+        float speed = mix(5.8, 9.2, layer) * mix(1.0, 1.55, isStorm);
+        float slant = (0.58 + layer * 0.18) + isStorm * 1.95;
+        vec2 p = vec2(vPos.z * dens + vPos.y * slant, vPos.y * mix(0.24, 0.42, layer) + uTime * speed);
         vec2 cell = floor(p);
         vec2 f = fract(p);
         float h = hash12(cell + layer * 31.7);
-        float offX = (hash12(cell + 11.3) - 0.5) * 0.58;
+        float offX = (hash12(cell + 11.3) - 0.5) * 0.62;
         float dx = abs(f.x - 0.5 - offX);
-        float streakW = mix(0.036, 0.062, layer) * mix(1.0, 1.28, isStorm);
-        float line = smoothstep(streakW, streakW * 0.14, dx) * smoothstep(0.02, 0.25, f.y) * smoothstep(0.98, 0.65, f.y);
-        // Rain activates ~38-44% of cells; Storm activates ~72-80% of cells (~2x volume!)
-        float rainThresh = mix(0.60, 0.54, layer) - isStorm * 0.34;
+        float streakW = mix(0.022, 0.040, layer) * mix(1.0, 1.24, isStorm);
+        float line = smoothstep(streakW, streakW * 0.12, dx) * smoothstep(0.04, 0.22, f.y) * smoothstep(0.96, 0.45, f.y);
+        // Rain activates ~36-42% of cells; Storm activates ~70-76% of cells (~2x volume!)
+        float rainThresh = mix(0.64, 0.58, layer) - isStorm * 0.34;
         float rainOn = step(rainThresh, h);
-        float a = line * rainOn * rMix * mix(0.42, 0.20, layer) * mix(1.0, 1.38, isStorm);
+        float a = line * rainOn * rMix * mix(0.46, 0.22, layer) * mix(1.0, 1.35, isStorm);
         vec3 rCol = mix(vec3(0.44, 0.54, 0.70), vec3(0.84, 0.90, 0.98), uDayMix);
         rCol += vec3(0.32, 0.22, 0.10) * smoothstep(1.8, -1.5, vPos.y) * nightAmt;
         rCol += vec3(0.65, 0.74, 0.95) * lightning;
@@ -6444,36 +6578,80 @@ void main() {
       }
       float tex = 0.88 + 0.24 * vnoise2(vPos.zy * 2.4 + vPos.xy * 1.8);
       baseCol *= tex;
-      // v130cp23: Upward-facing concrete sidewalks/curbs & exterior stone window sill soak, puddle, ripple & dry with uWetness
-      if (uWetness > 0.01 && style == 2 && N.y > 0.65) {
-        bool isSidewalkTop = (vPos.y > -2.62 && vPos.y < -2.42);
-        bool isExtSillTop  = (vPos.x < 3.0 && vPos.y > 0.85 && vPos.y < 1.15);
-        if (isSidewalkTop || isExtSillTop) {
-          vec2 wUv = vPos.xz;
-          float soakVar = 0.86 + 0.28 * vnoise2(wUv * (isExtSillTop ? 6.0 : 0.9));
-          baseCol *= mix(1.0, isExtSillTop ? 0.80 : 0.84, clamp(uWetness * soakVar, 0.0, 1.0));
-          float pFreq = isExtSillTop ? 4.2 : 0.52;
-          float pN = vnoise2(wUv * pFreq + vec2(2.4, 5.1)) * 0.65 + vnoise2(wUv * (pFreq * 2.4) - vec2(1.2, 3.8)) * 0.35;
-          float pTh = mix(0.84, isExtSillTop ? 0.50 : 0.58, uWetness);
-          float pud = smoothstep(pTh, pTh + 0.10, pN) * smoothstep(0.05, 0.30, uWetness);
-          float fres = pow(1.0 - max(dot(N, V), 0.0), 2.3);
-          vec3 reflSky = mix(horCol, topCol, 0.30) * (0.36 + 0.42 * uDayMix) + vec3(0.45, 0.55, 0.78) * lightning * 0.60;
-          baseCol = mix(baseCol, baseCol * 0.82, pud * 0.55);
-          extEmissive += reflSky * (0.04 * uWetness + pud * (0.24 + 0.46 * fres));
-          float rainAct = max(uRainMix, uStormMix);
-          if (rainAct > 0.05 && (pud > 0.08 || isExtSillTop)) {
-            float rSc = isExtSillTop ? 12.0 : mix(2.4, 3.2, uStormMix);
-            vec2 rId = floor(wUv * rSc);
-            vec2 rF = fract(wUv * rSc) - 0.5;
-            float rSd = hash12(rId + 43.1);
-            float rSp = mix(1.6, 2.6, uStormMix) * (0.8 + 0.4 * rSd);
-            float rAg = fract(uTime * rSp + rSd * 9.3);
-            float rD = length(rF - (vec2(hash12(rId + 3.7), hash12(rId + 11.2)) - 0.5) * 0.40);
-            float rng = smoothstep(0.05, 0.01, abs(rD - rAg * 0.40)) * (1.0 - rAg) * smoothstep(0.0, 0.12, rAg);
-            float rOn = step(mix(0.48, 0.20, uStormMix), hash12(rId + floor(uTime * rSp + rSd * 9.3) * 4.7));
-            float maskR = isExtSillTop ? (0.35 + 0.65 * pud) : pud;
-            extEmissive += (vec3(0.72, 0.80, 0.92) * (0.35 + 0.45 * uDayMix) + vec3(0.5, 0.6, 0.8) * lightning) * rng * rOn * maskR * rainAct * 0.55;
+      // v130cp24: Exterior Concrete/Stone Windowsill Ledge — organic fbm2 puddles, spaced concentric splash ripples & calmer night reflection
+      if (style == 2 && N.y > 0.78 && vPos.x > 2.30 && vPos.x < 2.70 && vPos.y > 0.94 && vPos.y < 1.06 && vPos.z > 2.20 && vPos.z < 4.28) {
+        float grit = 0.90 + 0.20 * vnoise2(vPos.xz * 26.0);
+        baseCol *= grit;
+        float sillWet = clamp(uWetness, 0.0, 1.0);
+        if (sillWet > 0.01) {
+          float rainAct = clamp(max(uRainMix, uStormMix), 0.0, 1.0);
+          float stormAmt = clamp(uStormMix, 0.0, 1.0);
+          float pNoise = fbm2(vPos.xz * 5.6 + vec2(1.4, 2.9));
+          float damp = smoothstep(0.0, 0.40, sillWet);
+          float puddle = smoothstep(0.92 - sillWet * 0.82, 0.62 - sillWet * 0.50, pNoise) * smoothstep(0.08, 0.34, sillWet);
+          float innerBias = smoothstep(2.62, 2.48, vPos.x);
+          puddle = clamp(puddle * (0.68 + 0.32 * innerBias), 0.0, 1.0);
+
+          baseCol *= mix(1.0, 0.48, clamp(damp * 0.48 + puddle * 0.52, 0.0, 1.0));
+          extRough = mix(extRough, 0.10, clamp(damp * 0.35 + puddle * 0.65, 0.0, 1.0));
+
+          float ripSum = 0.0;
+          float crownSum = 0.0;
+          if (rainAct > 0.05) {
+            // User Polish Fix: wider ripple spacing for crisp, organic splashes (not overcrowded)
+            vec2 rA = sillSplashGrid(vPos.xz, 8.5, uTime, mix(0.85, 1.32, stormAmt), 1.3, mix(0.34, 0.56, stormAmt));
+            vec2 rB = sillSplashGrid(vPos.xz + vec2(0.19, 0.31), 12.2, uTime + 1.7, mix(0.95, 1.46, stormAmt), 4.7, mix(0.28, 0.50, stormAmt));
+            ripSum = (rA.x + rB.x) * rainAct;
+            crownSum = (rA.y + rB.y) * rainAct;
+            if (stormAmt > 0.02) {
+              vec2 rC = sillSplashGrid(vPos.xz + vec2(0.41, 0.13), 15.5, uTime + 3.1, 1.62, 9.2, 0.50 * stormAmt);
+              ripSum += rC.x * stormAmt * 1.05;
+              crownSum += rC.y * stormAmt * 1.15;
+            }
+            float ripWeight = 0.45 + 0.55 * puddle;
+            ripSum *= ripWeight * smoothstep(0.05, 0.28, sillWet);
+            crownSum *= smoothstep(0.05, 0.25, sillWet);
           }
+
+          // Thrice Polish Fix: dial down warm amber night reflection ~28% for moodier dark-wet stone contrast
+          float fres = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+          vec3 skyRefl = mix(horCol, topCol, 0.32) * mix(0.50, 1.12, uDayMix);
+          vec3 nightStreetRefl = vec3(0.98, 0.68, 0.34) * (0.20 + 0.32 * vnoise2(vPos.xz * 3.8)) * nightAmt;
+          vec3 lampRefl = vec3(0.85, 0.58, 0.30) * uLightMix * 0.11;
+          vec3 reflCol = skyRefl + nightStreetRefl + lampRefl + vec3(0.62, 0.74, 0.96) * lightning * 0.95;
+
+          float sheen = (damp * 0.14 + puddle * (0.46 + 0.50 * fres));
+          extEmissive += reflCol * sheen * (0.66 + 0.50 * uDayMix);
+
+          vec3 ringCol = mix(vec3(0.56, 0.66, 0.84) + vec3(0.60, 0.42, 0.20) * nightAmt, vec3(0.95, 0.98, 1.0), uDayMix)
+                       + vec3(0.62, 0.74, 0.96) * lightning * 0.75;
+          extEmissive += ringCol * ripSum * (0.55 + 0.32 * stormAmt);
+          extEmissive += (mix(vec3(0.90, 0.93, 1.0), vec3(1.0, 0.94, 0.84), nightAmt * 0.45) + vec3(0.5, 0.6, 0.85) * lightning) * crownSum * (0.80 + 0.42 * stormAmt);
+        }
+      } else if (uWetness > 0.01 && style == 2 && N.y > 0.65 && vPos.y > -2.62 && vPos.y < -2.42) {
+        // v130cp23 preserved: Upward-facing concrete sidewalks/curbs soak, puddle, ripple & dry with uWetness
+        vec2 wUv = vPos.xz;
+        float soakVar = 0.86 + 0.28 * vnoise2(wUv * 0.9);
+        baseCol *= mix(1.0, 0.84, clamp(uWetness * soakVar, 0.0, 1.0));
+        float pN = vnoise2(wUv * 0.52 + vec2(2.4, 5.1)) * 0.65 + vnoise2(wUv * 1.248 - vec2(1.2, 3.8)) * 0.35;
+        float pTh = mix(0.84, 0.58, uWetness);
+        float pud = smoothstep(pTh, pTh + 0.10, pN) * smoothstep(0.05, 0.30, uWetness);
+        float fres = pow(1.0 - max(dot(N, V), 0.0), 2.3);
+        vec3 reflSky = mix(horCol, topCol, 0.30) * (0.36 + 0.42 * uDayMix) + vec3(0.45, 0.55, 0.78) * lightning * 0.60;
+        baseCol = mix(baseCol, baseCol * 0.82, pud * 0.55);
+        extEmissive += reflSky * (0.04 * uWetness + pud * (0.24 + 0.46 * fres));
+        float rainAct = max(uRainMix, uStormMix);
+        if (rainAct > 0.05 && pud > 0.08) {
+          float rSc = mix(2.2, 2.9, uStormMix);
+          vec2 rId = floor(wUv * rSc);
+          vec2 rF = fract(wUv * rSc) - 0.5;
+          float rSd = hash12(rId + 43.1);
+          float rSp = mix(1.6, 2.6, uStormMix) * (0.8 + 0.4 * rSd);
+          float rAg = fract(uTime * rSp + rSd * 9.3);
+          float rD = length(rF - (vec2(hash12(rId + 3.7), hash12(rId + 11.2)) - 0.5) * 0.40);
+          float rng = smoothstep(0.05, 0.01, abs(rD - rAg * 0.40)) * (1.0 - rAg) * smoothstep(0.0, 0.12, rAg);
+          float rOn = step(mix(0.48, 0.22, uStormMix), hash12(rId + floor(uTime * rSp + rSd * 9.3) * 4.7));
+          extEmissive += (vec3(0.72, 0.80, 0.92) * (0.35 + 0.45 * uDayMix) + vec3(0.5, 0.6, 0.8) * lightning) * rng * rOn * pud * rainAct * 0.55;
         }
       }
       // Car-to-car night lighting: headlights illuminate rear bumper/trunk ahead; taillights glow on hood/grille behind
@@ -11105,7 +11283,7 @@ function buildStaticScene() {
   // Pass 21: True 3D Multi-Layered Outdoor Cityscape, Street Canyon & 3D Sky Dome (strictly x >= wxOut)
   {
     const extSillCol = [0.30, 0.28, 0.26, 2]; // dark weathered stone exterior window sill (sits below sash, catches snow cap!)
-    m.addBox(wxOut, WIN.y1 - 0.088, WIN.z1 - 0.12, wxOut + 0.20, WIN.y1 - 0.012, WIN.z2 + 0.12, 16, extSillCol);
+    m.addBox(wxOut, WIN.y1 - 0.088, WIN.z1 - 0.12, wxOut + 0.26, WIN.y1 - 0.012, WIN.z2 + 0.12, 16, extSillCol);
     // Exterior brick wall reveal lip just outside the jambs so lean-in sees real wall thickness
     m.addBox(wxOut, WIN.y1 - 0.065, WIN.z1 - 0.22, wxOut + 0.18, WIN.y2 + 0.18, WIN.z1 - 0.02, 16, [0.46, 0.24, 0.18, 2]);
     m.addBox(wxOut, WIN.y1 - 0.065, WIN.z2 + 0.02, wxOut + 0.18, WIN.y2 + 0.18, WIN.z2 + 0.22, 16, [0.46, 0.24, 0.18, 2]);
@@ -12673,14 +12851,27 @@ function buildWeatherCurtainsMesh() {
     m.addQuad([L.x, L.y0, L.z1], [L.x, L.y0, L.z0], [L.x, L.y1, L.z0], [L.x, L.y1, L.z1],
               [0, 0], [1, 0], [1, 1], [0, 1], 18, [L.idx, 0, 0, 1], [-1, 0, 0]);
   }
-  // Depth-tested glass panes tucked cleanly inside the upper & lower wooden sashes (idx = -1.0)
-  // Rendered after exterior curtains so glass beads/rivulets sit naturally on top of outdoor rain while occluded by 3D wood sashes & sill!
-  const gZ0 = WIN.z1 + 0.052, gZ1 = WIN.z2 - 0.052;
-  const xLow = XW + 0.130, xUp = XW + 0.178;
-  m.addQuad([xUp,  wmY + 0.024, gZ1], [xUp,  wmY + 0.024, gZ0], [xUp,  WIN.y2 - 0.052, gZ0], [xUp,  WIN.y2 - 0.052, gZ1],
-            [0, 0], [1, 0], [1, 1], [0, 1], 18, [-1.0, 0, 0, 1], [-1, 0, 0]);
-  m.addQuad([xLow, WIN.y1 + 0.062, gZ1], [xLow, WIN.y1 + 0.062, gZ0], [xLow, wmY - 0.026, gZ0], [xLow, wmY - 0.026, gZ1],
-            [0, 0], [1, 0], [1, 1], [0, 1], 18, [-1.0, 0, 0, 1], [-1, 0, 0]);
+  return m.toFloat32();
+}
+
+// 4 tight glass pane quads (8 triangles total, 1 draw call) sitting strictly inside the wooden sash & muntin openings (MAT 20)
+function buildWindowGlassMesh() {
+  const m = new MeshBuilder();
+  const wmZ = (WIN.z1 + WIN.z2) / 2;
+  const wmY = (WIN.y1 + WIN.y2) / 2;
+  const uGlassX = XW + 0.175;
+  const lGlassX = XW + 0.126;
+  const panes = [
+    { x: uGlassX, z0: WIN.z1 + 0.053, z1: wmZ - 0.017, y0: wmY + 0.025, y1: WIN.y2 - 0.053, idx: 0.0, upper: 1.0 },
+    { x: uGlassX, z0: wmZ + 0.017,    z1: WIN.z2 - 0.053, y0: wmY + 0.025, y1: WIN.y2 - 0.053, idx: 1.0, upper: 1.0 },
+    { x: lGlassX, z0: WIN.z1 + 0.053, z1: wmZ - 0.018, y0: WIN.y1 + 0.063, y1: wmY - 0.027, idx: 2.0, upper: 0.0 },
+    { x: lGlassX, z0: wmZ + 0.018,    z1: WIN.z2 - 0.053, y0: WIN.y1 + 0.063, y1: wmY - 0.027, idx: 3.0, upper: 0.0 }
+  ];
+  for (const P of panes) {
+    const aspect = (P.z1 - P.z0) / Math.max(0.01, P.y1 - P.y0);
+    m.addQuad([P.x, P.y0, P.z1], [P.x, P.y0, P.z0], [P.x, P.y1, P.z0], [P.x, P.y1, P.z1],
+              [0, 0], [1, 0], [1, 1], [0, 1], 20, [P.idx, aspect, P.upper, 1.0], [-1, 0, 0]);
+  }
   return m.toFloat32();
 }
 
@@ -24568,6 +24759,88 @@ function buildLivingStreetMeshes() {
   mHazard.addCyl([0, 0, -0.034], [0, 0, -0.022], 0.074, 0.066, 10, 17, HZ);
   mHazard.addCyl([0, 0, 0.022], [0, 0, 0.034], 0.066, 0.074, 10, 17, HZ);
 
+  // 14) Wind-Blown NYC Street Litter: Crumpled Newspaper Sheet
+  const mLitterPaper = new MeshBuilder();
+  const NP = [0.94, 0.92, 0.86, 2];
+  const NK = [0.16, 0.18, 0.22, 2];
+  mLitterPaper.addBox(-0.22, -0.012, -0.15, 0.01, 0.012, 0.15, 16, NP);
+  mLitterPaper.addBox(-0.01, -0.004, -0.15, 0.22, 0.042, 0.15, 16, NP);
+  mLitterPaper.addBox(-0.18, -0.016, -0.11, -0.03, 0.016, -0.05, 16, NK);
+  mLitterPaper.addBox(-0.18, -0.016,  0.01, -0.04, 0.016,  0.10, 16, NK);
+  mLitterPaper.addBox( 0.04,  0.002, -0.10,  0.18, 0.046, -0.03, 16, NK);
+
+  // 15) Wind-Blown NYC Street Litter: Drifting White Plastic Grocery Bag (Twice Polish Fix 2: crisp contrast & readable silhouette)
+  const mLitterBag = new MeshBuilder();
+  const BG1 = [0.98, 0.99, 1.00, 2];
+  const BG2 = [0.62, 0.74, 0.90, 2];
+  mLitterBag.addBox(-0.18, -0.16, -0.09, 0.18, 0.14, 0.09, 16, BG1);
+  mLitterBag.addBox(-0.13, -0.08, -0.125, 0.13, 0.06, 0.125, 16, BG2);
+  // Two iconic plastic shopping bag loop handles
+  mLitterBag.addBox(-0.16, 0.13, -0.035, -0.075, 0.28, 0.035, 16, BG1);
+  mLitterBag.addBox( 0.075, 0.13, -0.035,  0.16, 0.28, 0.035, 16, BG1);
+
+  // 16) Wind-Blown NYC Street Litter: Rolling NYC Anthora Coffee Cup (Twice Polish Fix 2: vivid royal blue band & bright lid)
+  const mLitterCup = new MeshBuilder();
+  const CW = [0.98, 0.98, 0.96, 2];
+  const CB = [0.08, 0.42, 0.92, 2]; // vivid NYC Anthora blue band
+  mLitterCup.addCyl([0, -0.11, 0], [0,  0.10, 0], 0.062, 0.084, 8, 16, CW);
+  mLitterCup.addCyl([0, -0.055, 0], [0,  0.048, 0], 0.070, 0.080, 8, 16, CB);
+  mLitterCup.addCyl([0,  0.10, 0], [0,  0.132, 0], 0.090, 0.084, 8, 16, CW);
+
+  // 17) Reusable 3D Canopy Umbrella (normal upright dome, tinted by uCarPaint via MAT 16 style=5)
+  const mUmbrellaNormal = new MeshBuilder();
+  const USHAFT = [0.12, 0.13, 0.16, 2];
+  mUmbrellaNormal.addCyl([0, 0.0, 0], [0, 0.76, 0], 0.014, 0.012, 6, 16, USHAFT);
+  mUmbrellaNormal.addBox(-0.022, -0.04, -0.022, 0.022, 0.04, 0.055, 16, USHAFT);
+  const NSEG = 8;
+  const uRad = 0.50, uRimY = 0.56, uTopY = 0.78;
+  for (let i = 0; i < NSEG; i++) {
+    const a0 = (i / NSEG) * Math.PI * 2;
+    const a1 = ((i + 1) / NSEG) * Math.PI * 2;
+    const x0 = Math.cos(a0) * uRad, z0 = Math.sin(a0) * uRad;
+    const x1 = Math.cos(a1) * uRad, z1 = Math.sin(a1) * uRad;
+    const xm0 = x0 * 0.52, zm0 = z0 * 0.52, ym = 0.715;
+    const xm1 = x1 * 0.52, zm1 = z1 * 0.52;
+    const xt0 = x0 * 0.05, zt0 = z0 * 0.05, xt1 = x1 * 0.05, zt1 = z1 * 0.05;
+    mUmbrellaNormal.addQuad([xt0, uTopY, zt0], [xt1, uTopY, zt1], [xm1, ym, zm1], [xm0, ym, zm0], [0,0],[1,0],[1,1],[0,1], 16, T);
+    mUmbrellaNormal.addQuad([xm0, ym, zm0], [xm1, ym, zm1], [xt1, uTopY - 0.015, zt1], [xt0, uTopY - 0.015, zt0], [0,0],[1,0],[1,1],[0,1], 16, T);
+    mUmbrellaNormal.addQuad([xm0, ym, zm0], [xm1, ym, zm1], [x1, uRimY, z1], [x0, uRimY, z0], [0,0],[1,0],[1,1],[0,1], 16, T);
+    mUmbrellaNormal.addQuad([x0, uRimY, z0], [x1, uRimY, z1], [xm1, ym - 0.015, zm1], [xm0, ym - 0.015, zm0], [0,0],[1,0],[1,1],[0,1], 16, T);
+  }
+  mUmbrellaNormal.addCyl([0, uTopY, 0], [0, uTopY + 0.07, 0], 0.014, 0.006, 5, 16, USHAFT);
+
+  // 18) Inverted Inside-Out Umbrella (Twice Polish Fix 3: smooth flared upward cone + clean curved J-handle + neat tucked ribs — zero starburst spikes!)
+  const mUmbrellaInverted = new MeshBuilder();
+  // Clean central shaft + curved J-handle
+  mUmbrellaInverted.addCyl([0, 0.0, 0], [0, 0.90, 0], 0.016, 0.013, 6, 16, USHAFT);
+  mUmbrellaInverted.addCyl([0, 0.0, 0], [0, -0.055, 0.025], 0.016, 0.015, 6, 16, USHAFT);
+  mUmbrellaInverted.addCyl([0, -0.055, 0.025], [0, -0.035, 0.085], 0.015, 0.014, 6, 16, USHAFT);
+  mUmbrellaInverted.addCyl([0, -0.035, 0.085], [0, 0.025, 0.095], 0.014, 0.013, 6, 16, USHAFT);
+  // Smooth 10-panel two-band upward-flaring tulip cone (hub -> curved mid -> clean scalloped rim)
+  const INV_SEG = 10;
+  const invHubY = 0.56, invMidY = 0.77, invRimY = 0.95;
+  const invMidR = 0.29, invRimR = 0.46;
+  for (let i = 0; i < INV_SEG; i++) {
+    const a0 = (i / INV_SEG) * Math.PI * 2;
+    const a1 = ((i + 1) / INV_SEG) * Math.PI * 2;
+    const sc0 = 1.0 + 0.025 * Math.cos(i * 2.0);
+    const sc1 = 1.0 + 0.025 * Math.cos((i + 1) * 2.0);
+    const hx0 = Math.cos(a0) * 0.028, hz0 = Math.sin(a0) * 0.028;
+    const hx1 = Math.cos(a1) * 0.028, hz1 = Math.sin(a1) * 0.028;
+    const mx0 = Math.cos(a0) * invMidR * sc0, mz0 = Math.sin(a0) * invMidR * sc0;
+    const mx1 = Math.cos(a1) * invMidR * sc1, mz1 = Math.sin(a1) * invMidR * sc1;
+    const rx0 = Math.cos(a0) * invRimR * sc0, rz0 = Math.sin(a0) * invRimR * sc0;
+    const rx1 = Math.cos(a1) * invRimR * sc1, rz1 = Math.sin(a1) * invRimR * sc1;
+    // Lower cone band (hub -> mid), both faces
+    mUmbrellaInverted.addQuad([hx0, invHubY, hz0], [hx1, invHubY, hz1], [mx1, invMidY, mz1], [mx0, invMidY, mz0], [0,0],[1,0],[1,1],[0,1], 16, T);
+    mUmbrellaInverted.addQuad([mx0, invMidY, mz0], [mx1, invMidY, mz1], [hx1, invHubY - 0.014, hz1], [hx0, invHubY - 0.014, hz0], [0,0],[1,0],[1,1],[0,1], 16, T);
+    // Upper flared band (mid -> rim), both faces
+    mUmbrellaInverted.addQuad([mx0, invMidY, mz0], [mx1, invMidY, mz1], [rx1, invRimY, rz1], [rx0, invRimY, rz0], [0,0],[1,0],[1,1],[0,1], 16, T);
+    mUmbrellaInverted.addQuad([rx0, invRimY, rz0], [rx1, invRimY, rz1], [mx1, invMidY - 0.014, mz1], [mx0, invMidY - 0.014, mz0], [0,0],[1,0],[1,1],[0,1], 16, T);
+    // Neat thin dark rib tucked cleanly inside the cone (stops slightly before rim so no jagged spikes!)
+    mUmbrellaInverted.addCyl([0, invHubY + 0.005, 0], [rx0 * 0.96, invRimY - 0.01, rz0 * 0.96], 0.005, 0.004, 4, 16, USHAFT);
+  }
+
   return {
     pedTorso: mTorso.toFloat32(),
     pedHead: mHead.toFloat32(),
@@ -24582,6 +24855,11 @@ function buildLivingStreetMeshes() {
     leash: mLeash.toFloat32(),
     smoke: mSmoke.toFloat32(),
     hazard: mHazard.toFloat32(),
+    litterPaper: mLitterPaper.toFloat32(),
+    litterBag: mLitterBag.toFloat32(),
+    litterCup: mLitterCup.toFloat32(),
+    umbrellaNormal: mUmbrellaNormal.toFloat32(),
+    umbrellaInverted: mUmbrellaInverted.toFloat32(),
     hoodPanel: (() => {
       // Hinged hood panel, origin at the cowl hinge, extends toward local +Z (nose). MAT 16 style 5 tinted by paint.
       const mh = new MeshBuilder();
@@ -24645,6 +24923,64 @@ function _lsHash(n) {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
+// Wind-Reactive NYC Storefront Flag (mounted on across-the-street brown brick building in lower-left open window pane)
+// 16 floats/vertex (13 standard + 3 aWheelTag): bracket/pole have tag=(0,0,0), flag fabric has tag=(u, v, -1.0)
+function buildWindFlagMesh() {
+  const out = [];
+  const pushV = (p, n, uv, mat, ex, tag) => {
+    out.push(p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], mat, ex[0], ex[1], ex[2], ex[3], tag[0], tag[1], tag[2]);
+  };
+  const fx = 13.48, fy = -1.12, fz = 5.95; // Lowered into open lower-left window pane, clear of horizontal sash & center mullion
+  const mb = new MeshBuilder();
+  const darkSteel = [0.14, 0.15, 0.18, 2];
+  const brass = [0.86, 0.68, 0.22, 2];
+  mb.addBox(fx - 0.04, fy - 0.16, fz - 0.08, fx + 0.04, fy + 0.16, fz + 0.08, 16, darkSteel);
+  mb.addCyl([fx - 0.02, fy - 0.12, fz], [fx - 0.56, fy + 0.24, fz], 0.018, 0.016, 6, 16, darkSteel);
+  const poleEnd = [fx - 0.88, fy + 0.56, fz];
+  mb.addCyl([fx - 0.02, fy + 0.06, fz], poleEnd, 0.026, 0.020, 8, 16, darkSteel);
+  mb.addBox(poleEnd[0] - 0.042, poleEnd[1] - 0.042, poleEnd[2] - 0.042, poleEnd[0] + 0.042, poleEnd[1] + 0.042, poleEnd[2] + 0.042, 16, brass);
+  const flagX = poleEnd[0] + 0.04;
+  const flagYTop = poleEnd[1] - 0.04;
+  const flagYBot = flagYTop - 0.64;
+  mb.addCyl([flagX, flagYTop + 0.02, fz], [flagX, flagYBot - 0.02, fz], 0.014, 0.014, 6, 16, darkSteel);
+
+  const rigid = mb.toFloat32();
+  for (let i = 0; i < rigid.length; i += 13) {
+    for (let j = 0; j < 13; j++) out.push(rigid[i + j]);
+    out.push(0, 0, 0);
+  }
+
+  const COLS = 6, ROWS = 3;
+  const flagLen = 1.12;
+  const flagH = flagYTop - flagYBot;
+  const colFor = (c, r) => {
+    if (c < 2) return [0.08, 0.19, 0.50, 2];
+    if (c < 4) return (r === 1 && c === 2) ? [0.92, 0.56, 0.12, 2] : [0.95, 0.94, 0.90, 2];
+    return [0.93, 0.40, 0.08, 2];
+  };
+  const emitQuad = (p0, p1, p2, p3, n, ex, t0, t1, t2, t3) => {
+    pushV(p0, n, [t0[0], t0[1]], 16, ex, t0);
+    pushV(p1, n, [t1[0], t1[1]], 16, ex, t1);
+    pushV(p2, n, [t2[0], t2[1]], 16, ex, t2);
+    pushV(p0, n, [t0[0], t0[1]], 16, ex, t0);
+    pushV(p2, n, [t2[0], t2[1]], 16, ex, t2);
+    pushV(p3, n, [t3[0], t3[1]], 16, ex, t3);
+  };
+  for (let c = 0; c < COLS; c++) {
+    const u0 = c / COLS, u1 = (c + 1) / COLS;
+    const z0 = fz + u0 * flagLen, z1 = fz + u1 * flagLen;
+    for (let r = 0; r < ROWS; r++) {
+      const v0 = r / ROWS, v1 = (r + 1) / ROWS;
+      const y0 = flagYBot + v0 * flagH, y1 = flagYBot + v1 * flagH;
+      const ex = colFor(c, r);
+      const t00 = [u0, v0, -1.0], t10 = [u1, v0, -1.0], t11 = [u1, v1, -1.0], t01 = [u0, v1, -1.0];
+      emitQuad([flagX, y0, z0], [flagX, y0, z1], [flagX, y1, z1], [flagX, y1, z0], [-1, 0, 0], ex, t00, t10, t11, t01);
+      emitQuad([flagX + 0.004, y0, z1], [flagX + 0.004, y0, z0], [flagX + 0.004, y1, z0], [flagX + 0.004, y1, z1], [1, 0, 0], ex, t10, t00, t01, t11);
+    }
+  }
+  return new Float32Array(out);
+}
+
 function getOfficeWorkerSchedule(dateInput, seedOverride) {
   const d = (dateInput instanceof Date) ? dateInput : new Date();
   const dow = d.getDay(); // 0=Sun..6=Sat
@@ -24690,6 +25026,7 @@ const _LS_ID_MAP = {
   3: "sidewalk_chat", "3": "sidewalk_chat", sidewalk_chat: "sidewalk_chat",
   4: "car_breakdown", "4": "car_breakdown", car_breakdown: "car_breakdown",
   5: "office_worker", "5": "office_worker", office_worker: "office_worker",
+  6: "blown_away", "6": "blown_away", blown_away: "blown_away",
   0: null, "0": null, clear: null, none: null,
 };
 
@@ -24699,6 +25036,7 @@ const _LS_DURATIONS = {
   sidewalk_chat: 31.0,
   car_breakdown: 38.0,
   office_worker: 17.5,
+  blown_away: 11.0,
 };
 
 const _lsState = {
@@ -24842,7 +25180,7 @@ function _lsLerp(a, b, t) { return a + (b - a) * t; }
 // Natural ambient scheduling (live): one event at a time, quiet gaps between events.
 // Office worker only appears on weekday commute windows (around 9:00 / 17:00, or 9:15 / 17:15 when 15 min late).
 const _lsAmbient = { nextAt: null, lastId: null, officeDone: {}, clock: 0 };
-function _lsAmbientTick(now) {
+function _lsAmbientTick(now, weatherKind) {
   if (_lsState.frozenSeek != null) return;
   if (_lsAmbient.nextAt == null) { _lsAmbient.nextAt = now + 9000; return; }
   if (_lsState.activeId || now < _lsAmbient.nextAt) return;
@@ -24855,7 +25193,10 @@ function _lsAmbientTick(now) {
     pick = "office_worker";
     _lsAmbient.officeDone[key] = true;
   } else {
-    const pool = ["cab_hail", "dog_walker", "sidewalk_chat", "car_breakdown", "dog_walker", "cab_hail"].filter(x => x !== _lsAmbient.lastId);
+    const basePool = weatherKind === "storm"
+      ? ["blown_away", "blown_away", "cab_hail", "dog_walker", "sidewalk_chat", "car_breakdown"]
+      : ["cab_hail", "dog_walker", "sidewalk_chat", "car_breakdown", "dog_walker", "cab_hail"];
+    const pool = basePool.filter(x => x !== _lsAmbient.lastId);
     pick = pool[Math.floor(Math.random() * pool.length)];
   }
   _lsAmbient.lastId = pick;
@@ -24864,28 +25205,28 @@ function _lsAmbientTick(now) {
   _lsAmbient.nextAt = now + durMs + 24000 + Math.random() * 22000;
 }
 
-function evaluateLivingStreetFrame(now) {
-  _lsAmbientTick(now);
-  if (!_lsState.activeId) return null;
-  if (_lsState.frozenSeek != null) {
-    _lsState.elapsed = _lsState.frozenSeek;
-  } else {
-    _lsState.elapsed = Math.max(0, (now - _lsState.startNow) * 0.001);
-    const dur = _LS_DURATIONS[_lsState.activeId] || 15.0;
-    if (_lsState.elapsed > dur) {
-      _lsState.activeId = null;
-      return null;
+function evaluateLivingStreetFrame(now, windStrength, weatherKind) {
+  _lsAmbientTick(now, weatherKind);
+  const wStr = Number.isFinite(windStrength) ? windStrength : 0.05;
+  const hasWind = wStr > 0.25;
+  let id = _lsState.activeId;
+  let t = 0;
+  if (id) {
+    const dur = _LS_DURATIONS[id] || 15.0;
+    if (_lsState.frozenSeek != null) {
+      t = _lsState.frozenSeek;
+    } else {
+      t = Math.max(0, (now - _lsState.startNow) * 0.001);
+      if (t >= dur) {
+        _lsState.activeId = null;
+        _lsState.elapsed = 0;
+        id = null;
+      }
     }
+    _lsState.elapsed = id ? t : 0;
   }
-  const t = _lsState.elapsed;
-  const id = _lsState.activeId;
-  const peds = [];
-  const dogs = [];
-  const cars = [];
-  const smokes = [];
-  const hazards = [];
-  const hoods = [];
-  const taxiDoors = [];
+  if (!id && !hasWind) return null;
+  const peds = [], dogs = [], cars = [], smokes = [], hazards = [], hoods = [], taxiDoors = [], litter = [];
 
   if (id === "cab_hail") {
     // v130cp22 rear-door boarding: cab stops -> rear curbside door swings open (passenger steps back out of its swing)
@@ -25179,9 +25520,121 @@ function evaluateLivingStreetFrame(now) {
         shirt: [0.08, 0.09, 0.14], pants: [0.07, 0.07, 0.10], skin: [0.84, 0.67, 0.53], hair: [0.22, 0.16, 0.11],
       });
     }
+  } else if (id === "blown_away") {
+    // Silly Storm-Only Event: "Blown Away Pedestrian" with umbrella flipping inside-out!
+    if (t < 9.2) {
+      let px = 12.16, py = _LS_WALK_Y, pz = -1.2;
+      let yaw = 0, pitch = 0, roll = 0;
+      let walkPhase = t * 6.8, walkAmp = 0.55;
+      let armRPitch = -1.25, armLPitch = 0, armRRoll = 0.08;
+      let inverted = false;
+      let blownAway = false;
+      if (t < 2.0) {
+        const u = t / 2.0;
+        pz = _lsLerp(-1.2, 1.8, u);
+        px = 12.16;
+        yaw = 0;
+      } else if (t < 2.7) {
+        const u = _lsSmooth((t - 2.0) / 0.7);
+        pz = _lsLerp(1.8, 2.5, u);
+        px = _lsLerp(12.16, 11.85, u);
+        py = _LS_WALK_Y + u * 0.12;
+        yaw = 0;
+        pitch = u * 0.55;
+        roll = Math.sin(t * 14.0) * 0.18 * u;
+        armRPitch = -1.55 - 0.55 * u;
+        armLPitch = -0.8 * u;
+        inverted = (t >= 2.35);
+      } else {
+        blownAway = true;
+        inverted = true;
+        const u = _lsClamp01((t - 2.7) / 6.0);
+        const sweep = Math.pow(u, 1.28);
+        pz = _lsLerp(2.5, 24.0, sweep);
+        px = 11.85 - Math.sin(Math.min(1, u * 1.4) * Math.PI) * 2.15;
+        const arc = Math.sin(Math.min(1, u * 1.15) * Math.PI);
+        py = _LS_WALK_Y + 0.25 + arc * 1.38 + Math.sin(t * 8.5) * 0.14;
+        yaw = 0.12 * Math.sin(t * 5.0);
+        pitch = 1.22 + 0.18 * Math.sin(t * 6.5);
+        roll = Math.sin(t * 5.8) * 0.34;
+        walkPhase = t * 18.0;
+        walkAmp = 0.85;
+        armRPitch = -2.35 + Math.sin(t * 11.0) * 0.18;
+        armLPitch = -1.45 + Math.cos(t * 13.0) * 0.45;
+        armRRoll = 0.15;
+      }
+      peds.push({
+        x: px, y: py, z: pz,
+        yaw, pitch, roll, blownAway,
+        walkPhase, walkAmp,
+        armRPitch, armLPitch, armRRoll,
+        umbrella: { col: [0.95, 0.22, 0.16], inverted },
+        shirt: [0.94, 0.72, 0.14],
+        pants: [0.14, 0.18, 0.28],
+        skin: [0.86, 0.68, 0.54],
+        hair: [0.16, 0.11, 0.08],
+      });
+    }
   }
 
-  return { id, t, peds, dogs, cars, smokes, hazards, hoods, taxiDoors };
+  // Ambient Rain/Storm Umbrella-Carrying Pedestrians + Wind-Blown NYC Street Litter
+  if (hasWind) {
+    const wt = (typeof window !== "undefined" && window.__WIND_PREVIEW_SEC != null)
+      ? Number(window.__WIND_PREVIEW_SEC)
+      : (now * 0.001);
+    const Z_MIN = -18.0, Z_MAX = 24.0, Z_SPAN = Z_MAX - Z_MIN;
+    const wrapZ = (z) => Z_MIN + ((((z - Z_MIN) % Z_SPAN) + Z_SPAN) % Z_SPAN);
+
+    // 3 colorful umbrella-carrying pedestrians walking steadily across full-width sidewalk bounds (Rain & Storm)
+    const ambPeds = [
+      { x: 12.10, z0: -1.8, v:  0.82, dir:  1, umb: [0.90, 0.16, 0.18], shirt: [0.22, 0.28, 0.38], pants: [0.14, 0.15, 0.20], skin: [0.86, 0.69, 0.55], hair: [0.14, 0.10, 0.08] },
+      { x: 12.42, z0:  9.2, v: -0.76, dir: -1, umb: [0.96, 0.78, 0.12], shirt: [0.14, 0.22, 0.42], pants: [0.18, 0.18, 0.22], skin: [0.58, 0.40, 0.28], hair: [0.09, 0.08, 0.07] },
+      { x: 12.24, z0:  7.8, v:  0.74, dir:  1, umb: [0.10, 0.72, 0.70], shirt: [0.54, 0.44, 0.32], pants: [0.16, 0.17, 0.22], skin: [0.82, 0.64, 0.50], hair: [0.24, 0.16, 0.10] },
+    ];
+    for (let i = 0; i < ambPeds.length; i++) {
+      const ap = ambPeds[i];
+      const pz = wrapZ(ap.z0 + wt * ap.v);
+      if (id === "blown_away" && i === 0) continue;
+      peds.push({
+        x: ap.x, y: _LS_WALK_Y, z: pz,
+        yaw: ap.dir > 0 ? 0 : Math.PI,
+        pitch: 0.08 * wStr,
+        walkPhase: wt * 6.4 + i * 2.1,
+        walkAmp: 0.50,
+        armRPitch: -1.35,
+        armLPitch: 0,
+        armRRoll: 0.05,
+        umbrella: { col: ap.umb, inverted: false },
+        shirt: ap.shirt, pants: ap.pants, skin: ap.skin, hair: ap.hair,
+      });
+    }
+
+    // Wind-blown NYC Street Litter (Twice Polish Fix 2: bumped scale on bags & Anthora cups so all 3 types pop!)
+    const speedK = 0.65 + wStr * 1.15;
+    const litterDefs = [
+      { kind: "paper", x: 10.15, z0: -3.2, v: 2.35, yBase: -2.42, hop: 0.58, f: 3.1, ph: 0.4, sc: 1.35 },
+      { kind: "paper", x:  8.40, z0: 12.5, v: 2.65, yBase: -2.45, hop: 0.72, f: 3.6, ph: 2.1, sc: 1.25 },
+      { kind: "bag",   x:  9.35, z0: -6.8, v: 2.85, yBase: -1.65, hop: 0.85, f: 2.1, ph: 1.1, sc: 1.65 },
+      { kind: "bag",   x: 11.20, z0:  6.4, v: 2.55, yBase: -1.50, hop: 0.78, f: 2.4, ph: 3.7, sc: 1.55 },
+      { kind: "cup",   x: 10.85, z0: -1.1, v: 1.75, yBase: -2.54, hop: 0.06, f: 6.5, ph: 0.8, sc: 1.85 },
+      { kind: "cup",   x: 11.92, z0: 14.0, v: 1.60, yBase: -2.40, hop: 0.04, f: 5.8, ph: 2.9, sc: 1.75 },
+    ];
+    for (let i = 0; i < litterDefs.length; i++) {
+      const ld = litterDefs[i];
+      const lz = wrapZ(ld.z0 + wt * ld.v * speedK);
+      const wave = Math.sin(wt * ld.f + ld.ph);
+      const lx = ld.x + Math.sin(wt * (ld.f * 0.45) + ld.ph) * (ld.kind === "cup" ? 0.14 : 0.48 * wStr);
+      const ly = ld.kind === "cup"
+        ? ld.yBase + Math.abs(wave) * ld.hop * wStr
+        : ld.yBase + (0.5 + 0.5 * wave) * ld.hop * (0.65 + 0.65 * wStr);
+      const yaw = ld.kind === "cup" ? (Math.PI * 0.5 + Math.sin(wt * 1.4 + ld.ph) * 0.35) : (wt * (2.6 + i * 0.5) + ld.ph);
+      const pitch = ld.kind === "cup" ? (Math.PI * 0.5) : (wt * (3.4 + i * 0.6) * (0.6 + 0.6 * wStr));
+      const roll = ld.kind === "cup" ? (wt * 6.8 * speedK + ld.ph) : (Math.sin(wt * 4.1 + ld.ph) * 1.2);
+      litter.push({ kind: ld.kind, x: lx, y: ly, z: lz, yaw, pitch, roll, scale: ld.sc });
+    }
+  }
+
+  return { id, t, peds, dogs, cars, smokes, hazards, hoods, taxiDoors, litter };
 }
 
 function buildPaintingMiniGameMesh(ps) {
@@ -25654,6 +26107,7 @@ window.REAL_APT_SCENE = {
   buildBulbAndSunbeams,
   buildSunbeamMesh,
   buildWeatherCurtainsMesh,
+  buildWindowGlassMesh,
   buildStreetCarsMesh,
   buildStreetCarLocalMesh,
   buildStreetCarLightLocalMesh,
@@ -25686,6 +26140,7 @@ window.REAL_APT_SCENE = {
   streetAudioSpatial,
   updateStreetTrafficAudio,
   buildLivingStreetMeshes,
+  buildWindFlagMesh,
   evaluateLivingStreetFrame,
   LivingStreetDirector,
   buildPoliceFlashMeshes,
@@ -25808,10 +26263,12 @@ let vaoStatic = null, vboStatic = null, countStatic = 0;
 let vaoDoor = null, vboDoor = null, countDoor = 0;
 let vaoBeams = null, vboBeams = null, countBeams = 0;
 let vaoWeather = null, vboWeather = null, countWeather = 0;
+let vaoWindowGlass = null, vboWindowGlass = null, countWindowGlass = 0;
 let vaoCars = null, vboCars = null, carsCap = 0;
 // v130 Cherry-Pick #3: static per-vehicle VAO/VBOs for the original lightweight fleet
 const streetCarStatic = [];
 let livingStreetStatic = null;
+let windFlagStatic = null;
 let busStopOpaqueStatic = null, busStopGlassStatic = null, busStopAdultsStatic = null;
 const streetCarLightStatic = [];
 // v130cp8: police lightbar flash overlays + alternating ground glow pools
@@ -26066,7 +26523,7 @@ function init() {
     const uNames = [
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg",
-      "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque",
+      "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque",
       "uCarPaint", "uCarLightPos", "uCarLightDir", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
     for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
@@ -26089,6 +26546,10 @@ function init() {
     if (S.buildWeatherCurtainsMesh) {
       const wc = createStaticMesh(S.buildWeatherCurtainsMesh());
       vaoWeather = wc.vao; vboWeather = wc.vbo; countWeather = wc.count;
+    }
+    if (S.buildWindowGlassMesh) {
+      const wg = createStaticMesh(S.buildWindowGlassMesh());
+      vaoWindowGlass = wg.vao; vboWindowGlass = wg.vbo; countWindowGlass = wg.count;
     }
 
     if (S.buildStreetCarLocalMesh && (S.getFleetModelCount || S.getStreetCarCount)) {
@@ -26123,6 +26584,9 @@ function init() {
       for (const k of Object.keys(rawLS)) {
         livingStreetStatic[k] = createStaticMesh(rawLS[k]);
       }
+    }
+    if (S.buildWindFlagMesh) {
+      windFlagStatic = createStreetCarMesh(S.buildWindFlagMesh());
     }
 
     vaoDyn = gl.createVertexArray();
@@ -26223,6 +26687,11 @@ function render(params) {
   if (locs.uStormMix) gl.uniform1f(locs.uStormMix, stormMix);
   if (locs.uFogMix) gl.uniform1f(locs.uFogMix, fogMix);
   if (locs.uWetness) gl.uniform1f(locs.uWetness, wetness);
+  const windStrength = Math.max(0.05, Math.min(1.0, (rainMix || 0) * 0.48 + (stormMix || 0) * 1.0));
+  if (locs.uWindStrength) gl.uniform1f(locs.uWindStrength, windStrength);
+  if (typeof window !== "undefined" && window.__WIND_PREVIEW_SEC != null) {
+    gl.uniform1f(locs.uTime, Number(window.__WIND_PREVIEW_SEC));
+  }
   if (locs.uLightning) gl.uniform1f(locs.uLightning, lightning);
   if (locs.uLightningSeed) gl.uniform1f(locs.uLightningSeed, lightningSeed);
   gl.uniform3f(locs.uCatPos, cat.x, cat.y, cat.z);
@@ -26497,9 +26966,18 @@ function render(params) {
     gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
   }
 
-  // 4a-events. Living Street Event Director (shared static VBOs, zero per-frame rebuilds, strict window cull)
+  // 4a-wind-flag. Wind-Reactive NYC Storefront Flag (1 draw call, GPU vertex-shader wave, window-culled)
+  if (windFlagStatic && windFlagStatic.count > 0 && streetCarsVisible(params.view, cam)) {
+    gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+    gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+    if (locs.uWheelDist) gl.uniform1f(locs.uWheelDist, 0.0);
+    gl.bindVertexArray(windFlagStatic.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, windFlagStatic.count);
+  }
+
+  // 4a-events. Living Street Event Director + Wind Litter & Umbrellas (shared static VBOs, zero per-frame rebuilds, strict window cull)
   if (livingStreetStatic && S.evaluateLivingStreetFrame && streetCarsVisible(params.view, cam)) {
-    const lsFrame = S.evaluateLivingStreetFrame(now);
+    const lsFrame = S.evaluateLivingStreetFrame(now, windStrength, params.weather);
     let lsDraws = 0;
     if (lsFrame) {
       const drawPart = (mesh, tx, ty, tz, yaw, pitch, roll, sx, sy, sz, col) => {
@@ -26535,27 +27013,64 @@ function render(params) {
         const shY = hipY + 0.50 * PS;
         const legSwing = Math.sin(p.walkPhase) * p.walkAmp;
         const armSwing = -legSwing * 0.75;
-        drawPart(livingStreetStatic.pedTorso, p.x, hipY, p.z, p.yaw, p.pitch || 0, 0, PS, PS, PS, p.shirt);
+        const bPitch = p.pitch || 0, bRoll = p.roll || 0;
+        const rotBody = (lx0, ly0, lz0) => {
+          if (!p.blownAway) {
+            return [p.x + lx0 * cy + lz0 * sy, hipY + ly0, p.z - lx0 * sy + lz0 * cy];
+          }
+          const cr = Math.cos(bRoll), sr = Math.sin(bRoll);
+          const x1 = lx0 * cr - ly0 * sr, y1 = lx0 * sr + ly0 * cr, z1 = lz0;
+          const cp = Math.cos(bPitch), sp = Math.sin(bPitch);
+          const y2 = y1 * cp - z1 * sp, z2 = y1 * sp + z1 * cp;
+          return [p.x + x1 * cy + z2 * sy, hipY + y2, p.z - x1 * sy + z2 * cy];
+        };
+        drawPart(livingStreetStatic.pedTorso, p.x, hipY, p.z, p.yaw, bPitch, bRoll, PS, PS, PS, p.shirt);
         let hdX = p.x, hdZ = p.z, hdY = hipY + 0.57 * PS;
-        if (p.pitch) {
-          // pitched torso carries the head forward/down (used for ducking into the taxi)
+        if (p.blownAway) {
+          [hdX, hdY, hdZ] = rotBody(0, 0.57 * PS, 0);
+        } else if (bPitch) {
           const hOff = 0.57 * PS;
-          hdY = hipY + hOff * Math.cos(p.pitch);
-          hdX = p.x + hOff * Math.sin(p.pitch) * sy;
-          hdZ = p.z + hOff * Math.sin(p.pitch) * cy;
+          hdY = hipY + hOff * Math.cos(bPitch);
+          hdX = p.x + hOff * Math.sin(bPitch) * sy;
+          hdZ = p.z + hOff * Math.sin(bPitch) * cy;
         }
-        drawPart(livingStreetStatic.pedHead, hdX, hdY, hdZ, p.yaw, 0, 0, PS, PS, PS, p.skin);
-        drawPart(livingStreetStatic.pedHair, hdX, hdY, hdZ, p.yaw, 0, 0, PS, PS, PS, p.hair);
-        const lx = 0.095 * PS * cy, lz = -0.095 * PS * sy;
-        drawPart(livingStreetStatic.pedLeg, p.x - lx, hipY, p.z - lz, p.yaw, legSwing, 0, PS, PS, PS, p.pants);
-        drawPart(livingStreetStatic.pedLeg, p.x + lx, hipY, p.z + lz, p.yaw, -legSwing, 0, PS, PS, PS, p.pants);
-        const ax = 0.215 * PS * cy, az = -0.215 * PS * sy;
+        drawPart(livingStreetStatic.pedHead, hdX, hdY, hdZ, p.yaw, p.blownAway ? bPitch : 0, bRoll, PS, PS, PS, p.skin);
+        drawPart(livingStreetStatic.pedHair, hdX, hdY, hdZ, p.yaw, p.blownAway ? bPitch : 0, bRoll, PS, PS, PS, p.hair);
+        const [l1x, l1y, l1z] = rotBody(-0.095 * PS, 0, 0);
+        const [l2x, l2y, l2z] = rotBody( 0.095 * PS, 0, 0);
+        drawPart(livingStreetStatic.pedLeg, l1x, l1y, l1z, p.yaw, (p.blownAway ? bPitch : 0) + legSwing, bRoll, PS, PS, PS, p.pants);
+        drawPart(livingStreetStatic.pedLeg, l2x, l2y, l2z, p.yaw, (p.blownAway ? bPitch : 0) - legSwing, bRoll, PS, PS, PS, p.pants);
+        const [a1x, a1y, a1z] = rotBody(-0.215 * PS, 0.50 * PS, 0);
+        const [a2x, a2y, a2z] = rotBody( 0.215 * PS, 0.50 * PS, 0);
         const rPitch = (p.armRPitch || 0) + (p.armRPitch ? 0 : armSwing);
         const lPitch = (p.armLPitch || 0) + (p.armLPitch ? 0 : -armSwing);
-        drawPart(livingStreetStatic.pedArm, p.x - ax, shY, p.z - az, p.yaw, rPitch, p.armRRoll || 0, PS, PS, PS, p.shirt);
-        drawPart(livingStreetStatic.pedArm, p.x + ax, shY, p.z + az, p.yaw, lPitch, 0, PS, PS, PS, p.shirt);
+        drawPart(livingStreetStatic.pedArm, a1x, a1y, a1z, p.yaw, (p.blownAway ? bPitch * 0.45 : 0) + rPitch, (p.armRRoll || 0) + bRoll, PS, PS, PS, p.shirt);
+        drawPart(livingStreetStatic.pedArm, a2x, a2y, a2z, p.yaw, (p.blownAway ? bPitch * 0.45 : 0) + lPitch, bRoll, PS, PS, PS, p.shirt);
         if (p.briefcase) {
+          const ax = 0.215 * PS * cy, az = -0.215 * PS * sy;
           drawPart(livingStreetStatic.pedBrief, p.x - ax * 1.25, shY - 0.52 * PS, p.z - az * 1.25, p.yaw, 0, 0, 0.937, 0.937, 0.937, [0.55, 0.32, 0.14]);
+        }
+        if (p.umbrella) {
+          const umbMesh = p.umbrella.inverted ? livingStreetStatic.umbrellaInverted : livingStreetStatic.umbrellaNormal;
+          if (p.blownAway) {
+            const [ux, uy, uz] = rotBody(-0.18 * PS, 0.78 * PS, 0.22 * PS);
+            drawPart(umbMesh, ux, uy, uz, p.yaw, bPitch + 0.22, bRoll * 0.7, PS * 1.05, PS * 1.05, PS * 1.05, p.umbrella.col);
+          } else {
+            const ux = p.x - 0.16 * PS * cy + 0.12 * PS * sy;
+            const uz = p.z + 0.16 * PS * sy + 0.12 * PS * cy;
+            const uy = shY - 0.04 * PS;
+            drawPart(umbMesh, ux, uy, uz, p.yaw, (p.pitch || 0) + 0.10 * windStrength, 0.08 * Math.sin(p.walkPhase), PS, PS, PS, p.umbrella.col);
+          }
+        }
+      }
+
+      if (lsFrame.litter && lsFrame.litter.length) {
+        for (let i = 0; i < lsFrame.litter.length; i++) {
+          const lt = lsFrame.litter[i];
+          const mesh = lt.kind === "paper" ? livingStreetStatic.litterPaper
+                     : lt.kind === "bag"   ? livingStreetStatic.litterBag
+                     : livingStreetStatic.litterCup;
+          drawPart(mesh, lt.x, lt.y, lt.z, lt.yaw, lt.pitch, lt.roll, lt.scale, lt.scale, lt.scale, [1, 1, 1]);
         }
       }
 
@@ -26709,7 +27224,7 @@ function render(params) {
   }
 
   // 4b. Pass 21 + v130 Pass 3: True 3D Multi-Depth Outdoor Rain, Snow, Storm & Rolling Fog Curtains (MAT 18)
-  if (vaoWeather && countWeather > 0 && (rainMix > 0.05 || snowMix > 0.05 || stormMix > 0.05 || fogMix > 0.05 || wetness > 0.02)) {
+  if (vaoWeather && countWeather > 0 && (rainMix > 0.05 || snowMix > 0.05 || stormMix > 0.05 || fogMix > 0.05)) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -26717,6 +27232,19 @@ function render(params) {
     gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
     gl.bindVertexArray(vaoWeather);
     gl.drawArrays(gl.TRIANGLES, 0, countWeather);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  // 4c. Window Glass Pane Raindrops & Gravity Rivulets (MAT 20, 1 draw call = 8 tris, strictly clipped inside 4 panes)
+  if (vaoWindowGlass && countWindowGlass > 0 && (wetness > 0.01 || rainMix > 0.05 || stormMix > 0.05)) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+    gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+    gl.bindVertexArray(vaoWindowGlass);
+    gl.drawArrays(gl.TRIANGLES, 0, countWindowGlass);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }
@@ -30134,6 +30662,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         overMix,
         stormMix,
         fogMix,
+        weather: ti.weather,
         wetness: weatherWetness,
         lightning: lightningIntensity,
         lightningSeed,
@@ -33552,6 +34081,36 @@ window.REAL_APT = {
   setTestTime: (hour, weather) => {
     if (hour == null && weather == null) testOverride = null;
     else testOverride = { hour: hour != null ? hour : null, weather: weather || null };
+    if (weather === "storm") window.__ydtbWetness = 0.98;
+    else if (weather === "rain") window.__ydtbWetness = 0.72;
+    else if (weather === "clear" || weather === "cloudy" || weather === "fog" || weather === "snow") window.__ydtbWetness = 0.0;
+  },
+  setWetness: (v) => {
+    window.__ydtbWetness = clamp(Number(v) || 0, 0, 1);
+    return window.__ydtbWetness;
+  },
+  getWetness: () => (typeof window.__ydtbWetness === "number" ? window.__ydtbWetness : 0),
+  setWindPreview: (opts = {}) => {
+    const w = opts.weather || "clear";
+    setWeather(w);
+    if (opts.seekSec != null && Number.isFinite(Number(opts.seekSec))) {
+      window.__WIND_PREVIEW_SEC = Number(opts.seekSec);
+    } else if (opts.seekSec === null) {
+      window.__WIND_PREVIEW_SEC = null;
+    }
+    if (window.LivingStreetDirector) {
+      if (opts.triggerBlownAway) {
+        window.LivingStreetDirector.trigger("blown_away", opts.seekSec != null ? Number(opts.seekSec) : 4.35);
+      } else {
+        window.LivingStreetDirector.clear();
+      }
+    }
+    if (window.REAL_APT_GL && window.REAL_APT_GL.markDirty) window.REAL_APT_GL.markDirty();
+    return {
+      weather: getWeather(),
+      seekSec: window.__WIND_PREVIEW_SEC ?? null,
+      event: window.LivingStreetDirector ? window.LivingStreetDirector.getState() : null,
+    };
   },
   state: () => ({
     view,

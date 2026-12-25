@@ -30635,6 +30635,10 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     window.__ydtbNextStrike = now + 1800;
     window.__ydtbStrikeStart = -1e9;
     window.__ydtbStrikeSeed = 0.14;
+    window.__ydtbStrikePattern = 1;
+    window.__ydtbStrikeDur = 0.28;
+    window.__ydtbStrikePulses = 3;
+    window.__ydtbFollowNext = false;
   }
   if (testOverride && typeof testOverride.wetness === "number") {
     window.__ydtbWetness = clamp(testOverride.wetness, 0, 1);
@@ -30651,20 +30655,93 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     lightningIntensity = clamp(testOverride.lightning, 0, 1);
   } else if (stormMix > 0.1) {
     if (now >= window.__ydtbNextStrike) {
+      // v130cp27: organic multi-pattern storm lightning (quick crack / rolling sheet / rare long super-strike)
+      const follow = !!window.__ydtbFollowNext;
+      window.__ydtbFollowNext = false;
       window.__ydtbStrikeStart = now;
-      window.__ydtbNextStrike = now + 5200 + Math.random() * 4400;
-      window.__ydtbStrikeSeed = (Math.random() - 0.5) * 0.92; // visible skyline azimuth
+      const roll = Math.random();
+      let pat = 1, dur = 0.28;
+      if (roll < 0.45) {
+        pat = 1; dur = 0.20 + Math.random() * 0.14;          // Quick Crisp Crack 0.20-0.34s
+      } else if (roll < 0.80) {
+        pat = 2; dur = 0.70 + Math.random() * 0.65;          // Rolling Multi-Pulse Sheet 0.70-1.35s
+      } else {
+        pat = 3; dur = 1.45 + Math.random() * 0.70;          // Rare Long Super-Strike 1.45-2.15s
+      }
+      window.__ydtbStrikePattern = pat;
+      window.__ydtbStrikeDur = dur;
+      window.__ydtbStrikePulses = (pat === 2) ? (Math.random() < 0.5 ? 3 : 4) : (pat === 3 ? (Math.random() < 0.45 ? 2 : 3) : 2);
+      const prevSeed = (typeof window.__ydtbStrikeSeed === "number") ? window.__ydtbStrikeSeed : 0.14;
+      if (follow) {
+        // Follow-up strike: slightly different azimuth from the strike it answers
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        window.__ydtbStrikeSeed = clamp(prevSeed + dir * (0.09 + Math.random() * 0.15), -0.46, 0.46);
+      } else {
+        window.__ydtbStrikeSeed = (Math.random() - 0.5) * 0.92; // fresh visible skyline azimuth
+      }
+      // Quiet gap measured from the END of this strike so long strikes never eat the calm
+      let gap;
+      if (follow) {
+        gap = 5.5 + Math.random() * 6.0;                     // longer calm stretch after a follow-up (5.5-11.5s)
+      } else if (Math.random() < 0.18) {
+        gap = 0.6 + Math.random() * 0.8;                     // occasional quick follow-up (0.6-1.4s)
+        window.__ydtbFollowNext = true;
+      } else {
+        gap = 2.2 + Math.random() * 9.3;                     // varied quiet interval 2.2-11.5s
+      }
+      window.__ydtbNextStrike = now + (dur + gap) * 1000;
     }
     const ageS = (now - window.__ydtbStrikeStart) * 0.001;
-    if (ageS >= 0 && ageS < 0.56) {
-      // Sharp primary strike -> brief dip -> secondary restrike -> crisp decay
-      const p1 = Math.exp(-Math.pow((ageS - 0.045) / 0.055, 2.0));
-      const p2 = 0.78 * Math.exp(-Math.pow((ageS - 0.19) / 0.075, 2.0));
-      const tail = 0.30 * Math.exp(-Math.max(0, ageS - 0.22) * 8.5) * (ageS > 0.16 ? 1 : 0);
-      lightningIntensity = clamp(Math.max(p1, p2) + tail, 0, 1) * stormMix;
+    const strikeDur = window.__ydtbStrikeDur || 0.28;
+    if (ageS >= 0 && ageS < strikeDur) {
+      const g = (c, w) => Math.exp(-Math.pow((ageS - c) / w, 2.0));
+      const pat = window.__ydtbStrikePattern || 1;
+      const nPulse = window.__ydtbStrikePulses || 3;
+      let env = 0;
+      if (pat === 1) {
+        // Sharp initial spike + quick secondary pop, crisp decay
+        const spike = g(0.026, 0.030);
+        const pop = 0.74 * g(strikeDur * 0.52, 0.034);
+        const tail = 0.16 * Math.exp(-Math.max(0, ageS - strikeDur * 0.55) * 14.0) * (ageS > strikeDur * 0.48 ? 1 : 0);
+        env = Math.max(spike, pop) + tail;
+      } else if (pat === 2) {
+        // 3-4 uneven undulating mid-to-bright pulses (cloud-to-cloud sheet flicker)
+        const fr3 = [0.07, 0.36, 0.70];
+        const am3 = [0.70, 0.96, 0.60];
+        const fr4 = [0.05, 0.27, 0.50, 0.78];
+        const am4 = [0.64, 0.90, 0.56, 0.80];
+        const fr = nPulse === 4 ? fr4 : fr3;
+        const am = nPulse === 4 ? am4 : am3;
+        let pulses = 0;
+        for (let i = 0; i < fr.length; i++) {
+          const w = strikeDur * (0.055 + 0.018 * (i % 2));
+          pulses = Math.max(pulses, am[i] * g(strikeDur * fr[i], w));
+        }
+        // Low rolling bed so the sheet undulates instead of dropping fully dark between pulses
+        const u = ageS / strikeDur;
+        const bed = 0.20 * (0.55 + 0.45 * Math.sin(u * Math.PI * (nPulse + 0.5))) * Math.sin(Math.min(1, u) * Math.PI);
+        env = pulses + Math.max(0, bed);
+      } else {
+        // Blazing primary bolt, 2-3 rapid restrike stutters, lingering cloud-glow fade-out tail
+        const primary = g(0.050, 0.048);
+        const rTimes = nPulse === 2 ? [0.20, 0.36] : [0.18, 0.32, 0.47];
+        const rAmps = nPulse === 2 ? [0.85, 0.65] : [0.85, 0.65, 0.45];
+        let restrikes = 0;
+        for (let i = 0; i < rTimes.length; i++) {
+          restrikes = Math.max(restrikes, rAmps[i] * g(rTimes[i], 0.040 + i * 0.006));
+        }
+        const tailStart = 0.44; // overlap the last restrike so the glow never drops dark first
+        let tail = 0;
+        if (ageS > tailStart) {
+          const k = (ageS - tailStart) / Math.max(0.2, strikeDur - tailStart);
+          tail = 0.34 * Math.pow(Math.max(0, 1 - k), 1.35);
+        }
+        env = Math.max(primary, restrikes, tail);
+      }
+      lightningIntensity = clamp(env, 0, 1) * stormMix;
     }
   }
-  const lightningSeed = (testOverride && typeof testOverride.lightningSeed === "number") ? testOverride.lightningSeed : (window.__ydtbStrikeSeed || 0.14);
+  const lightningSeed = (testOverride && typeof testOverride.lightningSeed === "number") ? testOverride.lightningSeed : ((typeof window.__ydtbStrikeSeed === "number") ? window.__ydtbStrikeSeed : 0.14);
   window.__ydtbWeatherState = { weather: ti.weather, rainMix, stormMix, snowMix, fogMix, wetness: weatherWetness, lightning: lightningIntensity, lightningSeed };
   let glCanvas = null;
   const glLayered = !!(window.REAL_APT_GL && window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());

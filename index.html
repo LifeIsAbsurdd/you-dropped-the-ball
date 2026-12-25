@@ -6162,29 +6162,10 @@ void main() {
         float cwBar = step(0.48, fract((vPos.x - 6.65) * 1.15)) * step(6.8, vPos.x) * step(vPos.x, 11.2) * step(2.2, vPos.z) * step(vPos.z, 4.2);
         baseCol = mix(baseCol, vec3(0.86, 0.86, 0.84) * (0.35 + 0.65 * uDayMix), cwBar * 0.78);
       }
-      // v130 Pass 7: the old pool peaked BETWEEN lamps (fract-0.5) and barely fell off across X
-      // (exp(-((x-9)*0.20)^2) ~= 0.78 at the curbs), and its 0.66 emissive tonemapped to cream.
-      // Night asphalt now gets a small cool fill, and streetlamps cast soft localized pools
-      // centered on the actual lamp heads (z = -16 + k*9.5, heads at x ~= 7.02 and 11.02).
-      float roadMarkDash = 0.0;
-      float roadMarkCross = 0.0;
-      if (isWalk < 0.5) {
-        float inCrossN = step(1.9, vPos.z) * step(vPos.z, 4.5);
-        roadMarkDash = smoothstep(0.15, 0.05, abs(vPos.x - 9.0)) * step(0.45, fract(vPos.z * 0.28)) * (1.0 - inCrossN);
-        roadMarkCross = step(0.48, fract((vPos.x - 6.65) * 1.15)) * step(6.8, vPos.x) * step(vPos.x, 11.2) * step(2.2, vPos.z) * step(vPos.z, 4.2);
-      }
-      extEmissive += vec3(0.020, 0.024, 0.036) * nightAmt * grain;
-      float lampZf = fract((vPos.z + 16.0) / 9.5);
-      float lampDz = min(lampZf, 1.0 - lampZf) * 9.5;
-      float lampPoolZ = exp(-(lampDz * lampDz) / (1.45 * 1.45));
-      float lampDxL = vPos.x - 7.02;
-      float lampDxR = vPos.x - 11.02;
-      float lampPoolX = max(exp(-(lampDxL * lampDxL) / (1.20 * 1.20)), exp(-(lampDxR * lampDxR) / (1.20 * 1.20)));
-      float lampPool = lampPoolZ * lampPoolX;
-      float lampVis = max(nightAmt, max(uRainMix * 0.35, max(uStormMix * 0.45, fogAmt * 0.35)));
-      extEmissive += vec3(0.58, 0.36, 0.13) * 0.30 * lampPool * lampVis * (1.0 + uRainMix * 0.35);
-      extEmissive += vec3(0.55, 0.40, 0.09) * roadMarkDash * 0.085 * nightAmt;
-      extEmissive += vec3(0.50, 0.51, 0.53) * roadMarkCross * 0.095 * nightAmt;
+      float lampCell = abs(fract((vPos.z + 16.0) / 9.5) - 0.5) * 9.5;
+      float lampPool = exp(-lampCell * lampCell * 0.16) * exp(-pow((vPos.x - 9.0) * 0.20, 2.0));
+      float lampVis = max(nightAmt, max(uRainMix * 0.50, max(uStormMix * 0.72, fogAmt * 0.55)));
+      extEmissive += vec3(0.66, 0.42, 0.16) * lampPool * lampVis * (1.0 + uRainMix * 0.55);
       if (uRainMix > 0.1 || uStormMix > 0.1) {
         extRough = 0.20;
         float wet = max(uRainMix, uStormMix);
@@ -6238,18 +6219,8 @@ void main() {
     return;
   }
 
-  // Material 10: Emissive Edison Bulb Glass, Soft Volumetric Sunbeams & Nighttime Car Headlight Beams
+  // Material 10: Emissive Edison Bulb Glass & Soft Volumetric Sunbeams
   if (mat == 10) {
-    if (vExtra.w > 1.5) {
-      float baseAlpha = vExtra.w - 2.0;
-      float nightBoost = smoothstep(0.72, 0.14, uDayMix);
-      float lowVis = max(nightBoost, max(uStormMix * 0.45, uFogMix * 0.35));
-      float edgeX = smoothstep(0.0, 0.42, vUv.x) * smoothstep(1.0, 0.58, vUv.x);
-      float fallY = smoothstep(0.0, 0.08, vUv.y) * pow(1.0 - clamp(vUv.y, 0.0, 1.0), 1.55);
-      float a = clamp(baseAlpha * lowVis * edgeX * fallY, 0.0, 0.90);
-      fragColor = vec4(vExtra.rgb * 1.35, a);
-      return;
-    }
     if (vExtra.w > 0.5) {
       float beamAlpha = vExtra.x * smoothstep(0.28, 0.68, uDayMix) * (1.0 - clamp(max(uRainMix, max(uSnowMix, max(uStormMix, max(uFogMix, uOverMix)))), 0.0, 1.0));
       vec3 beamCol = mix(vec3(1.0, 0.93, 0.78), vec3(1.0, 0.74, 0.46), uDuskMix) * 0.30;
@@ -11924,1229 +11895,61 @@ function buildWeatherCurtainsMesh() {
   return m.toFloat32();
 }
 
-// v130 Pass 6: Static-VBO 3D NYC Yellow Cabs (Safe Max 1,002 tris & All-Out Ultra 20,916 tris)
-// 4 simultaneous cabs cruising along +Z (laneX=7.85) and -Z (laneX=10.15) at STREET_Y = -2.65
-const _CAB_BUILDERS = (function () {
-
-  function v3Sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
-  function v3Add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
-  function v3Cross(a, b) {
-    return [
-      a[1] * b[2] - a[2] * b[1],
-      a[2] * b[0] - a[0] * b[2],
-      a[0] * b[1] - a[1] * b[0],
-    ];
-  }
-  function v3Norm(a) {
-    const l = Math.hypot(a[0], a[1], a[2]) || 1;
-    return [a[0] / l, a[1] / l, a[2] / l];
-  }
-
-  class CabMeshBuilder {
-    constructor() {
-      this.v = [];
-      this.tris = 0;
-    }
-    pushVert(p, n, uv, mat, ex) {
-      this.v.push(
-        p[0], p[1], p[2],
-        n[0], n[1], n[2],
-        uv[0], uv[1],
-        mat,
-        ex[0], ex[1], ex[2], ex[3]
-      );
-    }
-    addTri(p0, p1, p2, mat, ex, n0, n1, n2) {
-      let fn = n0;
-      if (!fn) {
-        fn = v3Norm(v3Cross(v3Sub(p1, p0), v3Sub(p2, p0)));
-      }
-      this.pushVert(p0, n0 || fn, [0, 0], mat, ex);
-      this.pushVert(p1, n1 || fn, [1, 0], mat, ex);
-      this.pushVert(p2, n2 || fn, [0.5, 1], mat, ex);
-      this.tris += 1;
-    }
-    addQuad(p0, p1, p2, p3, mat, ex, forcedNorm, n0, n1, n2, n3) {
-      const fn = forcedNorm || v3Norm(v3Cross(v3Sub(p1, p0), v3Sub(p2, p0)));
-      this.pushVert(p0, n0 || fn, [0, 0], mat, ex);
-      this.pushVert(p1, n1 || fn, [1, 0], mat, ex);
-      this.pushVert(p2, n2 || fn, [1, 1], mat, ex);
-      this.pushVert(p0, n0 || fn, [0, 0], mat, ex);
-      this.pushVert(p2, n2 || fn, [1, 1], mat, ex);
-      this.pushVert(p3, n3 || fn, [0, 1], mat, ex);
-      this.tris += 2;
-    }
-    addQuadUV(p0, p1, p2, p3, uv0, uv1, uv2, uv3, mat, ex, forcedNorm) {
-      const n = forcedNorm || v3Norm(v3Cross(v3Sub(p1, p0), v3Sub(p2, p0)));
-      this.pushVert(p0, n, uv0, mat, ex);
-      this.pushVert(p1, n, uv1, mat, ex);
-      this.pushVert(p2, n, uv2, mat, ex);
-      this.pushVert(p0, n, uv0, mat, ex);
-      this.pushVert(p2, n, uv2, mat, ex);
-      this.pushVert(p3, n, uv3, mat, ex);
-      this.tris += 2;
-    }
-    addBox(x0, y0, z0, x1, y1, z1, mat, ex) {
-      const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), dz = Math.abs(z1 - z0);
-      this.addQuadUV([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0], [dx, 0], [dx, dy], [0, dy], mat, ex, [0, 0, 1]);
-      this.addQuadUV([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0], [dx, 0], [dx, dy], [0, dy], mat, ex, [0, 0, -1]);
-      this.addQuadUV([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [0, 0], [dz, 0], [dz, dy], [0, dy], mat, ex, [1, 0, 0]);
-      this.addQuadUV([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [0, 0], [dz, 0], [dz, dy], [0, dy], mat, ex, [-1, 0, 0]);
-      this.addQuadUV([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 0], [dx, 0], [dx, dz], [0, dz], mat, ex, [0, 1, 0]);
-      this.addQuadUV([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, 0], [dx, 0], [dx, dz], [0, dz], mat, ex, [0, -1, 0]);
-    }
-    // Tapered frustum / prism between bottom rect (x0b..x1b, z0b..z1b at y0) and top rect (x0t..x1t, z0t..z1t at y1)
-    addFrustum(x0b, x1b, z0b, z1b, y0, x0t, x1t, z0t, z1t, y1, mat, ex, omitBot, omitTop) {
-      const b00 = [x0b, y0, z0b], b10 = [x1b, y0, z0b], b11 = [x1b, y0, z1b], b01 = [x0b, y0, z1b];
-      const t00 = [x0t, y1, z0t], t10 = [x1t, y1, z0t], t11 = [x1t, y1, z1t], t01 = [x0t, y1, z1t];
-      this.addQuad(b01, b11, t11, t01, mat, ex); // +Z front
-      this.addQuad(b10, b00, t00, t10, mat, ex); // -Z rear
-      this.addQuad(b11, b10, t10, t11, mat, ex); // +X right
-      this.addQuad(b00, b01, t01, t00, mat, ex); // -X left
-      if (!omitTop) this.addQuad(t01, t11, t10, t00, mat, ex, [0, 1, 0]);
-      if (!omitBot) this.addQuad(b00, b10, b11, b01, mat, ex, [0, -1, 0]);
-    }
-    // Oriented beam / strut between pA and pB with rectangular cross-section (w, h)
-    addStrut(pA, pB, w, h, mat, ex) {
-      const d = v3Sub(pB, pA);
-      const fwd = v3Norm(d);
-      const upRef = Math.abs(fwd[1]) > 0.92 ? [1, 0, 0] : [0, 1, 0];
-      const right = v3Norm(v3Cross(fwd, upRef));
-      const up = v3Norm(v3Cross(right, fwd));
-      const hw = w * 0.5, hh = h * 0.5;
-      const mk = (base, sx, sy) => [
-        base[0] + right[0] * sx * hw + up[0] * sy * hh,
-        base[1] + right[1] * sx * hw + up[1] * sy * hh,
-        base[2] + right[2] * sx * hw + up[2] * sy * hh,
-      ];
-      const a0 = mk(pA, -1, -1), a1 = mk(pA, 1, -1), a2 = mk(pA, 1, 1), a3 = mk(pA, -1, 1);
-      const b0 = mk(pB, -1, -1), b1 = mk(pB, 1, -1), b2 = mk(pB, 1, 1), b3 = mk(pB, -1, 1);
-      this.addQuad(a0, a1, b1, b0, mat, ex);
-      this.addQuad(a1, a2, b2, b1, mat, ex);
-      this.addQuad(a2, a3, b3, b2, mat, ex);
-      this.addQuad(a3, a0, b0, b3, mat, ex);
-      this.addQuad(b0, b1, b2, b3, mat, ex);
-      this.addQuad(a3, a2, a1, a0, mat, ex);
-    }
-    // Cylinder along X axis (cx, cy, cz), radius r, half-width hw
-    addCylinderX(cx, cy, cz, r, hw, segs, mat, ex, smooth, capNegX, capPosX) {
-      const x0 = cx - hw, x1 = cx + hw;
-      for (let i = 0; i < segs; i++) {
-        const a0 = (i / segs) * Math.PI * 2;
-        const a1 = ((i + 1) / segs) * Math.PI * 2;
-        const c0 = Math.cos(a0), s0 = Math.sin(a0);
-        const c1 = Math.cos(a1), s1 = Math.sin(a1);
-        const p00 = [x0, cy + s0 * r, cz + c0 * r];
-        const p10 = [x1, cy + s0 * r, cz + c0 * r];
-        const p11 = [x1, cy + s1 * r, cz + c1 * r];
-        const p01 = [x0, cy + s1 * r, cz + c1 * r];
-        if (smooth) {
-          const n0 = [0, s0, c0], n1 = [0, s1, c1];
-          this.addQuad(p00, p10, p11, p01, mat, ex, null, n0, n0, n1, n1);
-        } else {
-          this.addQuad(p00, p10, p11, p01, mat, ex);
-        }
-        if (capPosX) {
-          this.addTri([x1, cy, cz], p10, p11, mat, ex, [1, 0, 0], [1, 0, 0], [1, 0, 0]);
-        }
-        if (capNegX) {
-          this.addTri([x0, cy, cz], p01, p00, mat, ex, [-1, 0, 0], [-1, 0, 0], [-1, 0, 0]);
-        }
-      }
-    }
-    // Cylinder along arbitrary axis (for steering column, antenna, exhaust tips, headrest posts, lug nuts)
-    addCylinderAxis(pA, pB, rA, rB, segs, mat, ex, smooth, capA, capB) {
-      const d = v3Sub(pB, pA);
-      const axis = v3Norm(d);
-      const upRef = Math.abs(axis[1]) > 0.92 ? [1, 0, 0] : [0, 1, 0];
-      const u = v3Norm(v3Cross(axis, upRef));
-      const v = v3Norm(v3Cross(axis, u));
-      const pt = (base, r, a) => {
-        const c = Math.cos(a), s = Math.sin(a);
-        return [
-          base[0] + (u[0] * c + v[0] * s) * r,
-          base[1] + (u[1] * c + v[1] * s) * r,
-          base[2] + (u[2] * c + v[2] * s) * r,
-        ];
-      };
-      const nrm = (a) => {
-        const c = Math.cos(a), s = Math.sin(a);
-        return v3Norm([u[0] * c + v[0] * s, u[1] * c + v[1] * s, u[2] * c + v[2] * s]);
-      };
-      for (let i = 0; i < segs; i++) {
-        const a0 = (i / segs) * Math.PI * 2;
-        const a1 = ((i + 1) / segs) * Math.PI * 2;
-        const q0 = pt(pA, rA, a0), q1 = pt(pA, rA, a1);
-        const q2 = pt(pB, rB, a1), q3 = pt(pB, rB, a0);
-        if (smooth) {
-          const n0 = nrm(a0), n1 = nrm(a1);
-          this.addQuad(q0, q1, q2, q3, mat, ex, null, n0, n1, n1, n0);
-        } else {
-          this.addQuad(q0, q1, q2, q3, mat, ex);
-        }
-        if (capA && rA > 0) {
-          const negAx = [-axis[0], -axis[1], -axis[2]];
-          this.addTri(pA, q1, q0, mat, ex, negAx, negAx, negAx);
-        }
-        if (capB && rB > 0) {
-          this.addTri(pB, q3, q2, mat, ex, axis, axis, axis);
-        }
-      }
-    }
-    // Torus in a plane perpendicular to axis (great for steering wheel rim!)
-    addTorus(center, axisIn, majorR, minorR, majSegs, minSegs, mat, ex) {
-      const axis = v3Norm(axisIn);
-      const upRef = Math.abs(axis[1]) > 0.92 ? [1, 0, 0] : [0, 1, 0];
-      const u = v3Norm(v3Cross(axis, upRef));
-      const v = v3Norm(v3Cross(axis, u));
-      const sample = (i, j) => {
-        const phi = (i / majSegs) * Math.PI * 2;
-        const th = (j / minSegs) * Math.PI * 2;
-        const cp = Math.cos(phi), sp = Math.sin(phi);
-        const ct = Math.cos(th), st = Math.sin(th);
-        const radDir = [u[0] * cp + v[0] * sp, u[1] * cp + v[1] * sp, u[2] * cp + v[2] * sp];
-        const n = v3Norm([
-          radDir[0] * ct + axis[0] * st,
-          radDir[1] * ct + axis[1] * st,
-          radDir[2] * ct + axis[2] * st,
-        ]);
-        const p = [
-          center[0] + radDir[0] * (majorR + minorR * ct) + axis[0] * (minorR * st),
-          center[1] + radDir[1] * (majorR + minorR * ct) + axis[1] * (minorR * st),
-          center[2] + radDir[2] * (majorR + minorR * ct) + axis[2] * (minorR * st),
-        ];
-        return { p, n };
-      };
-      for (let i = 0; i < majSegs; i++) {
-        for (let j = 0; j < minSegs; j++) {
-          const s00 = sample(i, j);
-          const s10 = sample(i + 1, j);
-          const s11 = sample(i + 1, j + 1);
-          const s01 = sample(i, j + 1);
-          this.addQuad(s00.p, s10.p, s11.p, s01.p, mat, ex, null, s00.n, s10.n, s11.n, s01.n);
-        }
-      }
-    }
-    // Smooth lofted grid: grid[i][j] = [x,y,z], computes smooth vertex normals across grid
-    addSmoothGrid(grid, mat, ex, closedJ, flipNorm) {
-      const ni = grid.length;
-      const nj = grid[0].length;
-      const norms = Array.from({ length: ni }, () => Array.from({ length: nj }, () => [0, 0, 0]));
-      const jMax = closedJ ? nj : nj - 1;
-      for (let i = 0; i < ni - 1; i++) {
-        for (let j = 0; j < jMax; j++) {
-          const j1 = (j + 1) % nj;
-          const p00 = grid[i][j], p10 = grid[i + 1][j], p11 = grid[i + 1][j1], p01 = grid[i][j1];
-          let fn = v3Cross(v3Sub(p10, p00), v3Sub(p11, p00));
-          if (flipNorm) fn = [-fn[0], -fn[1], -fn[2]];
-          for (const [ii, jj] of [[i, j], [i + 1, j], [i + 1, j1], [i, j1]]) {
-            norms[ii][jj][0] += fn[0];
-            norms[ii][jj][1] += fn[1];
-            norms[ii][jj][2] += fn[2];
-          }
-        }
-      }
-      for (let i = 0; i < ni; i++) {
-        for (let j = 0; j < nj; j++) {
-          norms[i][j] = v3Norm(norms[i][j]);
-        }
-      }
-      for (let i = 0; i < ni - 1; i++) {
-        for (let j = 0; j < jMax; j++) {
-          const j1 = (j + 1) % nj;
-          const p00 = grid[i][j], p10 = grid[i + 1][j], p11 = grid[i + 1][j1], p01 = grid[i][j1];
-          const n00 = norms[i][j], n10 = norms[i + 1][j], n11 = norms[i + 1][j1], n01 = norms[i][j1];
-          if (flipNorm) {
-            this.addQuad(p00, p01, p11, p10, mat, ex, null, n00, n01, n11, n10);
-          } else {
-            this.addQuad(p00, p10, p11, p01, mat, ex, null, n00, n10, n11, n01);
-          }
-        }
-      }
-    }
-    // Extrude a 2D closed polygon in (z, y) along X from x0 to x1 (profile wound CCW in Z-Y plane -> +X cap normal)
-    addExtrudedZY(pts, x0, x1, mat, ex, capLeft, capRight) {
-      const n = pts.length;
-      for (let i = 0; i < n; i++) {
-        const a = pts[i], b = pts[(i + 1) % n];
-        // side quad
-        this.addQuad(
-          [x0, a[1], a[0]], [x1, a[1], a[0]], [x1, b[1], b[0]], [x0, b[1], b[0]],
-          mat, ex
-        );
-      }
-      // Compute centroid for clean star-convex cap triangulation
-      let cz = 0, cy = 0;
-      for (const p of pts) { cz += p[0]; cy += p[1]; }
-      cz /= n; cy /= n;
-      if (capRight) {
-        for (let i = 0; i < n; i++) {
-          const a = pts[i], b = pts[(i + 1) % n];
-          this.addTri([x1, cy, cz], [x1, a[1], a[0]], [x1, b[1], b[0]], mat, ex, [1, 0, 0], [1, 0, 0], [1, 0, 0]);
-        }
-      }
-      if (capLeft) {
-        for (let i = 0; i < n; i++) {
-          const a = pts[i], b = pts[(i + 1) % n];
-          this.addTri([x0, cy, cz], [x0, b[1], b[0]], [x0, a[1], a[0]], mat, ex, [-1, 0, 0], [-1, 0, 0], [-1, 0, 0]);
-        }
-      }
-    }
-    toResult() {
-      return { data: new Float32Array(this.v), tris: this.tris };
-    }
-  }
-
-  // Shared NYC Yellow Cab palette (MAT 16 style=2 painted/matte, MAT 17 w=7 warm glow, w=8 red glow)
-  const PAL = {
-    yellow:     [0.93, 0.72, 0.10, 2],
-    yellowDeep: [0.82, 0.61, 0.08, 2],
-    yellowTrim: [0.96, 0.77, 0.16, 2],
-    glass:      [0.10, 0.15, 0.22, 2],
-    glassDark:  [0.06, 0.09, 0.14, 2],
-    tire:       [0.07, 0.075, 0.085, 2],
-    rubber:     [0.11, 0.115, 0.125, 2],
-    wheelWell:  [0.04, 0.045, 0.055, 2],
-    bumper:     [0.19, 0.20, 0.22, 2],
-    chrome:     [0.82, 0.85, 0.89, 2],
-    alloy:      [0.72, 0.75, 0.79, 2],
-    rotor:      [0.48, 0.50, 0.54, 2],
-    caliper:    [0.78, 0.12, 0.10, 2],
-    grilleDark: [0.05, 0.055, 0.065, 2],
-    black:      [0.06, 0.065, 0.075, 2],
-    white:      [0.93, 0.94, 0.95, 2],
-    plate:      [0.94, 0.82, 0.34, 2], // classic NY gold plate
-    amber:      [0.98, 0.54, 0.06, 2],
-    headlight:  [1.00, 0.92, 0.72, 7], // MAT 17 warm glow
-    taillight:  [1.00, 0.16, 0.12, 8], // MAT 17 red glow
-    taxiGlow:   [1.00, 0.90, 0.45, 7], // MAT 17 warm glow
-    seatTan:    [0.24, 0.22, 0.20, 2],
-    seatDark:   [0.15, 0.15, 0.16, 2],
-    dashDark:   [0.12, 0.125, 0.14, 2],
-    carpet:     [0.09, 0.09, 0.10, 2],
-    mirrorFace: [0.76, 0.82, 0.88, 2],
-  };
-
-  // =========================================================================
-  // TIER 1: CURRENT BLOCKY CAB (156 tris — exact copy of _STREET_CARS[0])
-  // =========================================================================
-  function buildCabCurrent() {
-    const m = new CabMeshBuilder();
-    const len = 2.35, w = 1.08, hBody = 0.56, hCab = 0.46;
-    const hw = w * 0.5, hl = len * 0.5;
-    const y0 = 0.18, y1 = y0 + hBody;
-    const bodyCol = [0.92, 0.72, 0.12, 2];
-    const glassCol = [0.12, 0.16, 0.22, 2];
-    const wheelCol = [0.08, 0.08, 0.09, 2];
-    const bumpCol = [0.22, 0.23, 0.25, 2];
-
-    m.addBox(-hw, y0, -hl, hw, y1, hl, 16, bodyCol);
-    m.addBox(-hw - 0.03, y0 - 0.02, -hl - 0.06, hw + 0.03, y0 + 0.16, -hl + 0.04, 16, bumpCol);
-    m.addBox(-hw - 0.03, y0 - 0.02, hl - 0.04, hw + 0.03, y0 + 0.16, hl + 0.06, 16, bumpCol);
-
-    const cabZ0 = -hl * 0.52, cabZ1 = hl * 0.54;
-    m.addBox(-hw + 0.07, y1, cabZ0, hw - 0.07, y1 + hCab, cabZ1, 16, bodyCol);
-    m.addBox(-hw + 0.04, y1 + 0.06, cabZ0 - 0.02, hw - 0.04, y1 + hCab - 0.07, cabZ1 + 0.02, 16, glassCol);
-
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const wx = sx * (hw - 0.04), wz = sz * (hl - 0.42);
-        m.addBox(wx - 0.10, 0.0, wz - 0.22, wx + 0.10, 0.38, wz + 0.22, 16, wheelCol);
-      }
-    }
-    const frontZ = hl + 0.02, rearZ = -hl - 0.02;
-    for (const sx of [-0.34, 0.34]) {
-      m.addBox(sx - 0.11, y0 + 0.16, frontZ - 0.05, sx + 0.11, y0 + 0.34, frontZ + 0.05, 17, [1.0, 0.92, 0.72, 7]);
-      m.addBox(sx - 0.11, y0 + 0.16, rearZ - 0.05, sx + 0.11, y0 + 0.34, rearZ + 0.05, 17, [1.0, 0.16, 0.12, 8]);
-    }
-    return m.toResult();
-  }
-
-  // =========================================================================
-  // TIER 2: SAFE MAX CAB (~850–1,050 tris — zero FPS impact on static VBO)
-  // =========================================================================
-  function addWheelSafeMax(m, cx, cy, cz, rTire, hw, sideSign) {
-    const segs = 10;
-    const rRim = rTire * 0.62;
-    const rHub = rTire * 0.24;
-    const xOut = cx + sideSign * hw;
-    const xIn = cx - sideSign * hw;
-    const xRimDish = cx + sideSign * (hw - 0.032);
-    const xHubOut = cx + sideSign * (hw - 0.012);
-
-    // Outer tire tread + inner cap
-    m.addCylinderX(cx, cy, cz, rTire, hw, segs, 16, PAL.tire, true, sideSign > 0, sideSign < 0);
-
-    // Outer tire sidewall ring + recessed rim dish + rim disc + hubcap
-    const nOut = [sideSign, 0, 0];
-    for (let i = 0; i < segs; i++) {
-      const a0 = (i / segs) * Math.PI * 2;
-      const a1 = ((i + 1) / segs) * Math.PI * 2;
-      const c0 = Math.cos(a0), s0 = Math.sin(a0);
-      const c1 = Math.cos(a1), s1 = Math.sin(a1);
-      const o0 = [xOut, cy + s0 * rTire, cz + c0 * rTire];
-      const o1 = [xOut, cy + s1 * rTire, cz + c1 * rTire];
-      const r0 = [xOut, cy + s0 * rRim, cz + c0 * rRim];
-      const r1 = [xOut, cy + s1 * rRim, cz + c1 * rRim];
-      const d0 = [xRimDish, cy + s0 * rRim * 0.94, cz + c0 * rRim * 0.94];
-      const d1 = [xRimDish, cy + s1 * rRim * 0.94, cz + c1 * rRim * 0.94];
-      const h0 = [xHubOut, cy + s0 * rHub, cz + c0 * rHub];
-      const h1 = [xHubOut, cy + s1 * rHub, cz + c1 * rHub];
-
-      if (sideSign > 0) {
-        m.addQuad(o0, o1, r1, r0, 16, PAL.tire, nOut);
-        m.addQuad(r0, r1, d1, d0, 16, PAL.alloy);
-        m.addTri([xRimDish, cy, cz], d0, d1, 16, PAL.alloy, nOut, nOut, nOut);
-        m.addTri([xHubOut, cy, cz], h0, h1, 16, PAL.chrome, nOut, nOut, nOut);
-      } else {
-        m.addQuad(o1, o0, r0, r1, 16, PAL.tire, nOut);
-        m.addQuad(r1, r0, d0, d1, 16, PAL.alloy);
-        m.addTri([xRimDish, cy, cz], d1, d0, 16, PAL.alloy, nOut, nOut, nOut);
-        m.addTri([xHubOut, cy, cz], h1, h0, 16, PAL.chrome, nOut, nOut, nOut);
-      }
-    }
-  }
-
-  function addFenderArchSafeMax(m, sx, cz, cy, rArch, xInner, xOuter) {
-    // 5-segment sculpted wheel arch flare + recessed dark wheel well backing
-    const segs = 5;
-    const thick = 0.048;
-    const nSide = [sx, 0, 0];
-    for (let i = 0; i < segs; i++) {
-      const a0 = Math.PI - (i / segs) * Math.PI;
-      const a1 = Math.PI - ((i + 1) / segs) * Math.PI;
-      const c0 = Math.cos(a0), s0 = Math.sin(a0);
-      const c1 = Math.cos(a1), s1 = Math.sin(a1);
-      const p0i = [xInner, cy + s0 * rArch, cz + c0 * rArch];
-      const p1i = [xInner, cy + s1 * rArch, cz + c1 * rArch];
-      const p0o = [xOuter, cy + s0 * (rArch + thick), cz + c0 * (rArch + thick)];
-      const p1o = [xOuter, cy + s1 * (rArch + thick), cz + c1 * (rArch + thick)];
-      const p0b = [xOuter, cy + s0 * rArch, cz + c0 * rArch];
-      const p1b = [xOuter, cy + s1 * rArch, cz + c1 * rArch];
-      if (sx > 0) {
-        m.addQuad(p0b, p1b, p1o, p0o, 16, PAL.yellowTrim, nSide);
-        m.addQuad(p0i, p1i, p1b, p0b, 16, PAL.wheelWell);
-      } else {
-        m.addQuad(p1b, p0b, p0o, p1o, 16, PAL.yellowTrim, nSide);
-        m.addQuad(p1i, p0i, p0b, p1b, 16, PAL.wheelWell);
-      }
-    }
-  }
-
-  function buildCabSafeMax() {
-    const m = new CabMeshBuilder();
-    const hw = 0.54, hl = 1.175;
-    const wzF = 0.72, wzR = -0.72, rWheel = 0.215;
-
-    // 1. Lower tapered chassis/body core (between & around wheel wells)
-    // Dark lower rocker skirt & undercarriage pan
-    m.addFrustum(-0.46, 0.46, -1.08, 1.08, 0.16, -0.525, 0.525, -1.14, 1.14, 0.30, 16, PAL.rubber, false, true);
-    // Main lower painted body (tapered subtly inward toward bottom, beltline at y = 0.71)
-    m.addFrustum(-0.525, 0.525, -1.14, 1.14, 0.30, -0.535, 0.535, -1.13, 1.13, 0.56, 16, PAL.yellow, true, true);
-    // Upper shoulder tumblehome (beltline y=0.56 -> 0.71, slightly narrower)
-    m.addFrustum(-0.535, 0.535, -1.13, 1.13, 0.56, -0.495, 0.495, -0.64, 0.56, 0.72, 16, PAL.yellow, true, false);
-
-    // 2. Sculpted sloped hood (front cowl z=0.54, y=0.72 sloping down to nose z=1.14, y=0.61)
-    const hoodB = [[-0.495, 0.56, 0.54], [0.495, 0.56, 0.54], [0.48, 0.56, 1.14], [-0.48, 0.56, 1.14]];
-    const hoodT = [[-0.485, 0.72, 0.54], [0.485, 0.72, 0.54], [0.45, 0.615, 1.14], [-0.45, 0.615, 1.14]];
-    m.addQuad(hoodT[3], hoodT[2], hoodT[1], hoodT[0], 16, PAL.yellow); // top sloped hood
-    m.addQuad(hoodB[3], hoodB[2], hoodT[2], hoodT[3], 16, PAL.yellow); // front nose slope
-    m.addQuad(hoodB[2], hoodB[1], hoodT[1], hoodT[2], 16, PAL.yellow); // +X front fender top
-    m.addQuad(hoodB[0], hoodB[3], hoodT[3], hoodT[0], 16, PAL.yellow); // -X front fender top
-
-    // 3. Sculpted sloped trunk deck (rear glass z=-0.62, y=0.72 sloping to tail z=-1.14, y=0.65)
-    const trB = [[-0.495, 0.56, -0.62], [0.495, 0.56, -0.62], [0.48, 0.56, -1.14], [-0.48, 0.56, -1.14]];
-    const trT = [[-0.485, 0.72, -0.62], [0.485, 0.72, -0.62], [0.455, 0.65, -1.14], [-0.455, 0.65, -1.14]];
-    m.addQuad(trT[0], trT[1], trT[2], trT[3], 16, PAL.yellow); // top trunk lid
-    m.addQuad(trB[2], trB[3], trT[3], trT[2], 16, PAL.yellow); // rear tail fascia
-    m.addQuad(trB[1], trB[2], trT[2], trT[1], 16, PAL.yellow); // +X rear quarter
-    m.addQuad(trB[3], trB[0], trT[0], trT[3], 16, PAL.yellow); // -X rear quarter
-
-    // 4. Sculpted wheel wells & fender arch flares (all 4 corners)
-    for (const sx of [-1, 1]) {
-      for (const wz of [wzF, wzR]) {
-        // Dark recessed wheel well box behind the wheel
-        m.addBox(sx > 0 ? 0.30 : -0.38, 0.16, wz - 0.25, sx > 0 ? 0.38 : -0.30, 0.46, wz + 0.25, 16, PAL.wheelWell);
-        addFenderArchSafeMax(m, sx, wz, rWheel + 0.008, 0.238, sx * 0.532, sx * 0.562);
-      }
-    }
-
-    // 5. Greenhouse / Cabin with raked windshield, raked rear window, crowned roof & distinct A/B/C pillars
-    // Dark tinted glass frustum core
-    m.addFrustum(-0.465, 0.465, -0.61, 0.52, 0.715, -0.385, 0.385, -0.34, 0.23, 1.115, 16, PAL.glass, true, true);
-    // Slightly crowned roof cap (2-tier low-poly crown)
-    m.addFrustum(-0.395, 0.395, -0.35, 0.24, 1.11, -0.32, 0.32, -0.29, 0.18, 1.155, 16, PAL.yellow, false, false);
-
-    // Distinct painted yellow A, B, and C pillars standing proud of glass
-    for (const sx of [-1, 1]) {
-      // A-pillar (sloped along windshield)
-      m.addStrut([sx * 0.472, 0.715, 0.515], [sx * 0.392, 1.115, 0.228], 0.045, 0.045, 16, PAL.yellow);
-      // B-pillar (center vertical door post)
-      m.addStrut([sx * 0.462, 0.715, -0.04], [sx * 0.392, 1.115, -0.04], 0.048, 0.036, 16, PAL.yellow);
-      // C-pillar (wider rear quarter pillar)
-      m.addStrut([sx * 0.472, 0.715, -0.585], [sx * 0.392, 1.115, -0.335], 0.075, 0.050, 16, PAL.yellow);
-    }
-
-    // 6. Sculpted front & rear bumpers with black rubber impact strips
-    // Front bumper
-    m.addFrustum(-0.545, 0.545, 1.10, 1.21, 0.18, -0.54, 0.54, 1.10, 1.195, 0.33, 16, PAL.bumper, false, false);
-    m.addBox(-0.552, 0.22, 1.14, 0.552, 0.29, 1.218, 16, PAL.rubber);
-    // Rear bumper
-    m.addFrustum(-0.545, 0.545, -1.21, -1.10, 0.18, -0.54, 0.54, -1.195, -1.10, 0.33, 16, PAL.bumper, false, false);
-    m.addBox(-0.552, 0.22, -1.218, 0.552, 0.29, -1.14, 16, PAL.rubber);
-
-    // 7. Front recessed radiator grille + 3 horizontal chrome slats + NY license plates
-    m.addBox(-0.27, 0.36, 1.135, 0.27, 0.55, 1.168, 16, PAL.grilleDark);
-    for (const gy of [0.405, 0.455, 0.505]) {
-      m.addBox(-0.255, gy - 0.011, 1.158, 0.255, gy + 0.011, 1.178, 16, PAL.chrome);
-    }
-    // Front & rear NY license plates
-    m.addBox(-0.12, 0.21, 1.212, 0.12, 0.305, 1.226, 16, PAL.plate);
-    m.addBox(-0.12, 0.39, -1.155, 0.12, 0.485, -1.138, 16, PAL.plate);
-
-    // 8. Headlights (MAT 17), amber corner blinkers (MAT 16), wrap-around taillights (MAT 17) & reverse lights
-    for (const sx of [-1, 1]) {
-      const xA = sx * 0.30, xB = sx * 0.45;
-      const xMin = Math.min(xA, xB), xMax = Math.max(xA, xB);
-      // Warm-white headlight
-      m.addBox(xMin, 0.39, 1.12, xMax, 0.52, 1.172, 17, PAL.headlight);
-      // Amber corner turn signal
-      const cA = sx * 0.455, cB = sx * 0.535;
-      m.addBox(Math.min(cA, cB), 0.39, 1.07, Math.max(cA, cB), 0.51, 1.158, 16, PAL.amber);
-      // Red wrap-around taillight
-      const tA = sx * 0.31, tB = sx * 0.525;
-      m.addBox(Math.min(tA, tB), 0.41, -1.168, Math.max(tA, tB), 0.55, -1.08, 17, PAL.taillight);
-      // White reverse light inner lens
-      const rA = sx * 0.21, rB = sx * 0.305;
-      m.addBox(Math.min(rA, rB), 0.42, -1.166, Math.max(rA, rB), 0.53, -1.12, 17, PAL.headlight);
-    }
-
-    // 9. Side details: NYC black-and-white checker stripe, door seam lines, door handles, side mirrors
-    const nTiles = 10;
-    const zStart = -0.56, zEnd = 0.54, dzTile = (zEnd - zStart) / nTiles;
-    for (const sx of [-1, 1]) {
-      const xStrip = sx * 0.537;
-      for (let i = 0; i < nTiles; i++) {
-        const z0 = zStart + i * dzTile, z1 = z0 + dzTile;
-        // 2-row staggered checker (2 quads per tile = 40 tris total? Keep 1-row alternating crisp tiles = 20 quads = 40 tris!)
-        const col = (i % 2 === 0) ? PAL.black : PAL.white;
-        if (sx > 0) {
-          m.addQuad([xStrip, 0.51, z1], [xStrip, 0.51, z0], [xStrip, 0.57, z0], [xStrip, 0.57, z1], 16, col, [1, 0, 0]);
-        } else {
-          m.addQuad([xStrip, 0.51, z0], [xStrip, 0.51, z1], [xStrip, 0.57, z1], [xStrip, 0.57, z0], 16, col, [-1, 0, 0]);
-        }
-      }
-      // Door seam vertical lines (3 thin dark lines)
-      for (const zSeam of [-0.46, -0.04, 0.42]) {
-        const xS = sx * 0.538;
-        if (sx > 0) {
-          m.addQuad([xS, 0.31, zSeam + 0.008], [xS, 0.31, zSeam - 0.008], [xS, 0.69, zSeam - 0.008], [xS, 0.69, zSeam + 0.008], 16, PAL.black, [1, 0, 0]);
-        } else {
-          m.addQuad([xS, 0.31, zSeam - 0.008], [xS, 0.31, zSeam + 0.008], [xS, 0.69, zSeam + 0.008], [xS, 0.69, zSeam - 0.008], 16, PAL.black, [-1, 0, 0]);
-        }
-      }
-      // 2 door handles per side
-      for (const zH of [0.04, -0.36]) {
-        const xH0 = sx > 0 ? 0.51 : -0.558, xH1 = sx > 0 ? 0.558 : -0.51;
-        m.addBox(xH0, 0.61, zH - 0.045, xH1, 0.642, zH + 0.045, 16, PAL.chrome);
-      }
-      // Side mirror on stalk
-      const xM0 = sx > 0 ? 0.48 : -0.615, xM1 = sx > 0 ? 0.615 : -0.48;
-      m.addBox(sx > 0 ? 0.46 : -0.55, 0.72, 0.34, sx > 0 ? 0.55 : -0.46, 0.755, 0.39, 16, PAL.black);
-      m.addBox(xM0, 0.73, 0.31, xM1, 0.81, 0.41, 16, PAL.yellow);
-    }
-
-    // 10. Iconic glowing NYC TAXI roof topper light (MAT 17 glow + dark housing frame)
-    m.addFrustum(-0.22, 0.22, -0.11, 0.09, 1.145, -0.19, 0.19, -0.08, 0.06, 1.255, 16, PAL.black, true, false);
-    // Front & rear glowing yellow-white panels (MAT 17)
-    m.addQuad([-0.18, 1.16, 0.092], [0.18, 1.16, 0.092], [0.16, 1.242, 0.065], [-0.16, 1.242, 0.065], 17, PAL.taxiGlow, [0, 0.2, 0.98]);
-    m.addQuad([0.18, 1.16, -0.112], [-0.18, 1.16, -0.112], [-0.16, 1.242, -0.085], [0.16, 1.242, -0.085], 17, PAL.taxiGlow, [0, 0.2, -0.98]);
-
-    // 11. Four 10-sided rounded wheels with alloy rims & chrome hubcaps
-    for (const sx of [-1, 1]) {
-      for (const wz of [wzF, wzR]) {
-        addWheelSafeMax(m, sx * 0.478, rWheel * Math.cos(Math.PI / 10), wz, rWheel, 0.076, sx);
-      }
-    }
-
-    return m.toResult();
-  }
-
-  // =========================================================================
-  // TIER 3: ALL-OUT ULTRA CAB (~18,000–28,000 tris — no-holds-barred showcase)
-  // =========================================================================
-  function addWheelUltra(m, cx, cy, cz, rTire, hw, sideSign) {
-    // 1. Smooth toroidal tire with curved sidewalls (24 radial x 12 profile rings = 576 tris)
-    const rSegs = 32, pSegs = 16;
-    const rRim = rTire * 0.61;
-    const grid = [];
-    for (let i = 0; i <= rSegs; i++) {
-      const a = (i / rSegs) * Math.PI * 2;
-      const ca = Math.cos(a), sa = Math.sin(a);
-      const ring = [];
-      for (let j = 0; j < pSegs; j++) {
-        const b = (j / pSegs) * Math.PI * 2;
-        // Superellipse-ish tire cross-section: flatter tread, rounded shoulders
-        const cb = Math.cos(b), sb = Math.sin(b);
-        const rMid = (rTire + rRim) * 0.5;
-        const rAmp = (rTire - rRim) * 0.5;
-        const r = rMid + rAmp * Math.sign(cb) * Math.pow(Math.abs(cb), 0.72);
-        const xOff = hw * Math.sign(sb) * Math.pow(Math.abs(sb), 0.65);
-        ring.push([cx + xOff, cy + sa * r, cz + ca * r]);
-      }
-      grid.push(ring);
-    }
-    m.addSmoothGrid(grid, 16, PAL.tire, true, false);
-
-    // 2. Deep-dish alloy rim barrel + polished outer lip (24 x 6 = 288 tris)
-    const rimProf = [
-      [cx - sideSign * (hw * 0.72), rRim * 0.88],
-      [cx - sideSign * (hw * 0.72), rRim * 1.01],
-      [cx + sideSign * (hw * 0.86), rRim * 1.02],
-      [cx + sideSign * (hw * 0.92), rRim * 0.97],
-      [cx + sideSign * (hw * 0.80), rRim * 0.89],
-      [cx + sideSign * (hw * 0.25), rRim * 0.86],
-      [cx - sideSign * (hw * 0.50), rRim * 0.86],
-    ];
-    const rimGrid = [];
-    for (let i = 0; i <= rSegs; i++) {
-      const a = (i / rSegs) * Math.PI * 2;
-      const ca = Math.cos(a), sa = Math.sin(a);
-      const ring = [];
-      for (const [rx, rr] of rimProf) {
-        ring.push([rx, cy + sa * rr, cz + ca * rr]);
-      }
-      rimGrid.push(ring);
-    }
-    m.addSmoothGrid(rimGrid, 16, PAL.alloy, false, sideSign < 0);
-
-    // 3. Center alloy hub + 5 sculpted tapered alloy spokes + 5 chrome lug nuts
-    const xHubIn = cx + sideSign * (hw * 0.10);
-    const xHubOut = cx + sideSign * (hw * 0.70);
-    m.addCylinderAxis([xHubIn, cy, cz], [xHubOut, cy, cz], rRim * 0.34, rRim * 0.28, 16, 16, PAL.alloy, true, false, true);
-    m.addCylinderAxis([xHubOut, cy, cz], [xHubOut + sideSign * 0.012, cy, cz], rRim * 0.15, rRim * 0.12, 12, 16, PAL.chrome, true, false, true);
-
-    for (let s = 0; s < 5; s++) {
-      const a = (s / 5) * Math.PI * 2 + 0.22;
-      const ca = Math.cos(a), sa = Math.sin(a);
-      const pStart = [cx + sideSign * (hw * 0.52), cy + sa * (rRim * 0.24), cz + ca * (rRim * 0.24)];
-      const pMid   = [cx + sideSign * (hw * 0.68), cy + sa * (rRim * 0.62), cz + ca * (rRim * 0.62)];
-      const pEnd   = [cx + sideSign * (hw * 0.72), cy + sa * (rRim * 0.90), cz + ca * (rRim * 0.90)];
-      // Twin split-spoke ribs per spoke for true alloy look
-      m.addStrut(pStart, pMid, 0.022, 0.032, 16, PAL.alloy);
-      m.addStrut(pMid, pEnd, 0.018, 0.026, 16, PAL.chrome);
-      // Lug nut
-      const aLug = a + Math.PI / 5;
-      const lx = cx + sideSign * (hw * 0.66);
-      const ly = cy + Math.sin(aLug) * (rRim * 0.20);
-      const lz = cz + Math.cos(aLug) * (rRim * 0.20);
-      m.addCylinderAxis([lx, ly, lz], [lx + sideSign * 0.018, ly, lz], 0.009, 0.008, 6, 16, PAL.chrome, false, false, true);
-    }
-
-    // 4. Visible inner ventilated brake rotor disc + red brake caliper!
-    const xRotor = cx + sideSign * (hw * 0.32);
-    m.addCylinderX(xRotor, cy, cz, rRim * 0.74, 0.014, 32, 16, PAL.rotor, true, true, true);
-    // Red caliper hugging the upper-rear quadrant of the rotor
-    const calAng = Math.PI * 0.78;
-    const calR = rRim * 0.66;
-    const calY = cy + Math.sin(calAng) * calR;
-    const calZ = cz + Math.cos(calAng) * calR;
-    m.addBox(xRotor - 0.028, calY - 0.032, calZ - 0.035, xRotor + 0.028, calY + 0.032, calZ + 0.035, 16, PAL.caliper);
-  }
-
-  function addWheelArchUltra(m, sx, cz, cy, rInner, xBody) {
-    // Smooth 18-segment beveled fender flare + smooth curved inner wheel-well liner
-    const segs = 28;
-    const prof = [
-      [xBody - sx * 0.14, rInner - 0.005],
-      [xBody - sx * 0.01, rInner],
-      [xBody + sx * 0.034, rInner + 0.010],
-      [xBody + sx * 0.044, rInner + 0.032],
-      [xBody + sx * 0.025, rInner + 0.056],
-      [xBody - sx * 0.005, rInner + 0.064],
-    ];
-    const grid = [];
-    for (let i = 0; i <= segs; i++) {
-      const a = Math.PI * 1.06 - (i / segs) * (Math.PI * 1.12);
-      const ca = Math.cos(a), sa = Math.sin(a);
-      const ring = [];
-      for (const [px, pr] of prof) {
-        ring.push([px, Math.max(0.16, cy + sa * pr), cz + ca * pr]);
-      }
-      grid.push(ring);
-    }
-    m.addSmoothGrid(grid, 16, PAL.yellowTrim, false, sx < 0);
-
-    // Smooth dark inner wheel-well tub
-    const tubGrid = [];
-    for (let i = 0; i <= segs; i++) {
-      const a = Math.PI * 1.05 - (i / segs) * (Math.PI * 1.10);
-      const ca = Math.cos(a), sa = Math.sin(a);
-      tubGrid.push([
-        [xBody - sx * 0.22, Math.max(0.16, cy + sa * (rInner - 0.01)), cz + ca * (rInner - 0.01)],
-        [xBody - sx * 0.01, Math.max(0.16, cy + sa * (rInner - 0.01)), cz + ca * (rInner - 0.01)],
-      ]);
-    }
-    m.addSmoothGrid(tubGrid, 16, PAL.wheelWell, false, sx > 0);
-  }
-
-  function addLetterBar(m, x, y, z, w, h, d, mat, ex) {
-    m.addBox(x - w * 0.5, y - h * 0.5, z - d * 0.5, x + w * 0.5, y + h * 0.5, z + d * 0.5, mat, ex);
-  }
-
-  // Crisp 3D "TAXI" lettering on front (+Z) and rear (-Z) of Ultra roof sign
-  function addTaxiLetters3D(m, zFace, dirSign, yMid) {
-    const d = 0.008;
-    const z = zFace + dirSign * 0.004;
-    const s = dirSign; // flip X order on rear face so it reads left-to-right from behind
-    // T
-    addLetterBar(m, s * -0.105, yMid + 0.022, z, 0.044, 0.010, d, 16, PAL.black);
-    addLetterBar(m, s * -0.105, yMid - 0.003, z, 0.011, 0.044, d, 16, PAL.black);
-    // A
-    addLetterBar(m, s * -0.048, yMid, z, 0.010, 0.052, d, 16, PAL.black);
-    addLetterBar(m, s * -0.018, yMid, z, 0.010, 0.052, d, 16, PAL.black);
-    addLetterBar(m, s * -0.033, yMid + 0.022, z, 0.038, 0.010, d, 16, PAL.black);
-    addLetterBar(m, s * -0.033, yMid - 0.002, z, 0.034, 0.009, d, 16, PAL.black);
-    // X
-    m.addStrut([s * 0.015, yMid - 0.025, z], [s * 0.055, yMid + 0.025, z], 0.009, d, 16, PAL.black);
-    m.addStrut([s * 0.015, yMid + 0.025, z], [s * 0.055, yMid - 0.025, z], 0.009, d, 16, PAL.black);
-    // I
-    addLetterBar(m, s * 0.095, yMid, z, 0.012, 0.052, d, 16, PAL.black);
-    addLetterBar(m, s * 0.095, yMid + 0.022, z, 0.030, 0.009, d, 16, PAL.black);
-    addLetterBar(m, s * 0.095, yMid - 0.022, z, 0.030, 0.009, d, 16, PAL.black);
-  }
-
-  function buildCabUltra() {
-    const m = new CabMeshBuilder();
-    const wzF = 0.72, wzR = -0.72, rWheel = 0.215;
-
-    // -----------------------------------------------------------------------
-    // 1. SMOOTH LOFTED & BEVELED CURVED LOWER BODYWORK (~3,200 tris)
-    // -----------------------------------------------------------------------
-    // Parametric longitudinal profile from rear (-1.16) to front (+1.16)
-    const zStations = 64;
-    const uSegs = 32; // cross-section around left-bottom -> left-side -> top -> right-side -> right-bottom
-    const bodyGrid = [];
-    for (let i = 0; i <= zStations; i++) {
-      const t = i / zStations; // 0 = rear (-1.16), 1 = front (+1.16)
-      const z = -1.16 + t * 2.32;
-
-      // Longitudinal width taper (rounded nose & tail)
-      let hw = 0.535;
-      if (z > 0.85) {
-        const k = (z - 0.85) / 0.31;
-        hw = 0.535 - 0.085 * k * k;
-      } else if (z < -0.85) {
-        const k = (-0.85 - z) / 0.31;
-        hw = 0.535 - 0.075 * k * k;
-      }
-
-      // Top deck height: trunk -> cabin beltline -> sloped hood -> rounded nose
-      let yTop = 0.725;
-      let crown = 0.022;
-      if (z > 0.50) {
-        const k = (z - 0.50) / 0.66;
-        yTop = 0.725 - 0.115 * Math.pow(k, 1.25);
-        crown = 0.030 * (1 - 0.4 * k);
-      } else if (z < -0.60) {
-        const k = (-0.60 - z) / 0.56;
-        yTop = 0.725 - 0.075 * Math.pow(k, 1.2);
-        crown = 0.022 * (1 - 0.35 * k);
-      }
-      // Subtle rounded nose/tail drop right at the ends
-      if (z > 1.09) yTop -= 0.055 * Math.pow((z - 1.09) / 0.07, 1.6);
-      if (z < -1.09) yTop -= 0.045 * Math.pow((-1.09 - z) / 0.07, 1.6);
-
-      // Cabin opening cutout: in the cabin region (-0.56 < z < 0.48), we want open interior!
-      // So we build the exterior side-panels & hood/trunk smoothly, and recess the top inside the cabin!
-      const inCabin = (z > -0.56 && z < 0.48);
-
-      const yBot = 0.19;
-      const ring = [];
-      for (let j = 0; j <= uSegs; j++) {
-        const u = j / uSegs; // 0 = bottom-left, 0.5 = top-center, 1 = bottom-right
-        // Symmetric cross-section
-        const s = (u - 0.5) * 2; // -1..+1
-        const absS = Math.abs(s);
-        const signS = s < 0 ? -1 : 1;
-
-        let x, y;
-        if (absS >= 0.72) {
-          // Lower rocker tuck (0.72..1.0 -> y goes from 0.32 down to 0.19, x tucks in)
-          const k = (absS - 0.72) / 0.28;
-          x = signS * (hw - 0.015 - 0.08 * k * k);
-          y = 0.32 - (0.32 - yBot) * k;
-        } else if (absS >= 0.36) {
-          // Contoured door/fender side wall with subtle mid-body bulge & shoulder bevel
-          const k = (absS - 0.36) / 0.36; // 0 = shoulder, 1 = lower door
-          const bulge = Math.sin(k * Math.PI) * 0.022;
-          x = signS * (hw - 0.042 * (1 - k) + bulge);
-          y = yTop - (yTop - 0.32) * k;
-        } else {
-          // Upper deck (hood / trunk / beltline)
-          const k = absS / 0.36; // 0 = center, 1 = shoulder edge
-          x = signS * (hw - 0.042) * k;
-          if (inCabin) {
-            // Dip cleanly into the open interior cabin tub!
-            const rimK = Math.max(0, (k - 0.84) / 0.16);
-            y = 0.23 + (yTop - 0.23) * rimK;
-          } else {
-            // Smooth hood power-dome / trunk crown
-            y = yTop + crown * Math.cos(k * Math.PI * 0.5);
-          }
-        }
-        // Carve recessed wheel well arches into lower body sides around front & rear axles
-        if (absS >= 0.38) {
-          const dF = Math.hypot(z - wzF, y - (rWheel + 0.015));
-          const dR = Math.hypot(z - wzR, y - (rWheel + 0.015));
-          const dMin = Math.min(dF, dR);
-          if (dMin < 0.242) {
-            const blend = Math.min(1, (0.242 - dMin) / 0.035);
-            x = signS * (Math.abs(x) - 0.18 * blend);
-          }
-        }
-        ring.push([x, y, z]);
-      }
-      bodyGrid.push(ring);
-    }
-    m.addSmoothGrid(bodyGrid, 16, PAL.yellow, false, false);
-
-    // Front & rear nose/tail caps closing the loft cleanly
-    m.addFrustum(-0.48, 0.48, 1.08, 1.16, 0.19, -0.46, 0.46, 1.08, 1.155, 0.56, 16, PAL.yellow, false, false);
-    m.addFrustum(-0.48, 0.48, -1.16, -1.08, 0.19, -0.46, 0.46, -1.155, -1.08, 0.60, 16, PAL.yellow, false, false);
-    // Undercarriage pan
-    m.addBox(-0.44, 0.18, -1.10, 0.44, 0.22, 1.10, 16, PAL.black);
-
-    // -----------------------------------------------------------------------
-    // 2. SMOOTH WHEEL ARCH FLARES & WHEEL WELLS (~1,400 tris)
-    // -----------------------------------------------------------------------
-    for (const sx of [-1, 1]) {
-      for (const wz of [wzF, wzR]) {
-        addWheelArchUltra(m, sx, wz, rWheel + 0.012, 0.240, sx * 0.532);
-      }
-    }
-
-    // -----------------------------------------------------------------------
-    // 3. CONTOURED BUMPERS + CHROME OVERRIDERS + TWIN EXHAUST TIPS (~1,100 tris)
-    // -----------------------------------------------------------------------
-    for (const zSign of [1, -1]) {
-      const bGrid = [];
-      const bSegs = 32;
-      const bProf = [
-        [0.00, 0.175], [0.06, 0.18], [0.085, 0.21], [0.092, 0.26], [0.082, 0.315], [0.05, 0.335], [0.00, 0.335],
-      ];
-      for (let i = 0; i <= bSegs; i++) {
-        const s = (i / bSegs) * 2 - 1; // -1..+1
-        const x = s * 0.545;
-        const wrap = 0.115 * s * s; // curved wrap-around ends
-        const zBase = zSign * (1.125 - wrap);
-        const ring = [];
-        for (const [dz, py] of bProf) {
-          ring.push([x, py, zBase + zSign * dz]);
-        }
-        bGrid.push(ring);
-      }
-      m.addSmoothGrid(bGrid, 16, PAL.bumper, false, zSign < 0);
-
-      // Black rubber impact strip along bumper center
-      const rGrid = [];
-      for (let i = 0; i <= 16; i++) {
-        const s = (i / 16) * 2 - 1;
-        const x = s * 0.535;
-        const wrap = 0.112 * s * s;
-        const zB = zSign * (1.216 - wrap);
-        rGrid.push([[x, 0.225, zB], [x, 0.285, zB]]);
-      }
-      m.addSmoothGrid(rGrid, 16, PAL.rubber, false, zSign < 0);
-
-      // Pair of chrome bumper overriders
-      for (const ox of [-0.26, 0.26]) {
-        m.addCylinderAxis([ox, 0.185, zSign * 1.21], [ox, 0.345, zSign * 1.21], 0.022, 0.018, 12, 16, PAL.chrome, true, true, true);
-      }
-    }
-    // Twin chrome rear exhaust tips with dark inner bores
-    for (const ex of [-0.32, -0.24]) {
-      m.addCylinderAxis([ex, 0.165, -1.06], [ex, 0.165, -1.23], 0.026, 0.026, 16, 16, PAL.chrome, true, false, false);
-      m.addCylinderAxis([ex, 0.165, -1.225], [ex, 0.165, -1.232], 0.020, 0.020, 12, 16, PAL.black, false, false, true);
-    }
-
-    // -----------------------------------------------------------------------
-    // 4. FULL 3D INTERIOR CABIN + CROWNED ROOF + BEVELED PILLARS (~4,500 tris)
-    // -----------------------------------------------------------------------
-    // Interior floorpan & center transmission tunnel
-    m.addBox(-0.44, 0.22, -0.56, 0.44, 0.255, 0.48, 16, PAL.carpet);
-    m.addFrustum(-0.11, 0.11, -0.45, 0.44, 0.25, -0.08, 0.08, -0.42, 0.40, 0.41, 16, PAL.dashDark, true, false);
-    // Gearshift stalk & knob
-    m.addCylinderAxis([0.0, 0.40, 0.14], [0.0, 0.56, 0.10], 0.010, 0.008, 8, 16, PAL.chrome, true, false, false);
-    m.addCylinderAxis([0.0, 0.555, 0.10], [0.0, 0.59, 0.095], 0.019, 0.016, 10, 16, PAL.black, true, true, true);
-
-    // Sculpted front bucket seats (left driver + right passenger) with bolsters & headrests
-    for (const sx of [-0.23, 0.23]) {
-      // Seat cushion with side bolsters
-      m.addFrustum(sx - 0.16, sx + 0.16, -0.06, 0.24, 0.30, sx - 0.15, sx + 0.15, -0.05, 0.23, 0.41, 16, PAL.seatTan, false, false);
-      for (const bs of [-1, 1]) {
-        m.addCylinderAxis([sx + bs * 0.145, 0.40, -0.04], [sx + bs * 0.145, 0.40, 0.21], 0.032, 0.028, 10, 16, PAL.seatDark, true, true, true);
-      }
-      // Sculpted reclined backrest
-      const backGrid = [];
-      for (let i = 0; i <= 8; i++) {
-        const k = i / 8;
-        const y = 0.40 + k * 0.42;
-        const z = -0.05 - k * 0.10;
-        const wSeat = 0.155 - 0.022 * k;
-        const row = [];
-        for (let j = 0; j <= 8; j++) {
-          const s = (j / 8) * 2 - 1;
-          const x = sx + s * wSeat;
-          const curveZ = -0.025 * (1 - s * s);
-          row.push([x, y, z + curveZ]);
-        }
-        backGrid.push(row);
-      }
-      m.addSmoothGrid(backGrid, 16, PAL.seatTan, false, false);
-      // Backrest thickness box
-      m.addFrustum(sx - 0.15, sx + 0.15, -0.10, -0.04, 0.40, sx - 0.13, sx + 0.13, -0.19, -0.14, 0.82, 16, PAL.seatDark, true, false);
-      // Twin chrome headrest posts + sculpted headrest pillow
-      for (const ps of [-0.045, 0.045]) {
-        m.addCylinderAxis([sx + ps, 0.81, -0.155], [sx + ps, 0.885, -0.17], 0.007, 0.007, 8, 16, PAL.chrome, true, false, false);
-      }
-      m.addCylinderAxis([sx - 0.075, 0.92, -0.17], [sx + 0.075, 0.92, -0.17], 0.046, 0.046, 12, 16, PAL.seatTan, true, true, true);
-    }
-
-    // Sculpted rear bench seat + backrest + 2 rear headrests
-    m.addFrustum(-0.42, 0.42, -0.50, -0.22, 0.30, -0.41, 0.41, -0.49, -0.21, 0.43, 16, PAL.seatTan, false, false);
-    m.addFrustum(-0.41, 0.41, -0.58, -0.49, 0.42, -0.39, 0.39, -0.62, -0.54, 0.83, 16, PAL.seatTan, true, false);
-    for (const rx of [-0.22, 0.22]) {
-      m.addCylinderAxis([rx - 0.07, 0.87, -0.57], [rx + 0.07, 0.87, -0.57], 0.040, 0.040, 10, 16, PAL.seatDark, true, true, true);
-    }
-
-    // Dashboard console + instrument binnacle + center fare meter + steering wheel!
-    m.addFrustum(-0.44, 0.44, 0.26, 0.50, 0.48, -0.43, 0.43, 0.30, 0.50, 0.69, 16, PAL.dashDark, false, false);
-    // Curved instrument cluster hood on driver side (-X is left when facing +Z!)
-    // Wait: facing +Z, +Y up -> cross(+Z, +Y) = -X is RIGHT, +X is LEFT! Let's check:
-    // Looking toward +Z (driver looking forward): up is +Y, forward is +Z. Right hand rule: +Y x +Z = +X? No:
-    // Standard right-handed: X x Y = Z. So looking toward +Z with +Y up, +X is to the LEFT!
-    // Yes! In right-handed coords, camera at -Z looking at +Z has +X to the LEFT!
-    // So US driver's left seat is at +X (+0.23)!
-    const xDrv = 0.23;
-    m.addCylinderAxis([xDrv - 0.13, 0.70, 0.39], [xDrv + 0.13, 0.70, 0.39], 0.048, 0.048, 14, 16, PAL.black, true, true, true);
-    // Glowing taxi fare meter display in center of dash
-    m.addBox(-0.065, 0.59, 0.285, 0.065, 0.655, 0.32, 16, PAL.black);
-    m.addBox(-0.052, 0.605, 0.280, 0.052, 0.642, 0.292, 17, PAL.taillight); // glowing red LED fare digits!
-
-    // Steering column + 3-spoke circular torus steering wheel!
-    const swCenter = [xDrv, 0.655, 0.21];
-    const swAxis = [0, -0.42, -0.91]; // angled toward driver
-    m.addCylinderAxis([xDrv, 0.59, 0.38], swCenter, 0.024, 0.020, 12, 16, PAL.black, true, false, true);
-    m.addTorus(swCenter, swAxis, 0.105, 0.015, 28, 14, 16, PAL.black);
-    // Center horn pad + 3 spokes
-    m.addCylinderAxis(swCenter, [swCenter[0], swCenter[1] - 0.012, swCenter[2] - 0.025], 0.032, 0.028, 12, 16, PAL.dashDark, true, true, true);
-    for (const ang of [0, 2.2, 4.08]) {
-      const ca = Math.cos(ang), sa = Math.sin(ang);
-      const pEnd = [swCenter[0] + ca * 0.098, swCenter[1] + sa * 0.098 * 0.91, swCenter[2] - sa * 0.098 * 0.42];
-      m.addStrut(swCenter, pEnd, 0.014, 0.012, 16, PAL.chrome);
-    }
-
-    // Interior rearview mirror hanging from upper windshield
-    m.addCylinderAxis([0, 1.11, 0.20], [0, 1.03, 0.18], 0.008, 0.007, 8, 16, PAL.black, true, false, false);
-    m.addBox(-0.085, 0.995, 0.165, 0.085, 1.045, 0.195, 16, PAL.black);
-    m.addBox(-0.076, 1.002, 0.162, 0.076, 1.038, 0.168, 16, PAL.mirrorFace);
-
-    // Smoothly crowned curved roof (14 x 12 smooth grid) + dark interior headliner + rain gutters
-    const roofGrid = [];
-    const rI = 24, rJ = 20;
-    for (let i = 0; i <= rI; i++) {
-      const tz = i / rI; // 0 = rear (-0.37), 1 = front (+0.25)
-      const z = -0.37 + tz * 0.62;
-      const archZ = Math.sin(tz * Math.PI) * 0.024;
-      const hwRoof = 0.405 - 0.018 * Math.pow((tz - 0.45) * 2, 2);
-      const row = [];
-      for (let j = 0; j <= rJ; j++) {
-        const s = (j / rJ) * 2 - 1;
-        const x = s * hwRoof;
-        const archX = (1 - s * s) * 0.042;
-        const y = 1.112 + archX + archZ;
-        row.push([x, y, z]);
-      }
-      roofGrid.push(row);
-    }
-    m.addSmoothGrid(roofGrid, 16, PAL.yellow, false, false);
-    // Roof interior headliner underside + roof edge trim / rain gutters
-    m.addFrustum(-0.39, 0.39, -0.36, 0.24, 1.095, -0.395, 0.395, -0.365, 0.245, 1.118, 16, PAL.seatDark, false, true);
-    for (const sx of [-1, 1]) {
-      m.addCylinderAxis([sx * 0.405, 1.112, -0.36], [sx * 0.405, 1.112, 0.24], 0.010, 0.010, 8, 16, PAL.chrome, true, true, true);
-    }
-
-    // Sculpted beveled A, B, and C pillars + chrome/black window frames (open sightlines into 3D interior!)
-    for (const sx of [-1, 1]) {
-      // A-pillar (painted yellow outer + dark inner trim)
-      m.addCylinderAxis([sx * 0.478, 0.715, 0.51], [sx * 0.398, 1.115, 0.235], 0.028, 0.024, 10, 16, PAL.yellow, true, true, true);
-      m.addCylinderAxis([sx * 0.466, 0.720, 0.498], [sx * 0.388, 1.110, 0.228], 0.014, 0.012, 8, 16, PAL.black, true, false, false);
-      // B-pillar
-      m.addStrut([sx * 0.468, 0.715, -0.04], [sx * 0.398, 1.115, -0.04], 0.052, 0.036, 16, PAL.yellow);
-      m.addStrut([sx * 0.472, 0.72, -0.04], [sx * 0.402, 1.11, -0.04], 0.020, 0.040, 16, PAL.black);
-      // C-pillar (sculpted wider rear sail panel)
-      m.addFrustum(
-        sx > 0 ? 0.445 : -0.490, sx > 0 ? 0.490 : -0.445, -0.63, -0.49, 0.715,
-        sx > 0 ? 0.375 : -0.408, sx > 0 ? 0.408 : -0.375, -0.37, -0.26, 1.115,
-        16, PAL.yellow, true, true
-      );
-      // Lower chrome window beltline trim bar along side windows
-      m.addCylinderAxis([sx * 0.486, 0.725, -0.56], [sx * 0.486, 0.725, 0.48], 0.009, 0.009, 8, 16, PAL.chrome, true, true, true);
-    }
-    // Front & rear window header/cowl chrome trim bars
-    m.addCylinderAxis([-0.47, 0.722, 0.515], [0.47, 0.722, 0.515], 0.010, 0.010, 8, 16, PAL.black, true, true, true);
-    m.addCylinderAxis([-0.395, 1.112, 0.242], [0.395, 1.112, 0.242], 0.010, 0.010, 8, 16, PAL.chrome, true, true, true);
-    m.addCylinderAxis([-0.47, 0.722, -0.625], [0.47, 0.722, -0.625], 0.010, 0.010, 8, 16, PAL.chrome, true, true, true);
-    m.addCylinderAxis([-0.395, 1.112, -0.368], [0.395, 1.112, -0.368], 0.010, 0.010, 8, 16, PAL.chrome, true, true, true);
-
-    // -----------------------------------------------------------------------
-    // 5. HIGH-DETAIL EXTERIOR HARDWARE (~5,200 tris)
-    // -----------------------------------------------------------------------
-    // A. Multi-slat chrome front grille with beveled surround bezel
-    m.addBox(-0.285, 0.355, 1.132, 0.285, 0.555, 1.168, 16, PAL.grilleDark);
-    // Chrome surround frame (4 smooth tubes)
-    m.addCylinderAxis([-0.288, 0.555, 1.168], [0.288, 0.555, 1.168], 0.012, 0.012, 10, 16, PAL.chrome, true, true, true);
-    m.addCylinderAxis([-0.288, 0.355, 1.168], [0.288, 0.355, 1.168], 0.012, 0.012, 10, 16, PAL.chrome, true, true, true);
-    m.addCylinderAxis([-0.288, 0.355, 1.168], [-0.288, 0.555, 1.168], 0.012, 0.012, 10, 16, PAL.chrome, true, true, true);
-    m.addCylinderAxis([0.288, 0.355, 1.168], [0.288, 0.555, 1.168], 0.012, 0.012, 10, 16, PAL.chrome, true, true, true);
-    // Center vertical divider + 7 horizontal chrome slats
-    m.addCylinderAxis([0, 0.36, 1.174], [0, 0.55, 1.174], 0.010, 0.010, 8, 16, PAL.chrome, true, false, false);
-    for (let g = 0; g < 7; g++) {
-      const gy = 0.38 + (g / 6) * 0.15;
-      m.addCylinderAxis([-0.278, gy, 1.170], [0.278, gy, 1.170], 0.0065, 0.0065, 8, 16, PAL.chrome, true, false, false);
-    }
-
-    // B. Sculpted chrome hood ornament / emblem
-    m.addCylinderAxis([0, 0.61, 1.07], [0, 0.655, 1.08], 0.014, 0.008, 10, 16, PAL.chrome, true, true, true);
-    m.addTorus([0, 0.678, 1.085], [0, 0, 1], 0.022, 0.006, 14, 8, 16, PAL.chrome);
-    m.addBox(-0.045, 0.612, 1.055, 0.045, 0.625, 1.095, 16, PAL.chrome);
-
-    // B2. Cowl vent intake grille slats (12 crisp vents at base of windshield)
-    for (let v = 0; v < 12; v++) {
-      const vx = -0.34 + (v / 11) * 0.68;
-      m.addBox(vx - 0.014, 0.715, 0.515, vx + 0.014, 0.728, 0.575, 16, PAL.grilleDark);
-    }
-    // B3. Sculpted interior door panels & armrests
-    for (const sx of [-1, 1]) {
-      const xIn = sx * 0.445;
-      m.addBox(sx > 0 ? xIn - 0.025 : xIn, 0.30, -0.48, sx > 0 ? xIn : xIn + 0.025, 0.68, 0.40, 16, PAL.dashDark);
-      m.addCylinderAxis([sx * 0.415, 0.50, -0.34], [sx * 0.415, 0.50, 0.24], 0.022, 0.022, 10, 16, PAL.seatDark, true, true, true);
-    }
-
-    // C. Articulated twin windshield wipers resting at bottom of windshield
-    for (const wx of [-0.04, 0.28]) {
-      const base = [wx, 0.728, 0.505];
-      const elbow = [wx - 0.14, 0.768, 0.478];
-      const tip = [wx - 0.30, 0.752, 0.488];
-      m.addCylinderAxis(base, [base[0], base[1] + 0.016, base[2]], 0.010, 0.009, 8, 16, PAL.black, true, true, true);
-      m.addCylinderAxis([base[0], base[1] + 0.012, base[2]], elbow, 0.006, 0.005, 8, 16, PAL.black, true, false, false);
-      m.addCylinderAxis(elbow, tip, 0.006, 0.005, 8, 16, PAL.rubber, true, true, true);
-    }
-
-    // D. Multi-element projector headlights + fog lights + amber corner blinkers
-    for (const sx of [-1, 1]) {
-      const hx = sx * 0.385;
-      // Outer chrome housing bezel
-      m.addBox(hx - 0.088, 0.385, 1.115, hx + 0.088, 0.530, 1.160, 16, PAL.chrome);
-      m.addBox(hx - 0.078, 0.395, 1.125, hx + 0.078, 0.520, 1.165, 16, PAL.grilleDark);
-      // Twin circular projector lenses (glowing MAT 17 + chrome rings)
-      for (const ox of [-0.036, 0.036]) {
-        m.addCylinderAxis([hx + ox, 0.458, 1.148], [hx + ox, 0.458, 1.174], 0.032, 0.028, 14, 17, PAL.headlight, true, false, true);
-        m.addTorus([hx + ox, 0.458, 1.168], [0, 0, 1], 0.033, 0.005, 14, 6, 16, PAL.chrome);
-      }
-      // Sculpted amber wrap-around corner blinker
-      const cxA = sx * 0.470, cxB = sx * 0.532;
-      m.addFrustum(Math.min(cxA, cxB), Math.max(cxA, cxB), 1.045, 1.148, 0.395, Math.min(cxA, cxB), Math.max(cxA, cxB), 1.055, 1.140, 0.520, 16, PAL.amber, false, false);
-      // Lower bumper fog light (circular MAT 17 + chrome ring)
-      m.addCylinderAxis([sx * 0.39, 0.255, 1.175], [sx * 0.39, 0.255, 1.215], 0.028, 0.024, 12, 17, PAL.headlight, true, false, true);
-      m.addTorus([sx * 0.39, 0.255, 1.210], [0, 0, 1], 0.028, 0.005, 12, 6, 16, PAL.chrome);
-    }
-
-    // E. Detailed multi-lens taillights + chrome trunk trim + framed NY license plates
-    for (const sx of [-1, 1]) {
-      const txA = sx * 0.27, txB = sx * 0.515;
-      const x0 = Math.min(txA, txB), x1 = Math.max(txA, txB);
-      m.addBox(x0 - 0.008, 0.405, -1.164, x1 + 0.008, 0.562, -1.100, 16, PAL.chrome);
-      // Upper red brake lens (MAT 17)
-      m.addBox(x0, 0.478, -1.172, x1, 0.552, -1.115, 17, PAL.taillight);
-      // Lower-outer amber turn lens + lower-inner white reverse lens
-      const xMid = (x0 + x1) * 0.5;
-      if (sx > 0) {
-        m.addBox(x0, 0.415, -1.170, xMid - 0.005, 0.470, -1.125, 17, PAL.headlight); // reverse
-        m.addBox(xMid + 0.005, 0.415, -1.170, x1, 0.470, -1.115, 16, PAL.amber);     // turn
-      } else {
-        m.addBox(xMid + 0.005, 0.415, -1.170, x1, 0.470, -1.125, 17, PAL.headlight); // reverse
-        m.addBox(x0, 0.415, -1.170, xMid - 0.005, 0.470, -1.115, 16, PAL.amber);     // turn
-      }
-    }
-    // Rear chrome trunk bar & keyhole
-    m.addCylinderAxis([-0.24, 0.555, -1.160], [0.24, 0.555, -1.160], 0.009, 0.009, 10, 16, PAL.chrome, true, true, true);
-    m.addCylinderAxis([0, 0.525, -1.158], [0, 0.525, -1.168], 0.012, 0.011, 10, 16, PAL.chrome, true, false, true);
-    // Framed NY license plates (front & rear)
-    m.addBox(-0.128, 0.205, 1.216, 0.128, 0.312, 1.230, 16, PAL.chrome);
-    m.addBox(-0.118, 0.214, 1.224, 0.118, 0.303, 1.235, 16, PAL.plate);
-    m.addBox(-0.128, 0.395, -1.168, 0.128, 0.502, -1.154, 16, PAL.chrome);
-    m.addBox(-0.118, 0.404, -1.173, 0.118, 0.493, -1.162, 16, PAL.plate);
-
-    // F. Side mirrors on stalks, raised pull-style door handles, chrome side molding & high-res checker stripe
-    const nCheck = 16;
-    const zC0 = -0.58, zC1 = 0.54, dzC = (zC1 - zC0) / nCheck;
-    for (const sx of [-1, 1]) {
-      // Sculpted aerodynamic side mirror on angled stalk
-      m.addCylinderAxis([sx * 0.485, 0.725, 0.37], [sx * 0.555, 0.755, 0.35], 0.014, 0.012, 10, 16, PAL.black, true, true, true);
-      m.addCylinderAxis([sx * 0.545, 0.775, 0.35], [sx * 0.635, 0.778, 0.34], 0.046, 0.038, 14, 16, PAL.yellow, true, true, true);
-      // Mirror glass face facing rear (-Z)
-      const mx0 = sx > 0 ? 0.550 : -0.625, mx1 = sx > 0 ? 0.625 : -0.550;
-      m.addBox(mx0, 0.745, 0.302, mx1, 0.808, 0.315, 16, PAL.mirrorFace);
-
-      // Chrome side beltline trim molding (along full side between wheel arches)
-      m.addCylinderAxis([sx * 0.538, 0.605, -0.56], [sx * 0.538, 0.605, 0.52], 0.008, 0.008, 8, 16, PAL.chrome, true, true, true);
-      m.addCylinderAxis([sx * 0.532, 0.285, -0.44], [sx * 0.532, 0.285, 0.44], 0.009, 0.009, 8, 16, PAL.chrome, true, true, true);
-
-      // 2-row classic NYC black-and-white checker stripe (16 x 2 = 32 crisp beveled tiles per side!)
-      const xChk = sx * 0.539;
-      for (let i = 0; i < nCheck; i++) {
-        const za = zC0 + i * dzC, zb = za + dzC;
-        for (let row = 0; row < 2; row++) {
-          const ya = 0.515 + row * 0.034, yb = ya + 0.034;
-          const col = ((i + row) % 2 === 0) ? PAL.black : PAL.white;
-          if (sx > 0) {
-            m.addQuad([xChk, ya, zb], [xChk, ya, za], [xChk, yb, za], [xChk, yb, zb], 16, col, [1, 0, 0]);
-          } else {
-            m.addQuad([xChk, ya, za], [xChk, ya, zb], [xChk, yb, zb], [xChk, yb, za], 16, col, [-1, 0, 0]);
-          }
-        }
-      }
-
-      // 2 raised pull-style chrome door handles per side (handle bar + 2 end-mounts)
-      for (const zH of [0.04, -0.36]) {
-        const xBase = sx * 0.522, xPull = sx * 0.556;
-        m.addCylinderAxis([xBase, 0.638, zH - 0.042], [xPull, 0.638, zH - 0.042], 0.009, 0.008, 8, 16, PAL.chrome, true, false, false);
-        m.addCylinderAxis([xBase, 0.638, zH + 0.042], [xPull, 0.638, zH + 0.042], 0.009, 0.008, 8, 16, PAL.chrome, true, false, false);
-        m.addCylinderAxis([xPull, 0.638, zH - 0.045], [xPull, 0.638, zH + 0.045], 0.010, 0.010, 10, 16, PAL.chrome, true, true, true);
-      }
-
-      // Vertical door panel seams
-      for (const zSeam of [-0.46, -0.04, 0.42]) {
-        const xS = sx * 0.539;
-        if (sx > 0) {
-          m.addQuad([xS, 0.29, zSeam + 0.005], [xS, 0.29, zSeam - 0.005], [xS, 0.70, zSeam - 0.005], [xS, 0.70, zSeam + 0.005], 16, PAL.black, [1, 0, 0]);
-        } else {
-          m.addQuad([xS, 0.29, zSeam - 0.005], [xS, 0.29, zSeam + 0.005], [xS, 0.70, zSeam + 0.005], [xS, 0.70, zSeam - 0.005], 16, PAL.black, [-1, 0, 0]);
-        }
-      }
-    }
-
-    // G. Sculpted glowing NYC TAXI roof light housing with side bevels & 3D "TAXI" lettering
-    // Base rubber gasket + beveled pod housing
-    m.addFrustum(-0.23, 0.23, -0.115, 0.095, 1.155, -0.215, 0.215, -0.105, 0.085, 1.178, 16, PAL.black, true, false);
-    m.addFrustum(-0.21, 0.21, -0.10, 0.08, 1.175, -0.185, 0.185, -0.075, 0.055, 1.275, 16, PAL.black, true, false);
-    // Chrome end-cap accents on left/right sides of roof light
-    for (const sx of [-1, 1]) {
-      m.addCylinderAxis([sx * 0.195, 1.225, -0.085], [sx * 0.195, 1.225, 0.065], 0.016, 0.016, 10, 16, PAL.chrome, true, true, true);
-    }
-    // Glowing front & rear translucent panels (MAT 17)
-    m.addQuad([-0.180, 1.182, 0.082], [0.180, 1.182, 0.082], [0.165, 1.264, 0.058], [-0.165, 1.264, 0.058], 17, PAL.taxiGlow, [0, 0.22, 0.97]);
-    m.addQuad([0.180, 1.182, -0.102], [-0.180, 1.182, -0.102], [-0.165, 1.264, -0.078], [0.165, 1.264, -0.078], 17, PAL.taxiGlow, [0, 0.22, -0.97]);
-    // 3D "TAXI" letters on front & rear faces!
-    addTaxiLetters3D(m, 0.074, 1, 1.223);
-    addTaxiLetters3D(m, -0.094, -1, 1.223);
-
-    // H. Roof radio antenna (chrome base + tapered whip tilted slightly back)
-    m.addCylinderAxis([0.24, 1.135, -0.26], [0.24, 1.160, -0.26], 0.014, 0.008, 10, 16, PAL.chrome, true, true, true);
-    m.addCylinderAxis([0.24, 1.158, -0.26], [0.24, 1.460, -0.35], 0.0045, 0.0020, 8, 16, PAL.chrome, true, false, true);
-
-    // -----------------------------------------------------------------------
-    // 6. FOUR 24-SIDED HIGH-POLY 5-SPOKE ALLOY WHEELS + BRAKES (~6,000 tris)
-    // -----------------------------------------------------------------------
-    for (const sx of [-1, 1]) {
-      for (const wz of [wzF, wzR]) {
-        addWheelUltra(m, sx * 0.468, rWheel, wz, rWheel, 0.076, sx);
-      }
-    }
-
-    return m.toResult();
-  }
-
-
-  return { buildCabSafeMax, buildCabUltra };
-})();
-
+// v130 Pass 3: Lightweight 3D Blocky Passing Cars on the Street Below
+// 4 stylized vehicles cruising smoothly along +Z (x=6.15) and -Z (x=8.45) lanes at STREET_Y = -3.35
 const _STREET_CARS = [
-  { laneX:  7.85, dir:  1, speed: 2.4, offset:  7.5 },
-  { laneX:  7.85, dir:  1, speed: 2.4, offset: 11.5 },
-  { laneX: 10.15, dir: -1, speed: 2.4, offset:  7.0 },
-  { laneX: 10.15, dir: -1, speed: 2.4, offset: 11.6 },
+  { laneX: 7.85,  dir:  1, speed: 4.2, offset: 25.8, body: [0.92, 0.72, 0.12], len: 2.35, w: 1.08, hBody: 0.56, hCab: 0.46, van: false }, // NYC Yellow Cab
+  { laneX: 10.15, dir: -1, speed: 4.7, offset: 31.0, body: [0.74, 0.16, 0.14], len: 2.25, w: 1.06, hBody: 0.52, hCab: 0.44, van: false }, // Brick-Red Sedan
+  { laneX: 7.85,  dir:  1, speed: 4.2, offset: 51.0, body: [0.20, 0.44, 0.68], len: 2.20, w: 1.04, hBody: 0.54, hCab: 0.45, van: false }, // Slate-Blue Hatchback
+  { laneX: 10.15, dir: -1, speed: 4.7, offset: 56.0, body: [0.86, 0.84, 0.74], len: 2.65, w: 1.14, hBody: 0.64, hCab: 0.54, van: true  }, // Cream Delivery Van
+  { laneX: 10.15, dir: -1, speed: 4.7, offset:  8.0, body: [0.18, 0.54, 0.36], len: 2.25, w: 1.05, hBody: 0.52, hCab: 0.44, van: false }, // Emerald Coupe
 ];
-
-function getStreetCarPoses(now) {
+function buildStreetCarsMesh(now) {
+  const m = new MeshBuilder();
   const STREET_Y = -2.65;
-  const t = ((typeof window !== "undefined" && typeof window._carAnimNowMs === "number") ? window._carAnimNowMs : (now || 0)) * 0.001;
-  const zMin = -6.5, zSpan = 19.5; // -6.5..+13.0 seamless off-screen wrap (even with headlight beams)
-  const out = [];
-  for (let i = 0; i < _STREET_CARS.length; i++) {
-    const c = _STREET_CARS[i];
+  const t = (now || 0) * 0.001;
+  const zMin = -24.0, zSpan = 76.0; // -24..+52 seamless loop well outside window sightlines
+  const glassCol = [0.12, 0.16, 0.22, 2];
+  const wheelCol = [0.08, 0.08, 0.09, 2];
+  const bumpCol  = [0.22, 0.23, 0.25, 2];
+  for (const c of _STREET_CARS) {
     let raw = (c.offset + c.dir * t * c.speed) % zSpan;
     if (raw < 0) raw += zSpan;
-    out.push({
-      x: c.laneX,
-      y: STREET_Y,
-      z: zMin + raw,
-      yaw: c.dir > 0 ? 0 : Math.PI,
-      dir: c.dir
-    });
+    const cz = zMin + raw;
+    const cx = c.laneX;
+    const hw = c.w * 0.5;
+    const hl = c.len * 0.5;
+    const y0 = STREET_Y + 0.18;
+    const y1 = y0 + c.hBody;
+    const bodyCol = [c.body[0], c.body[1], c.body[2], 2];
+    // Lower chassis body
+    m.addBox(cx - hw, y0, cz - hl, cx + hw, y1, cz + hl, 16, bodyCol);
+    // Front & rear bumpers
+    m.addBox(cx - hw - 0.03, y0 - 0.02, cz - hl - 0.06, cx + hw + 0.03, y0 + 0.16, cz - hl + 0.04, 16, bumpCol);
+    m.addBox(cx - hw - 0.03, y0 - 0.02, cz + hl - 0.04, cx + hw + 0.03, y0 + 0.16, cz + hl + 0.06, 16, bumpCol);
+    // Upper cabin (centered for sedans, extended for delivery van)
+    const cabZ0 = c.van ? (cz - hl + 0.16) : (cz - hl * 0.52);
+    const cabZ1 = c.van ? (cz + hl - 0.34) : (cz + hl * 0.54);
+    m.addBox(cx - hw + 0.07, y1, cabZ0, cx + hw - 0.07, y1 + c.hCab, cabZ1, 16, bodyCol);
+    // Tinted windshield + side windows band
+    m.addBox(cx - hw + 0.04, y1 + 0.06, cabZ0 - 0.02, cx + hw - 0.04, y1 + c.hCab - 0.07, cabZ1 + 0.02, 16, glassCol);
+    // 4 blocky wheels
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const wx = cx + sx * (hw - 0.04);
+        const wz = cz + sz * (hl - 0.42);
+        m.addBox(wx - 0.10, STREET_Y, wz - 0.22, wx + 0.10, STREET_Y + 0.38, wz + 0.22, 16, wheelCol);
+      }
+    }
+    // Glowing 3D Headlights (MAT 17, w=7) on front face & Red Taillights (MAT 17, w=8) on rear face
+    const frontZ = c.dir > 0 ? (cz + hl + 0.02) : (cz - hl - 0.02);
+    const rearZ  = c.dir > 0 ? (cz - hl - 0.02) : (cz + hl + 0.02);
+    for (const sx of [-0.34, 0.34]) {
+      m.addBox(cx + sx - 0.11, y0 + 0.16, frontZ - 0.05, cx + sx + 0.11, y0 + 0.34, frontZ + 0.05, 17, [1.0, 0.92, 0.72, 7]);
+      m.addBox(cx + sx - 0.11, y0 + 0.16, rearZ  - 0.05, cx + sx + 0.11, y0 + 0.34, rearZ  + 0.05, 17, [1.0, 0.16, 0.12, 8]);
+    }
   }
-  return out;
-}
-
-function buildCabSafeMaxMesh() {
-  return _CAB_BUILDERS.buildCabSafeMax().data;
-}
-
-function buildCabUltraMesh() {
-  return _CAB_BUILDERS.buildCabUltra().data;
-}
-
-function buildCarHeadlightBeamsMesh() {
-  const m = new MeshBuilder();
-  // Local car space: origin at (0,0,0), facing +Z, resting slightly above y=0 to avoid street Z-fighting
-  // v130 Pass 7: narrow twin left/right beams. MAT 10 alpha = w - 2.0, so 2.18/2.20/2.11 => peak ~0.18/0.20/0.11.
-  for (const sx of [-0.36, 0.36]) {
-    const farX = sx * 1.22;
-    // Soft outer twin beam
-    m.addQuad(
-      [sx - 0.11, 0.035, 1.16],
-      [sx + 0.11, 0.035, 1.16],
-      [farX + 0.28, 0.035, 4.05],
-      [farX - 0.28, 0.035, 4.05],
-      [0, 0], [1, 0], [1, 1], [0, 1],
-      10, [1.0, 0.86, 0.55, 2.18], [0, 1, 0]
-    );
-    // Focused inner core
-    m.addQuad(
-      [sx - 0.055, 0.040, 1.18],
-      [sx + 0.055, 0.040, 1.18],
-      [farX + 0.13, 0.040, 3.25],
-      [farX - 0.13, 0.040, 3.25],
-      [0, 0], [1, 0], [1, 1], [0, 1],
-      10, [1.0, 0.94, 0.74, 2.20], [0, 1, 0]
-    );
-  }
-  // Tight subtle crimson taillight spill behind rear bumper
-  m.addQuad(
-    [-0.40, 0.036, -1.16],
-    [ 0.40, 0.036, -1.16],
-    [ 0.52, 0.036, -2.05],
-    [-0.52, 0.036, -2.05],
-    [0, 0], [1, 0], [1, 1], [0, 1],
-    10, [0.95, 0.12, 0.08, 2.11], [0, 1, 0]
-  );
   return m.toFloat32();
-}
-
-function buildStreetCarsMesh(now) {
-  return new Float32Array(0);
 }
 
 // 3D Procedural-Fur Cat driven directly by REAL_APT's cat physics state
@@ -13566,10 +12369,6 @@ window.REAL_APT_SCENE = {
   buildSunbeamMesh,
   buildWeatherCurtainsMesh,
   buildStreetCarsMesh,
-  buildCabSafeMaxMesh,
-  buildCabUltraMesh,
-  buildCarHeadlightBeamsMesh,
-  getStreetCarPoses,
   buildCatMesh,
   getCatMeshVersion: () => (catV2Rig && catV2Rig.evalCount ? catV2Rig.evalCount() : -1),
   getCatYOffset,
@@ -13689,9 +12488,7 @@ let vaoStatic = null, vboStatic = null, countStatic = 0;
 let vaoDoor = null, vboDoor = null, countDoor = 0;
 let vaoBeams = null, vboBeams = null, countBeams = 0;
 let vaoWeather = null, vboWeather = null, countWeather = 0;
-let vaoCarSafe = null, vboCarSafe = null, countCarSafe = 0;
-let vaoCarUltra = null, vboCarUltra = null, countCarUltra = 0;
-let vaoCarBeams = null, vboCarBeams = null, countCarBeams = 0;
+let vaoCars = null, vboCars = null, carsCap = 0;
 let vaoDyn = null, vboDyn = null, dynCap = 0, dynCount = 0;
 // v128 WIP: dynamic sealed pack stack on the album end table
 let vaoPack = null, vboPack = null, packCap = 0, packCountV = 0, lastPackN = -1;
@@ -13925,17 +12722,12 @@ function init() {
       vaoWeather = wc.vao; vboWeather = wc.vbo; countWeather = wc.count;
     }
 
-    if (S.buildCabSafeMaxMesh) {
-      const cs = createStaticMesh(S.buildCabSafeMaxMesh());
-      vaoCarSafe = cs.vao; vboCarSafe = cs.vbo; countCarSafe = cs.count;
-    }
-    if (S.buildCabUltraMesh) {
-      const cu = createStaticMesh(S.buildCabUltraMesh());
-      vaoCarUltra = cu.vao; vboCarUltra = cu.vbo; countCarUltra = cu.count;
-    }
-    if (S.buildCarHeadlightBeamsMesh) {
-      const cb = createStaticMesh(S.buildCarHeadlightBeamsMesh());
-      vaoCarBeams = cb.vao; vboCarBeams = cb.vbo; countCarBeams = cb.count;
+    if (S.buildStreetCarsMesh) {
+      vaoCars = gl.createVertexArray();
+      vboCars = gl.createBuffer();
+      gl.bindVertexArray(vaoCars);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboCars);
+      setupAttribs();
     }
 
     vaoDyn = gl.createVertexArray();
@@ -14166,36 +12958,21 @@ function render(params) {
     }
   }
 
-  // 4a-cars. v130 Pass 6: Static-VBO 3D Street Cabs (Safe Max / Ultra toggle) + Nighttime Headlight Beams
-  const _carPoses = S.getStreetCarPoses ? S.getStreetCarPoses(now) : null;
-  if (_carPoses && _carPoses.length > 0) {
-    const useUltra = (window._carModelTier === "ultra");
-    const cVao = (useUltra && vaoCarUltra) ? vaoCarUltra : vaoCarSafe;
-    const cCnt = (useUltra && vaoCarUltra) ? countCarUltra : countCarSafe;
-    if (cVao && cCnt > 0) {
-      gl.bindVertexArray(cVao);
-      for (let i = 0; i < _carPoses.length; i++) {
-        const cp = _carPoses[i];
-        const tr = buildTransform(cp.x, cp.y, cp.z, cp.yaw, 0, 0, 1);
-        gl.uniformMatrix4fv(locs.uModel, false, tr.M);
-        gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
-        gl.drawArrays(gl.TRIANGLES, 0, cCnt);
+  // 4a-cars. v130 Pass 3: 3D Blocky Passing Street Cars
+  if (vaoCars && S.buildStreetCarsMesh) {
+    const carData = S.buildStreetCarsMesh(now);
+    if (carData && carData.length > 0) {
+      gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+      gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+      gl.bindVertexArray(vaoCars);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboCars);
+      if (carData.byteLength <= carsCap) {
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, carData);
+      } else {
+        gl.bufferData(gl.ARRAY_BUFFER, carData, gl.DYNAMIC_DRAW);
+        carsCap = carData.byteLength;
       }
-    }
-    if (vaoCarBeams && countCarBeams > 0 && (dayMix < 0.72 || stormMix > 0.1 || fogMix > 0.1)) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-      gl.depthMask(false);
-      gl.bindVertexArray(vaoCarBeams);
-      for (let i = 0; i < _carPoses.length; i++) {
-        const cp = _carPoses[i];
-        const tr = buildTransform(cp.x, cp.y, cp.z, cp.yaw, 0, 0, 1);
-        gl.uniformMatrix4fv(locs.uModel, false, tr.M);
-        gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
-        gl.drawArrays(gl.TRIANGLES, 0, countCarBeams);
-      }
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
+      gl.drawArrays(gl.TRIANGLES, 0, carData.length / 13);
     }
   }
 
@@ -14405,12 +13182,6 @@ let solarHour = null; // user-controlled continuous solar-cycle hour (0..24)
 let solarAnim = null; // { t, T, fromH, toH }
 let sunCycleRect = null;
 let weatherBtnRect = null;
-let carTierBtnRect = null;
-if (window._carModelTier !== "ultra") window._carModelTier = "safe";
-function toggleCarTier() {
-  window._carModelTier = (window._carModelTier === "ultra") ? "safe" : "ultra";
-  return window._carModelTier;
-}
 const WEATHER_PHASES = ["clear", "rain", "snow", "storm", "fog"];
 let weatherKind = "clear";
 // v130 Pass 3: normalize weather strings into all 5 dedicated phases (Clear, Rain, Snow, Storm, Fog)
@@ -16939,27 +15710,6 @@ function drawWeatherButton(x, y, w, h, weather, isNight) {
   ctx.restore();
   return { x, y, w, h };
 }
-function drawCarTierButton(x, y, w, h, tier, isNight) {
-  const isUltra = (tier === "ultra");
-  const pal = isUltra
-    ? { bg: "rgba(32,20,8,0.95)",  border: "rgb(255,196,86)",  text: "rgb(255,234,174)" }
-    : { bg: "rgba(10,26,22,0.95)", border: "rgb(112,226,174)", text: "rgb(210,252,232)" };
-  const label = isUltra ? "CARS: ULTRA (21K)" : "CARS: SAFE (1K)";
-  ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,0.58)"; rr(x + 1.5, y + 2, w, h, 4); ctx.fill();
-  ctx.fillStyle = pal.bg; rr(x, y, w, h, 4); ctx.fill();
-  ctx.strokeStyle = pal.border; ctx.lineWidth = 1.25; rr(x + 0.6, y + 0.6, w - 1.2, h - 1.2, 4); ctx.stroke();
-  ctx.font = "7.5px 'Press Start 2P', monospace";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";
-  const m = ctx.measureText(label);
-  const asc = m.actualBoundingBoxAscent || 6;
-  const desc = m.actualBoundingBoxDescent || 1;
-  ctx.fillStyle = pal.text;
-  ctx.fillText(label, x + w / 2, y + h / 2 + (asc - desc) / 2);
-  ctx.restore();
-  return { x, y, w, h };
-}
 
 // ---------- Camera Animation ----------
 function startCam(to, target, onDone) {
@@ -17371,6 +16121,10 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       glCanvas = window.REAL_APT_GL.getCanvas();
       aptPerfStats.staticCloseUpSkipCount++;
       if (view === "corkboard" && corkHandPicker) aptPerfStats.pickerBackdropCacheHits++;
+    } else if (windowThrottleView && windowStaticSame && _windowStaticKey &&
+               (now - _lastWindowGlRenderMs) < ((window.innerWidth || 800) <= 520 ? 50 : 33) && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
+      glCanvas = window.REAL_APT_GL.getCanvas();
+      aptPerfStats.windowThrottleSkipCount++;
     } else {
       glCanvas = window.REAL_APT_GL.render({
         cam,
@@ -17525,21 +16279,19 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   stepBackRect = null;
   sunCycleRect = null;
   weatherBtnRect = null;
-  carTierBtnRect = null;
   calHits = null;
   if ((view === "window" || view === "windowClose") && !camAnim) {
     stepBackRect = drawCenteredButton(10, 10, 92, 24, "STEP BACK", true);
     const lbl = solarAnim ? "CYCLING" : (ti.isNight ? "TO DAY" : "TO NIGHT");
     sunCycleRect = drawCenteredButton(LW - 88, 10, 78, 24, lbl, true);
-    carTierBtnRect = drawCarTierButton((LW - 172) * 0.5, LH - 66, 172, 24, window._carModelTier || "safe", ti.isNight);
-    weatherBtnRect = drawWeatherButton((LW - 172) * 0.5, LH - 36, 172, 24, ti.weather, ti.isNight);
+    weatherBtnRect = drawWeatherButton((LW - 168) * 0.5, LH - 38, 168, 26, ti.weather, ti.isNight);
     if (view === "windowClose" && !winCloseLook.moved) {
       const age = now - (winCloseLook.enteredAt || now);
       if (age < 4200) {
         const a = age > 3400 ? clamp(1 - (age - 3400) / 800, 0, 1) : 1;
         ctx.save();
         ctx.globalAlpha = a;
-        const hw = 166, hh = 22, hx = (LW - hw) * 0.5, hy = LH - 96;
+        const hw = 166, hh = 22, hx = (LW - hw) * 0.5, hy = LH - 68;
         ctx.fillStyle = "rgba(14,16,22,0.84)";
         ctx.beginPath(); ctx.roundRect(hx, hy, hw, hh, 5); ctx.fill();
         ctx.strokeStyle = "rgba(220,204,168,0.65)"; ctx.lineWidth = 1; ctx.stroke();
@@ -17657,7 +16409,6 @@ function onPointerDown(ev, p) {
   updateProj();
   if (view === "windowClose") {
     if (stepBackRect && hitRect(stepBackRect, p)) return false;
-    if (carTierBtnRect && hitRect(carTierBtnRect, p)) { toggleCarTier(); return true; }
     if (weatherBtnRect && hitRect(weatherBtnRect, p)) { cycleWeather(); return true; }
     if (sunCycleRect && hitRect(sunCycleRect, p)) { toggleSunCycle(); return true; }
     if (!camAnim) {
@@ -17668,7 +16419,6 @@ function onPointerDown(ev, p) {
   }
   if (view === "window") {
     if (stepBackRect && hitRect(stepBackRect, p)) return false;
-    if (carTierBtnRect && hitRect(carTierBtnRect, p)) { toggleCarTier(); return true; }
     if (weatherBtnRect && hitRect(weatherBtnRect, p)) { cycleWeather(); return true; }
     if (sunCycleRect && hitRect(sunCycleRect, p)) { toggleSunCycle(); return true; }
     if (hitWindowCat(p)) {
@@ -20709,7 +19459,6 @@ window.REAL_APT = {
   setWeather,
   getWeather,
   cycleWeather,
-  toggleCarTier,
   setTestTime: (hour, weather) => {
     if (hour == null && weather == null) testOverride = null;
     else testOverride = { hour: hour != null ? hour : null, weather: weather || null };
@@ -20725,8 +19474,6 @@ window.REAL_APT = {
     stepBackRect,
     sunCycleRect,
     weatherBtnRect,
-    carTierBtnRect,
-    carModelTier: window._carModelTier || "safe",
     solarAnim: !!solarAnim,
     cat: { x: cat.x, y: cat.y, z: cat.z, st: cat.st, onStool: cat.onStool, onDesk: !!cat.onDesk, onCrt: !!cat.onCrt, landed: cat.landed, inspectYaw: +(cat.inspectYaw || 0).toFixed(3), inspectPitch: +(cat.inspectPitch || 0).toFixed(3), inspectRoll: +(cat.inspectRoll || 0).toFixed(3), inspecting: !!(grab && grab.inspect) },
     time: getTimeInfo(false)

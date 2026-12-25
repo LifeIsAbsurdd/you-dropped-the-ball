@@ -6162,10 +6162,29 @@ void main() {
         float cwBar = step(0.48, fract((vPos.x - 6.65) * 1.15)) * step(6.8, vPos.x) * step(vPos.x, 11.2) * step(2.2, vPos.z) * step(vPos.z, 4.2);
         baseCol = mix(baseCol, vec3(0.86, 0.86, 0.84) * (0.35 + 0.65 * uDayMix), cwBar * 0.78);
       }
-      float lampCell = abs(fract((vPos.z + 16.0) / 9.5) - 0.5) * 9.5;
-      float lampPool = exp(-lampCell * lampCell * 0.16) * exp(-pow((vPos.x - 9.0) * 0.20, 2.0));
-      float lampVis = max(nightAmt, max(uRainMix * 0.50, max(uStormMix * 0.72, fogAmt * 0.55)));
-      extEmissive += vec3(0.66, 0.42, 0.16) * lampPool * lampVis * (1.0 + uRainMix * 0.55);
+      // v130 Pass 7: the old pool peaked BETWEEN lamps (fract-0.5) and barely fell off across X
+      // (exp(-((x-9)*0.20)^2) ~= 0.78 at the curbs), and its 0.66 emissive tonemapped to cream.
+      // Night asphalt now gets a small cool fill, and streetlamps cast soft localized pools
+      // centered on the actual lamp heads (z = -16 + k*9.5, heads at x ~= 7.02 and 11.02).
+      float roadMarkDash = 0.0;
+      float roadMarkCross = 0.0;
+      if (isWalk < 0.5) {
+        float inCrossN = step(1.9, vPos.z) * step(vPos.z, 4.5);
+        roadMarkDash = smoothstep(0.15, 0.05, abs(vPos.x - 9.0)) * step(0.45, fract(vPos.z * 0.28)) * (1.0 - inCrossN);
+        roadMarkCross = step(0.48, fract((vPos.x - 6.65) * 1.15)) * step(6.8, vPos.x) * step(vPos.x, 11.2) * step(2.2, vPos.z) * step(vPos.z, 4.2);
+      }
+      extEmissive += vec3(0.020, 0.024, 0.036) * nightAmt * grain;
+      float lampZf = fract((vPos.z + 16.0) / 9.5);
+      float lampDz = min(lampZf, 1.0 - lampZf) * 9.5;
+      float lampPoolZ = exp(-(lampDz * lampDz) / (1.45 * 1.45));
+      float lampDxL = vPos.x - 7.02;
+      float lampDxR = vPos.x - 11.02;
+      float lampPoolX = max(exp(-(lampDxL * lampDxL) / (1.20 * 1.20)), exp(-(lampDxR * lampDxR) / (1.20 * 1.20)));
+      float lampPool = lampPoolZ * lampPoolX;
+      float lampVis = max(nightAmt, max(uRainMix * 0.35, max(uStormMix * 0.45, fogAmt * 0.35)));
+      extEmissive += vec3(0.58, 0.36, 0.13) * 0.30 * lampPool * lampVis * (1.0 + uRainMix * 0.35);
+      extEmissive += vec3(0.55, 0.40, 0.09) * roadMarkDash * 0.085 * nightAmt;
+      extEmissive += vec3(0.50, 0.51, 0.53) * roadMarkCross * 0.095 * nightAmt;
       if (uRainMix > 0.1 || uStormMix > 0.1) {
         extRough = 0.20;
         float wet = max(uRainMix, uStormMix);
@@ -11904,6 +11923,69 @@ const _STREET_CARS = [
   { laneX: 10.15, dir: -1, speed: 4.7, offset: 56.0, body: [0.86, 0.84, 0.74], len: 2.65, w: 1.14, hBody: 0.64, hCab: 0.54, van: true  }, // Cream Delivery Van
   { laneX: 10.15, dir: -1, speed: 4.7, offset:  8.0, body: [0.18, 0.54, 0.36], len: 2.25, w: 1.05, hBody: 0.52, hCab: 0.44, van: false }, // Emerald Coupe
 ];
+// v130 Cherry-Pick #3: each ORIGINAL lightweight vehicle is built ONCE in local space
+// (cx = 0, cz = 0, facing +Z) and uploaded to its own static VBO/VAO at init. Per frame only a
+// uModel translation (laneX, 0, cz) + yaw (0 for +Z lanes, PI for -Z lanes) moves it.
+function buildStreetCarLocalMesh(idx) {
+  const c = _STREET_CARS[idx];
+  const m = new MeshBuilder();
+  const STREET_Y = -2.65;
+  const glassCol = [0.12, 0.16, 0.22, 2];
+  const wheelCol = [0.08, 0.08, 0.09, 2];
+  const bumpCol  = [0.22, 0.23, 0.25, 2];
+  const cx = 0, cz = 0;
+  const hw = c.w * 0.5;
+  const hl = c.len * 0.5;
+  const y0 = STREET_Y + 0.18;
+  const y1 = y0 + c.hBody;
+  const bodyCol = [c.body[0], c.body[1], c.body[2], 2];
+  m.addBox(cx - hw, y0, cz - hl, cx + hw, y1, cz + hl, 16, bodyCol);
+  m.addBox(cx - hw - 0.03, y0 - 0.02, cz - hl - 0.06, cx + hw + 0.03, y0 + 0.16, cz - hl + 0.04, 16, bumpCol);
+  m.addBox(cx - hw - 0.03, y0 - 0.02, cz + hl - 0.04, cx + hw + 0.03, y0 + 0.16, cz + hl + 0.06, 16, bumpCol);
+  const cabZ0 = c.van ? (cz - hl + 0.16) : (cz - hl * 0.52);
+  const cabZ1 = c.van ? (cz + hl - 0.34) : (cz + hl * 0.54);
+  m.addBox(cx - hw + 0.07, y1, cabZ0, cx + hw - 0.07, y1 + c.hCab, cabZ1, 16, bodyCol);
+  m.addBox(cx - hw + 0.04, y1 + 0.06, cabZ0 - 0.02, cx + hw - 0.04, y1 + c.hCab - 0.07, cabZ1 + 0.02, 16, glassCol);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const wx = cx + sx * (hw - 0.04);
+      const wz = cz + sz * (hl - 0.42);
+      m.addBox(wx - 0.10, STREET_Y, wz - 0.22, wx + 0.10, STREET_Y + 0.38, wz + 0.22, 16, wheelCol);
+    }
+  }
+  // Baked in each vehicle's own travel orientation (original world-Z layout); uModel adds the yaw.
+  // (The van cabin is asymmetric in world Z, so mirroring it with a PI yaw would change its shape.)
+  const frontZ = c.dir > 0 ? (cz + hl + 0.02) : (cz - hl - 0.02);
+  const rearZ  = c.dir > 0 ? (cz - hl - 0.02) : (cz + hl + 0.02);
+  for (const sx of [-0.34, 0.34]) {
+    m.addBox(cx + sx - 0.11, y0 + 0.16, frontZ - 0.05, cx + sx + 0.11, y0 + 0.34, frontZ + 0.05, 17, [1.0, 0.92, 0.72, 7]);
+    m.addBox(cx + sx - 0.11, y0 + 0.16, rearZ  - 0.05, cx + sx + 0.11, y0 + 0.34, rearZ  + 0.05, 17, [1.0, 0.16, 0.12, 8]);
+  }
+  return m.toFloat32();
+}
+function getStreetCarCount() { return _STREET_CARS.length; }
+// Pre-allocated pose buffers (zero per-frame allocation)
+const _STREET_CAR_POSE_X = new Float32Array(_STREET_CARS.length);
+const _STREET_CAR_POSE_Z = new Float32Array(_STREET_CARS.length);
+const _STREET_CAR_POSE_YAW = new Float32Array(_STREET_CARS.length);
+function updateStreetCarPoses(now) {
+  const t = (now || 0) * 0.001;
+  const zMin = -24.0, zSpan = 76.0;
+  for (let i = 0; i < _STREET_CARS.length; i++) {
+    const c = _STREET_CARS[i];
+    let raw = (c.offset + c.dir * t * c.speed) % zSpan;
+    if (raw < 0) raw += zSpan;
+    _STREET_CAR_POSE_X[i] = c.laneX;
+    _STREET_CAR_POSE_Z[i] = zMin + raw;
+    _STREET_CAR_POSE_YAW[i] = 0; // orientation baked into each local mesh
+  }
+  return _STREET_CARS.length;
+}
+function getStreetCarPoseZ(i) { return _STREET_CAR_POSE_Z[i]; }
+function getStreetCarPoseX(i) { return _STREET_CAR_POSE_X[i]; }
+function getStreetCarPoseYaw(i) { return _STREET_CAR_POSE_YAW[i]; }
+
+// Legacy Pass 3-5 world-space builder (kept for reference; no longer called per frame)
 function buildStreetCarsMesh(now) {
   const m = new MeshBuilder();
   const STREET_Y = -2.65;
@@ -12369,6 +12451,12 @@ window.REAL_APT_SCENE = {
   buildSunbeamMesh,
   buildWeatherCurtainsMesh,
   buildStreetCarsMesh,
+  buildStreetCarLocalMesh,
+  getStreetCarCount,
+  updateStreetCarPoses,
+  getStreetCarPoseZ,
+  getStreetCarPoseX,
+  getStreetCarPoseYaw,
   buildCatMesh,
   getCatMeshVersion: () => (catV2Rig && catV2Rig.evalCount ? catV2Rig.evalCount() : -1),
   getCatYOffset,
@@ -12489,6 +12577,10 @@ let vaoDoor = null, vboDoor = null, countDoor = 0;
 let vaoBeams = null, vboBeams = null, countBeams = 0;
 let vaoWeather = null, vboWeather = null, countWeather = 0;
 let vaoCars = null, vboCars = null, carsCap = 0;
+// v130 Cherry-Pick #3: static per-vehicle VAO/VBOs for the original lightweight fleet
+const streetCarStatic = [];
+let streetCarDrawCallsLastFrame = 0;
+const streetCarZLastFrame = new Float32Array(5);
 let vaoDyn = null, vboDyn = null, dynCap = 0, dynCount = 0;
 // v128 WIP: dynamic sealed pack stack on the album end table
 let vaoPack = null, vboPack = null, packCap = 0, packCountV = 0, lastPackN = -1;
@@ -12722,12 +12814,13 @@ function init() {
       vaoWeather = wc.vao; vboWeather = wc.vbo; countWeather = wc.count;
     }
 
-    if (S.buildStreetCarsMesh) {
-      vaoCars = gl.createVertexArray();
-      vboCars = gl.createBuffer();
-      gl.bindVertexArray(vaoCars);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vboCars);
-      setupAttribs();
+    if (S.buildStreetCarLocalMesh && S.getStreetCarCount) {
+      streetCarStatic.length = 0;
+      const nCars = S.getStreetCarCount();
+      for (let i = 0; i < nCars; i++) {
+        const sm = createStaticMesh(S.buildStreetCarLocalMesh(i));
+        streetCarStatic.push(sm);
+      }
     }
 
     vaoDyn = gl.createVertexArray();
@@ -12766,6 +12859,27 @@ function init() {
     console.error("WebGL2 init failed:", err);
     return false;
   }
+}
+
+// v130 Cherry-Pick #3: strict window-only culling for street cars.
+// Window views always see the street. Room view draws cars only if the +X window opening could be
+// inside the horizontal view frustum (half-FOV 36 deg + 4 deg margin). Every other view
+// (pcZoom, corkboard, calendar, packZoom, albumZoom, ...) skips cars entirely.
+const _CAR_VIS_HALF = (40 * Math.PI) / 180;
+const _CAR_VIS_COS = Math.cos(_CAR_VIS_HALF);
+const _CAR_VIS_WIN_Z = [2.40, 3.24, 4.08];
+function streetCarsVisible(viewName, cam) {
+  if (viewName === "window" || viewName === "windowClose") return true;
+  if (viewName !== "room" || !cam) return false;
+  const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+  for (let k = 0; k < 3; k++) {
+    const dx = 2.05 - cam.x;
+    const dz = _CAR_VIS_WIN_Z[k] - cam.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    if (len < 1e-4) return true;
+    if ((fx * dx + fz * dz) / len >= _CAR_VIS_COS) return true;
+  }
+  return false;
 }
 
 function render(params) {
@@ -12958,22 +13072,25 @@ function render(params) {
     }
   }
 
-  // 4a-cars. v130 Pass 3: 3D Blocky Passing Street Cars
-  if (vaoCars && S.buildStreetCarsMesh) {
-    const carData = S.buildStreetCarsMesh(now);
-    if (carData && carData.length > 0) {
-      gl.uniformMatrix4fv(locs.uModel, false, ID_M);
-      gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
-      gl.bindVertexArray(vaoCars);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vboCars);
-      if (carData.byteLength <= carsCap) {
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, carData);
-      } else {
-        gl.bufferData(gl.ARRAY_BUFFER, carData, gl.DYNAMIC_DRAW);
-        carsCap = carData.byteLength;
-      }
-      gl.drawArrays(gl.TRIANGLES, 0, carData.length / 13);
+  // 4a-cars. v130 Cherry-Pick #3: original lightweight street cars from static VBOs, moved by uModel,
+  // drawn ONLY when the camera can see out the +X window (strict window-only culling).
+  streetCarDrawCallsLastFrame = 0;
+  if (streetCarStatic.length > 0 && S.updateStreetCarPoses && streetCarsVisible(params.view, cam)) {
+    const nCars = S.updateStreetCarPoses(now);
+    for (let i = 0; i < nCars && i < streetCarStatic.length; i++) {
+      const sm = streetCarStatic[i];
+      if (!sm || sm.count <= 0) continue;
+      const pz = S.getStreetCarPoseZ(i);
+      const tr = buildTransform(S.getStreetCarPoseX(i), 0, pz, S.getStreetCarPoseYaw(i), 0, 0, 1);
+      gl.uniformMatrix4fv(locs.uModel, false, tr.M);
+      gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
+      gl.bindVertexArray(sm.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, sm.count);
+      streetCarDrawCallsLastFrame++;
+      streetCarZLastFrame[i] = pz;
     }
+    gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+    gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
   }
 
   // 4b. Pass 21 + v130 Pass 3: True 3D Multi-Depth Outdoor Rain, Snow, Storm & Rolling Fog Curtains (MAT 18)
@@ -13052,7 +13169,7 @@ function prepareExternal() {
 window.REAL_APT_GL = { render, prepareExternal, updateCalendarTexture, updateCorkboardTexture, isReady: () => ready,
   size: () => ({ w: RW, h: RH, scale: resScale, avgMs: +perfAvg.toFixed(2), steps: perfSteps }),
   markDirty, setVisible, isLayered: () => glLayered, getCanvas: () => canvas,
-  perfStats: () => ({ ...glPerfStats }) };
+  perfStats: () => ({ ...glPerfStats, streetCarDrawCalls: streetCarDrawCallsLastFrame, streetCarStaticCount: streetCarStatic.length, streetCarZ: Array.from(streetCarZLastFrame) }) };
 })();
 
 /* ==== v127 Real 3D V4 Apartment (main apartment screen renderer + input + 3D cat) ==== */
@@ -16121,11 +16238,9 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       glCanvas = window.REAL_APT_GL.getCanvas();
       aptPerfStats.staticCloseUpSkipCount++;
       if (view === "corkboard" && corkHandPicker) aptPerfStats.pickerBackdropCacheHits++;
-    } else if (windowThrottleView && windowStaticSame && _windowStaticKey &&
-               (now - _lastWindowGlRenderMs) < ((window.innerWidth || 800) <= 520 ? 50 : 33) && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
-      glCanvas = window.REAL_APT_GL.getCanvas();
-      aptPerfStats.windowThrottleSkipCount++;
     } else {
+      // v130 Cherry-Pick #2: window 60 FPS uncap — the settled-window frame-skip throttle
+      // (windowThrottleView, ~15-30 Hz backdrop reuse) is removed so the window view renders every frame.
       glCanvas = window.REAL_APT_GL.render({
         cam,
         now,
@@ -16144,7 +16259,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         cat,
         packCount: heldPackCount(),
         albumPose: computeAlbumPose(now),
-        sunDir: ti.sunDir
+        sunDir: ti.sunDir,
+        view
       });
       // Re-check layered after first init() inside render()
       const nowLayered = !!(window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());

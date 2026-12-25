@@ -11371,6 +11371,45 @@ function getCatYOffset() { return catV2YOffset; }
 function getCatDebug() { return { ...catV2Debug }; }
 
 const _catLook = { yaw: 0, pitch: 0 };
+// Category 2 (C2-1): last-evaluated cat pose snapshot (exact float compare, zero visual change)
+let catV2SnapRig = null;
+let catV2SnapPose = null;
+let catV2SnapBlink = 0;
+let catV2SnapMinY = 0;
+let catV2SnapMaxY = 0;
+let catV2SkinReuseCount = 0;
+function catV2PoseUnchanged() {
+  if (!catV2SnapRig || catV2SnapRig !== catV2Rig || !catV2SnapPose || !catV2Rig.poseArr) return false;
+  const arr = catV2Rig.poseArr;
+  if (catV2SnapPose.length !== arr.length * 9) return false;
+  if (catV2SnapBlink !== catV2Rig.getBlink()) return false;
+  let k = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const p = arr[i];
+    if (catV2SnapPose[k] !== p.tx || catV2SnapPose[k + 1] !== p.ty || catV2SnapPose[k + 2] !== p.tz ||
+        catV2SnapPose[k + 3] !== p.rx || catV2SnapPose[k + 4] !== p.ry || catV2SnapPose[k + 5] !== p.rz ||
+        catV2SnapPose[k + 6] !== p.sx || catV2SnapPose[k + 7] !== p.sy || catV2SnapPose[k + 8] !== p.sz) return false;
+    k += 9;
+  }
+  return true;
+}
+function catV2SavePoseSnap(minY, maxY) {
+  const arr = catV2Rig.poseArr;
+  if (!arr) { catV2SnapRig = null; return; }
+  if (!catV2SnapPose || catV2SnapPose.length !== arr.length * 9) catV2SnapPose = new Float64Array(arr.length * 9);
+  let k = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const p = arr[i];
+    catV2SnapPose[k] = p.tx; catV2SnapPose[k + 1] = p.ty; catV2SnapPose[k + 2] = p.tz;
+    catV2SnapPose[k + 3] = p.rx; catV2SnapPose[k + 4] = p.ry; catV2SnapPose[k + 5] = p.rz;
+    catV2SnapPose[k + 6] = p.sx; catV2SnapPose[k + 7] = p.sy; catV2SnapPose[k + 8] = p.sz;
+    k += 9;
+  }
+  catV2SnapBlink = catV2Rig.getBlink();
+  catV2SnapMinY = minY;
+  catV2SnapMaxY = maxY;
+  catV2SnapRig = catV2Rig;
+}
 const _catMotOpts = { manual: true, state: "idle", groundY: 0, dDist: 0, look: _catLook };
 function buildCatMesh(cat, now) {
   if (ensureCatV2()) {
@@ -11421,9 +11460,23 @@ function buildCatMesh(cat, now) {
       catV2Rig.markDirty();
     }
 
-    const data = catV2Rig.evaluate();
-    const minY = catV2Rig.lastMinY();
-    const maxY = catV2Rig.lastMaxY();
+    // Category 2 (C2-1): CAT_MOTION_V2 calls rig.resetPose() every update, which marks the rig dirty,
+    // so evaluate() re-skinned every vertex every frame even when the final pose was identical.
+    // Compare the final pose (all joint channels + blink) against the last evaluated pose; if every
+    // value is exactly equal, reuse the cached skinned buffer and min/max Y (evalCount, and therefore
+    // the renderer's VBO upload version, stays unchanged). Any difference re-skins exactly as before.
+    let data, minY, maxY;
+    if (catV2PoseUnchanged()) {
+      data = catV2Rig.data;
+      minY = catV2SnapMinY;
+      maxY = catV2SnapMaxY;
+      catV2SkinReuseCount++;
+    } else {
+      data = catV2Rig.evaluate();
+      minY = catV2Rig.lastMinY();
+      maxY = catV2Rig.lastMaxY();
+      catV2SavePoseSnap(minY, maxY);
+    }
 
     // Supporting surface height under cat (stool seat top, desk tabletop, or floor)
     const nearStool = Math.hypot(cat.x - STOOL.x, cat.z - STOOL.z) <= STOOL.r + 0.14;
@@ -11714,6 +11767,7 @@ function buildTransform(tx, ty, tz, yaw, pitch, roll, scale) {
 // Pass 20: inspection transform — rotate the cat around its centre of mass by yaw/pitch/roll
 // R = Ry(yaw) * Rx(pitch) * Rz(roll); pivot c = local COM.
 const _INS_COM = [0, 0.21, -0.01];
+const _ZERO_COM = [0, 0, 0]; // Category 2 (C2-3): reused non-inspect coat-root centre (no per-frame array)
 function buildInspectTransform(tx, ty, tz, yaw, pitch, roll, c) {
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const cx = Math.cos(pitch), sx = Math.sin(pitch);
@@ -11969,7 +12023,7 @@ function render(params) {
       gl.uniform1f(locs.uPawHueShift, coat.pawHueShift);
       gl.uniform1f(locs.uPawGradMode, coat.pawGradMode);
       // object-space frame for the rainbow gradient: world = T * R * p  ->  root = T*R*c + t, yaw from R column
-      const M = catTr.M, c0 = inspecting ? 0 : 0, cc = inspecting ? [0, 0.21, -0.01] : [0, 0, 0];
+      const M = catTr.M, cc = inspecting ? _INS_COM : _ZERO_COM;
       gl.uniform3f(locs.uCatRoot, M[0]*cc[0] + M[4]*cc[1] + M[8]*cc[2] + M[12], M[1]*cc[0] + M[5]*cc[1] + M[9]*cc[2] + M[13], M[2]*cc[0] + M[6]*cc[1] + M[10]*cc[2] + M[14]);
       gl.uniform1f(locs.uCatYaw, Math.atan2(M[8], M[0]));
     }
@@ -12397,7 +12451,19 @@ function sndIdle() { try { if (typeof nc === "function") nc("idle", 0, 0.15); } 
 function sndTink(v) {
   try {
     if (typeof Ot !== "undefined" && !Ot.sound) return;
-    if (typeof Cr === "function") { Cr("btnGeneric", Math.min(1, (v || 0.45) * 0.9)); return; }
+    // Category 2 (C2-5): if the btnGeneric sample can't play (Cr returns false), fall back to U("tink")
+    if (typeof Cr === "function" && Cr("btnGeneric", Math.min(1, (v || 0.45) * 0.9))) return;
+    if (typeof dt === "number" && dt < 1) dt = 1;
+    if (typeof U === "function") U("tink", v || 0.45);
+  } catch (_) {}
+}
+// Category 2 (C2-5): dedicated apartment physics-impact sound, kept separate from the sndTink UI click.
+// Not wired to any call site yet, so audible gameplay is unchanged; Category 1 will route the cat
+// landing / bump sites here with the user's chosen cat-impact sound.
+function sndAptImpact(v) {
+  try {
+    if (typeof Ot !== "undefined" && !Ot.sound) return;
+    if (typeof Cr === "function" && Cr("btnGeneric", Math.min(1, (v || 0.45) * 0.9))) return;
     if (typeof dt === "number" && dt < 1) dt = 1;
     if (typeof U === "function") U("tink", v || 0.45);
   } catch (_) {}
@@ -14639,7 +14705,62 @@ let _hostLastWantGL = null;
 let _pickerBackdropKey = "";
 let _staticCloseUpKey = "";
 let _windowStaticKey = "";
+// Category 2 (C2-2): scalar snapshots of the settled close-up / window cache inputs, compared field by
+// field so unchanged frames allocate no key array or joined string. Camera values are compared after the
+// same 4-decimal rounding the old toFixed(4) key used (Math.round(v * 1e4)).
+const _cuSnap = { valid: false, view: "", w: 0, h: 0, lm: 0, dm: 0, dk: 0, pw: 0, wx: "", cx: 0, cy: 0, cz: 0, cyaw: 0, cpitch: 0, kind: "", a: null, b: null, c: null };
+const _winSnap = { valid: false, view: "", w: 0, h: 0, lm: 0, dm: 0, dk: 0, pw: 0, wx: "", cx: 0, cy: 0, cz: 0, cyaw: 0, cpitch: 0, lyaw: 0, lpitch: 0, drag: 0 };
+const _q4 = (v) => Math.round(v * 1e4);
+function _snapBaseMatches(s, cvHost, ti, powerOnFlag) {
+  return s.view === view &&
+    s.w === (cvHost ? cvHost.width : 0) && s.h === (cvHost ? cvHost.height : 0) &&
+    s.lm === Math.round(lightMix * 100) && s.dm === Math.round(ti.dayMix * 100) && s.dk === Math.round((ti.duskMix || 0) * 100) &&
+    s.pw === (powerOnFlag !== false ? 1 : 0) && s.wx === (ti.weather || "") &&
+    s.cx === _q4(cam.x) && s.cy === _q4(cam.y) && s.cz === _q4(cam.z) && s.cyaw === _q4(cam.yaw) && s.cpitch === _q4(cam.pitch);
+}
+function _snapBaseStore(s, cvHost, ti, powerOnFlag) {
+  s.view = view;
+  s.w = cvHost ? cvHost.width : 0; s.h = cvHost ? cvHost.height : 0;
+  s.lm = Math.round(lightMix * 100); s.dm = Math.round(ti.dayMix * 100); s.dk = Math.round((ti.duskMix || 0) * 100);
+  s.pw = powerOnFlag !== false ? 1 : 0; s.wx = ti.weather || "";
+  s.cx = _q4(cam.x); s.cy = _q4(cam.y); s.cz = _q4(cam.z); s.cyaw = _q4(cam.yaw); s.cpitch = _q4(cam.pitch);
+}
 let _lastWindowGlRenderMs = -1e9;
+// Category 2 (C2-4): cached 2D overlay gradients (bulb halo, sunbeam dust motes, dark-room vignette).
+// Each gradient is created once at the origin (halo, motes) or at the fixed canvas centre (vignette) and
+// reused while the context and the colour-stop inputs are unchanged. The halo is cached at its exact centre
+// (rebuilt only when the bulb moves), and the moving mote centres are applied with ctx.translate, so the
+// gradient is evaluated in exactly the same coordinates as before.
+const _haloGradC = { ctx: null, lm: NaN, x: NaN, y: NaN, g: null };
+const _moteGradC = new Array(18).fill(null);
+const _vigGradC = { ctx: null, lm: NaN, lw: 0, lh: 0, g: null };
+function _cachedHaloGrad(c, lm, x, y) {
+  if (_haloGradC.g && _haloGradC.ctx === c && _haloGradC.lm === lm && _haloGradC.x === x && _haloGradC.y === y) return _haloGradC.g;
+  const g = c.createRadialGradient(x, y, 1, x, y, 68);
+  g.addColorStop(0, "rgba(255,232,170," + (0.58 * lm).toFixed(3) + ")");
+  g.addColorStop(0.24, "rgba(255,192,98," + (0.26 * lm).toFixed(3) + ")");
+  g.addColorStop(0.60, "rgba(255,150,58," + (0.08 * lm).toFixed(3) + ")");
+  g.addColorStop(1, "rgba(255,130,40,0)");
+  _haloGradC.ctx = c; _haloGradC.lm = lm; _haloGradC.x = x; _haloGradC.y = y; _haloGradC.g = g;
+  return g;
+}
+function _cachedMoteGrad(c, i, rad, aStr) {
+  const e = _moteGradC[i];
+  if (e && e.ctx === c && e.rad === rad && e.a === aStr) return e.g;
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, rad);
+  g.addColorStop(0, "rgba(255,244,210," + aStr + ")");
+  g.addColorStop(1, "rgba(255,232,175,0)");
+  _moteGradC[i] = { ctx: c, rad, a: aStr, g };
+  return g;
+}
+function _cachedVignetteGrad(c, lm) {
+  if (_vigGradC.g && _vigGradC.ctx === c && _vigGradC.lm === lm && _vigGradC.lw === LW && _vigGradC.lh === LH) return _vigGradC.g;
+  const g = c.createRadialGradient(LW / 2, LH / 2, LH * 0.24, LW / 2, LH / 2, LH * 0.72);
+  g.addColorStop(0, "rgba(0,0,18,0)");
+  g.addColorStop(1, "rgba(0,0,18," + (0.36 * (1 - lm)).toFixed(3) + ")");
+  _vigGradC.ctx = c; _vigGradC.lm = lm; _vigGradC.lw = LW; _vigGradC.lh = LH; _vigGradC.g = g;
+  return g;
+}
 const aptPerfStats = {
   glBlitSkipCount: 0,
   calCacheHits: 0,
@@ -14778,20 +14899,16 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     !solarAnim && !doorMoving && !doorOpenFlag && doorProg <= 0.001 &&
     Math.abs(lightMix - (litFlag ? 1 : 0)) < 0.004
   );
-  let staticCloseUpKey = "";
+  let staticCloseUpKey = false;
+  let cuA = null, cuB = null, cuC = null;
   if (staticCloseUpWebGL) {
-    const keyParts = [
-      view,
-      cvHostForKey ? cvHostForKey.width : 0, cvHostForKey ? cvHostForKey.height : 0,
-      Math.round(lightMix * 100), Math.round(ti.dayMix * 100), Math.round((ti.duskMix || 0) * 100),
-      powerOnFlag !== false ? 1 : 0, ti.weather || "",
-      cam.x.toFixed(4), cam.y.toFixed(4), cam.z.toFixed(4), cam.yaw.toFixed(4), cam.pitch.toFixed(4)
-    ];
-    if (view === "corkboard") keyParts.push(getCorkboardLiveState().sig, corkNoteZoom ? corkNoteZoom.id : "", corkHandPicker ? 1 : 0);
-    else if (view === "calendar") keyParts.push(calVer, calMonth, calYear);
-    else keyParts.push(pcDesktopOn ? 1 : 0);
-    staticCloseUpKey = keyParts.join("|");
+    staticCloseUpKey = true;
+    if (view === "corkboard") { cuA = getCorkboardLiveState().sig; cuB = corkNoteZoom ? corkNoteZoom.id : ""; cuC = corkHandPicker ? 1 : 0; }
+    else if (view === "calendar") { cuA = calVer; cuB = calMonth; cuC = calYear; }
+    else { cuA = pcDesktopOn ? 1 : 0; }
   }
+  const staticCloseUpSame = !!(staticCloseUpKey && _cuSnap.valid && _snapBaseMatches(_cuSnap, cvHostForKey, ti, powerOnFlag) &&
+    _cuSnap.kind === view && _cuSnap.a === cuA && _cuSnap.b === cuB && _cuSnap.c === cuC);
   // Perf Pass 1c: settled Window views ("window" tap zoom and "windowClose" drag-look) keep slow cloud drift by
   // re-rendering the 3D backdrop at ~15 Hz (every 67 ms) instead of every frame. Any change to the key (camera
   // pose while dragging to look, lighting, time-of-day, power, weather, size) renders live immediately.
@@ -14801,23 +14918,16 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     !solarAnim && !doorMoving && !doorOpenFlag && doorProg <= 0.001 &&
     Math.abs(lightMix - (litFlag ? 1 : 0)) < 0.004
   );
-  const windowStaticKey = windowThrottleView
-    ? [
-        view,
-        cvHostForKey ? cvHostForKey.width : 0, cvHostForKey ? cvHostForKey.height : 0,
-        Math.round(lightMix * 100), Math.round(ti.dayMix * 100), Math.round((ti.duskMix || 0) * 100),
-        powerOnFlag !== false ? 1 : 0, ti.weather || "",
-        cam.x.toFixed(4), cam.y.toFixed(4), cam.z.toFixed(4), cam.yaw.toFixed(4), cam.pitch.toFixed(4),
-        winCloseLook.yaw.toFixed(4), winCloseLook.pitch.toFixed(4), winLookDrag ? 1 : 0
-      ].join("|")
-    : "";
-  if (!windowThrottleView) _windowStaticKey = "";
+  const windowStaticKey = windowThrottleView;
+  const windowStaticSame = !!(windowThrottleView && _winSnap.valid && _snapBaseMatches(_winSnap, cvHostForKey, ti, powerOnFlag) &&
+    _winSnap.lyaw === _q4(winCloseLook.yaw) && _winSnap.lpitch === _q4(winCloseLook.pitch) && _winSnap.drag === (winLookDrag ? 1 : 0));
+  if (!windowThrottleView) { _windowStaticKey = ""; _winSnap.valid = false; }
   if (window.REAL_APT_GL) {
-    if (staticCloseUpWebGL && staticCloseUpKey && staticCloseUpKey === _staticCloseUpKey && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
+    if (staticCloseUpWebGL && staticCloseUpSame && _staticCloseUpKey && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
       glCanvas = window.REAL_APT_GL.getCanvas();
       aptPerfStats.staticCloseUpSkipCount++;
       if (view === "corkboard" && corkHandPicker) aptPerfStats.pickerBackdropCacheHits++;
-    } else if (windowThrottleView && windowStaticKey && windowStaticKey === _windowStaticKey &&
+    } else if (windowThrottleView && windowStaticSame && _windowStaticKey &&
                (now - _lastWindowGlRenderMs) < 67 && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
       glCanvas = window.REAL_APT_GL.getCanvas();
       aptPerfStats.windowThrottleSkipCount++;
@@ -14840,14 +14950,26 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       });
       // Re-check layered after first init() inside render()
       const nowLayered = !!(window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());
-      _staticCloseUpKey = (nowLayered && staticCloseUpWebGL && glCanvas) ? staticCloseUpKey : "";
+      if (nowLayered && staticCloseUpWebGL && glCanvas) {
+        _staticCloseUpKey = "1";
+        _snapBaseStore(_cuSnap, cvHostForKey, ti, powerOnFlag);
+        _cuSnap.kind = view; _cuSnap.a = cuA; _cuSnap.b = cuB; _cuSnap.c = cuC;
+        _cuSnap.valid = true;
+      } else {
+        _staticCloseUpKey = "";
+        _cuSnap.valid = false;
+      }
       _pickerBackdropKey = _staticCloseUpKey;
       if (nowLayered && windowThrottleView && glCanvas) {
-        _windowStaticKey = windowStaticKey;
+        _windowStaticKey = "1";
+        _snapBaseStore(_winSnap, cvHostForKey, ti, powerOnFlag);
+        _winSnap.lyaw = _q4(winCloseLook.yaw); _winSnap.lpitch = _q4(winCloseLook.pitch); _winSnap.drag = winLookDrag ? 1 : 0;
+        _winSnap.valid = true;
         _lastWindowGlRenderMs = now;
         aptPerfStats.windowLiveRenderCount++;
       } else {
         _windowStaticKey = "";
+        _winSnap.valid = false;
       }
     }
   }
@@ -14879,11 +15001,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       if (pBulb.d > NEAR) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        const g1 = ctx.createRadialGradient(pBulb.x, pBulb.y, 1, pBulb.x, pBulb.y, 68);
-        g1.addColorStop(0, "rgba(255,232,170," + (0.58 * lightMix).toFixed(3) + ")");
-        g1.addColorStop(0.24, "rgba(255,192,98," + (0.26 * lightMix).toFixed(3) + ")");
-        g1.addColorStop(0.60, "rgba(255,150,58," + (0.08 * lightMix).toFixed(3) + ")");
-        g1.addColorStop(1, "rgba(255,130,40,0)");
+        const g1 = _cachedHaloGrad(ctx, lightMix, pBulb.x, pBulb.y);
         ctx.fillStyle = g1;
         ctx.beginPath(); ctx.arc(pBulb.x, pBulb.y, 68, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
@@ -14910,11 +15028,12 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
           const tw = 0.40 + 0.60 * Math.sin(tSec * 1.8 + i * 2.1);
           const rad = 1.6 + s3 * 1.5;
           const alpha = 0.24 * tw * ti.dayMix;
-          const mg = ctx.createRadialGradient(pm.x, pm.y, 0, pm.x, pm.y, rad);
-          mg.addColorStop(0, "rgba(255,244,210," + alpha.toFixed(3) + ")");
-          mg.addColorStop(1, "rgba(255,232,175,0)");
+          const mg = _cachedMoteGrad(ctx, i, rad, alpha.toFixed(3));
+          ctx.save();
+          ctx.translate(pm.x, pm.y);
           ctx.fillStyle = mg;
-          ctx.beginPath(); ctx.arc(pm.x, pm.y, rad, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
         }
       }
       ctx.restore();
@@ -14931,9 +15050,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
 
   // Subtle dark-room vignette when bulb is off
   if (lightMix < 0.96 && view === "room") {
-    const vg = ctx.createRadialGradient(LW / 2, LH / 2, LH * 0.24, LW / 2, LH / 2, LH * 0.72);
-    vg.addColorStop(0, "rgba(0,0,18,0)");
-    vg.addColorStop(1, "rgba(0,0,18," + (0.36 * (1 - lightMix)).toFixed(3) + ")");
+    const vg = _cachedVignetteGrad(ctx, lightMix);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, LW, LH);
   }

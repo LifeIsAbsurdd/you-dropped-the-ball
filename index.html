@@ -9067,6 +9067,14 @@ const ALBUM_SPOT = {
   tableU0: 0.07, tableU1: 0.48, tableY: 0.64, tableDepth: 0.38
 };
 const CORK = { u0: 0.14, u1: 0.86, yBot: 1.10, yTop: 2.18 };
+// v128 WIP: 5 diegetic cracked-tile standing spots (aligned to 0.36m floor tile grid)
+const STANDING_SPOTS = [
+  { id: "front",      x:  0.00, y: 1.48, z: 0.36, yaw: 0,                   pitch: -5 * Math.PI / 180 },
+  { id: "center",     x:  0.00, y: 1.48, z: 2.34, yaw: 0,                   pitch: -4 * Math.PI / 180 },
+  { id: "album",      x: -0.54, y: 1.48, z: 4.14, yaw: -42 * Math.PI / 180, pitch: -7 * Math.PI / 180 },
+  { id: "cork",       x:  0.54, y: 1.48, z: 4.14, yaw:  38 * Math.PI / 180, pitch: -5 * Math.PI / 180 },
+  { id: "windowSpot", x:  1.26, y: 1.48, z: 3.06, yaw:  74 * Math.PI / 180, pitch: -5 * Math.PI / 180 }
+];
 
 function v3Sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
 function v3Cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
@@ -10161,6 +10169,77 @@ function buildStaticScene() {
   m.addQuad([-XW, 0, ZCH], [XW, 0, ZCH], [XB, 0, ZB], [-XB, 0, ZB],
     [0,0],[1,0],[1,1],[0,1], 1, [1,1,1,0], [0,1,0]);
 
+  // --- 1b. 5 Diegetic Cracked-Tile Standing Spots (y = 0.0024..0.0038, zero HUD rings!) ---
+  {
+    const addCrackSeg = (x0, z0, x1, z1, w0, w1, y, mat, col) => {
+      const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1;
+      const px = -dz / l, pz = dx / l;
+      m.addQuad(
+        [x0 + px * w0, y, z0 + pz * w0],
+        [x0 - px * w0, y, z0 - pz * w0],
+        [x1 - px * w1, y, z1 - pz * w1],
+        [x1 + px * w1, y, z1 + pz * w1],
+        [0, 0], [1, 0], [1, 1], [0, 1], mat, col, [0, 1, 0]
+      );
+    };
+    const addTileChipPoly = (cx, cz, r, a0, sides, y, mat, col) => {
+      for (let i = 1; i < sides - 1; i++) {
+        const t0 = a0, t1 = a0 + (i / sides) * Math.PI * 2, t2 = a0 + ((i + 1) / sides) * Math.PI * 2;
+        const r0 = r * (0.85 + 0.25 * Math.sin(t0 * 3 + cx * 7));
+        const r1 = r * (0.85 + 0.25 * Math.sin(t1 * 3 + cz * 7));
+        const r2 = r * (0.85 + 0.25 * Math.sin(t2 * 3 + (cx + cz) * 5));
+        m.pushVert([cx + Math.cos(t0) * r0, y, cz + Math.sin(t0) * r0], [0, 1, 0], [0, 0], mat, col);
+        m.pushVert([cx + Math.cos(t1) * r1, y, cz + Math.sin(t1) * r1], [0, 1, 0], [1, 0], mat, col);
+        m.pushVert([cx + Math.cos(t2) * r2, y, cz + Math.sin(t2) * r2], [0, 1, 0], [1, 1], mat, col);
+      }
+    };
+    const fissureDark = [0.052, 0.040, 0.028, 0];
+    const chipBevel   = [0.46, 0.39, 0.31, 0];
+    const wornStone   = [0.29, 0.24, 0.19, 0];
+    const mortarPit   = [0.15, 0.115, 0.085, 0];
+    const rayAnglesBase = [0.18, 1.24, 2.38, 3.45, 4.62, 5.58];
+    for (let si = 0; si < STANDING_SPOTS.length; si++) {
+      const sp = STANDING_SPOTS[si];
+      const angShift = si * 0.73;
+      const ox = Math.cos(angShift * 1.9) * 0.022;
+      const oz = Math.sin(angShift * 2.3) * 0.022;
+      const ix = sp.x + ox, iz = sp.z + oz;
+      // Subtle fractured-tile scuffed stone base + chipped corner depression
+      addTileChipPoly(sp.x, sp.z, 0.165, angShift, 8, 0.0020, 3, wornStone);
+      addTileChipPoly(ix, iz, 0.036, angShift + 0.5, 6, 0.0029, 3, mortarPit);
+      // 6 primary jagged fissure cracks radiating to tile edges + bevel highlights + forked branches
+      for (let ri = 0; ri < rayAnglesBase.length; ri++) {
+        let a = rayAnglesBase[ri] + angShift;
+        let px = ix, pz = iz;
+        const segs = 3;
+        const totalLen = 0.155 + 0.035 * Math.sin(si * 3.1 + ri * 2.4);
+        for (let k = 0; k < segs; k++) {
+          const step = totalLen / segs;
+          a += 0.28 * Math.sin(si * 5.7 + ri * 3.3 + k * 4.1);
+          const nx = px + Math.cos(a) * step;
+          const nz = pz + Math.sin(a) * step;
+          const w0 = (k === 0 ? 0.0115 : (k === 1 ? 0.0085 : 0.0055));
+          const w1 = (k === 0 ? 0.0085 : (k === 1 ? 0.0055 : 0.0025));
+          // Chipped stone light bevel slightly offset beside the fissure
+          addCrackSeg(px + 0.005, pz + 0.004, nx + 0.005, nz + 0.004, w0 * 1.15, w1 * 1.15, 0.0028, 3, chipBevel);
+          // Deep dark fissure crack
+          addCrackSeg(px, pz, nx, nz, w0, w1, 0.0036, 5, fissureDark);
+          // Secondary forked hairline branch on middle segment
+          if (k === 1 && ri % 2 === 0) {
+            const ba = a + (ri % 4 === 0 ? 0.68 : -0.68);
+            const bx = nx + Math.cos(ba) * 0.062;
+            const bz = nz + Math.sin(ba) * 0.062;
+            addCrackSeg(nx + 0.003, nz + 0.003, bx + 0.003, bz + 0.003, 0.0055, 0.0022, 0.0028, 3, chipBevel);
+            addCrackSeg(nx, nz, bx, bz, 0.0048, 0.0018, 0.0036, 5, fissureDark);
+          }
+          px = nx; pz = nz;
+        }
+      }
+      // Small center impact fracture pit
+      addTileChipPoly(ix, iz, 0.019, angShift + 1.1, 6, 0.0038, 5, fissureDark);
+    }
+  }
+
   // --- 2. Ceiling (MAT 0 = Plaster, patchMode 0) ---
   m.addQuad([-XW, YC, ZCH], [XW, YC, ZCH], [XW, YC, ZF], [-XW, YC, ZF],
     [0,ZCH],[2*XW,ZCH],[2*XW,ZF],[0,ZF], 0, [1,1,1,0], [0,-1,0]);
@@ -10209,11 +10288,16 @@ function buildStaticScene() {
   m.addQuad([XW, WIN.y2, WIN.z2], [XW, WIN.y2, WIN.z1], [XW, YC, WIN.z1], [XW, YC, WIN.z2],
     [WIN.z2,WIN.y2],[WIN.z1,WIN.y2],[WIN.z1,YC],[WIN.z2,YC], 0, [1,1,1,4], [-1,0,0]);
 
+  // --- 7b. Front Wall (z = ZF, patchMode = 4, closes in the room for 360-degree look-around) ---
+  m.addQuad([-XW, 0, ZF], [XW, 0, ZF], [XW, YC, ZF], [-XW, YC, ZF],
+    [0,0],[2*XW,0],[2*XW,YC],[0,YC], 0, [1,1,1,4], [0,0,1]);
+
   // --- 8. Scuffed Wooden Baseboards along ALL floor-wall junctions (including 45-deg chamfers!) ---
   const bbCol = [0.22, 0.15, 0.09, 0];
   const bbTop = [0.28, 0.19, 0.12, 0];
   m.addBox(-XW, 0, ZF, -XW + 0.032, 0.115, ZCH, 2, bbCol);
   m.addBox(XW - 0.032, 0, ZF, XW, 0.115, ZCH, 2, bbCol);
+  m.addBox(-XW, 0, ZF, XW, 0.115, ZF + 0.032, 2, bbCol);
   // Pass 13: baseboards run right up to (and 0.006 into) the door casing plinth blocks.
   // Before, they stopped at +/-(DX + 0.04) = +/-0.59 while the plinth outer face is at +/-(DX + jW + csW + 0.008)
   // = +/-0.675 and the plinth is only 0.030 proud, so a ~0.085 gap showed the dark AO-shadowed wall/jamb side
@@ -11748,6 +11832,7 @@ window.REAL_APT_SCENE = {
   buildStaticScene,
   buildPackStackMesh,
   ALBUM_SPOT,
+  STANDING_SPOTS,
   buildDoorMesh,
   buildBulbAndSunbeams,
   buildSunbeamMesh,
@@ -12383,14 +12468,29 @@ if (window.REAL_APT) return;
 
 // ---------- Approved V4 Room Constants ----------
 const XW = 2.05, ZF = 0.0, ZCH = 4.25, XB = 0.85, ZB = 5.45, YC = 3.00;
-const ROOM_CAM = { x: 0, y: 1.48, z: 0.10, yaw: 0, pitch: -5 * Math.PI / 180 };
+const STANDING_SPOTS = (window.REAL_APT_SCENE && Array.isArray(window.REAL_APT_SCENE.STANDING_SPOTS) && window.REAL_APT_SCENE.STANDING_SPOTS.length)
+  ? window.REAL_APT_SCENE.STANDING_SPOTS
+  : [
+      { id: "front",      x:  0.00, y: 1.48, z: 0.36, yaw: 0,                   pitch: -5 * Math.PI / 180 },
+      { id: "center",     x:  0.00, y: 1.48, z: 2.34, yaw: 0,                   pitch: -4 * Math.PI / 180 },
+      { id: "album",      x: -0.54, y: 1.48, z: 4.14, yaw: -42 * Math.PI / 180, pitch: -7 * Math.PI / 180 },
+      { id: "cork",       x:  0.54, y: 1.48, z: 4.14, yaw:  38 * Math.PI / 180, pitch: -5 * Math.PI / 180 },
+      { id: "windowSpot", x:  1.26, y: 1.48, z: 3.06, yaw:  74 * Math.PI / 180, pitch: -5 * Math.PI / 180 }
+    ];
+const ROOM_CAM = { x: STANDING_SPOTS[0].x, y: STANDING_SPOTS[0].y, z: STANDING_SPOTS[0].z, yaw: STANDING_SPOTS[0].yaw, pitch: STANDING_SPOTS[0].pitch };
+const ROOM_PITCH_MIN = -38 * Math.PI / 180;
+const ROOM_PITCH_MAX =  35 * Math.PI / 180;
+const ROOM_DRAG_THRESH = 7;
 const WIN = { z1: 2.40, z2: 4.08, y1: 1.02, y2: 2.38, depth: 0.28 };
 const WIN_MID_Z = (WIN.z1 + WIN.z2) / 2;
 const WIN_CAM = { x: 1.06, y: 1.74, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -6.5 * Math.PI / 180 };
 const WIN_CLOSE_CAM = { x: 1.84, y: 1.72, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -2.0 * Math.PI / 180 };
 const WIN_LONG_PRESS_MS = 380;
-const ROOM_PAN_MAX = 0.44;
-const ROOM_PAN_HOLD_MS = 2000;
+function wrapAngle(a) {
+  a = (a + Math.PI) % (Math.PI * 2);
+  if (a < 0) a += Math.PI * 2;
+  return a - Math.PI;
+}
 const PC_CAM = { x: -1.262, y: 1.124, z: 2.78, yaw: -Math.PI / 2, pitch: -0.004 }; // Pass 7: tighter framing (~86% viewport width) with recessed 3D CRT bezel hugging edges
 const CAL = { u0: 0.56, u1: 0.94, yBot: 1.12, yMid: 1.65, yTop: 2.18, offTop: 0.016, offBot: 0.020 };
 const CAL_MID_U = (CAL.u0 + CAL.u1) * 0.5;
@@ -12421,9 +12521,20 @@ let winTilt = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, hYaw: 0, hPitch: 0 };
 let winCloseLook = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, enteredAt: 0, moved: false };
 let winLookDrag = null;
 let winLongPress = null;
-let roomPan = { yaw: 0, targetYaw: 0, holdUntil: 0 };
-let floorPanDrag = null;
-// Pass 24: active touch/pen pointers on screen (pointerId set) so the room floor pan only works with exactly 1 finger
+let currentSpotId = STANDING_SPOTS[0].id;
+function getSpotById(id) {
+  return STANDING_SPOTS.find((s) => s.id === id) || null;
+}
+function currentSpot() {
+  return getSpotById(currentSpotId) || STANDING_SPOTS[0];
+}
+function spotCam(s) {
+  return { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch };
+}
+let roomLook = { yaw: ROOM_CAM.yaw, pitch: ROOM_CAM.pitch, targetYaw: ROOM_CAM.yaw, targetPitch: ROOM_CAM.pitch };
+let roomLookDrag = null;
+let lastHostRects = { play: null, pc: null, profile: null, lightsw: null };
+// Pass 24: active touch/pen pointers on screen (pointerId set) so 360 look-around only works with 1 finger
 const roomPanPtrs = new Set();
 function roomPanPointerCount(ev) {
   let n = roomPanPtrs.size;
@@ -12434,10 +12545,7 @@ function catHeldOrInspected() {
   return !!(grab || petGrab || (cat && cat.st === "held") || (grab && grab.inspect));
 }
 function cancelRoomPanDrag() {
-  if (floorPanDrag) {
-    floorPanDrag = null;
-    roomPan.holdUntil = performance.now() + ROOM_PAN_HOLD_MS;
-  }
+  if (roomLookDrag) roomLookDrag = null;
 }
 function roomPanAllowed(ev) {
   if (catHeldOrInspected()) return false;
@@ -14957,8 +15065,43 @@ function drawCenteredButton(x, y, w, h, label, primary) {
 
 // ---------- Camera Animation ----------
 function startCam(to, target, onDone) {
-  camAnim = { t: 0, T: 0.65, from: { ...cam }, to: { ...to }, onDone: onDone || null };
+  const from = { ...cam };
+  const dYaw = wrapAngle(to.yaw - from.yaw);
+  camAnim = { t: 0, T: 0.65, from, to: { ...to, yaw: from.yaw + dYaw }, onDone: onDone || null };
   view = target;
+}
+function moveToSpot(id, instant) {
+  const s = getSpotById(id);
+  if (!s) return false;
+  if (!instant && (view !== "room" || camAnim)) return false;
+  currentSpotId = s.id;
+  roomLookDrag = null;
+  winLongPress = null;
+  const dest = spotCam(s);
+  if (instant) {
+    camAnim = null;
+    view = "room";
+    cam = { ...dest };
+    roomLook.yaw = roomLook.targetYaw = wrapAngle(dest.yaw);
+    roomLook.pitch = roomLook.targetPitch = clamp(dest.pitch, ROOM_PITCH_MIN, ROOM_PITCH_MAX);
+    return true;
+  }
+  sndTink(0.38);
+  startCam(dest, "room", () => {
+    roomLook.yaw = roomLook.targetYaw = wrapAngle(dest.yaw);
+    roomLook.pitch = roomLook.targetPitch = clamp(dest.pitch, ROOM_PITCH_MIN, ROOM_PITCH_MAX);
+  });
+  return true;
+}
+function setLookAngles(yaw, pitch) {
+  const y = wrapAngle(Number(yaw) || 0);
+  const p = clamp(Number(pitch) || 0, ROOM_PITCH_MIN, ROOM_PITCH_MAX);
+  camAnim = null;
+  roomLook.yaw = roomLook.targetYaw = y;
+  roomLook.pitch = roomLook.targetPitch = p;
+  cam.yaw = y;
+  cam.pitch = p;
+  return { yaw: y, pitch: p };
 }
 function camStep(dt) {
   if (!camAnim) {
@@ -14974,19 +15117,16 @@ function camStep(dt) {
       cam.yaw = WIN_CLOSE_CAM.yaw + winCloseLook.yaw;
       cam.pitch = WIN_CLOSE_CAM.pitch + winCloseLook.pitch;
     } else if (view === "room") {
-      const nowMs = performance.now();
-      if (!floorPanDrag && Math.abs(roomPan.targetYaw) > 1e-4 && nowMs >= roomPan.holdUntil) {
-        roomPan.targetYaw = 0;
-      }
-      const rate = floorPanDrag ? 7.5 : (roomPan.targetYaw === 0 ? 2.1 : 6.0);
+      const s = currentSpot();
+      const rate = (roomLookDrag && roomLookDrag.dragging) ? 16.0 : 10.0;
       const k = 1 - Math.exp(-dt * rate);
-      roomPan.yaw = lerp(roomPan.yaw, roomPan.targetYaw, k);
-      if (!floorPanDrag && roomPan.targetYaw === 0 && Math.abs(roomPan.yaw) < 0.0005) roomPan.yaw = 0;
-      cam.x = ROOM_CAM.x;
-      cam.y = ROOM_CAM.y;
-      cam.z = ROOM_CAM.z;
-      cam.yaw = ROOM_CAM.yaw + roomPan.yaw;
-      cam.pitch = ROOM_CAM.pitch;
+      roomLook.yaw = lerp(roomLook.yaw, roomLook.targetYaw, k);
+      roomLook.pitch = lerp(roomLook.pitch, roomLook.targetPitch, k);
+      cam.x = s.x;
+      cam.y = s.y;
+      cam.z = s.z;
+      cam.yaw = roomLook.yaw;
+      cam.pitch = roomLook.pitch;
     }
     return;
   }
@@ -14994,6 +15134,11 @@ function camStep(dt) {
   const u = Math.min(1, camAnim.t / camAnim.T), e = easeIO(u);
   for (const k of ["x", "y", "z", "yaw", "pitch"]) cam[k] = lerp(camAnim.from[k], camAnim.to[k], e);
   if (u >= 1) {
+    cam.yaw = wrapAngle(cam.yaw);
+    if (view === "room") {
+      roomLook.yaw = roomLook.targetYaw = cam.yaw;
+      roomLook.pitch = roomLook.targetPitch = clamp(cam.pitch, ROOM_PITCH_MIN, ROOM_PITCH_MAX);
+    }
     const cb = camAnim.onDone;
     camAnim = null;
     if (cb) cb();
@@ -15521,19 +15666,26 @@ function syncHotspots(regFn, wObj, playMeta, lightMeta) {
   wObj.stepBack = null;
   wObj.sunCycle = sunCycleRect ? { ...sunCycleRect } : null;
 
-  const rPlay = polyBounds([[-0.58, 0, ZB - 0.01], [0.58, 0, ZB - 0.01], [0.58, 2.22, ZB - 0.01], [-0.58, 2.22, ZB - 0.01]]) || { x: 112, y: 150, w: 64, h: 150 };
-  const rWin = polyBounds([[XW, WIN.y1 - 0.05, WIN.z1 - 0.04], [XW, WIN.y1 - 0.05, WIN.z2 + 0.04], [XW, WIN.y2 + 0.04, WIN.z2 + 0.04], [XW, WIN.y2 + 0.04, WIN.z1 - 0.04]]) || { x: 224, y: 120, w: 64, h: 140 };
-  const rPc = polyBounds([[-XW, DESK.h - 0.1, DESK.z1], [-XW + DESK.w, DESK.h - 0.1, DESK.z1], [-XW + DESK.w, DESK.h + 0.56, DESK.z2], [-XW, DESK.h + 0.56, DESK.z2]]) || { x: 0, y: 210, w: 86, h: 130 };
-  const rCal = polyBounds([blPt(CAL.u0, CAL.yBot, 0.02), blPt(CAL.u1, CAL.yBot, 0.02), blPt(CAL.u1, CAL.yTop, 0.02), blPt(CAL.u0, CAL.yTop, 0.02)]) || { x: 56, y: 130, w: 54, h: 90 };
-  const rCord = polyBounds([[BULB.x - 0.16, 1.76, BULB.z], [BULB.x + 0.18, 1.76, BULB.z], [BULB.x + 0.18, 2.36, BULB.z], [BULB.x - 0.16, 2.36, BULB.z]]) || { x: 124, y: 110, w: 40, h: 94 };
+  const onScreenBounds = (pts) => {
+    const r = polyBounds(pts);
+    if (!r || r.w < 2 || r.h < 2) return null;
+    if (r.x + r.w < 0 || r.x > LW || r.y + r.h < 0 || r.y > LH) return null;
+    return r;
+  };
+  const rPlay = onScreenBounds([[-0.58, 0, ZB - 0.01], [0.58, 0, ZB - 0.01], [0.58, 2.22, ZB - 0.01], [-0.58, 2.22, ZB - 0.01]]);
+  const rWin  = onScreenBounds([[XW, WIN.y1 - 0.05, WIN.z1 - 0.04], [XW, WIN.y1 - 0.05, WIN.z2 + 0.04], [XW, WIN.y2 + 0.04, WIN.z2 + 0.04], [XW, WIN.y2 + 0.04, WIN.z1 - 0.04]]);
+  const rPc   = onScreenBounds([[-XW, DESK.h - 0.1, DESK.z1], [-XW + DESK.w, DESK.h - 0.1, DESK.z1], [-XW + DESK.w, DESK.h + 0.56, DESK.z2], [-XW, DESK.h + 0.56, DESK.z2]]);
+  const rCal  = onScreenBounds([blPt(CAL.u0, CAL.yBot, 0.02), blPt(CAL.u1, CAL.yBot, 0.02), blPt(CAL.u1, CAL.yTop, 0.02), blPt(CAL.u0, CAL.yTop, 0.02)]);
+  const rCord = onScreenBounds([[BULB.x - 0.16, 1.76, BULB.z], [BULB.x + 0.18, 1.76, BULB.z], [BULB.x + 0.18, 2.36, BULB.z], [BULB.x - 0.16, 2.36, BULB.z]]);
 
-  regFn("play", rPlay.x, rPlay.y, rPlay.w, rPlay.h, "PLAY", playMeta || { owned: true });
-  regFn("window", rWin.x, rWin.y, rWin.w, rWin.h, "WINDOW", { owned: true, egg: true });
-  regFn("pc", rPc.x, rPc.y, rPc.w, rPc.h, "COMPUTER", { owned: true });
-  regFn("profile", rCal.x, rCal.y, rCal.w, rCal.h, "PROFILE", { owned: true });
-  regFn("lightsw", rCord.x, rCord.y, rCord.w, rCord.h, "PULL CORD", lightMeta || { on: true, lit: true });
-  wObj.bulb = { x: rCord.x + rCord.w / 2, y: rCord.y + 18, lit: !!(lightMeta && lightMeta.lit), sw: !!(lightMeta && lightMeta.on) };
-  wObj.pcScreen = { x: rPc.x + 12, y: rPc.y + 14, w: Math.max(24, rPc.w * 0.45), h: Math.max(18, rPc.h * 0.35) };
+  lastHostRects = { play: rPlay, pc: rPc, profile: rCal, lightsw: rCord };
+  if (rPlay) regFn("play", rPlay.x, rPlay.y, rPlay.w, rPlay.h, "PLAY", playMeta || { owned: true }); else wObj.play = null;
+  if (rWin)  regFn("window", rWin.x, rWin.y, rWin.w, rWin.h, "WINDOW", { owned: true, egg: true }); else wObj.window = null;
+  if (rPc)   regFn("pc", rPc.x, rPc.y, rPc.w, rPc.h, "COMPUTER", { owned: true }); else wObj.pc = null;
+  if (rCal)  regFn("profile", rCal.x, rCal.y, rCal.w, rCal.h, "PROFILE", { owned: true }); else wObj.profile = null;
+  if (rCord) regFn("lightsw", rCord.x, rCord.y, rCord.w, rCord.h, "PULL CORD", lightMeta || { on: true, lit: true }); else wObj.lightsw = null;
+  wObj.bulb = rCord ? { x: rCord.x + rCord.w / 2, y: rCord.y + 18, lit: !!(lightMeta && lightMeta.lit), sw: !!(lightMeta && lightMeta.on) } : null;
+  wObj.pcScreen = rPc ? { x: rPc.x + 12, y: rPc.y + 14, w: Math.max(24, rPc.w * 0.45), h: Math.max(18, rPc.h * 0.35) } : null;
 }
 
 function hitWindowArea(p) {
@@ -15541,14 +15693,40 @@ function hitWindowArea(p) {
   return !!(sp && pointInPoly(p.x, p.y, sp));
 }
 
-function hitFloorPanZone(p) {
-  if (!p || p.y < LH * 0.66) return false;
-  if (sunCycleRect && hitRect(sunCycleRect, p)) return false;
-  const rPlay = polyBounds([[-0.58, 0, ZB - 0.01], [0.58, 0, ZB - 0.01], [0.58, 2.22, ZB - 0.01], [-0.58, 2.22, ZB - 0.01]]);
-  const rPc = polyBounds([[-XW, DESK.h - 0.1, DESK.z1], [-XW + DESK.w, DESK.h - 0.1, DESK.z1], [-XW + DESK.w, DESK.h + 0.56, DESK.z2], [-XW, DESK.h + 0.56, DESK.z2]]);
-  if (rPlay && hitRect(rPlay, p)) return false;
-  if (rPc && hitRect(rPc, p)) return false;
-  return true;
+function raycastFloor(p) {
+  if (!p) return null;
+  updateProj();
+  const nx = (p.x - CX) / FX;
+  const ny = (CY - p.y) / FY;
+  const dx = B.f[0] + nx * B.r[0] + ny * B.u[0];
+  const dy = B.f[1] + nx * B.r[1] + ny * B.u[1];
+  const dz = B.f[2] + nx * B.r[2] + ny * B.u[2];
+  if (dy >= -0.015) return null;
+  const t = (0.003 - cam.y) / dy;
+  if (t <= 0.10 || t > 12.0) return null;
+  return { x: cam.x + dx * t, z: cam.z + dz * t, t };
+}
+
+function hitStandingSpot(p) {
+  if (view !== "room" || camAnim || !p) return null;
+  const hit = raycastFloor(p);
+  if (!hit) return null;
+  let best = null, bestD = 0.34;
+  for (const s of STANDING_SPOTS) {
+    if (s.id === currentSpotId) continue;
+    const d = Math.hypot(hit.x - s.x, hit.z - s.z);
+    if (d <= bestD) { bestD = d; best = s; }
+  }
+  return best;
+}
+
+function hitHostRoomButton(p) {
+  if (!p) return false;
+  for (const k of ["play", "pc", "profile", "lightsw"]) {
+    const r = lastHostRects[k];
+    if (r && hitRect(r, p)) return true;
+  }
+  return false;
 }
 
 // ---------- Pointer Handlers (Integrated directly with main canvas It — zero overlay lock!) ----------
@@ -15617,28 +15795,32 @@ function onPointerDown(ev, p) {
     sndGrab();
     return true;
   }
-  // v128 WIP: tap the 3D Card Album on the shelf or the sealed pack stack on the end table
-  if (view === "room" && !camAnim && albumHotspotAt(p)) {
-    albumTap = { id: ev.pointerId, x: p.x, y: p.y, kind: albumHotspotAt(p) };
-    return true;
-  }
-  // Pass 17: tapping the corkboard in the room view zooms the camera into it
-  if (view === "room" && !camAnim && hitCorkboard(p)) {
-    corkTap = { id: ev.pointerId, x: p.x, y: p.y };
-    return true;
-  }
-  // Pass 23: short tap on window -> original Pass 20 view; long-press (>=380ms) -> nose-to-glass look-around
-  if (view === "room" && !camAnim && !(sunCycleRect && hitRect(sunCycleRect, p)) && hitWindowArea(p)) {
-    winLongPress = { id: ev.pointerId, from: "room", startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, t0: performance.now(), fired: false };
-    return true;
-  }
-  // Pass 23: Close-floor room horizontal yaw look-around (slow pan left/right, 2s hold on release, slow return to center)
-  // Pass 24: room pan only with exactly 1 finger and never while holding/inspecting the cat
-  if (view === "room" && !camAnim && hitFloorPanZone(p) && roomPanAllowed(ev)) {
-    roomPan.holdUntil = Infinity;
-    roomPan.targetYaw = roomPan.yaw;
-    floorPanDrag = { id: ev.pointerId, lastX: p.x, lastY: p.y, startX: p.x, startY: p.y };
-    return true;
+  // v128 WIP: unified room taps (Album, Packs, Corkboard, Window, Cracked-Tile Spots) + 360-degree look-around drag
+  if (view === "room" && !camAnim) {
+    if (sunCycleRect && hitRect(sunCycleRect, p)) return false;
+    const albKind = albumHotspotAt(p);
+    let tap = null;
+    if (albKind) tap = { kind: albKind };
+    else if (hitCorkboard(p)) tap = { kind: "cork" };
+    else if (hitWindowArea(p)) {
+      tap = { kind: "window" };
+      winLongPress = { id: ev.pointerId, from: "room", startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, t0: performance.now(), fired: false };
+    } else {
+      const spot = hitStandingSpot(p);
+      if (spot) tap = { kind: "spot", spotId: spot.id };
+    }
+    const cx = Number.isFinite(ev.clientX) ? ev.clientX : p.x;
+    const cy = Number.isFinite(ev.clientY) ? ev.clientY : p.y;
+    if (!tap && hitHostRoomButton(p)) {
+      if (roomPanAllowed(ev)) {
+        roomLookDrag = { id: ev.pointerId, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, clientStartX: cx, clientStartY: cy, dragging: false, tap: null, hostOwned: true };
+      }
+      return false;
+    }
+    if (roomPanAllowed(ev) || tap) {
+      roomLookDrag = { id: ev.pointerId, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, clientStartX: cx, clientStartY: cy, dragging: false, tap, hostOwned: false };
+      return true;
+    }
   }
   return false;
 }
@@ -15663,12 +15845,26 @@ function onPointerMove(ev, p) {
     }
     return true;
   }
-  if (floorPanDrag && floorPanDrag.id === ev.pointerId) {
+  if (roomLookDrag && !roomLookDrag.hostOwned && roomLookDrag.id === ev.pointerId) {
     if (!roomPanAllowed(ev)) { cancelRoomPanDrag(); return true; }
-    const dx = p.x - floorPanDrag.lastX;
-    floorPanDrag.lastX = p.x; floorPanDrag.lastY = p.y;
-    roomPan.targetYaw = clamp(roomPan.targetYaw - dx * 0.0038, -ROOM_PAN_MAX, ROOM_PAN_MAX);
-    roomPan.holdUntil = Infinity;
+    const cx = Number.isFinite(ev.clientX) ? ev.clientX : p.x;
+    const cy = Number.isFinite(ev.clientY) ? ev.clientY : p.y;
+    if (!roomLookDrag.dragging) {
+      const movedCss = Math.hypot(cx - roomLookDrag.clientStartX, cy - roomLookDrag.clientStartY);
+      const movedLog = Math.hypot(p.x - roomLookDrag.startX, p.y - roomLookDrag.startY);
+      if (movedCss >= ROOM_DRAG_THRESH || movedLog >= 5.0) {
+        roomLookDrag.dragging = true;
+        if (winLongPress && winLongPress.id === ev.pointerId) winLongPress = null;
+      }
+    }
+    if (roomLookDrag.dragging) {
+      const dx = p.x - roomLookDrag.lastX;
+      const dy = p.y - roomLookDrag.lastY;
+      roomLook.targetYaw -= dx * 0.0095;
+      roomLook.targetPitch = clamp(roomLook.targetPitch + dy * 0.0075, ROOM_PITCH_MIN, ROOM_PITCH_MAX);
+    }
+    roomLookDrag.lastX = p.x;
+    roomLookDrag.lastY = p.y;
     return true;
   }
   if (petGrab && petGrab.id === ev.pointerId) {
@@ -15742,9 +15938,18 @@ function onPointerUp(ev) {
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;
   }
-  if (floorPanDrag && floorPanDrag.id === ev.pointerId) {
-    floorPanDrag = null;
-    roomPan.holdUntil = performance.now() + ROOM_PAN_HOLD_MS;
+  if (roomLookDrag && !roomLookDrag.hostOwned && roomLookDrag.id === ev.pointerId) {
+    const d = roomLookDrag;
+    roomLookDrag = null;
+    const wlp = (winLongPress && winLongPress.id === ev.pointerId) ? winLongPress : null;
+    if (wlp) winLongPress = null;
+    if (!d.dragging && d.tap) {
+      if (d.tap.kind === "album") openAlbumFromRoom();
+      else if (d.tap.kind === "packs") openPacksFromRoom();
+      else if (d.tap.kind === "cork") zoomCorkboard();
+      else if (d.tap.kind === "window") { if (!wlp || !wlp.fired) zoomWindow(); }
+      else if (d.tap.kind === "spot") moveToSpot(d.tap.spotId);
+    }
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;
   }
@@ -15752,22 +15957,6 @@ function onPointerUp(ev) {
     const bp = corkBoardPress;
     corkBoardPress = null;
     handleCorkboardTap(bp);
-    try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
-    return true;
-  }
-  if (albumTap && albumTap.id === ev.pointerId) {
-    const at = albumTap;
-    albumTap = null;
-    const lp = logicalFromClient(ev.clientX, ev.clientY);
-    if (Math.hypot(lp.x - at.x, lp.y - at.y) <= 16) {
-      if (at.kind === "album") openAlbumFromRoom(); else openPacksFromRoom();
-    }
-    try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
-    return true;
-  }
-  if (corkTap && corkTap.id === ev.pointerId) {
-    corkTap = null;
-    zoomCorkboard();
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;
   }
@@ -15789,10 +15978,7 @@ function onPointerUp(ev) {
 function resetInput() {
   winLongPress = null;
   winLookDrag = null;
-  if (floorPanDrag) {
-    floorPanDrag = null;
-    roomPan.holdUntil = performance.now() + ROOM_PAN_HOLD_MS;
-  }
+  roomLookDrag = null;
   if (petGrab) {
     petGrab = null;
     stopRealPurrHook();
@@ -16093,9 +16279,34 @@ try {
 
 // ---------- Actions ----------
 function clearRoomPan() {
-  floorPanDrag = null;
-  roomPan = { yaw: 0, targetYaw: 0, holdUntil: 0 };
+  roomLookDrag = null;
 }
+// Allow 360 look-around drag even if pointerdown started on a host-owned button (PLAY/PC/Calendar/Cord)
+try {
+  window.addEventListener("pointermove", (ev) => {
+    if (!roomLookDrag || !roomLookDrag.hostOwned || roomLookDrag.id !== ev.pointerId) return;
+    if (view !== "room" || camAnim || !roomPanAllowed(ev)) { roomLookDrag = null; return; }
+    const p = logicalFromClient(ev.clientX, ev.clientY);
+    if (!roomLookDrag.dragging) {
+      if (Math.hypot(ev.clientX - roomLookDrag.clientStartX, ev.clientY - roomLookDrag.clientStartY) >= ROOM_DRAG_THRESH) {
+        roomLookDrag.dragging = true;
+      }
+    }
+    if (roomLookDrag.dragging) {
+      const dx = p.x - roomLookDrag.lastX;
+      const dy = p.y - roomLookDrag.lastY;
+      roomLook.targetYaw -= dx * 0.0095;
+      roomLook.targetPitch = clamp(roomLook.targetPitch + dy * 0.0075, ROOM_PITCH_MIN, ROOM_PITCH_MAX);
+    }
+    roomLookDrag.lastX = p.x;
+    roomLookDrag.lastY = p.y;
+  }, { passive: true });
+  const endHostDrag = (ev) => {
+    if (roomLookDrag && roomLookDrag.hostOwned && roomLookDrag.id === ev.pointerId) roomLookDrag = null;
+  };
+  window.addEventListener("pointerup", endHostDrag, { passive: true });
+  window.addEventListener("pointercancel", endHostDrag, { passive: true });
+} catch (_) {}
 function zoomWindow() {
   if (view === "room" && !camAnim) {
     clearRoomPan();
@@ -16153,7 +16364,7 @@ function stepBack() {
     winCloseLook = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, enteredAt: 0, moved: false };
     clearRoomPan();
     sndTink(0.5);
-    startCam(ROOM_CAM, "room");
+    startCam(spotCam(currentSpot()), "room");
     return true;
   }
   return false;
@@ -16244,7 +16455,7 @@ function returnFromPc() {
   armPcCloseGuard();
   resetInput();
   cam = { ...PC_CAM };
-  startCam(ROOM_CAM, "room");
+  startCam(spotCam(currentSpot()), "room");
 }
 function previewPcZoom() {
   camAnim = null;
@@ -16253,7 +16464,10 @@ function previewPcZoom() {
 }
 function exitPcZoom() {
   camAnim = null;
-  cam = { ...ROOM_CAM };
+  const sc = spotCam(currentSpot());
+  cam = { ...sc };
+  roomLook.yaw = roomLook.targetYaw = wrapAngle(sc.yaw);
+  roomLook.pitch = roomLook.targetPitch = clamp(sc.pitch, ROOM_PITCH_MIN, ROOM_PITCH_MAX);
   view = "room";
 }
 // PC-freeze hotfix (v128 WIP): safety net for entering L === "main" from any screen other than "pc"
@@ -16263,7 +16477,7 @@ function ensureRoomOnMain() {
   // v128 WIP: returning to the apartment from the 3D Card Album / pack stack -> smooth zoom back to the room
   if (view === "albumZoom" || view === "packZoom") {
     resetInput();
-    startCam(ROOM_CAM, "room");
+    startCam(spotCam(currentSpot()), "room");
     return true;
   }
   const zoomed = view === "pcZoom" || pcDesktopOn;   // startCam sets view = target immediately, so this also covers an in-flight zoom
@@ -16282,7 +16496,10 @@ function leftMain() {
   lastT = 0;
   doorProg = 0;
   if (view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard") {
-    cam = { ...ROOM_CAM };
+    const sc = spotCam(currentSpot());
+    cam = { ...sc };
+    roomLook.yaw = roomLook.targetYaw = wrapAngle(sc.yaw);
+    roomLook.pitch = roomLook.targetPitch = clamp(sc.pitch, ROOM_PITCH_MIN, ROOM_PITCH_MAX);
     camAnim = null;
     view = "room";
   }
@@ -16475,8 +16692,7 @@ function drawPcDesktop(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOn
     for (const key of ["pcBank", "pcTrader", "pcSets", "pcStores", "pcNet", "pcOther", "pcClose"]) {
       const r = osHits[key];
       const pr_ = pressedFn ? !!pressedFn(key) : false;
-      const hov = nlFn ? !!nlFn(key, r.x, r.y, r.w, r.h) : false;
-      if (hov || pr_) osHighlight(r, pr_, key === "pcClose" ? 2 : 5);
+      if (pr_) osHighlight(r, true, key === "pcClose" ? 2 : 5);
     }
     ctx.restore();
     wObj.d6 = { bank: wObj.pcBank, trader: wObj.pcTrader, sets: wObj.pcSets, stores: wObj.pcStores, net: wObj.pcNet, other: wObj.pcOther, close: wObj.pcClose };
@@ -17103,9 +17319,7 @@ const PACK_CAM = (() => {
   const c = blPt(PACK_MID_U, ALB.tableY, ALB.tableDepth * 0.5);
   return { x: c[0] + ALB_N[0] * 0.95, y: 1.22, z: c[2] + ALB_N[2] * 0.95, yaw: -Math.PI / 4, pitch: -0.50 };
 })();
-let albumTap = null;
 let roomToast = null;
-let albumHover = null;
 const PACK_HELD_KEY = "glassdrop.live121.v51.packHeld";
 function heldPackCount() {
   try {
@@ -17190,20 +17404,6 @@ function inEndTableFootprint(x, z, pad) {
   return along >= ALB.tableU0 - pu && along <= ALB.tableU1 + pu && off >= -0.02 - pad && off <= ALB.tableDepth + pad;
 }
 function drawAlbumRoomOverlay(ctx) {
-  if (view !== "room" || camAnim) { albumHover = null; }
-  if (albumHover && view === "room" && !camAnim) {
-    const sp = albumHover === "album" ? albumScreenPoly() : packScreenPoly();
-    if (sp && sp.length > 2) {
-      ctx.save();
-      ctx.strokeStyle = "rgba(255, 226, 140, 0.85)";
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      sp.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
   // live pack count badge above the stack (disabled while tuning)
   if (false && view === "room" && !camAnim) {
     const n = heldPackCount();
@@ -17249,19 +17449,7 @@ function drawAlbumRoomOverlay(ctx) {
     }
   }
 }
-try {
-  window.addEventListener("pointermove", (ev) => {
-    if (ev.pointerType !== "mouse") return;
-    const cv = document.getElementById("c");
-    if (!cv || view !== "room" || camAnim) { albumHover = null; return; }
-    const lp = logicalFromClient(ev.clientX, ev.clientY);
-    albumHover = albumHotspotAt(lp);
-    if (albumHover) cv.style.cursor = "pointer";
-    else if (cv.style.cursor === "pointer") cv.style.cursor = "";
-  }, { passive: true });
-} catch (_) {}
-
-let corkTap = null;
+// Hover highlight effects removed everywhere per user preference
 let corkNoteZoom = null;
 let corkHandPicker = null;
 let corkHandHits = null;
@@ -18279,7 +18467,12 @@ window.REAL_APT = {
   getCalendarState: () => ({ year: calYear, month: calMonth, monthName: CAL_MONTH_NAMES[calMonth], selected: calSelected, hits: calHits }),
   getCalendarBills: (y, m, d) => getCalendarBillsForDay(y, m, d),
   catPetState: () => ({ petAmt: +cat.petAmt.toFixed(3), petSlide: +cat.petSlide.toFixed(3), petCount: cat.petCount, trailLen: petTrail.length, motesLen: petMotes.length, petting: !!petGrab, purrVol: +purrVol.toFixed(3), purrTarget: +purrTargetVol.toFixed(3), purrPlaying: !!(purrAudioEl && !purrAudioEl.paused), purrReady: !!(purrAudioEl && purrAudioEl.readyState >= 1) }),
-  setDebugCam: (c) => { if (c) { camAnim = null; cam = { ...cam, ...c }; } },
+  setDebugCam: (c) => { if (c) { camAnim = null; cam = { ...cam, ...c }; if (c.yaw != null) roomLook.yaw = roomLook.targetYaw = wrapAngle(c.yaw); if (c.pitch != null) roomLook.pitch = roomLook.targetPitch = clamp(c.pitch, ROOM_PITCH_MIN, ROOM_PITCH_MAX); } },
+  getStandingSpots: () => STANDING_SPOTS.map((s) => ({ ...s })),
+  getCurrentSpot: () => currentSpotId,
+  moveToSpot,
+  setLookAngles,
+  getCam: () => ({ ...cam }),
   toggleSunCycle,
   placeCatOnStool: () => { cat.x = STOOL.x; cat.z = STOOL.z; cat.y = STOOL.h; cat.onStool = true; cat.st = "sit"; cat.air = false; cat.ap = null; cat.jump = null; cat.yaw = Math.PI * 0.65; cat.until = performance.now() + 60000; },
   setCatState: (st, opts) => {

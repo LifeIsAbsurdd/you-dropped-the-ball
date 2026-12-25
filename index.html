@@ -12742,12 +12742,19 @@ function pickNext(now) {
     return;
   }
   if (cat.onStool) {
-    const a = Math.PI + (Math.random() - 0.5) * 1.4;
-    const tx = STOOL.x + Math.cos(a) * 0.55, tz = STOOL.z + Math.sin(a) * 0.55;
-    const tgt = walkable(tx, tz) ? [tx, tz] : randomTarget();
+    // Category 1 Pass B (C1-19): the air-pose rear tail reaches ~0.43 m behind the root, and the stool
+    // (x = XW - 0.34) sits only 0.34 m from the right wall. Turning to face the jump at takeoff swung the
+    // tail straight into the right wall. Keep the perched heading (facing the window, tail into the room)
+    // through takeoff, land >= 0.78 m into the room so the tail clears the stool once the cat turns to face
+    // its travel direction, and only turn during the last part of the flight (see the jump step below).
+    const yaw0 = cat.yaw;
+    const a = Math.PI + (Math.random() - 0.5) * 1.0;
+    const tx = STOOL.x + Math.cos(a) * 0.80, tz = STOOL.z + Math.sin(a) * 0.80;
+    let tgt = walkable(tx, tz) ? [tx, tz] : [STOOL.x - 0.80, STOOL.z];
+    if (Math.hypot(tgt[0] - STOOL.x, tgt[1] - STOOL.z) < 0.72 || tgt[0] > STOOL.x - 0.45) tgt = [STOOL.x - 0.80, STOOL.z];
     cat.onStool = false; cat.st = "jump";
-    cat.jump = { t: 0, T: 0.46, sx: cat.x, sy: STOOL.h, sz: cat.z, ex: tgt[0], ey: 0, ez: tgt[1], peak: STOOL.h + 0.18, toStool: false };
-    cat.yaw = Math.atan2(tgt[0] - cat.x, tgt[1] - cat.z);
+    cat.jump = { t: 0, T: 0.50, sx: cat.x, sy: STOOL.h, sz: cat.z, ex: tgt[0], ey: 0, ez: tgt[1], peak: STOOL.h + 0.18, toStool: false, fromStool: true, yaw0, yaw1: Math.atan2(tgt[0] - cat.x, tgt[1] - cat.z) };
+    cat.yaw = yaw0;
     return;
   }
   // Pass 20: occasionally head to the desk and jump up onto it or straight onto the CRT top
@@ -12818,6 +12825,13 @@ function aiStep(dt, now) {
     cat.z = lerp(j.sz, j.ez, u);
     const lin = lerp(j.sy, j.ey, u);
     cat.y = lin + 4 * u * (1 - u) * (j.peak - Math.max(j.sy, j.ey) * 0.5 - (j.sy + j.ey) * 0.25);
+    if (j.fromStool) {
+      // C1-19: hold the perched heading until u = 0.60 (tail still above the stool seat and the body well
+      // left of the stool), then smoothly turn to face the landing direction before touchdown.
+      const kT = clamp((u - 0.60) / 0.40, 0, 1);
+      const sT = kT * kT * (3 - 2 * kT);
+      cat.yaw = j.yaw0 + angDiff(j.yaw0, j.yaw1) * sT;
+    }
     if (u >= 1) {
       cat.y = j.ey; cat.onStool = !!j.toStool; cat.onDesk = !!j.toDesk; cat.onCrt = !!j.toCrt; cat.jump = null;
       cat.st = "sit"; cat.sq = now;
@@ -12965,6 +12979,69 @@ function apToWorld(ap) {
 // limited to the logical canvas), rays above the horizon are intersected with the back/side wall planes, and
 // the cat is clamped ONLY to the real room interior with a small 0.10 m safety margin.
 const CARRY_MARGIN = 0.10;
+// Category 1 Pass B (C1-16..C1-18): oriented 3D cat clearance, from the measured live V2.4 rig bounds.
+// Held: height 0.37-0.442 m, rear tail 0.433 m, half-width 0.101 m. Air/jump: height 0.420 m, rear tail 0.427 m.
+// Thrown: height 0.404 m (spin roll can swing the body to ~0.414 m), rear tail 0.459 m, spun half-width ~0.414 m.
+const HELD_CEIL_DROP = 0.46;   // was 0.22 (root <= 2.78 let the held head reach ~3.22)
+const AIR_CEIL_DROP = 0.44;    // was 0.25
+const HELD_BODY_R = 0.12;
+const HELD_TAIL_LEN = 0.45;
+const AIR_BODY_R = 0.42;       // covers the thrown body at any spin roll
+const AIR_TAIL_LEN = 0.47;
+const TAIL_TIP_PAD = 0.015;
+// Inward half-planes of the room footprint: left, right, back, near (front) and both 45-degree chamfers.
+function catClearWalls(nearZ) {
+  const ax = ZB - ZCH, az = XW - XB, len = Math.hypot(ax, az);
+  return [
+    (x, z) => x + XW,
+    (x, z) => XW - x,
+    (x, z) => ZB - z,
+    (x, z) => z - nearZ,
+    (x, z) => ((XW - x) * ax - (z - ZCH) * az) / len,
+    (x, z) => ((XW + x) * ax - (z - ZCH) * az) / len
+  ];
+}
+const CAT_WALL_N = (() => {
+  const ax = ZB - ZCH, az = XW - XB, len = Math.hypot(ax, az);
+  return [[1, 0], [-1, 0], [0, -1], [0, 1], [-ax / len, -az / len], [ax / len, -az / len]];
+})();
+// Horizontal support envelope of the live V2.4 rig, sampled every 10 degrees of local direction
+// (index 0 = local +X side, 9 = local +Z front, 27 = local -Z rear). HELD = max(held, pull-to-face held);
+// AIR = max(air, leap, thrown at every spin roll). Between samples the larger neighbour is used, plus a pad.
+const HELD_SUPPORT = [0.1008,0.1372,0.171,0.1998,0.2249,0.2461,0.2602,0.2663,0.2643,0.2577,0.2643,0.2663,0.2602,0.2461,0.2249,0.1998,0.171,0.1372,0.1008,0.118,0.1496,0.2019,0.2485,0.2878,0.3186,0.3403,0.3531,0.3596,0.3564,0.3428,0.3192,0.2878,0.2485,0.2019,0.1496,0.118];
+const AIR_SUPPORT = [0.4147,0.415,0.4141,0.4157,0.4066,0.386,0.3608,0.3372,0.3165,0.292,0.3165,0.3372,0.3608,0.386,0.4066,0.4157,0.4141,0.415,0.4147,0.4433,0.4808,0.5037,0.5118,0.5119,0.5012,0.491,0.4814,0.4603,0.4814,0.491,0.5012,0.5119,0.5118,0.5037,0.4808,0.4433];
+const SUPPORT_PAD = 0.02;
+function catSupport(table, yaw, ox, oz) {
+  // outward wall direction (ox, oz) expressed in the cat's local frame
+  const cy = Math.cos(yaw || 0), sy = Math.sin(yaw || 0);
+  const lx = cy * ox - sy * oz, lz = sy * ox + cy * oz;
+  let a = Math.atan2(lz, lx) / (Math.PI * 2) * 36;
+  if (a < 0) a += 36;
+  const i0 = Math.floor(a) % 36, i1 = (i0 + 1) % 36;
+  return Math.max(table[i0], table[i1]) + SUPPORT_PAD;
+}
+// C1-17 / C1-18: moves the root inward until, for every wall plane, the root's distance is at least the
+// cat's oriented support extent toward that wall (body, head/front, and rear tail, spin included).
+// Returns [x, z, hitNx, hitNz] (hit normal is zero when nothing moved).
+function catOrientClear(x, z, yaw, table, nearZ) {
+  const walls = catClearWalls(nearZ);
+  let px = x, pz = z, hx = 0, hz = 0;
+  for (let it = 0; it < 12; it++) {
+    let moved = false;
+    for (let i = 0; i < walls.length; i++) {
+      const nx = CAT_WALL_N[i][0], nz = CAT_WALL_N[i][1];
+      const need = catSupport(table, yaw, -nx, -nz);
+      const d = walls[i](px, pz);
+      if (d < need - 1e-7) {
+        const push = need - d;
+        px += nx * push; pz += nz * push;
+        hx += nx; hz += nz; moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return [px, pz, hx, hz];
+}
 function carryRayPoint(sx, sy) {
   const nx = (sx - CX) / FX, ny = (CY - sy) / FY;
   const d = [
@@ -12980,7 +13057,7 @@ function carryRayPoint(sx, sy) {
   let best = null, kind = null;
   const consider = (t, k) => { if (t > 1e-4 && (best === null || t < best)) { best = t; kind = k; } };
   if (d[1] < -1e-6) consider(-cam.y / d[1], "floor");
-  if (d[1] > 1e-6) consider((YC - 0.22 - cam.y) / d[1], "ceil");
+  if (d[1] > 1e-6) consider((YC - HELD_CEIL_DROP - cam.y) / d[1], "ceil");
   if (d[0] > 1e-6) consider((XW - m - cam.x) / d[0], "wall");
   if (d[0] < -1e-6) consider((-XW + m - cam.x) / d[0], "wall");
   if (d[2] > 1e-6) consider((ZB - m - cam.z) / d[2], "wall");
@@ -13135,7 +13212,12 @@ function placeHeldRoom(p, isInitialGrab) {
   }
   wx = clamp(wx, -(XW - CARRY_MARGIN), XW - CARRY_MARGIN);
   wz = clamp(wz, ZF + CARRY_MARGIN, ZB - CARRY_MARGIN);
-  wy = clamp(wy, 0, YC - 0.22);
+  wy = clamp(wy, 0, YC - HELD_CEIL_DROP);
+  // C1-17: oriented held clearance — body half-width plus the rear tail tip against every wall/chamfer.
+  {
+    const oc = catOrientClear(wx, wz, cat.yaw, HELD_SUPPORT, ZF);
+    wx = oc[0]; wz = oc[1];
+  }
 
   // Obstacle bump-out-of-grip checks (skipped during initial grab grace or close-to-face mode)
   const grace = isInitialGrab || (grab && (grab.pickedFromStool || grab.pickedFromDesk) && (performance.now() - grab.startedAt < 220));
@@ -13201,6 +13283,8 @@ function placeHeldRoom(p, isInitialGrab) {
     wx = wx + (CRT_TOP_C.x - wx) * wT * 0.6;
     wz = wz + (CRT_TOP_C.z - wz) * wT * 0.45;
     wy = Math.max(wy, CRT_TOP_Y);
+    const oc2 = catOrientClear(wx, wz, cat.yaw, HELD_SUPPORT, ZF);
+    wx = oc2[0]; wz = oc2[1];
   }
   cat.x = wx; cat.z = wz; cat.y = wy;
   cat.onStool = false;
@@ -13287,10 +13371,8 @@ function airStep(dt, now) {
   ap.sx += ap.vx * dt; ap.zy += ap.vz * dt; ap.ha += ap.vh * dt;
   const w0 = apToWorld(ap);
   if (w0) {
-    if (w0.x < -XW + 0.18) { w0.x = -XW + 0.18; ap.vx = Math.abs(ap.vx) * J1; sndCatBump(0.35); }
-    else if (w0.x > XW - 0.18) { w0.x = XW - 0.18; ap.vx = -Math.abs(ap.vx) * J1; sndCatBump(0.35); }
-    if (w0.z > ZB - 0.18) { w0.z = ZB - 0.18; ap.vz = Math.abs(ap.vz) * J1; sndCatBump(0.35); }
-    if (w0.z < NEARZ + 0.12) { w0.z = NEARZ + 0.12; ap.vz = -Math.abs(ap.vz) * J1; sndAptImpact(0.26); }
+    // C1-18: side/back/near wall bounces use the oriented body + rear-tail clearance (below, after furniture).
+    const c1bNear = w0.z < NEARZ + 0.12;
     // Stool lower cylinder bounce
     {
       const sdx = w0.x - STOOL.x, sdz = w0.z - STOOL.z, sdd = Math.hypot(sdx, sdz), srad = STOOL.r + 0.12;
@@ -13323,14 +13405,22 @@ function airStep(dt, now) {
         sndAptImpact(0.28);
       }
     }
-    if (!inRoom(w0.x, w0.z, 0.18)) {
-      const q = nearestWallPush(w0.x, w0.z, 0.18);
-      w0.x = q[0]; w0.z = q[1]; ap.vx *= -J1; ap.vz *= -J1; sndCatBump(0.35);
+    {
+      // C1-18: keep the thrown body (spin included) and the rear tail tip inside the side walls, back wall,
+      // both chamfers and the near plane.
+      const oc = catOrientClear(w0.x, w0.z, cat.yaw, AIR_SUPPORT, NEARZ);
+      if (oc[2] !== 0 || oc[3] !== 0) {
+        w0.x = oc[0]; w0.z = oc[1];
+        if (Math.abs(oc[2]) > 1e-6) ap.vx = (oc[2] > 0 ? Math.abs(ap.vx) : -Math.abs(ap.vx)) * J1;
+        if (Math.abs(oc[3]) > 1e-6) ap.vz = (oc[3] > 0 ? Math.abs(ap.vz) : -Math.abs(ap.vz)) * J1;
+        if (Math.abs(oc[2]) <= 1e-6 && Math.abs(oc[3]) <= 1e-6) { ap.vx *= -J1; ap.vz *= -J1; }
+        if (c1bNear && oc[3] > 0 && Math.abs(oc[2]) <= 1e-6) sndAptImpact(0.26); else sndCatBump(0.35);
+      }
     }
     const back = worldToAp(w0.x, w0.y, w0.z);
     ap.sx = back.sx; ap.zy = clamp(back.zy, SFAR + 2, LH - 4);
-    if (w0.y > YC - 0.25) {
-      const c = worldToAp(w0.x, YC - 0.25, w0.z);
+    if (w0.y > YC - AIR_CEIL_DROP) {
+      const c = worldToAp(w0.x, YC - AIR_CEIL_DROP, w0.z);
       ap.ha = c.ha; ap.vh = -Math.abs(ap.vh) * 0.45; sndCatBump(0.3);
     }
   }

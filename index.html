@@ -5948,7 +5948,11 @@ void main() {
     if (mat == 17) {
       vec3 col = vExtra.rgb;
       float lowVis = max(nightAmt, max(uRainMix * 0.72, max(uStormMix * 0.90, fogAmt * 0.82)));
-      if (vExtra.w < 5.0) {
+      if (vExtra.w < -0.5) {
+        // v130cp14: Living Street breakdown hazard lens (w=-1) - warm amber, readable by day, brighter at night
+        float hzVis = mix(1.0, 1.22, lowVis);
+        col = vec3(2.45, 1.12, 0.14) * hzVis;
+      } else if (vExtra.w < 5.0) {
         // Blinking red aviation beacon on distant skyscraper roof
         float blink = smoothstep(0.15, 0.85, sin(uTime * 2.4 + vExtra.w * 6.283) * 0.5 + 0.5);
         float vis = mix(0.25, 1.0, max(nightAmt, stormMix * 0.70));
@@ -22626,7 +22630,7 @@ function _enforceLaneClearance(slotIdx) {
 function _syncSlotPoseBuffers() {
   for (let i = 0; i < _STREET_SLOTS.length; i++) {
     const s = _STREET_SLOTS[i];
-    _STREET_CAR_POSE_X[i] = s.laneX;
+    _STREET_CAR_POSE_X[i] = s.laneX + (s._nudgeX || 0);
     _STREET_CAR_POSE_Z[i] = s.z;
     _STREET_CAR_POSE_YAW[i] = s.dir < 0 ? Math.PI : 0;
     _STREET_CAR_MODEL_IDX[i] = s.modelIdx;
@@ -22654,6 +22658,7 @@ function updateStreetCarPoses(now) {
     const slots = _STREET_SLOTS;
     const lullPaused = _trafficScheduleTick(now);
     if (!lullPaused) _streetReleaseHeldSlots();
+    const _bdZone = (typeof getStreetBreakdownZone === 'function') ? getStreetBreakdownZone() : null;
     // 1) Smooth same-lane following: find closest vehicle ahead in the same lane.
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
@@ -22661,6 +22666,11 @@ function updateStreetCarPoses(now) {
       if (s.baseSpeed == null) s.baseSpeed = s.speed * _STREET_SPEED_SCALE;
       s.speedMult = _streetSpeedMultFor(s);
       s.targetSpeed = s.baseSpeed * s.speedMult;
+      s._nudgeX = 0;
+      if (_bdZone && s.dir < 0 && s.z > _bdZone.z - 4.5 && s.z < _bdZone.z + 7.0) {
+        s.targetSpeed *= 0.36; // Living Street Event 4: -Z lane slows and eases around the broken-down car
+        s._nudgeX = -0.38;
+      }
       let lead = null, leadGap = Infinity;
       for (let j = 0; j < slots.length; j++) {
         if (j === i) continue;
@@ -23688,6 +23698,447 @@ function buildAlbumMesh() {
   return new Float32Array(m.v);
 }
 
+// Living Street Event Director + Shared Low-Poly 3D Actor VBOs (Twice Pass 6, merged live v130cp14)
+// ============================================================================
+function buildLivingStreetMeshes() {
+  const T = [1, 1, 1, 5]; // MAT 16 style=5 -> tinted by uCarPaint!
+
+  // 1) Pedestrian Torso (~72 tris): tapered jacket/shirt + collar
+  const mTorso = new MeshBuilder();
+  mTorso.addBox(-0.165, 0.00, -0.095, 0.165, 0.44, 0.095, 16, T);
+  mTorso.addBox(-0.185, 0.38, -0.105, 0.185, 0.54, 0.105, 16, T);
+  mTorso.addBox(-0.085, 0.54, -0.070, 0.085, 0.59, 0.070, 16, T);
+
+  // 2) Pedestrian Head (~60 tris): neck + octagonal-feel head
+  const mHead = new MeshBuilder();
+  mHead.addCyl([0, 0.00, 0], [0, 0.06, 0], 0.048, 0.048, 6, 16, T);
+  mHead.addCyl([0, 0.05, 0], [0, 0.23, 0], 0.095, 0.092, 8, 16, T);
+  mHead.addBox(-0.075, 0.21, -0.075, 0.075, 0.255, 0.075, 16, T);
+
+  // 3) Pedestrian Hair (~36 tris)
+  const mHair = new MeshBuilder();
+  mHair.addBox(-0.102, 0.17, -0.105, 0.102, 0.270, 0.098, 16, T);
+  mHair.addBox(-0.098, 0.09, -0.106, 0.098, 0.20, -0.040, 16, T);
+
+  // 4) Pedestrian Arm (~44 tris): shoulder-pivoted at (0,0,0), extends -Y
+  const mArm = new MeshBuilder();
+  mArm.addBox(-0.052, -0.46, -0.052, 0.052, 0.02, 0.052, 16, T);
+  mArm.addBox(-0.042, -0.55, -0.042, 0.042, -0.45, 0.042, 16, T);
+
+  // 5) Pedestrian Leg (~48 tris): hip-pivoted at (0,0,0), extends -Y with shoe
+  const mLeg = new MeshBuilder();
+  mLeg.addBox(-0.068, -0.71, -0.068, 0.068, 0.02, 0.068, 16, T);
+  mLeg.addBox(-0.070, -0.78, -0.072, 0.070, -0.70, 0.115, 16, T);
+
+  // 6) Briefcase (~12 tris): for Event 5 9-5 Office Worker
+  const mBrief = new MeshBuilder();
+  mBrief.addBox(-0.042, -0.25, -0.165, 0.042, 0.00, 0.165, 16, T);
+
+  // 7) Dog Body (~56 tris): torso + chest + neck
+  const mDogBody = new MeshBuilder();
+  mDogBody.addBox(-0.115, 0.00, -0.24, 0.115, 0.21, 0.24, 16, T);
+  mDogBody.addBox(-0.095, 0.04, 0.20, 0.095, 0.24, 0.30, 16, T);
+  mDogBody.addBox(-0.065, 0.16, 0.21, 0.065, 0.29, 0.31, 16, T);
+
+  // 8) Dog Head (~64 tris): head + snout + floppy ears
+  const mDogHead = new MeshBuilder();
+  mDogHead.addBox(-0.082, -0.06, -0.06, 0.082, 0.10, 0.11, 16, T);
+  mDogHead.addBox(-0.055, -0.05, 0.09, 0.055, 0.04, 0.20, 16, T);
+  mDogHead.addBox(-0.112, -0.07, -0.03, -0.078, 0.08, 0.05, 16, T);
+  mDogHead.addBox(0.078, -0.07, -0.03, 0.112, 0.08, 0.05, 16, T);
+
+  // 9) Dog Leg (~16 tris): hip-pivoted at (0,0,0)
+  const mDogLeg = new MeshBuilder();
+  mDogLeg.addBox(-0.036, -0.26, -0.036, 0.036, 0.02, 0.036, 16, T);
+
+  // 10) Dog Tail (~16 tris): base-pivoted at (0,0,0), points -Z / +Y
+  const mDogTail = new MeshBuilder();
+  mDogTail.addCyl([0, 0, 0], [0, 0.24, -0.30], 0.045, 0.022, 5, 16, T);
+
+  // 11) Leash (~16 tris): unit segment along +Z (0..1)
+  const mLeash = new MeshBuilder();
+  mLeash.addCyl([0, 0, 0], [0, 0, 1.0], 0.011, 0.011, 5, 16, T);
+
+  // 12) Hood Smoke Puff (~32 tris): faceted puffball
+  const mSmoke = new MeshBuilder();
+  mSmoke.addBox(-0.16, -0.13, -0.16, 0.16, 0.13, 0.16, 16, T);
+  mSmoke.addBox(-0.12, -0.18, -0.12, 0.12, 0.18, 0.12, 16, T);
+
+  // 13) Blinking Amber Hazard Light Marker: slim rounded lens facing +/-Z.
+  // MAT 17 w=-1 -> dedicated warm-amber hazard branch (live w=10 is the police BLUE strobe, w=11 shop glass).
+  const mHazard = new MeshBuilder();
+  const HZ = [1.0, 0.62, 0.10, -1];
+  mHazard.addCyl([0, 0, -0.022], [0, 0, 0.022], 0.062, 0.062, 10, 17, HZ);
+  mHazard.addCyl([0, 0, -0.034], [0, 0, -0.022], 0.074, 0.066, 10, 17, HZ);
+  mHazard.addCyl([0, 0, 0.022], [0, 0, 0.034], 0.066, 0.074, 10, 17, HZ);
+
+  return {
+    pedTorso: mTorso.toFloat32(),
+    pedHead: mHead.toFloat32(),
+    pedHair: mHair.toFloat32(),
+    pedArm: mArm.toFloat32(),
+    pedLeg: mLeg.toFloat32(),
+    pedBrief: mBrief.toFloat32(),
+    dogBody: mDogBody.toFloat32(),
+    dogHead: mDogHead.toFloat32(),
+    dogLeg: mDogLeg.toFloat32(),
+    dogTail: mDogTail.toFloat32(),
+    leash: mLeash.toFloat32(),
+    smoke: mSmoke.toFloat32(),
+    hazard: mHazard.toFloat32(),
+  };
+}
+
+// Deterministic seeded PRNG for 10% "15 min late" office worker schedule
+function _lsHash(n) {
+  let x = (n | 0) ^ 0x9e3779b9;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+
+function getOfficeWorkerSchedule(dateInput, seedOverride) {
+  const d = (dateInput instanceof Date) ? dateInput : new Date();
+  const dow = d.getDay(); // 0=Sun..6=Sat
+  const isWeekday = dow >= 1 && dow <= 5;
+  const daySeed = (seedOverride != null) ? (seedOverride | 0) : (d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate());
+  const roll = _lsHash(daySeed * 37 + 13);
+  const isLate15Min = roll < 0.10; // exact 10% seeded chance of being 15 min late!
+  const arriveMinute = 9 * 60 + (isLate15Min ? 15 : 0);
+  const departMinute = 17 * 60 + (isLate15Min ? 15 : 0);
+  const curMin = d.getHours() * 60 + d.getMinutes();
+  const commuteWindow = !isWeekday ? "weekend_off"
+    : (Math.abs(curMin - arriveMinute) <= 20 ? "morning_arrival"
+      : (Math.abs(curMin - departMinute) <= 20 ? "evening_departure" : "between_shifts"));
+  return {
+    isWeekday,
+    dow,
+    seed: daySeed,
+    roll: +roll.toFixed(4),
+    isLate15Min,
+    arriveTime: isLate15Min ? "09:15" : "09:00",
+    departTime: isLate15Min ? "17:15" : "17:00",
+    commuteWindow,
+  };
+}
+
+// Live fleet meshes bake _STREET_CAR_SCALE = 1.15 (door-relative 0.68); sandbox drew cars at 1.201.
+const _LS_CAR_K = 1.15 / 1.201;
+const _LS_WALK_Y = -2.51; // STREET_Y (-2.65) + 0.14 sidewalk height
+const _LS_STREET_Y = -2.65;
+const _LS_CURB_X = 11.78;
+const _LS_WALK_X = 12.22;
+const _LS_FAR_LANE_X = 10.15;
+const _LS_PULLOVER_X = 10.7946; // breakdown parks asphalt-curb flush like the cab (never on the curb)
+// Cab hail: yaw=PI flips local X, so curb-side (world +X) tire outer = cx + 0.554*1.201.
+// Target outer = curb road face 11.48 - 0.02 gutter = 11.46 => cx = 11.46 - 0.665354 = 10.7946
+const _LS_CAB_PULLOVER_X = 10.7946;
+const _LS_CAB_STOP_Z = 3.875; // rear passenger door mid (local z -0.3125) lands on pedestrian z 4.25
+const _LS_DOOR_B = { x: 13.42, z: 5.05, stoop1X: 12.95, stoop2X: 13.18 };
+
+const _LS_ID_MAP = {
+  1: "cab_hail", "1": "cab_hail", cab_hail: "cab_hail",
+  2: "dog_walker", "2": "dog_walker", dog_walker: "dog_walker",
+  3: "sidewalk_chat", "3": "sidewalk_chat", sidewalk_chat: "sidewalk_chat",
+  4: "car_breakdown", "4": "car_breakdown", car_breakdown: "car_breakdown",
+  5: "office_worker", "5": "office_worker", office_worker: "office_worker",
+  0: null, "0": null, clear: null, none: null,
+};
+
+const _LS_DURATIONS = {
+  cab_hail: 15.0,
+  dog_walker: 14.0,
+  sidewalk_chat: 14.5,
+  car_breakdown: 16.0,
+  office_worker: 9.0,
+};
+
+const _lsState = {
+  activeId: null,
+  startNow: 0,
+  elapsed: 0,
+  frozenSeek: null,
+  simlishFired: false,
+  schedule: getOfficeWorkerSchedule(new Date(), 20261225),
+  drawCallsLastFrame: 0,
+};
+
+const LivingStreetDirector = {
+  onSimlishChat: null, // Clean callback hook for future muffled Simlish audio
+  getOfficeWorkerSchedule,
+  trigger(id, seekSec) {
+    const mapped = _LS_ID_MAP[id];
+    if (!mapped) {
+      this.clear();
+      return null;
+    }
+    _lsState.activeId = mapped;
+    _lsState.startNow = performance.now();
+    _lsState.simlishFired = false;
+    _lsState.schedule = getOfficeWorkerSchedule(new Date());
+    if (seekSec != null && Number.isFinite(Number(seekSec))) {
+      _lsState.frozenSeek = Number(seekSec);
+      _lsState.elapsed = _lsState.frozenSeek;
+      for (let i = 0; i < _STREET_SLOTS.length; i++) {
+        const s = _STREET_SLOTS[i];
+        if (s.z > -4.0 && s.z < 11.0) {
+          s.z = (s.dir > 0) ? -14.0 - i * 4.5 : 22.0 + i * 4.5;
+        }
+      }
+      if (mapped === "car_breakdown" && _STREET_SLOTS.length >= 4) {
+        _STREET_SLOTS[3].z = 10.0;
+        _STREET_SLOTS[3]._nudgeX = -0.38;
+      }
+      _syncSlotPoseBuffers();
+    } else {
+      _lsState.frozenSeek = null;
+      _lsState.elapsed = 0;
+    }
+    return this.getState();
+  },
+  clear() {
+    _lsState.activeId = null;
+    _lsState.frozenSeek = null;
+    _lsState.elapsed = 0;
+    _lsState.simlishFired = false;
+    return this.getState();
+  },
+  getState() {
+    return {
+      activeId: _lsState.activeId,
+      elapsed: +_lsState.elapsed.toFixed(3),
+      frozenSeek: _lsState.frozenSeek,
+      schedule: _lsState.schedule,
+      drawCallsLastFrame: _lsState.drawCallsLastFrame,
+    };
+  },
+  _setDrawCalls(n) { _lsState.drawCallsLastFrame = n; },
+};
+window.LivingStreetDirector = LivingStreetDirector;
+
+function getStreetBreakdownZone() {
+  if (_lsState.activeId === "car_breakdown" && _lsState.elapsed >= 1.5 && _lsState.elapsed <= 15.5) {
+    return { x: _LS_PULLOVER_X, z: 5.85 };
+  }
+  return null;
+}
+
+function _lsClamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+function _lsSmooth(v) { const t = _lsClamp01(v); return t * t * (3 - 2 * t); }
+function _lsLerp(a, b, t) { return a + (b - a) * t; }
+
+// Natural ambient scheduling (live): one event at a time, quiet gaps between events.
+// Office worker only appears on weekday commute windows (around 9:00 / 17:00, or 9:15 / 17:15 when 15 min late).
+const _lsAmbient = { nextAt: null, lastId: null, officeDone: {}, clock: 0 };
+function _lsAmbientTick(now) {
+  if (_lsState.frozenSeek != null) return;
+  if (_lsAmbient.nextAt == null) { _lsAmbient.nextAt = now + 9000; return; }
+  if (_lsState.activeId || now < _lsAmbient.nextAt) return;
+  const sched = getOfficeWorkerSchedule(new Date());
+  _lsState.schedule = sched;
+  let pick = null;
+  const d = new Date();
+  const key = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() + ":" + sched.commuteWindow;
+  if (sched.isWeekday && (sched.commuteWindow === "morning_arrival" || sched.commuteWindow === "evening_departure") && !_lsAmbient.officeDone[key]) {
+    pick = "office_worker";
+    _lsAmbient.officeDone[key] = true;
+  } else {
+    const pool = ["cab_hail", "dog_walker", "sidewalk_chat", "car_breakdown", "dog_walker", "cab_hail"].filter(x => x !== _lsAmbient.lastId);
+    pick = pool[Math.floor(Math.random() * pool.length)];
+  }
+  _lsAmbient.lastId = pick;
+  LivingStreetDirector.trigger(pick);
+  const durMs = (_LS_DURATIONS[pick] || 15) * 1000;
+  _lsAmbient.nextAt = now + durMs + 24000 + Math.random() * 22000;
+}
+
+function evaluateLivingStreetFrame(now) {
+  _lsAmbientTick(now);
+  if (!_lsState.activeId) return null;
+  if (_lsState.frozenSeek != null) {
+    _lsState.elapsed = _lsState.frozenSeek;
+  } else {
+    _lsState.elapsed = Math.max(0, (now - _lsState.startNow) * 0.001);
+    const dur = _LS_DURATIONS[_lsState.activeId] || 15.0;
+    if (_lsState.elapsed > dur) {
+      _lsState.activeId = null;
+      return null;
+    }
+  }
+  const t = _lsState.elapsed;
+  const id = _lsState.activeId;
+  const peds = [];
+  const dogs = [];
+  const cars = [];
+  const smokes = [];
+  const hazards = [];
+
+  if (id === "cab_hail") {
+    const walkIn = _lsSmooth(t / 2.2);
+    const boardP = _lsSmooth((t - 7.5) / 1.7);
+    if (t < 9.2) {
+      const px = (t < 7.5) ? _lsLerp(12.35, _LS_CURB_X, walkIn) : _lsLerp(_LS_CURB_X, 11.20, boardP);
+      const py = (t < 7.5) ? _LS_WALK_Y : _lsLerp(_LS_WALK_Y, _LS_STREET_Y, _lsSmooth((t - 7.6) / 0.5));
+      const pz = 4.25;
+      const walking = (t < 2.15) || (t >= 7.5);
+      const waving = (t >= 2.0 && t < 7.6);
+      peds.push({
+        x: px, y: py, z: pz,
+        yaw: -Math.PI * 0.5,
+        walkPhase: walking ? t * 7.5 : 0,
+        walkAmp: walking ? 0.55 : 0.0,
+        armRPitch: waving ? (-2.45 + 0.18 * Math.sin(t * 7.0)) : 0,
+        armRRoll: waving ? (-0.38 - 0.24 * Math.sin(t * 8.5)) : 0,
+        armLPitch: waving ? -0.15 : 0,
+        shirt: [0.16, 0.34, 0.64], pants: [0.58, 0.50, 0.36], skin: [0.84, 0.66, 0.52], hair: [0.16, 0.12, 0.09],
+      });
+    }
+    let cx = _LS_FAR_LANE_X, cz = 16.0, cyaw = Math.PI;
+    if (t < 5.8) {
+      const p = _lsSmooth(t / 5.8);
+      cz = _lsLerp(18.0, 3.875, p);
+      const pull = _lsSmooth((t - 3.2) / 2.4);
+      cx = _lsLerp(_LS_FAR_LANE_X, _LS_CAB_PULLOVER_X, pull);
+      cyaw = Math.PI - 0.16 * Math.sin(pull * Math.PI);
+    } else if (t < 9.5) {
+      cx = _LS_CAB_PULLOVER_X;
+      cz = 3.875;
+      cyaw = Math.PI;
+    } else {
+      const dep = _lsSmooth((t - 9.5) / 5.5);
+      const merge = _lsSmooth((t - 9.5) / 2.2);
+      cx = _lsLerp(_LS_CAB_PULLOVER_X, _LS_FAR_LANE_X, merge);
+      cz = _lsLerp(3.875, -18.0, dep);
+      cyaw = Math.PI + 0.16 * Math.sin(merge * Math.PI);
+    }
+    cars.push({ modelIdx: 0, x: cx, z: cz, yaw: cyaw, paint: [1, 1, 1] });
+  } else if (id === "dog_walker") {
+    const p = t / 14.0;
+    const pz = _lsLerp(1.2, 12.2, p);
+    const px = 12.22;
+    const walkPhase = t * 6.2;
+    const handX = px - 0.22;
+    const handY = _LS_WALK_Y + 0.94 + 0.02 * Math.sin(walkPhase);
+    const handZ = pz + 0.14;
+    peds.push({
+      x: px, y: _LS_WALK_Y, z: pz,
+      yaw: 0,
+      walkPhase,
+      walkAmp: 0.55,
+      armRPitch: -0.45,
+      armRRoll: -0.18,
+      armLPitch: 0,
+      shirt: [0.18, 0.44, 0.28], pants: [0.20, 0.28, 0.42], skin: [0.88, 0.72, 0.58], hair: [0.34, 0.21, 0.11],
+    });
+    const dx = 11.78;
+    const dz = pz + 0.84;
+    const bob = Math.abs(Math.sin(t * 10.5)) * 0.045;
+    dogs.push({
+      x: dx, y: _LS_WALK_Y + bob, z: dz,
+      yaw: 0.08 * Math.sin(t * 3.0),
+      trotPhase: t * 10.5,
+      tailWag: Math.sin(t * 16.0) * 0.55,
+      fur: [0.76, 0.52, 0.26],
+      ear: [0.54, 0.34, 0.16],
+      leashFrom: [handX, handY, handZ],
+      leashTo: [dx, _LS_WALK_Y + 0.50 + bob, dz + 0.26],
+    });
+  } else if (id === "sidewalk_chat") {
+    const meetIn = _lsSmooth(t / 3.4);
+    const walkOut = _lsSmooth((t - 10.5) / 4.0);
+    const chatting = (t >= 3.3 && t <= 10.6);
+    if (chatting && !_lsState.simlishFired) {
+      _lsState.simlishFired = true;
+      if (typeof LivingStreetDirector.onSimlishChat === "function") {
+        try { LivingStreetDirector.onSimlishChat({ event: "sidewalk_chat", z: 3.24, time: t }); } catch (_) {}
+      }
+    }
+    const zA = (t < 3.4) ? _lsLerp(1.0, 5.05, meetIn) : (t <= 10.5 ? 5.05 : _lsLerp(5.05, 10.8, walkOut));
+    const zB = (t < 3.4) ? _lsLerp(10.0, 6.05, meetIn) : (t <= 10.5 ? 6.05 : _lsLerp(6.05, 0.2, walkOut));
+    const talkA = chatting ? Math.max(0, Math.sin(t * 3.2)) : 0;
+    const talkB = chatting ? Math.max(0, -Math.sin(t * 3.2)) : 0;
+    peds.push({
+      x: 12.18, y: _LS_WALK_Y, z: zA,
+      yaw: chatting ? 0.12 : 0,
+      walkPhase: chatting ? 0 : t * 6.5,
+      walkAmp: chatting ? 0 : 0.55,
+      armRPitch: chatting ? (-0.55 - 0.55 * talkA * Math.sin(t * 9.0)) : 0,
+      armLPitch: chatting ? (-0.35 - 0.35 * talkA) : 0,
+      armRRoll: chatting ? -0.18 : 0,
+      shirt: [0.86, 0.20, 0.14], pants: [0.16, 0.18, 0.24], skin: [0.85, 0.68, 0.54], hair: [0.12, 0.10, 0.09],
+    });
+    peds.push({
+      x: 12.26, y: _LS_WALK_Y, z: zB,
+      yaw: chatting ? (Math.PI - 0.12) : Math.PI,
+      walkPhase: chatting ? 0 : t * 6.5,
+      walkAmp: chatting ? 0 : 0.55,
+      armRPitch: chatting ? (-0.50 - 0.55 * talkB * Math.sin(t * 8.5 + 1.0)) : 0,
+      armLPitch: chatting ? (-0.30 - 0.35 * talkB) : 0,
+      armRRoll: chatting ? -0.16 : 0,
+      shirt: [0.10, 0.62, 0.66], pants: [0.62, 0.56, 0.44], skin: [0.56, 0.38, 0.26], hair: [0.10, 0.09, 0.08],
+    });
+  } else if (id === "car_breakdown") {
+    const pull = _lsSmooth(t / 3.0);
+    const cx = _lsLerp(_LS_FAR_LANE_X, _LS_PULLOVER_X, pull);
+    const cz = _lsLerp(13.5, 5.85, pull);
+    const cyaw = Math.PI - 0.14 * Math.sin(pull * Math.PI);
+    cars.push({ modelIdx: 1, x: cx, z: cz, yaw: cyaw, paint: [0.24, 0.38, 0.58] });
+    const hazardOn = (t >= 1.8) && (Math.floor(t * 2.0) % 2 === 0);
+    if (hazardOn) {
+      const hy = _LS_STREET_Y + 0.66 * _LS_CAR_K;
+      const hxOff = 0.60 * _LS_CAR_K, hzOff = 1.36 * _LS_CAR_K;
+      hazards.push(
+        { x: cx - hxOff, y: hy, z: cz - hzOff },
+        { x: cx + hxOff, y: hy, z: cz - hzOff },
+        { x: cx - hxOff, y: hy, z: cz + hzOff },
+        { x: cx + hxOff, y: hy, z: cz + hzOff }
+      );
+    }
+    if (t >= 2.2) {
+      const hoodZ = cz - 0.82;
+      for (let k = 0; k < 7; k++) {
+        const age = ((t * 0.65 + k / 7.0) % 1.0);
+        const sy = _LS_STREET_Y + 0.82 + age * 1.65;
+        const sx = cx + Math.sin(age * 4.5 + k * 1.7) * 0.18 + age * 0.15;
+        const sz = hoodZ + Math.cos(age * 3.8 + k * 2.1) * 0.16 - age * 0.12;
+        const sc = 0.45 + age * 1.15;
+        const lum = _lsLerp(0.86, 0.66, age);
+        smokes.push({ x: sx, y: sy, z: sz, scale: sc, rot: age * 2.5 + k, col: [lum, lum + 0.01, lum + 0.03] });
+      }
+    }
+  } else if (id === "office_worker") {
+    if (t < 6.8) {
+      let px = 12.16, py = _LS_WALK_Y, pz = 0.4, yaw = 0;
+      if (t < 4.0) {
+        const p = t / 4.0;
+        pz = _lsLerp(0.4, _LS_DOOR_B.z, p);
+        px = 12.16;
+        yaw = 0;
+      } else {
+        const p = _lsSmooth((t - 4.0) / 2.8);
+        pz = _LS_DOOR_B.z;
+        px = _lsLerp(12.16, _LS_DOOR_B.x, p);
+        yaw = Math.PI * 0.5;
+        if (px > _LS_DOOR_B.stoop2X) py = _LS_WALK_Y + 0.30;
+        else if (px > _LS_DOOR_B.stoop1X) py = _LS_WALK_Y + 0.16;
+      }
+      peds.push({
+        x: px, y: py, z: pz,
+        yaw,
+        walkPhase: t * 7.2,
+        walkAmp: 0.55,
+        armRPitch: -0.10,
+        armLPitch: 0,
+        armRRoll: 0.06,
+        briefcase: true,
+        shirt: [0.08, 0.09, 0.14], pants: [0.07, 0.07, 0.10], skin: [0.84, 0.67, 0.53], hair: [0.22, 0.16, 0.11],
+      });
+    }
+  }
+
+  return { id, t, peds, dogs, cars, smokes, hazards };
+}
+
 window.REAL_APT_SCENE = {
   makePaintingCanvas,
   makeCorkboardCanvas,
@@ -23730,6 +24181,9 @@ window.REAL_APT_SCENE = {
   hornEventStep,
   streetAudioSpatial,
   updateStreetTrafficAudio,
+  buildLivingStreetMeshes,
+  evaluateLivingStreetFrame,
+  LivingStreetDirector,
   buildPoliceFlashMeshes,
   buildCatMesh,
   getCatMeshVersion: () => (catV2Rig && catV2Rig.evalCount ? catV2Rig.evalCount() : -1),
@@ -23853,6 +24307,7 @@ let vaoWeather = null, vboWeather = null, countWeather = 0;
 let vaoCars = null, vboCars = null, carsCap = 0;
 // v130 Cherry-Pick #3: static per-vehicle VAO/VBOs for the original lightweight fleet
 const streetCarStatic = [];
+let livingStreetStatic = null;
 const streetCarLightStatic = [];
 // v130cp8: police lightbar flash overlays + alternating ground glow pools
 let policeFlashStatic = null;
@@ -24015,6 +24470,24 @@ function buildTransform(tx, ty, tz, yaw, pitch, roll, scale) {
 // R = Ry(yaw) * Rx(pitch) * Rz(roll); pivot c = local COM.
 const _INS_COM = [0, 0.21, -0.01];
 const _ZERO_COM = [0, 0, 0]; // Category 2 (C2-3): reused non-inspect coat-root centre (no per-frame array)
+function buildPartMatrix(tx, ty, tz, yaw, pitch, roll, sx, sy, sz) {
+  const cy = Math.cos(yaw || 0), syw = Math.sin(yaw || 0);
+  const cx = Math.cos(pitch || 0), sp = Math.sin(pitch || 0);
+  const cz = Math.cos(roll || 0), sr = Math.sin(roll || 0);
+  const r00 = cy * cz + syw * sp * sr,  r10 = cx * sr,  r20 = -syw * cz + cy * sp * sr;
+  const r01 = -cy * sr + syw * sp * cz, r11 = cx * cz,  r21 = syw * sr + cy * sp * cz;
+  const r02 = syw * cx,                 r12 = -sp,      r22 = cy * cx;
+  const xs = sx || 1, ys = sy || 1, zs = sz || 1;
+  _M_TR[0] = r00 * xs; _M_TR[1] = r10 * xs; _M_TR[2] = r20 * xs; _M_TR[3] = 0;
+  _M_TR[4] = r01 * ys; _M_TR[5] = r11 * ys; _M_TR[6] = r21 * ys; _M_TR[7] = 0;
+  _M_TR[8] = r02 * zs; _M_TR[9] = r12 * zs; _M_TR[10] = r22 * zs; _M_TR[11] = 0;
+  _M_TR[12] = tx; _M_TR[13] = ty; _M_TR[14] = tz; _M_TR[15] = 1;
+  _N_TR[0] = r00; _N_TR[1] = r10; _N_TR[2] = r20;
+  _N_TR[3] = r01; _N_TR[4] = r11; _N_TR[5] = r21;
+  _N_TR[6] = r02; _N_TR[7] = r12; _N_TR[8] = r22;
+  return _TR_OUT;
+}
+
 function buildInspectTransform(tx, ty, tz, yaw, pitch, roll, c) {
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const cx = Math.cos(pitch), sx = Math.sin(pitch);
@@ -24129,6 +24602,14 @@ function init() {
           redPool: createStaticMesh(pf.redPool),
           bluePool: createStaticMesh(pf.bluePool),
         };
+      }
+    }
+
+    if (S.buildLivingStreetMeshes) {
+      const rawLS = S.buildLivingStreetMeshes();
+      livingStreetStatic = {};
+      for (const k of Object.keys(rawLS)) {
+        livingStreetStatic[k] = createStaticMesh(rawLS[k]);
       }
     }
 
@@ -24424,6 +24905,107 @@ function render(params) {
     if (locs.uWheelDist) gl.uniform1f(locs.uWheelDist, 0.0);
     gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+  }
+
+  // 4a-events. Living Street Event Director (shared static VBOs, zero per-frame rebuilds, strict window cull)
+  if (livingStreetStatic && S.evaluateLivingStreetFrame && streetCarsVisible(params.view, cam)) {
+    const lsFrame = S.evaluateLivingStreetFrame(now);
+    let lsDraws = 0;
+    if (lsFrame) {
+      const drawPart = (mesh, tx, ty, tz, yaw, pitch, roll, sx, sy, sz, col) => {
+        if (!mesh || mesh.count <= 0) return;
+        const tr = buildPartMatrix(tx, ty, tz, yaw, pitch, roll, sx, sy, sz);
+        gl.uniformMatrix4fv(locs.uModel, false, tr.M);
+        gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
+        if (locs.uCarPaint && col) gl.uniform3f(locs.uCarPaint, col[0], col[1], col[2]);
+        gl.bindVertexArray(mesh.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+        lsDraws++;
+      };
+
+      for (let i = 0; i < lsFrame.cars.length; i++) {
+        const ec = lsFrame.cars[i];
+        const sm = streetCarStatic[ec.modelIdx];
+        if (!sm || sm.count <= 0) continue;
+        const tr = buildTransform(ec.x, 0, ec.z, ec.yaw, 0, 0, 1); // live fleet scale (1.15) is baked into the mesh
+        gl.uniformMatrix4fv(locs.uModel, false, tr.M);
+        gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
+        if (locs.uCarPaint && ec.paint) gl.uniform3f(locs.uCarPaint, ec.paint[0], ec.paint[1], ec.paint[2]);
+        gl.bindVertexArray(sm.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, sm.count);
+        lsDraws++;
+      }
+
+      for (let i = 0; i < lsFrame.peds.length; i++) {
+        const p = lsFrame.peds[i];
+        const PS = 0.8988; // pedH 1.62*PS = 1.456 m = 0.80 * live doorH (1.82 m)
+        const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
+        const bob = Math.abs(Math.sin(p.walkPhase)) * 0.03 * (p.walkAmp > 0 ? 1 : 0);
+        const hipY = p.y + 0.78 * PS + bob;
+        const shY = hipY + 0.50 * PS;
+        const legSwing = Math.sin(p.walkPhase) * p.walkAmp;
+        const armSwing = -legSwing * 0.75;
+        drawPart(livingStreetStatic.pedTorso, p.x, hipY, p.z, p.yaw, 0, 0, PS, PS, PS, p.shirt);
+        drawPart(livingStreetStatic.pedHead, p.x, hipY + 0.57 * PS, p.z, p.yaw, 0, 0, PS, PS, PS, p.skin);
+        drawPart(livingStreetStatic.pedHair, p.x, hipY + 0.57 * PS, p.z, p.yaw, 0, 0, PS, PS, PS, p.hair);
+        const lx = 0.095 * PS * cy, lz = -0.095 * PS * sy;
+        drawPart(livingStreetStatic.pedLeg, p.x - lx, hipY, p.z - lz, p.yaw, legSwing, 0, PS, PS, PS, p.pants);
+        drawPart(livingStreetStatic.pedLeg, p.x + lx, hipY, p.z + lz, p.yaw, -legSwing, 0, PS, PS, PS, p.pants);
+        const ax = 0.215 * PS * cy, az = -0.215 * PS * sy;
+        const rPitch = (p.armRPitch || 0) + (p.armRPitch ? 0 : armSwing);
+        const lPitch = (p.armLPitch || 0) + (p.armLPitch ? 0 : -armSwing);
+        drawPart(livingStreetStatic.pedArm, p.x - ax, shY, p.z - az, p.yaw, rPitch, p.armRRoll || 0, PS, PS, PS, p.shirt);
+        drawPart(livingStreetStatic.pedArm, p.x + ax, shY, p.z + az, p.yaw, lPitch, 0, PS, PS, PS, p.shirt);
+        if (p.briefcase) {
+          drawPart(livingStreetStatic.pedBrief, p.x - ax * 1.25, shY - 0.52 * PS, p.z - az * 1.25, p.yaw, 0, 0, 0.937, 0.937, 0.937, [0.55, 0.32, 0.14]);
+        }
+      }
+
+      for (let i = 0; i < lsFrame.dogs.length; i++) {
+        const d = lsFrame.dogs[i];
+        const DS = 0.7963; // dogH 0.64*DS = 0.510 m = 0.28 * live doorH (1.82 m)
+        const cy = Math.cos(d.yaw), sy = Math.sin(d.yaw);
+        const bodyY = d.y + 0.26 * DS;
+        drawPart(livingStreetStatic.dogBody, d.x, bodyY, d.z, d.yaw, 0, 0, DS, DS, DS, d.fur);
+        drawPart(livingStreetStatic.dogHead, d.x + 0.28 * DS * sy, bodyY + 0.28 * DS, d.z + 0.28 * DS * cy, d.yaw, 0, 0, DS, DS, DS, d.ear);
+        const trot = Math.sin(d.trotPhase) * 0.50;
+        const legOffs = [[-0.08 * DS, 0.17 * DS, trot], [0.08 * DS, 0.17 * DS, -trot], [-0.08 * DS, -0.17 * DS, -trot], [0.08 * DS, -0.17 * DS, trot]];
+        for (const [ox, oz, sw] of legOffs) {
+          const wx = d.x + ox * cy + oz * sy;
+          const wz = d.z - ox * sy + oz * cy;
+          drawPart(livingStreetStatic.dogLeg, wx, bodyY + 0.02, wz, d.yaw, sw, 0, DS, DS, DS, d.fur);
+        }
+        drawPart(livingStreetStatic.dogTail, d.x - 0.23 * DS * sy, bodyY + 0.16 * DS, d.z - 0.23 * DS * cy, d.yaw + d.tailWag, 0, 0, DS, DS, DS, d.ear);
+        if (d.leashFrom && d.leashTo) {
+          const fx = d.leashFrom[0], fy = d.leashFrom[1], fz = d.leashFrom[2];
+          const tx = d.leashTo[0] - fx, ty = d.leashTo[1] - fy, tz = d.leashTo[2] - fz;
+          const len = Math.sqrt(tx * tx + ty * ty + tz * tz);
+          if (len > 0.02) {
+            const lyaw = Math.atan2(tx, tz);
+            const horiz = Math.sqrt(tx * tx + tz * tz);
+            const lpitch = -Math.atan2(ty, horiz);
+            drawPart(livingStreetStatic.leash, fx, fy, fz, lyaw, lpitch, 0, 1, 1, len, [0.95, 0.18, 0.14]);
+          }
+        }
+      }
+
+      for (let i = 0; i < lsFrame.smokes.length; i++) {
+        const sm = lsFrame.smokes[i];
+        drawPart(livingStreetStatic.smoke, sm.x, sm.y, sm.z, sm.rot, sm.rot * 0.5, 0, sm.scale, sm.scale * 0.85, sm.scale, sm.col);
+      }
+
+      for (let i = 0; i < lsFrame.hazards.length; i++) {
+        const hz = lsFrame.hazards[i];
+        drawPart(livingStreetStatic.hazard, hz.x, hz.y, hz.z, 0, 0, 0, 1, 1, 1, [1, 1, 1]);
+      }
+
+      if (locs.uCarPaint) gl.uniform3f(locs.uCarPaint, 1.0, 1.0, 1.0);
+      gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+      gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+    }
+    if (S.LivingStreetDirector) S.LivingStreetDirector._setDrawCalls(lsDraws);
+  } else if (S.LivingStreetDirector) {
+    S.LivingStreetDirector._setDrawCalls(0);
   }
 
   // YDTB-304: entity-anchored muffled street drive-by audio (runs every frame; silences itself off-scene).
@@ -30832,6 +31414,13 @@ window.REAL_APT = {
   resetInput,
   zoomWindow,
   zoomWindowClose,
+  triggerStreetEvent: (id, seekSec) => {
+    if (!window.LivingStreetDirector) return null;
+    const st = window.LivingStreetDirector.trigger(id, seekSec);
+    if (window.REAL_APT_GL && window.REAL_APT_GL.markDirty) window.REAL_APT_GL.markDirty();
+    return st;
+  },
+  getStreetEventState: () => (window.LivingStreetDirector ? window.LivingStreetDirector.getState() : null),
   setWindowLook: (yawOff, pitchOff) => {
     winCloseLook.tYaw = clamp(yawOff || 0, -0.72, 0.72);
     winCloseLook.tPitch = clamp(pitchOff || 0, -0.82, 0.74);

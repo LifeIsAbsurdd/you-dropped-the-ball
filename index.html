@@ -10840,17 +10840,47 @@ function buildStaticScene() {
       }
     }
 
-    // Helper: rooftop wooden water tower on steel stilts
+    // Helper: High-detail rooftop wooden water tower with timber/steel X-bracing, banded barrel & finial
     const addWaterTower = (cx, yBase, cz, sc) => {
       const s = sc || 1.0;
-      const legH = 1.15 * s, r = 0.68 * s, tankH = 1.45 * s;
-      const steel = [0.16, 0.17, 0.19, 2], wood = [0.36, 0.26, 0.18, 2], roof = [0.22, 0.23, 0.26, 2];
-      for (const dx of [-0.46*s, 0.46*s]) for (const dz of [-0.46*s, 0.46*s]) {
-        m.addBox(cx + dx - 0.05*s, yBase, cz + dz - 0.05*s, cx + dx + 0.05*s, yBase + legH, cz + dz + 0.05*s, 16, steel);
+      const legH = 1.24 * s, r = 0.70 * s, tankH = 1.48 * s;
+      const steel = [0.15, 0.16, 0.19, 2], braceCol = [0.19, 0.20, 0.23, 2];
+      const wood = [0.38, 0.26, 0.17, 2], deckWood = [0.30, 0.21, 0.14, 2];
+      const hoop = [0.11, 0.12, 0.14, 2], roof = [0.22, 0.23, 0.27, 2];
+      const off = 0.48 * s;
+      const corners = [[-off, -off], [off, -off], [off, off], [-off, off]];
+      // 4 sturdy steel/timber trestle legs + concrete footing pads
+      for (const [dx, dz] of corners) {
+        m.addBox(cx + dx - 0.09*s, yBase, cz + dz - 0.09*s, cx + dx + 0.09*s, yBase + 0.10*s, cz + dz + 0.09*s, 16, [0.34, 0.33, 0.31, 2]);
+        m.addBox(cx + dx - 0.055*s, yBase + 0.08*s, cz + dz - 0.055*s, cx + dx + 0.055*s, yBase + legH, cz + dz + 0.055*s, 16, steel);
       }
-      m.addBox(cx - 0.56*s, yBase + legH - 0.08*s, cz - 0.56*s, cx + 0.56*s, yBase + legH + 0.06*s, cz + 0.56*s, 16, steel);
-      m.addCyl([cx, yBase + legH, cz], [cx, yBase + legH + tankH, cz], r, r * 0.96, 10, 16, wood);
-      m.addCyl([cx, yBase + legH + tankH, cz], [cx, yBase + legH + tankH + 0.55*s, cz], r * 1.06, 0.04*s, 10, 16, roof);
+      // Diagonal X-bracing struts on all 4 sides + mid horizontal tie-beams
+      const yB0 = yBase + 0.14*s, yB1 = yBase + legH - 0.10*s, yMid = (yB0 + yB1) * 0.5;
+      for (let i = 0; i < 4; i++) {
+        const [xA, zA] = corners[i];
+        const [xB, zB] = corners[(i + 1) % 4];
+        m.addCyl([cx + xA, yB0, cz + zA], [cx + xB, yB1, cz + zB], 0.028*s, 0.028*s, 5, 16, braceCol);
+        m.addCyl([cx + xB, yB0, cz + zB], [cx + xA, yB1, cz + zA], 0.028*s, 0.028*s, 5, 16, braceCol);
+        m.addCyl([cx + xA, yMid, cz + zA], [cx + xB, yMid, cz + zB], 0.030*s, 0.030*s, 5, 16, steel);
+      }
+      // Platform dunnage beams & plank deck
+      m.addBox(cx - 0.62*s, yBase + legH - 0.10*s, cz - 0.62*s, cx + 0.62*s, yBase + legH + 0.02*s, cz + 0.62*s, 16, steel);
+      m.addBox(cx - 0.72*s, yBase + legH + 0.02*s, cz - 0.72*s, cx + 0.72*s, yBase + legH + 0.10*s, cz + 0.72*s, 16, deckWood);
+      // Banded wooden barrel tank (staves + 4 dark-iron tension hoops)
+      const yTank0 = yBase + legH + 0.09*s;
+      m.addCyl([cx, yTank0, cz], [cx, yTank0 + tankH, cz], r, r * 0.96, 12, 16, wood);
+      for (const frac of [0.14, 0.36, 0.62, 0.86]) {
+        const yh = yTank0 + tankH * frac;
+        const rh = r * (1.0 - 0.04 * frac) + 0.022*s;
+        m.addCyl([cx, yh - 0.032*s, cz], [cx, yh + 0.032*s, cz], rh, rh, 12, 16, hoop);
+      }
+      // Side maintenance ladder running up -X face of trestle & tank
+      const lx = cx - r - 0.08*s;
+      m.addBox(lx - 0.02*s, yBase + 0.10*s, cz - 0.14*s, lx + 0.02*s, yTank0 + tankH, cz - 0.10*s, 16, hoop);
+      m.addBox(lx - 0.02*s, yBase + 0.10*s, cz + 0.10*s, lx + 0.02*s, yTank0 + tankH, cz + 0.14*s, 16, hoop);
+      // Conical shingled roof cap + overhanging eaves + spire finial
+      m.addCyl([cx, yTank0 + tankH - 0.03*s, cz], [cx, yTank0 + tankH + 0.62*s, cz], r * 1.12, 0.05*s, 12, 16, roof);
+      m.addCyl([cx, yTank0 + tankH + 0.58*s, cz], [cx, yTank0 + tankH + 0.94*s, cz], 0.035*s, 0.012*s, 6, 16, hoop);
     };
 
     // Helper: 3D iron fire escape balconies + diagonal ladder on -X facing facade
@@ -10905,42 +10935,270 @@ function buildStaticScene() {
       [13.0, 18.4,  39.8, 48.0,  3.3, [0.44, 0.40, 0.35], 1, { cornice: true, wt: true }],
       [12.9, 18.2,  48.2, 56.0,  4.8, [0.40, 0.20, 0.15], 0, { cornice: true }]
     ];
-    for (const [x0, x1, z0, z1, yTop, rgb, style, ex] of fgBuildings) {
+    for (let bIdx = 0; bIdx < fgBuildings.length; bIdx++) {
+      const [x0, x1, z0, z1, yTop, rgb, style, ex] = fgBuildings[bIdx];
       m.addBox(x0, STREET_Y, z0, x1, yTop, z1, 16, [rgb[0], rgb[1], rgb[2], style]);
-      const trim = [rgb[0]*0.72 + 0.14, rgb[1]*0.72 + 0.13, rgb[2]*0.72 + 0.11, 2];
+      const isDeli = Math.abs(z0 - (-9.0)) < 0.05 && Math.abs(z1 - (-2.2)) < 0.05;
+      const trimPal = [
+        [rgb[0]*0.65 + 0.20, rgb[1]*0.65 + 0.18, rgb[2]*0.65 + 0.15, 2], // warm sandstone
+        [0.54, 0.51, 0.46, 2], // pale Indiana limestone
+        [0.34, 0.26, 0.21, 2], // carved brownstone
+        [0.44, 0.41, 0.37, 2], // weathered cast-stone
+      ];
+      const trim = isDeli ? [0.50, 0.47, 0.42, 2] : trimPal[bIdx % trimPal.length];
+      const trimDark = [trim[0]*0.74, trim[1]*0.74, trim[2]*0.74, 2];
+      const copingCol = [Math.min(0.68, trim[0] + 0.10), Math.min(0.66, trim[1] + 0.10), Math.min(0.62, trim[2] + 0.09), 2];
+      const ironCol = [0.11, 0.12, 0.14, 2];
+      const pipeCol = [0.18, 0.19, 0.21, 2];
       const roofCol = [0.20, 0.21, 0.23, 2];
-      // Roof tar cap + perimeter parapet wall
+      const yWalk = STREET_Y + 0.14;
+      const zMid = (z0 + z1) * 0.5;
+      const spanZ = z1 - z0;
+
+      // --- A. Roof Tar Cap, Stepped Brick Parapets & Pale Stone Coping ---
       m.addBox(x0 + 0.15, yTop, z0 + 0.15, x1 - 0.15, yTop + 0.08, z1 - 0.15, 16, roofCol);
-      m.addBox(x0 - 0.04, yTop, z0 - 0.04, x0 + 0.22, yTop + 0.36, z1 + 0.04, 16, trim);
-      m.addBox(x0, yTop, z0 - 0.04, x1, yTop + 0.32, z0 + 0.22, 16, trim);
-      m.addBox(x0, yTop, z1 - 0.22, x1, yTop + 0.32, z1 + 0.04, 16, trim);
+      const paraH = (bIdx % 3 === 0) ? 0.44 : 0.36;
+      // Front & side parapet walls
+      m.addBox(x0 - 0.04, yTop, z0 - 0.04, x0 + 0.22, yTop + paraH, z1 + 0.04, 16, [rgb[0]*0.92, rgb[1]*0.92, rgb[2]*0.92, 2]);
+      m.addBox(x0, yTop, z0 - 0.04, x1, yTop + paraH - 0.04, z0 + 0.22, 16, trimDark);
+      m.addBox(x0, yTop, z1 - 0.22, x1, yTop + paraH - 0.04, z1 + 0.04, 16, trimDark);
+      // Overhanging pale stone coping cap along top of parapet
+      m.addBox(x0 - 0.09, yTop + paraH, z0 - 0.08, x0 + 0.26, yTop + paraH + 0.08, z1 + 0.08, 16, copingCol);
+      m.addBox(x0 - 0.02, yTop + paraH - 0.04, z0 - 0.07, x1 + 0.02, yTop + paraH + 0.03, z0 + 0.25, 16, copingCol);
+      m.addBox(x0 - 0.02, yTop + paraH - 0.04, z1 - 0.25, x1 + 0.02, yTop + paraH + 0.03, z1 + 0.07, 16, copingCol);
+      // Raised corner parapet piers + central stepped tenement pediment crest on alternating brick buildings
+      for (const pz of [z0 + 0.16, z1 - 0.16]) {
+        m.addBox(x0 - 0.08, yTop + paraH, pz - 0.20, x0 + 0.26, yTop + paraH + 0.24, pz + 0.20, 16, trim);
+        m.addBox(x0 - 0.11, yTop + paraH + 0.24, pz - 0.23, x0 + 0.29, yTop + paraH + 0.30, pz + 0.23, 16, copingCol);
+      }
+      if (style === 0 && (bIdx % 2 === 0)) {
+        const crestW = Math.min(1.35, spanZ * 0.24);
+        m.addBox(x0 - 0.07, yTop + paraH + 0.06, zMid - crestW, x0 + 0.24, yTop + paraH + 0.32, zMid + crestW, 16, trim);
+        m.addBox(x0 - 0.10, yTop + paraH + 0.32, zMid - crestW * 0.65, x0 + 0.26, yTop + paraH + 0.48, zMid + crestW * 0.65, 16, copingCol);
+      }
+
+      // --- B. Ornate Stepped Roof Cornice with Carved 3D Dentil Trim ---
       if (ex.cornice) {
-        // Protruding 3D overhanging roof cornice + lower stone belt course
-        m.addBox(x0 - 0.26, yTop - 0.24, z0 - 0.12, x0 + 0.04, yTop + 0.04, z1 + 0.12, 16, trim);
-        m.addBox(x0 - 0.14, yTop - 0.36, z0 - 0.06, x0 + 0.02, yTop - 0.24, z1 + 0.06, 16, trim);
-        if (yTop > 3.2) {
-          m.addBox(x0 - 0.10, yTop - 2.6, z0 - 0.04, x0 + 0.02, yTop - 2.46, z1 + 0.04, 16, trim);
+        // Upper crown overhang
+        m.addBox(x0 - 0.34, yTop - 0.14, z0 - 0.14, x0 + 0.04, yTop + 0.05, z1 + 0.14, 16, copingCol);
+        // Middle frieze band
+        m.addBox(x0 - 0.23, yTop - 0.32, z0 - 0.09, x0 + 0.02, yTop - 0.14, z1 + 0.09, 16, trim);
+        // Lower bed mould
+        m.addBox(x0 - 0.13, yTop - 0.42, z0 - 0.05, x0 + 0.02, yTop - 0.32, z1 + 0.05, 16, trimDark);
+        // Row of carved 3D dentil blocks tucked under crown overhang
+        const dentStep = 0.36;
+        for (let dz = z0 + 0.18; dz <= z1 - 0.18; dz += dentStep) {
+          m.addBox(x0 - 0.30, yTop - 0.28, dz - 0.065, x0 - 0.18, yTop - 0.14, dz + 0.065, 16, trimDark);
+        }
+        // Decorative end corbel brackets flanking the cornice
+        for (const cz of [z0 + 0.12, z1 - 0.12]) {
+          m.addBox(x0 - 0.31, yTop - 0.50, cz - 0.10, x0 + 0.01, yTop - 0.14, cz + 0.10, 16, trim);
         }
       }
+
+      // --- C. Vertical Corner Brick Pilasters / Stone Quoins & Horizontal Floor Belt Courses ---
+      if (style === 0) {
+        // Alternating staggered stone quoins at left & right facade corners
+        const qH = 0.38;
+        let qi = 0;
+        for (let qy = yWalk + 2.35; qy < yTop - 0.55; qy += qH) {
+          const qW = (qi % 2 === 0) ? 0.30 : 0.19;
+          m.addBox(x0 - 0.048, qy, z0 - 0.01, x0 + 0.01, Math.min(qy + qH - 0.04, yTop - 0.45), z0 + qW, 16, trim);
+          m.addBox(x0 - 0.048, qy, z1 - qW, x0 + 0.01, Math.min(qy + qH - 0.04, yTop - 0.45), z1 + 0.01, 16, trim);
+          qi++;
+        }
+      } else {
+        // Fluted continuous limestone pilasters with base & capital blocks
+        for (const pz0 of [z0 - 0.01, z1 - 0.25]) {
+          m.addBox(x0 - 0.052, yWalk + 2.25, pz0, x0 + 0.01, yTop - 0.42, pz0 + 0.26, 16, trim);
+          m.addBox(x0 - 0.085, yTop - 0.62, pz0 - 0.03, x0 + 0.01, yTop - 0.42, pz0 + 0.29, 16, copingCol);
+        }
+      }
+      // Horizontal floor belt courses separating stories
+      const cellW = (style === 0) ? (1.0 / 0.56) : (1.0 / 0.46);
+      const cellH = (style === 0) ? (1.0 / 0.36) : (1.0 / 0.38);
+      const xPad = (style === 0) ? 0.21 : 0.14;
+      const yBotF = (style === 0) ? 0.20 : 0.22;
+      const yTopF = (style === 0) ? 0.82 : 0.84;
+      for (let row = 1; row <= 4; row++) {
+        const yBelt = STREET_Y + row * cellH - 0.06;
+        if (yBelt > yWalk + 2.25 && yBelt < yTop - 0.65) {
+          m.addBox(x0 - 0.075, yBelt, z0 - 0.03, x0 + 0.01, yBelt + 0.11, z1 + 0.03, 16, trim);
+          m.addBox(x0 - 0.045, yBelt - 0.04, z0 - 0.02, x0 + 0.01, yBelt, z1 + 0.02, 16, trimDark);
+        }
+      }
+
+      // --- D. Exact-Aligned 3D Upper-Story Window Architecture (Lintels, Keystones, Sills, Mullions, Blinds/Curtains, AC Units & Flower Boxes) ---
+      const sashCol = (style === 0) ? [0.13, 0.11, 0.10, 2] : [0.16, 0.17, 0.19, 2];
+      const blindPal = [[0.84, 0.81, 0.74, 2], [0.78, 0.75, 0.68, 2], [0.88, 0.85, 0.78, 2]];
+      const curtPal = [[0.56, 0.22, 0.20, 2], [0.24, 0.38, 0.32, 2], [0.68, 0.58, 0.44, 2], [0.26, 0.32, 0.46, 2]];
+      const flwPal = [[0.82, 0.24, 0.20, 2], [0.90, 0.68, 0.18, 2], [0.86, 0.42, 0.54, 2], [0.92, 0.88, 0.76, 2]];
+      const maxCols = Math.ceil(spanZ / cellW);
+      const maxRows = Math.ceil((yTop - STREET_Y) / cellH);
+      for (let row = 0; row < maxRows; row++) {
+        const wy0 = STREET_Y + (row + yBotF) * cellH;
+        const wy1 = STREET_Y + (row + yTopF) * cellH;
+        if (wy0 < yWalk + 2.38 || wy1 > yTop - 0.48) continue;
+        const wyMid = (wy0 + wy1) * 0.5;
+        const wH = wy1 - wy0;
+        for (let col = 0; col < maxCols; col++) {
+          const wz0 = z0 + (col + xPad) * cellW;
+          const wz1 = z0 + (col + 1.0 - xPad) * cellW;
+          if (wz0 < z0 + 0.22 || wz1 > z1 - 0.22) continue;
+          const wzMid = (wz0 + wz1) * 0.5;
+          const wW = wz1 - wz0;
+          const wHash = Math.abs(Math.sin((bIdx + 1) * 17.3 + col * 31.7 + row * 53.1) * 43758.5453) % 1;
+          const wHash2 = Math.abs(Math.sin((bIdx + 3) * 29.1 + col * 19.3 + row * 71.9) * 23421.631) % 1;
+
+          // 1. Carved stone header lintel + keystone/corbels
+          m.addBox(x0 - 0.095, wy1 - 0.01, wz0 - 0.08, x0 + 0.01, wy1 + 0.14, wz1 + 0.08, 16, trim);
+          m.addBox(x0 - 0.125, wy1 + 0.11, wz0 - 0.10, x0 + 0.01, wy1 + 0.17, wz1 + 0.10, 16, copingCol);
+          if (style === 0) {
+            // Central raised keystone
+            m.addBox(x0 - 0.135, wy1 - 0.03, wzMid - 0.085, x0 + 0.01, wy1 + 0.19, wzMid + 0.085, 16, copingCol);
+          } else {
+            // Side bracket corbels under limestone lintel
+            m.addBox(x0 - 0.115, wy1 - 0.10, wz0 - 0.08, x0 + 0.01, wy1 + 0.02, wz0 + 0.02, 16, trimDark);
+            m.addBox(x0 - 0.115, wy1 - 0.10, wz1 - 0.02, x0 + 0.01, wy1 + 0.02, wz1 + 0.08, 16, trimDark);
+          }
+
+          // 2. Projecting carved stone sill + 2 tiny sill corbels underneath
+          m.addBox(x0 - 0.125, wy0 - 0.10, wz0 - 0.09, x0 + 0.01, wy0 + 0.015, wz1 + 0.09, 16, copingCol);
+          m.addBox(x0 - 0.095, wy0 - 0.19, wz0 - 0.05, x0 + 0.01, wy0 - 0.10, wz0 + 0.07, 16, trimDark);
+          m.addBox(x0 - 0.095, wy0 - 0.19, wz1 - 0.07, x0 + 0.01, wy0 - 0.10, wz1 + 0.05, 16, trimDark);
+
+          // 3. Dark recessed sash frame & crisp multi-pane mullions (x0 - 0.036 .. x0 - 0.008)
+          const sOut = x0 - 0.036, sIn = x0 - 0.008;
+          m.addBox(sOut, wy0, wz0, sIn, wy1, wz0 + 0.045, 16, sashCol);
+          m.addBox(sOut, wy0, wz1 - 0.045, sIn, wy1, wz1, 16, sashCol);
+          m.addBox(sOut, wy1 - 0.045, wz0, sIn, wy1, wz1, 16, sashCol);
+          m.addBox(sOut, wy0, wz0, sIn, wy0 + 0.04, wz1, 16, sashCol);
+          // Thicker horizontal double-hung meeting rail + fine vertical & upper-sash horizontal muntin bars
+          m.addBox(x0 - 0.040, wyMid - 0.028, wz0 + 0.03, sIn, wyMid + 0.028, wz1 - 0.03, 16, sashCol);
+          m.addBox(x0 - 0.030, wy0 + 0.03, wzMid - 0.016, sIn, wy1 - 0.03, wzMid + 0.016, 16, sashCol);
+          m.addBox(x0 - 0.028, wyMid + wH * 0.25 - 0.013, wz0 + 0.03, sIn, wyMid + wH * 0.25 + 0.013, wz1 - 0.03, 16, sashCol);
+
+          // 4. Subtle interior blind / curtain depth (sitting behind front mullion plane: x0 - 0.016 .. x0 - 0.006)
+          if (wHash < 0.48) {
+            // Half-drawn slatted venetian blinds covering upper 24%..38% of sash
+            const bCol = blindPal[Math.floor(wHash2 * blindPal.length)];
+            const bDrop = wH * (0.24 + wHash * 0.28);
+            m.addBox(x0 - 0.018, wy1 - 0.09, wz0 + 0.045, x0 - 0.006, wy1 - 0.04, wz1 - 0.045, 16, bCol);
+            for (let s = 1; s <= 3; s++) {
+              const sy = wy1 - 0.06 - (bDrop / 3.2) * s;
+              if (sy > wyMid + 0.05) {
+                m.addBox(x0 - 0.015, sy - 0.026, wz0 + 0.05, x0 - 0.006, sy + 0.012, wz1 - 0.05, 16, bCol);
+              }
+            }
+          } else if (wHash < 0.80) {
+            // Warm draped side curtains framing the edges (keeps glowing center glass unobstructed at night!)
+            const cCol = curtPal[Math.floor(wHash2 * curtPal.length)];
+            const cW = wW * 0.16;
+            m.addBox(x0 - 0.016, wy0 + 0.05, wz0 + 0.045, x0 - 0.006, wy1 - 0.045, wz0 + 0.045 + cW, 16, cCol);
+            m.addBox(x0 - 0.016, wy0 + 0.05, wz1 - 0.045 - cW, x0 - 0.006, wy1 - 0.045, wz1 - 0.045, 16, cCol);
+          }
+
+          // 5. Lived-in NYC window-mounted AC units & tiny flower boxes (skip fire-escape center zone)
+          const nearFE = ex.fe && Math.abs(wzMid - zMid) < 1.25;
+          if (!nearFE && wHash > 0.72 && wW > 0.78) {
+            // Window-mounted AC unit: metal box + dark front louver grille + angled steel support bracket
+            const acW = Math.min(0.54, wW * 0.56);
+            const acH = 0.36;
+            const acZ0 = wzMid - acW * 0.5, acZ1 = wzMid + acW * 0.5;
+            m.addBox(x0 - 0.34, wy0 + 0.015, acZ0, x0 + 0.01, wy0 + 0.015 + acH, acZ1, 16, [0.74, 0.73, 0.69, 2]);
+            m.addBox(x0 - 0.355, wy0 + 0.05, acZ0 + 0.04, x0 - 0.33, wy0 + acH - 0.04, acZ1 - 0.04, 16, [0.22, 0.24, 0.26, 2]);
+            // Louver slats across front face
+            for (let sl = 0; sl < 3; sl++) {
+              const ly = wy0 + 0.09 + sl * 0.08;
+              m.addBox(x0 - 0.362, ly, acZ0 + 0.05, x0 - 0.345, ly + 0.022, acZ1 - 0.05, 16, [0.58, 0.58, 0.55, 2]);
+            }
+            // Diagonal support brackets resting against wall below sill
+            m.addCyl([x0 - 0.30, wy0 + 0.01, acZ0 + 0.07], [x0 - 0.01, wy0 - 0.24, acZ0 + 0.07], 0.016, 0.016, 4, 16, ironCol);
+            m.addCyl([x0 - 0.30, wy0 + 0.01, acZ1 - 0.07], [x0 - 0.01, wy0 - 0.24, acZ1 - 0.07], 0.016, 0.016, 4, 16, ironCol);
+          } else if (!nearFE && wHash < 0.26 && wW > 0.72) {
+            // Tiny window flower box: dark cedar/iron planter + green foliage + warm flower pops
+            const fbW = Math.min(wW * 0.84, 0.92);
+            const fbZ0 = wzMid - fbW * 0.5, fbZ1 = wzMid + fbW * 0.5;
+            m.addBox(x0 - 0.23, wy0 + 0.01, fbZ0, x0 - 0.02, wy0 + 0.16, fbZ1, 16, [0.24, 0.16, 0.11, 2]);
+            m.addBox(x0 - 0.245, wy0 + 0.135, fbZ0 - 0.015, x0 - 0.015, wy0 + 0.175, fbZ1 + 0.015, 16, ironCol);
+            // Small lush foliage clusters
+            const leafA = [0.16, 0.34, 0.16, 2], leafB = [0.22, 0.42, 0.19, 2];
+            for (let fi = 0; fi < 4; fi++) {
+              const fz = fbZ0 + 0.10 + (fbW - 0.20) * (fi / 3);
+              const fh = 0.09 + ((fi + col) % 2) * 0.05;
+              m.addBox(x0 - 0.22, wy0 + 0.16, fz - 0.09, x0 - 0.04, wy0 + 0.16 + fh, fz + 0.09, 16, (fi % 2 === 0) ? leafA : leafB);
+              if (fi % 2 === (row % 2)) {
+                const fCol = flwPal[(bIdx + col + fi) % flwPal.length];
+                m.addBox(x0 - 0.21, wy0 + 0.16 + fh - 0.01, fz - 0.045, x0 - 0.11, wy0 + 0.16 + fh + 0.06, fz + 0.045, 16, fCol);
+              }
+            }
+          }
+        }
+      }
+
+      // --- E. Exterior Vertical Drain / Conduit Pipe Running Down Building Seam ---
+      {
+        const pz = (bIdx % 2 === 0) ? (z1 - 0.11) : (z0 + 0.11);
+        const px = x0 - 0.065;
+        m.addCyl([px, yWalk + 0.08, pz], [px, yTop - 0.34, pz], 0.042, 0.042, 6, 16, pipeCol);
+        // Elbow into cornice + kickout shoe at sidewalk
+        m.addCyl([px, yTop - 0.34, pz], [x0 + 0.02, yTop - 0.26, pz], 0.042, 0.042, 6, 16, pipeCol);
+        m.addCyl([px, yWalk + 0.14, pz], [px - 0.12, yWalk + 0.04, pz], 0.042, 0.038, 6, 16, pipeCol);
+        for (let sy = yWalk + 1.4; sy < yTop - 0.8; sy += 1.9) {
+          m.addBox(px - 0.055, sy - 0.03, pz - 0.065, x0 + 0.01, sy + 0.03, pz + 0.065, 16, ironCol);
+        }
+      }
+
+      // --- F. Richer Rooftop Silhouettes: Water Towers, Chimneys, Bulkheads, Hatches & Turbine Vents ---
       if (ex.wt) {
-        addWaterTower((x0 + x1) * 0.5 + 0.4, yTop + 0.06, (z0 + z1) * 0.5 + 0.5, 0.92);
+        addWaterTower((x0 + x1) * 0.5 + 0.4, yTop + 0.06, zMid + 0.45, 0.94);
       }
       if (ex.ac) {
-        // Rooftop HVAC box + stair bulkhead
-        const zm = (z0 + z1) * 0.5 - 0.8;
-        m.addBox(x0 + 0.8, yTop + 0.06, zm - 0.55, x0 + 2.0, yTop + 0.72, zm + 0.55, 16, [0.42, 0.44, 0.47, 2]);
+        // Rooftop HVAC box + upgraded brick/metal stair bulkhead with roof lip & door
+        const zm = zMid - 0.85;
+        m.addBox(x0 + 0.75, yTop + 0.06, zm - 0.55, x0 + 1.95, yTop + 0.74, zm + 0.55, 16, [0.42, 0.44, 0.48, 2]);
+        m.addBox(x0 + 0.70, yTop + 0.72, zm - 0.58, x0 + 2.00, yTop + 0.78, zm + 0.58, 16, [0.32, 0.34, 0.38, 2]);
         if (ex.ac >= 2) {
-          m.addBox(x0 + 2.4, yTop + 0.06, zm + 0.9, x0 + 3.8, yTop + 1.35, zm + 2.1, 16, [0.36, 0.35, 0.34, 2]);
+          const bx0 = x0 + 2.25, bx1 = x0 + 3.65, bz0 = zm + 0.85, bz1 = zm + 2.05;
+          m.addBox(bx0, yTop + 0.06, bz0, bx1, yTop + 1.42, bz1, 16, [0.36, 0.34, 0.33, 2]);
+          m.addBox(bx0 - 0.08, yTop + 1.40, bz0 - 0.08, bx1 + 0.08, yTop + 1.50, bz1 + 0.08, 16, copingCol);
+          m.addBox(bx0 - 0.03, yTop + 0.10, bz0 + 0.28, bx0 + 0.02, yTop + 1.24, bz0 + 0.86, 16, ironCol);
         }
       }
-      if (ex.fe) {
-        addFireEscape(x0, (z0 + z1) * 0.5, Math.max(STREET_Y + 2.4, yTop - 4.2), 2);
+      // Brick chimneys with stepped stone cap & terracotta flue pots (1..2 per building)
+      {
+        const chZ = (bIdx % 2 === 0) ? (z0 + 0.85) : (z1 - 0.85);
+        const chX = x0 + 0.75;
+        const chH = 1.05 + (bIdx % 3) * 0.22;
+        const chBrick = [rgb[0]*0.86 + 0.04, rgb[1]*0.84 + 0.02, rgb[2]*0.82 + 0.02, 2];
+        m.addBox(chX - 0.34, yTop + 0.06, chZ - 0.42, chX + 0.34, yTop + chH, chZ + 0.42, 16, chBrick);
+        m.addBox(chX - 0.40, yTop + chH, chZ - 0.48, chX + 0.40, yTop + chH + 0.12, chZ + 0.48, 16, copingCol);
+        // Pair of terracotta flue pots
+        const terra = [0.58, 0.30, 0.20, 2];
+        m.addCyl([chX, yTop + chH + 0.12, chZ - 0.18], [chX, yTop + chH + 0.42, chZ - 0.18], 0.11, 0.095, 7, 16, terra);
+        m.addCyl([chX, yTop + chH + 0.12, chZ + 0.18], [chX, yTop + chH + 0.38, chZ + 0.18], 0.11, 0.095, 7, 16, terra);
+        // Metal turbine/pipe roof vent on opposite side of roof
+        const vZ = (bIdx % 2 === 0) ? (z1 - 1.15) : (z0 + 1.15);
+        const vX = x0 + 1.45;
+        m.addCyl([vX, yTop + 0.06, vZ], [vX, yTop + 0.66, vZ], 0.09, 0.09, 7, 16, [0.46, 0.48, 0.52, 2]);
+        m.addCyl([vX, yTop + 0.62, vZ], [vX, yTop + 0.88, vZ], 0.19, 0.15, 8, 16, [0.54, 0.56, 0.60, 2]);
       }
-      // v130 Pass 3: Street-level blocky building doors, stoops, storefronts & awnings
-      if (Math.abs(z0 - (-9.0)) < 0.05 && Math.abs(z1 - (-2.2)) < 0.05) {
-        // v130cp11: cohesive NYC neighborhood storefront on the right-side grey limestone building.
-        // Recess is built outward from the facade so the solid building box never hides the interior.
-        const yWalk = STREET_Y + 0.14;
+
+      if (ex.fe) {
+        addFireEscape(x0, zMid, Math.max(STREET_Y + 2.4, yTop - 4.2), 2);
+      }
+
+      // Helper: warm wrought-iron & amber-glass entry sconce (subtle lantern by day, warm glow at night via MAT 17 w=6)
+      const addEntrySconce = (sx, sy, sz) => {
+        m.addBox(sx - 0.04, sy - 0.11, sz - 0.055, sx + 0.01, sy + 0.11, sz + 0.055, 16, ironCol);
+        m.addBox(sx - 0.15, sy + 0.06, sz - 0.075, sx - 0.03, sy + 0.11, sz + 0.075, 16, ironCol);
+        m.addBox(sx - 0.13, sy - 0.08, sz - 0.055, sx - 0.05, sy + 0.06, sz + 0.055, 17, [1.0, 0.74, 0.36, 6]);
+        m.addBox(sx - 0.14, sy - 0.11, sz - 0.065, sx - 0.04, sy - 0.075, sz + 0.065, 16, ironCol);
+      };
+
+      // --- G. Street-Level Storefronts, Intact Green-Striped Deli, Wrought-Iron Stoop Railings, Cellar Hatches & Entry Sconces ---
+      if (isDeli) {
+        // v130cp11: cohesive NYC neighborhood green-striped deli storefront on the right-side grey limestone building (KEPT INTACT + refined cornice cap & entry sconces).
         const xf = x0;                 // facade plane
         const xBack = xf - 0.03;       // interior back wall, just in front of facade
         const xFront = xf - 0.26;      // front trim / mullion plane
@@ -10958,8 +11216,6 @@ function buildStaticScene() {
         const brass = [0.78, 0.64, 0.30, 2];
         const glass = [1.0, 0.86, 0.58, 11];
 
-        // +Z is screen-left in the window view, so the shop door sits on the high-Z side
-        // where it stays visible beside the display window instead of being cut off at the right frame.
         const zPierL0 = zR - 0.22, zPierL1 = zR;
         const zDoor1 = zPierL0, zDoor0 = zDoor1 - 1.15;
         const zPierM1 = zDoor0, zPierM0 = zPierM1 - 0.18;
@@ -11043,7 +11299,6 @@ function buildStaticScene() {
             [xAwBack, yAwBack, za], [xAwFront, yAwFront, za], [xAwFront, yAwFront, zb], [xAwBack, yAwBack, zb],
             [0, 0], [1, 0], [1, 1], [0, 1], 16, col, [-0.35, 0.94, 0]
           );
-          // underside
           m.addQuad(
             [xAwBack, yAwBack - 0.025, zb], [xAwFront, yAwFront - 0.025, zb], [xAwFront, yAwFront - 0.025, za], [xAwBack, yAwBack - 0.025, za],
             [0, 0], [1, 0], [1, 1], [0, 1], 16, [col[0] * 0.72, col[1] * 0.72, col[2] * 0.72, 2], [0.2, -0.98, 0]
@@ -11062,16 +11317,17 @@ function buildStaticScene() {
         cheek(zA0, [0, 0, -1]);
         cheek(zA1, [0, 0, 1]);
 
-        // Clean sign fascia directly above the awning
+        // Clean sign fascia directly above the awning + refined upper cornice moulding cap
         m.addBox(xf - 0.10, yWalk + 2.38, zL, xf - 0.01, yWalk + 2.74, zR, 16, fascia);
         m.addBox(xf - 0.115, yWalk + 2.38, zL, xf - 0.09, yWalk + 2.42, zR, 16, bronze);
         m.addBox(xf - 0.115, yWalk + 2.70, zL, xf - 0.09, yWalk + 2.74, zR, 16, bronze);
         m.addBox(xf - 0.115, yWalk + 2.38, zL, xf - 0.09, yWalk + 2.74, zL + 0.04, 16, bronze);
         m.addBox(xf - 0.115, yWalk + 2.38, zR - 0.04, xf - 0.09, yWalk + 2.74, zR, 16, bronze);
+        m.addBox(xf - 0.18, yWalk + 2.74, zL - 0.05, xf + 0.01, yWalk + 2.84, zR + 0.05, 16, copingCol);
+        // Warm brass entry sconces flanking the deli piers
+        addEntrySconce(xFront - 0.02, yWalk + 1.56, (zPierL0 + zPierL1) * 0.5);
+        addEntrySconce(xFront - 0.02, yWalk + 1.56, (zPierM0 + zPierM1) * 0.5);
       } else {
-        const yWalk = STREET_Y + 0.14;
-        const zMid = (z0 + z1) * 0.5;
-        const spanZ = z1 - z0;
         const awningPal = [
           [0.54, 0.15, 0.14, 2], // burgundy
           [0.14, 0.34, 0.22, 2], // forest green
@@ -11081,37 +11337,83 @@ function buildStaticScene() {
         ];
         const awIdx = Math.abs(Math.round(zMid * 1.7)) % awningPal.length;
         const awCol = awningPal[awIdx];
+        const awTrim = [Math.min(0.90, awCol[0] + 0.28), Math.min(0.86, awCol[1] + 0.26), Math.min(0.76, awCol[2] + 0.22), 2];
         const doorFrame = [0.24, 0.22, 0.20, 2];
         const doorWood = [0.30, 0.17, 0.10, 2];
         const stoopCol = [0.44, 0.42, 0.39, 2];
+        const bronze = [0.36, 0.28, 0.17, 2];
         // Main recessed entryway door + stone surround + stoop steps
         const dz = spanZ > 5.5 ? zMid - 1.15 : zMid;
         // Stone stoop steps
-        m.addBox(x0 - 0.55, yWalk, dz - 0.72, x0 + 0.02, yWalk + 0.16, dz + 0.72, 16, stoopCol);
-        m.addBox(x0 - 0.32, yWalk + 0.16, dz - 0.64, x0 + 0.02, yWalk + 0.30, dz + 0.64, 16, stoopCol);
-        // Doorway frame pilasters + lintel
+        m.addBox(x0 - 0.58, yWalk, dz - 0.74, x0 + 0.02, yWalk + 0.16, dz + 0.74, 16, stoopCol);
+        m.addBox(x0 - 0.34, yWalk + 0.16, dz - 0.66, x0 + 0.02, yWalk + 0.30, dz + 0.66, 16, stoopCol);
+        // Wrought-iron stoop railings & handrails flanking both sides of steps
+        for (const rSign of [-1, 1]) {
+          const rz = dz + rSign * 0.68;
+          // Bottom & top newel posts with ball finial
+          m.addBox(x0 - 0.58, yWalk, rz - 0.028, x0 - 0.52, yWalk + 0.86, rz + 0.028, 16, ironCol);
+          m.addBox(x0 - 0.59, yWalk + 0.86, rz - 0.04, x0 - 0.51, yWalk + 0.93, rz + 0.04, 16, ironCol);
+          m.addBox(x0 - 0.16, yWalk + 0.28, rz - 0.026, x0 - 0.10, yWalk + 1.12, rz + 0.026, 16, ironCol);
+          // Sloped iron handrail + lower parallel rail + 3 vertical balusters
+          m.addCyl([x0 - 0.55, yWalk + 0.85, rz], [x0 - 0.13, yWalk + 1.10, rz], 0.024, 0.024, 5, 16, ironCol);
+          m.addCyl([x0 - 0.55, yWalk + 0.20, rz], [x0 - 0.13, yWalk + 0.44, rz], 0.016, 0.016, 4, 16, ironCol);
+          for (let bk = 1; bk <= 3; bk++) {
+            const bt = bk / 4;
+            const bx = (x0 - 0.55) + bt * 0.42;
+            const by0 = yWalk + 0.14 + bt * 0.20;
+            const by1 = yWalk + 0.85 + bt * 0.25;
+            m.addBox(bx - 0.012, by0, rz - 0.012, bx + 0.012, by1, rz + 0.012, 16, ironCol);
+          }
+        }
+        // Doorway frame pilasters + carved lintel
         m.addBox(x0 - 0.16, yWalk + 0.30, dz - 0.62, x0 + 0.02, yWalk + 2.08, dz - 0.48, 16, doorFrame);
         m.addBox(x0 - 0.16, yWalk + 0.30, dz + 0.48, x0 + 0.02, yWalk + 2.08, dz + 0.62, 16, doorFrame);
-        m.addBox(x0 - 0.20, yWalk + 2.04, dz - 0.68, x0 + 0.02, yWalk + 2.22, dz + 0.68, 16, doorFrame);
+        m.addBox(x0 - 0.22, yWalk + 2.04, dz - 0.70, x0 + 0.02, yWalk + 2.24, dz + 0.70, 16, doorFrame);
+        m.addBox(x0 - 0.25, yWalk + 2.22, dz - 0.74, x0 + 0.02, yWalk + 2.30, dz + 0.74, 16, copingCol);
         // Recessed wooden door panel + brass handle
         m.addBox(x0 - 0.08, yWalk + 0.30, dz - 0.48, x0 + 0.01, yWalk + 1.82, dz + 0.48, 16, doorWood);
         m.addBox(x0 - 0.12, yWalk + 0.96, dz + 0.26, x0 - 0.06, yWalk + 1.12, dz + 0.34, 16, [0.76, 0.62, 0.28, 2]);
         // Warm glowing transom light above doorway (MAT 17, w=9)
         m.addBox(x0 - 0.10, yWalk + 1.84, dz - 0.42, x0 - 0.02, yWalk + 2.02, dz + 0.42, 17, [1.0, 0.78, 0.44, 9]);
-        // Storefront awning + shopfront window next to the door on wider buildings
+        // Warm entry sconces flanking doorway pilasters
+        addEntrySconce(x0 - 0.16, yWalk + 1.66, dz - 0.56);
+        addEntrySconce(x0 - 0.16, yWalk + 1.66, dz + 0.56);
+
+        // Basement cellar sidewalk hatch doors / iron grates beside stoop
+        const hatchZ = (spanZ > 5.5) ? (z0 + 0.68) : (dz + 1.25);
+        if (hatchZ > z0 + 0.35 && hatchZ < z1 - 0.35 && Math.abs(hatchZ - dz) > 0.95) {
+          m.addBox(x0 - 0.92, yWalk, hatchZ - 0.54, x0 - 0.04, yWalk + 0.065, hatchZ + 0.54, 16, [0.20, 0.21, 0.23, 2]);
+          m.addBox(x0 - 0.88, yWalk + 0.065, hatchZ - 0.50, x0 - 0.08, yWalk + 0.085, hatchZ - 0.02, 16, [0.26, 0.28, 0.30, 2]);
+          m.addBox(x0 - 0.88, yWalk + 0.065, hatchZ + 0.02, x0 - 0.08, yWalk + 0.085, hatchZ + 0.50, 16, [0.26, 0.28, 0.30, 2]);
+          m.addBox(x0 - 0.90, yWalk + 0.065, hatchZ - 0.015, x0 - 0.06, yWalk + 0.092, hatchZ + 0.015, 16, ironCol);
+        }
+
+        // Storefront awning + refined signboard fascia + display mullions next to the door on wider buildings
         if (spanZ > 4.4) {
           const sz = spanZ > 5.5 ? zMid + 1.25 : dz;
           const sw = spanZ > 5.5 ? 1.35 : 0.95;
           if (spanZ > 5.5) {
-            // Shopfront sill + dark display glass + warm interior glow strip
+            // Shopfront sill + warm display glass + vertical/horizontal mullions
             m.addBox(x0 - 0.14, yWalk, sz - sw, x0 + 0.02, yWalk + 0.52, sz + sw, 16, doorFrame);
+            m.addBox(x0 - 0.16, yWalk + 0.48, sz - sw - 0.02, x0 + 0.02, yWalk + 0.54, sz + sw + 0.02, 16, bronze);
             m.addBox(x0 - 0.08, yWalk + 0.52, sz - sw + 0.10, x0 + 0.01, yWalk + 1.92, sz + sw - 0.10, 17, [0.95, 0.76, 0.46, 9]);
             m.addBox(x0 - 0.14, yWalk + 0.52, sz - sw, x0 + 0.02, yWalk + 1.98, sz - sw + 0.10, 16, doorFrame);
             m.addBox(x0 - 0.14, yWalk + 0.52, sz + sw - 0.10, x0 + 0.02, yWalk + 1.98, sz + sw, 16, doorFrame);
+            // Crisp vertical display mullions + transom bar
+            m.addBox(x0 - 0.12, yWalk + 0.52, sz - sw * 0.34, x0 - 0.06, yWalk + 1.94, sz - sw * 0.34 + 0.05, 16, doorFrame);
+            m.addBox(x0 - 0.12, yWalk + 0.52, sz + sw * 0.34 - 0.05, x0 - 0.06, yWalk + 1.94, sz + sw * 0.34, 16, doorFrame);
+            m.addBox(x0 - 0.12, yWalk + 1.48, sz - sw + 0.08, x0 - 0.06, yWalk + 1.53, sz + sw - 0.08, 16, doorFrame);
           }
-          // Blocky sloped-look storefront awning (2 stepped boxes for cozy blocky depth)
+          // Stepped storefront awning + crisp cream valance trim
           m.addBox(x0 - 0.78, yWalk + 1.96, sz - sw - 0.06, x0 + 0.02, yWalk + 2.24, sz + sw + 0.06, 16, awCol);
           m.addBox(x0 - 0.92, yWalk + 1.84, sz - sw - 0.06, x0 - 0.68, yWalk + 2.02, sz + sw + 0.06, 16, awCol);
+          m.addBox(x0 - 0.935, yWalk + 1.82, sz - sw - 0.06, x0 - 0.90, yWalk + 1.87, sz + sw + 0.06, 16, awTrim);
+          // Framed signboard fascia + subtle cornice moulding cap above awning
+          const signCol = [awCol[0]*0.32 + 0.06, awCol[1]*0.32 + 0.06, awCol[2]*0.32 + 0.06, 2];
+          m.addBox(x0 - 0.10, yWalk + 2.28, sz - sw, x0 + 0.01, yWalk + 2.62, sz + sw, 16, signCol);
+          m.addBox(x0 - 0.12, yWalk + 2.28, sz - sw, x0 - 0.08, yWalk + 2.32, sz + sw, 16, bronze);
+          m.addBox(x0 - 0.12, yWalk + 2.58, sz - sw, x0 - 0.08, yWalk + 2.62, sz + sw, 16, bronze);
+          m.addBox(x0 - 0.16, yWalk + 2.62, sz - sw - 0.06, x0 + 0.01, yWalk + 2.71, sz + sw + 0.06, 16, trim);
         }
       }
     }

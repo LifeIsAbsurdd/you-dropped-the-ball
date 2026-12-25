@@ -11372,15 +11372,17 @@ function buildStaticScene() {
         m.addBox(xFront - 0.02, yWalk, zPierR0, xf + 0.01, yHead, zPierR1, 16, pier);
 
         // Low tile bulkhead under the display glass and door
-        m.addBox(xFront, yWalk, zDoor0, xf - 0.01, yBulk, zWin1, 16, tile);
-        m.addBox(xFront - 0.015, yBulk - 0.035, zDoor0, xFront + 0.01, yBulk, zWin1, 16, tileLip);
+        // cp21: zDoor0 and zWin1 are the two side planes of the middle pier. Inset both
+        // end caps by 0.02 m so they sit inside the pier instead of z-fighting its side faces.
+        m.addBox(xFront, yWalk, zDoor0 - 0.02, xf - 0.01, yBulk, zWin1 + 0.02, 16, tile);
+        m.addBox(xFront - 0.015, yBulk - 0.035, zDoor0 - 0.02, xFront + 0.01, yBulk, zWin1 + 0.02, 16, tileLip);
 
         // Recessed interior back wall (shop glass tint / night glow)
-        m.addBox(xBack, yBulk, zWin0, xBack + 0.025, yGlassTop, zWin1, 17, glass);
+        m.addBox(xBack, yBulk, zWin0 - 0.02, xBack + 0.025, yGlassTop, zWin1 + 0.02, 17, glass);
         // Interior side reveals showing real depth
-        m.addBox(xBack, yBulk, zWin0, xFront, yGlassTop, zWin0 + 0.03, 16, frame);
-        m.addBox(xBack, yBulk, zWin1 - 0.03, xFront, yGlassTop, zWin1, 16, frame);
-        m.addBox(xBack, yGlassTop - 0.03, zWin0, xFront, yGlassTop, zWin1, 16, frame);
+        m.addBox(xBack, yBulk, zWin0 - 0.02, xFront, yGlassTop, zWin0 + 0.03, 16, frame);
+        m.addBox(xBack, yBulk, zWin1 - 0.03, xFront, yGlassTop, zWin1 + 0.02, 16, frame);
+        m.addBox(xBack, yGlassTop - 0.03, zWin0 - 0.02, xFront, yGlassTop, zWin1 + 0.02, 16, frame);
 
         // Understated counter + shelf silhouettes inside the recess
         m.addBox(xBack + 0.03, yBulk, zWin0 + 0.18, xBack + 0.16, yBulk + 0.42, zWin1 - 0.22, 16, counter);
@@ -11388,10 +11390,10 @@ function buildStaticScene() {
         m.addBox(xBack + 0.03, yBulk + 1.12, zWin0 + 0.28, xBack + 0.12, yBulk + 1.18, zWin0 + 1.05, 16, shelf);
 
         // Front charcoal/bronze display frame
-        m.addBox(xFront - 0.03, yBulk, zWin0, xFront + 0.02, yGlassTop, zWin0 + 0.055, 16, frame);
-        m.addBox(xFront - 0.03, yBulk, zWin1 - 0.055, xFront + 0.02, yGlassTop, zWin1, 16, frame);
-        m.addBox(xFront - 0.03, yGlassTop - 0.055, zWin0, xFront + 0.02, yGlassTop + 0.02, zWin1, 16, frame);
-        m.addBox(xFront - 0.03, yBulk - 0.02, zWin0, xFront + 0.02, yBulk + 0.045, zWin1, 16, bronze);
+        m.addBox(xFront - 0.03, yBulk, zWin0 - 0.02, xFront + 0.02, yGlassTop, zWin0 + 0.055, 16, frame);
+        m.addBox(xFront - 0.03, yBulk, zWin1 - 0.055, xFront + 0.02, yGlassTop, zWin1 + 0.02, 16, frame);
+        m.addBox(xFront - 0.03, yGlassTop - 0.055, zWin0 - 0.02, xFront + 0.02, yGlassTop + 0.02, zWin1 + 0.02, 16, frame);
+        m.addBox(xFront - 0.03, yBulk - 0.02, zWin0 - 0.02, xFront + 0.02, yBulk + 0.045, zWin1 + 0.02, 16, bronze);
 
         // Vertical and horizontal mullions across the display window
         const winSpan = zWin1 - zWin0;
@@ -11400,18 +11402,18 @@ function buildStaticScene() {
           m.addBox(xFront - 0.025, yBulk, mz - 0.028, xFront + 0.01, yGlassTop, mz + 0.028, 16, frame);
         }
         const my = yBulk + (yGlassTop - yBulk) * 0.62;
-        m.addBox(xFront - 0.025, my - 0.026, zWin0, xFront + 0.01, my + 0.026, zWin1, 16, frame);
+        m.addBox(xFront - 0.025, my - 0.026, zWin0 - 0.02, xFront + 0.01, my + 0.026, zWin1 + 0.02, 16, frame);
 
         // Recessed glass shop door + transom
         m.addBox(xBack, yBulk, zDoor0 + 0.06, xBack + 0.025, yDoorTop, zDoor1 - 0.06, 17, glass);
         m.addBox(xBack, yTrans0, zDoor0 + 0.06, xBack + 0.025, yTrans1, zDoor1 - 0.06, 17, glass);
-        m.addBox(xBack, yBulk, zDoor0, xFront, yTrans1, zDoor0 + 0.05, 16, frame);
-        m.addBox(xBack, yBulk, zDoor1 - 0.05, xFront, yTrans1, zDoor1, 16, frame);
+        m.addBox(xBack, yBulk, zDoor0 - 0.02, xFront, yTrans1, zDoor0 + 0.05, 16, frame);
+        m.addBox(xBack, yBulk, zDoor1 - 0.05, xFront, yTrans1, zDoor1 + 0.02, 16, frame);
         // Door frame at front plane
-        m.addBox(xFront - 0.03, yBulk, zDoor0, xFront + 0.02, yTrans1 + 0.04, zDoor0 + 0.06, 16, frame);
-        m.addBox(xFront - 0.03, yBulk, zDoor1 - 0.06, xFront + 0.02, yTrans1 + 0.04, zDoor1, 16, frame);
-        m.addBox(xFront - 0.03, yDoorTop, zDoor0, xFront + 0.02, yTrans0, zDoor1, 16, frame);
-        m.addBox(xFront - 0.03, yTrans1, zDoor0, xFront + 0.02, yTrans1 + 0.05, zDoor1, 16, bronze);
+        m.addBox(xFront - 0.03, yBulk, zDoor0 - 0.02, xFront + 0.02, yTrans1 + 0.04, zDoor0 + 0.06, 16, frame);
+        m.addBox(xFront - 0.03, yBulk, zDoor1 - 0.06, xFront + 0.02, yTrans1 + 0.04, zDoor1 + 0.02, 16, frame);
+        m.addBox(xFront - 0.03, yDoorTop, zDoor0 - 0.02, xFront + 0.02, yTrans0, zDoor1 + 0.02, 16, frame);
+        m.addBox(xFront - 0.03, yTrans1, zDoor0 - 0.02, xFront + 0.02, yTrans1 + 0.05, zDoor1 + 0.02, 16, bronze);
         // Door glass mullion + brass handle
         const dzc = (zDoor0 + zDoor1) * 0.5;
         m.addBox(xFront - 0.02, yBulk + 0.04, dzc - 0.022, xFront + 0.005, yDoorTop - 0.02, dzc + 0.022, 16, frame);
@@ -11419,7 +11421,9 @@ function buildStaticScene() {
         m.addBox(xFront - 0.055, yWalk + 0.92, zDoor1 - 0.22, xFront - 0.02, yWalk + 1.16, zDoor1 - 0.17, 16, brass);
 
         // Header band under the awning
-        m.addBox(xFront - 0.02, yHead - 0.06, zL, xf + 0.01, yHead, zR, 16, frame);
+        // cp21: header front/back/top matched the pier faces exactly; inset the front 0.02 m
+        // and drop the top 0.02 m so those planes are no longer coplanar with the piers.
+        m.addBox(xFront, yHead - 0.06, zL, xf + 0.01, yHead - 0.02, zR, 16, frame);
 
         // Sloped fabric awning: back high at the wall, front lower, with side cheeks and a hanging valance
         const zA0 = zL - 0.02, zA1 = zR + 0.02;

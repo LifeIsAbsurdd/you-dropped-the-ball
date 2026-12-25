@@ -5250,6 +5250,8 @@ uniform float uDoorProg;
 uniform float uRainMix;
 uniform float uSnowMix; // Pass 17: snowfall
 uniform float uOverMix; // Pass 17: overcast / cloudy / fog
+uniform float uStormMix; // v130 Pass 3: dedicated brooding storm + lightning phase
+uniform float uFogMix;   // v130 Pass 3: dedicated layered rolling fog phase
 uniform vec3 uCatPos;
 uniform vec3 uBulbPos;
 uniform vec3 uSunDir;
@@ -5742,11 +5744,20 @@ void main() {
   // Pass 21: Shared Outdoor Sky & Atmospheric Haze Palette
   // (Used by MAT 8 Sky Dome, MAT 16 3D City Buildings & Street, MAT 17 Beacons/Lamps, MAT 18 3D Rain/Snow)
   if (mat == 8 || mat == 16 || mat == 17 || mat == 18) {
-    float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, uOverMix * 0.95)), 0.0, 1.0);
+    float fogAmt = max(uFogMix, uOverMix);
+    float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, max(uStormMix, fogAmt * 0.96))), 0.0, 1.0);
     float nightAmt = 1.0 - uDayMix;
+    // Subtle periodic distant lightning flash during Storm phase (never harsh/strobing)
+    float lightning = 0.0;
+    if (uStormMix > 0.1) {
+      float f1 = pow(max(0.0, sin(uTime * 0.85) * sin(uTime * 2.31 + 1.1)), 28.0);
+      float f2 = pow(max(0.0, sin(uTime * 1.42 + 2.6) * sin(uTime * 3.17)), 36.0);
+      lightning = clamp((f1 + f2 * 0.7) * 1.85, 0.0, 1.0) * uStormMix;
+    }
 
-    vec3 skyTopDay  = vec3(0.14, 0.40, 0.84);
-    vec3 skyHorDay  = vec3(0.74, 0.85, 0.96);
+    // v130 Pass 3: Crisp Clear Day vibrant blue sky (ZERO daytime fog washout!)
+    vec3 skyTopDay  = vec3(0.09, 0.37, 0.86);
+    vec3 skyHorDay  = vec3(0.52, 0.76, 0.95);
     vec3 skyTopDusk = vec3(0.16, 0.16, 0.42);
     vec3 skyHorDusk = vec3(0.96, 0.46, 0.24);
     vec3 skyTopNite = vec3(0.008, 0.015, 0.044);
@@ -5758,13 +5769,25 @@ void main() {
     horCol = mix(horCol, skyHorDusk, uDuskMix * 0.88);
 
     if (stormMix > 0.01) {
-      vec3 gTop = mix(vec3(0.28, 0.32, 0.38), vec3(0.14, 0.17, 0.22), uRainMix);
-      vec3 gHor = mix(vec3(0.48, 0.51, 0.55), vec3(0.25, 0.29, 0.35), uRainMix);
-      gTop = mix(gTop, vec3(0.44, 0.48, 0.56), uSnowMix * 0.85);
-      gHor = mix(gHor, vec3(0.66, 0.70, 0.76), uSnowMix * 0.85);
-      float dayScale = 0.14 + 0.86 * uDayMix;
+      // Base overcast/rain slate
+      vec3 gTop = mix(vec3(0.32, 0.37, 0.44), vec3(0.15, 0.19, 0.26), uRainMix);
+      vec3 gHor = mix(vec3(0.52, 0.57, 0.63), vec3(0.27, 0.32, 0.39), uRainMix);
+      // Wintry pale silver-blue sky for Snow
+      gTop = mix(gTop, vec3(0.46, 0.53, 0.64), uSnowMix * 0.88);
+      gHor = mix(gHor, vec3(0.72, 0.77, 0.84), uSnowMix * 0.88);
+      // Deep brooding charcoal-indigo sky for Storm
+      gTop = mix(gTop, vec3(0.06, 0.075, 0.12), uStormMix * 0.92);
+      gHor = mix(gHor, vec3(0.14, 0.17, 0.24), uStormMix * 0.92);
+      // Soft cool milky-silver sky for dedicated Fog phase
+      gTop = mix(gTop, vec3(0.52, 0.58, 0.64), fogAmt * 0.92);
+      gHor = mix(gHor, vec3(0.74, 0.79, 0.84), fogAmt * 0.95);
+      float dayScale = 0.15 + 0.85 * uDayMix;
       topCol = mix(topCol, gTop * dayScale, stormMix);
       horCol = mix(horCol, gHor * dayScale, stormMix);
+      if (lightning > 0.01) {
+        topCol += vec3(0.42, 0.48, 0.66) * lightning;
+        horCol += vec3(0.50, 0.56, 0.74) * lightning;
+      }
     }
 
     // Pass 23: True world-space high night moon (sits naturally above normal window sightline;
@@ -5904,18 +5927,37 @@ void main() {
       return;
     }
 
-    // ---- MAT 17: Glowing Rooftop Aviation Beacons & Streetlamp Orbs ----
+    // ---- MAT 17: Glowing Beacons, Streetlamp Orbs, Car Headlights/Taillights & Storefront Transoms ----
     if (mat == 17) {
       vec3 col = vExtra.rgb;
+      float lowVis = max(nightAmt, max(uRainMix * 0.72, max(uStormMix * 0.90, fogAmt * 0.82)));
       if (vExtra.w < 5.0) {
-        // Blinking red aviation beacon on distant skyscraper roof (visible at night/dusk/storm)
+        // Blinking red aviation beacon on distant skyscraper roof
         float blink = smoothstep(0.15, 0.85, sin(uTime * 2.4 + vExtra.w * 6.283) * 0.5 + 0.5);
-        float vis = mix(0.25, 1.0, max(nightAmt, stormMix * 0.65));
+        float vis = mix(0.25, 1.0, max(nightAmt, stormMix * 0.70));
         col = vec3(2.8, 0.18, 0.12) * (0.25 + 1.35 * blink) * vis;
+      } else if (vExtra.w < 6.5) {
+        // Warm amber streetlamp globe (w=6)
+        float vis = mix(0.28, 1.18, lowVis);
+        col = vec3(2.5, 1.72, 0.82) * vis;
+      } else if (vExtra.w < 7.5) {
+        // Passing car warm-white headlights (w=7) — softly on by day, bright at night/fog/storm
+        float vis = mix(0.42, 1.55, lowVis);
+        col = vec3(2.6, 2.35, 1.72) * vis;
+      } else if (vExtra.w < 8.5) {
+        // Passing car red taillights (w=8)
+        float vis = mix(0.45, 1.45, lowVis);
+        col = vec3(2.5, 0.24, 0.16) * vis;
       } else {
-        // Warm amber streetlamp globe down on the street
-        float vis = mix(0.22, 1.0, max(nightAmt, uRainMix * 0.65));
-        col = vec3(2.4, 1.65, 0.78) * vis;
+        // Warm lit building doorway transom / storefront glass (w=9)
+        float vis = mix(0.22, 1.05, max(lowVis, uDuskMix * 0.75));
+        col = mix(vec3(0.28, 0.34, 0.40) * (0.4 + 0.6 * uDayMix), vec3(1.85, 1.32, 0.68), vis);
+      }
+      // Subtle atmospheric softening in dedicated Fog phase while keeping lights glowing through!
+      if (fogAmt > 0.05) {
+        float lDist = length(vPos - uCamPos);
+        float lFog = clamp(1.0 - exp(-max(0.0, lDist - 12.0) * 0.022 * fogAmt), 0.0, 0.50);
+        col = mix(col, horCol * 1.05, lFog);
       }
       col = acesFilm(col * 1.15);
       col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
@@ -5929,25 +5971,41 @@ void main() {
       float alpha = 0.0;
       vec3 col = vec3(1.0);
 
-      if (uRainMix > 0.05) {
-        // Crisp wind-slanted rain streaks with 3 real 3D parallax depths
-        float dens = mix(10.5, 22.0, layer);
-        float speed = mix(7.2, 11.5, layer);
-        vec2 p = vec2(vPos.z * dens + vPos.y * (1.55 + layer * 0.35), vPos.y * mix(0.65, 1.05, layer) + uTime * speed);
+      if (uRainMix > 0.05 || uStormMix > 0.05) {
+        // Crisp wind-slanted rain streaks with 3 real 3D parallax depths (heavier & steeper in Storm!)
+        float rMix = max(uRainMix, uStormMix);
+        float dens = mix(10.5, 22.0, layer) * mix(1.0, 1.28, uStormMix);
+        float speed = mix(7.2, 11.5, layer) * mix(1.0, 1.38, uStormMix);
+        float slant = (1.55 + layer * 0.35) + uStormMix * 1.65;
+        vec2 p = vec2(vPos.z * dens + vPos.y * slant, vPos.y * mix(0.65, 1.05, layer) + uTime * speed);
         vec2 cell = floor(p);
         vec2 f = fract(p);
         float h = hash12(cell + layer * 31.7);
         float offX = (hash12(cell + 11.3) - 0.5) * 0.58;
         float dx = abs(f.x - 0.5 - offX);
-        float streakW = mix(0.042, 0.068, layer);
+        float streakW = mix(0.044, 0.072, layer) * mix(1.0, 1.22, uStormMix);
         float line = smoothstep(streakW, streakW * 0.15, dx) * smoothstep(0.02, 0.25, f.y) * smoothstep(0.98, 0.65, f.y);
-        float rainOn = step(mix(0.46, 0.36, layer), h);
-        float a = line * rainOn * uRainMix * mix(0.44, 0.22, layer);
-        vec3 rCol = mix(vec3(0.42, 0.52, 0.68), vec3(0.84, 0.90, 0.98), uDayMix);
-        // Subtle warm streetlamp catch on lower rain streaks at night
+        float rainOn = step(mix(0.44, 0.34, layer) - uStormMix * 0.14, h);
+        float a = line * rainOn * rMix * mix(0.48, 0.24, layer) * mix(1.0, 1.32, uStormMix);
+        vec3 rCol = mix(vec3(0.44, 0.54, 0.70), vec3(0.84, 0.90, 0.98), uDayMix);
         rCol += vec3(0.32, 0.22, 0.10) * smoothstep(1.8, -1.5, vPos.y) * nightAmt;
+        rCol += vec3(0.55, 0.62, 0.80) * lightning;
         col = rCol;
         alpha = max(alpha, a);
+      }
+
+      if (fogAmt > 0.05) {
+        // v130 Pass 3: Layered 3D rolling fog/mist banks drifting smoothly across the street canyon
+        float drift = uTime * mix(0.22, 0.09, layer);
+        vec2 fUv = vec2(vPos.z * mix(0.14, 0.07, layer) - drift, vPos.y * mix(0.26, 0.15, layer) + layer * 3.1);
+        float wisps = vnoise2(fUv * 1.35 + vec2(layer * 4.7, 1.3)) * 0.65 + vnoise2(fUv * 2.85 - vec2(drift * 0.6, layer * 2.1)) * 0.35;
+        float lowBand = smoothstep(5.5, -2.5, vPos.y);
+        float bank = smoothstep(0.30, 0.76, wisps) * (0.42 + 0.58 * lowBand);
+        float a = bank * fogAmt * mix(0.16, 0.34, layer);
+        vec3 mCol = mix(vec3(0.14, 0.18, 0.24), vec3(0.80, 0.85, 0.90), uDayMix);
+        mCol += vec3(0.34, 0.23, 0.10) * smoothstep(0.8, -3.2, vPos.y) * max(nightAmt, 0.35);
+        col = (alpha > 0.01) ? mix(col, mCol, a / max(0.01, alpha + a)) : mCol;
+        alpha = clamp(alpha + a, 0.0, 0.78);
       }
 
       if (uSnowMix > 0.05) {
@@ -6089,35 +6147,29 @@ void main() {
         }
       }
     } else if (style == 4) {
-      // Lower city street asphalt, dashed center lane, sidewalks, streetlamp pools & moving cars
+      // v130 Pass 3: Crisp city street asphalt, dashed yellow center line, white crosswalk stripes & warm streetlamp pools
       vec2 sUv = vPos.xz;
       float grain = 0.88 + 0.22 * vnoise2(sUv * 3.5);
-      baseCol = mix(vec3(0.035, 0.040, 0.055), vec3(0.18, 0.19, 0.21), uDayMix) * grain;
-      // Sidewalks on both sides of the canyon (x < 4.5 and x > 8.6)
-      float isWalk = step(vPos.x, 4.4) + step(8.6, vPos.x);
+      baseCol = mix(vec3(0.035, 0.040, 0.055), vec3(0.19, 0.20, 0.22), uDayMix) * grain;
+      float isWalk = step(vPos.x, 6.52) + step(11.48, vPos.x);
       if (isWalk > 0.5) {
-        baseCol = mix(vec3(0.07, 0.075, 0.09), vec3(0.36, 0.35, 0.33), uDayMix) * grain;
+        float paver = smoothstep(0.05, 0.0, abs(fract(vPos.z * 0.65) - 0.5)) * 0.14;
+        baseCol = mix(vec3(0.08, 0.085, 0.10), vec3(0.38, 0.37, 0.35), uDayMix) * grain * (1.0 - paver);
       } else {
-        // Dashed yellow center line at x = 6.5
-        float dash = smoothstep(0.16, 0.05, abs(vPos.x - 6.5)) * step(0.45, fract(vPos.z * 0.22));
-        baseCol = mix(baseCol, vec3(0.75, 0.60, 0.20) * (0.30 + 0.70 * uDayMix), dash * 0.75);
-        // Moving cars: headlights (+Z lane x=5.5) and red taillights (-Z lane x=7.5)
-        float c1z = fract((vPos.z - uTime * 4.8) * 0.055);
-        float c2z = fract((vPos.z + uTime * 4.2 + 0.42) * 0.062);
-        float head1 = exp(-pow((c1z - 0.5) * 26.0, 2.0)) * exp(-pow((vPos.x - 5.5) * 1.9, 2.0));
-        float tail2 = exp(-pow((c2z - 0.5) * 26.0, 2.0)) * exp(-pow((vPos.x - 7.5) * 1.9, 2.0));
-        extEmissive += vec3(1.5, 1.32, 0.92) * head1 * (0.35 + 0.95 * nightAmt);
-        extEmissive += vec3(1.5, 0.22, 0.14) * tail2 * (0.35 + 0.95 * nightAmt);
+        float inCross = step(1.9, vPos.z) * step(vPos.z, 4.5);
+        float dash = smoothstep(0.15, 0.05, abs(vPos.x - 9.0)) * step(0.45, fract(vPos.z * 0.28)) * (1.0 - inCross);
+        baseCol = mix(baseCol, vec3(0.84, 0.66, 0.18) * (0.34 + 0.66 * uDayMix), dash * 0.85);
+        float cwBar = step(0.48, fract((vPos.x - 6.65) * 1.15)) * step(6.8, vPos.x) * step(vPos.x, 11.2) * step(2.2, vPos.z) * step(vPos.z, 4.2);
+        baseCol = mix(baseCol, vec3(0.86, 0.86, 0.84) * (0.35 + 0.65 * uDayMix), cwBar * 0.78);
       }
-      // Warm amber streetlamp pools spaced every 11 m along the street at night
-      float lampCell = abs(fract(vPos.z / 11.0) - 0.5) * 11.0;
-      float lampPool = exp(-lampCell * lampCell * 0.14) * exp(-pow((vPos.x - 6.5) * 0.22, 2.0));
-      float lampVis = max(nightAmt, uRainMix * 0.45);
-      extEmissive += vec3(0.62, 0.38, 0.14) * lampPool * lampVis * (1.0 + uRainMix * 0.55);
-      // Wet asphalt specular sheen in rain
-      if (uRainMix > 0.1) {
-        extRough = 0.22;
-        extEmissive += horCol * 0.18 * uRainMix * (0.4 + 0.6 * vnoise2(sUv * 1.2));
+      float lampCell = abs(fract((vPos.z + 16.0) / 9.5) - 0.5) * 9.5;
+      float lampPool = exp(-lampCell * lampCell * 0.16) * exp(-pow((vPos.x - 9.0) * 0.20, 2.0));
+      float lampVis = max(nightAmt, max(uRainMix * 0.50, max(uStormMix * 0.72, fogAmt * 0.55)));
+      extEmissive += vec3(0.66, 0.42, 0.16) * lampPool * lampVis * (1.0 + uRainMix * 0.55);
+      if (uRainMix > 0.1 || uStormMix > 0.1) {
+        extRough = 0.20;
+        float wet = max(uRainMix, uStormMix);
+        extEmissive += horCol * 0.22 * wet * (0.4 + 0.6 * vnoise2(sUv * 1.2));
       }
     } else {
       // style == 2: Cornices, parapets, water towers, AC boxes, fire escapes, exterior window sill
@@ -6148,11 +6200,17 @@ void main() {
 
     vec3 col = baseCol * (hemiAmb + sunLight * (ndlSun * 0.80 + ndlFace * 0.32) + moonLight * (ndlMoon * 0.68 + ndlFace * 0.48) + streetGlow) + extEmissive;
 
-    // True Exponential Atmospheric Perspective Haze (keeps foreground crisp & tactile, fades mid & distant skyline!)
+    // v130 Pass 3: Fix Daytime-Only Fog Bug!
+    // Clear Day & Clear Night have ZERO fog (crisp sunlit buildings & skyline).
+    // Dedicated Fog phase applies rich layered atmospheric depth haze; Rain/Snow/Storm add only subtle far-horizon mist.
+    if (lightning > 0.01) {
+      col += baseCol * vec3(0.45, 0.52, 0.72) * lightning * (0.35 + 0.65 * max(N.y, 0.0));
+    }
     float dist = length(vPos - uCamPos);
-    float fogDens = mix(0.0135, 0.0265, stormMix) * mix(0.85, 1.05, uDayMix);
-    float fog = clamp(1.0 - exp(-max(0.0, dist - 14.5) * fogDens), 0.0, 0.84);
-    vec3 fogCol = mix(horCol, topCol, clamp((vPos.y - 1.0) / 36.0, 0.0, 0.55));
+    float fogStart = mix(28.0, 6.5, fogAmt);
+    float fogDens = fogAmt * 0.044 + uRainMix * 0.0085 + uSnowMix * 0.011 + uStormMix * 0.014;
+    float fog = (fogDens > 0.0005) ? clamp(1.0 - exp(-max(0.0, dist - fogStart) * fogDens), 0.0, mix(0.48, 0.88, fogAmt)) : 0.0;
+    vec3 fogCol = mix(horCol, topCol, clamp((vPos.y - 1.0) / 36.0, 0.0, 0.45));
     col = mix(col, fogCol, fog);
 
     col = acesFilm(col * 1.14);
@@ -6164,7 +6222,7 @@ void main() {
   // Material 10: Emissive Edison Bulb Glass & Soft Volumetric Sunbeams
   if (mat == 10) {
     if (vExtra.w > 0.5) {
-      float beamAlpha = vExtra.x * smoothstep(0.28, 0.68, uDayMix) * (1.0 - clamp(max(uRainMix, max(uSnowMix, uOverMix)), 0.0, 1.0));
+      float beamAlpha = vExtra.x * smoothstep(0.28, 0.68, uDayMix) * (1.0 - clamp(max(uRainMix, max(uSnowMix, max(uStormMix, max(uFogMix, uOverMix)))), 0.0, 1.0));
       vec3 beamCol = mix(vec3(1.0, 0.93, 0.78), vec3(1.0, 0.74, 0.46), uDuskMix) * 0.30;
       float fade = smoothstep(0.0, 0.34, vUv.x) * smoothstep(1.0, 0.66, vUv.x) * smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.24, vUv.y);
       fragColor = vec4(beamCol, clamp(beamAlpha * fade, 0.0, 0.18));
@@ -6329,7 +6387,7 @@ void main() {
   Lo += pbrLight(N, V, Lb, bulbRad, albedo, rough, metal);
 
   // 2. Direct Window Sunlight (Pass 23: fades cleanly to EXACT 0.0 before moonlight rises — zero daytime wall glow at night!)
-  float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, uOverMix * 0.85)), 0.0, 1.0);
+  float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, max(uStormMix, max(uFogMix * 0.88, uOverMix * 0.85)))), 0.0, 1.0);
   float sunVis = smoothstep(0.28, 0.68, uDayMix);
   if (sunVis > 0.001) {
     vec3 sunDir = normalize(uSunDir);
@@ -10673,17 +10731,24 @@ function buildStaticScene() {
     m.addQuad([64, -120, 420], [64, -120, -390], [64, 260, -390], [64, 260, 420],
               [0, 0], [1, 0], [1, 1], [0, 1], 8, [1, 1, 1, 0], [-1, 0, 0]);
 
-    // 2. Lower City Street Canyon & Sidewalks (y = -8.5, x = 2.6..16.0, z = -30..+76)
-    const STREET_Y = -8.5;
-    m.addQuad([2.6, STREET_Y, -30], [16.5, STREET_Y, -30], [16.5, STREET_Y, 76], [2.6, STREET_Y, 76],
-              [0, 0], [14, 0], [14, 106], [0, 106], 16, [0.22, 0.23, 0.25, 4], [0, 1, 0]);
-    // Iron streetlamp posts + warm glowing globes (MAT 17, w=6) along both curbs
-    for (let lz = -16; lz <= 56; lz += 11) {
-      for (const lx of [4.2, 8.9]) {
-        const arm = lx < 6 ? 0.85 : -0.85;
-        m.addBox(lx - 0.08, STREET_Y, lz - 0.08, lx + 0.08, STREET_Y + 4.4, lz + 0.08, 16, [0.14, 0.15, 0.17, 2]);
-        m.addBox(Math.min(lx, lx + arm), STREET_Y + 4.25, lz - 0.06, Math.max(lx, lx + arm), STREET_Y + 4.40, lz + 0.06, 16, [0.14, 0.15, 0.17, 2]);
-        m.addBox(lx + arm - 0.22, STREET_Y + 3.92, lz - 0.22, lx + arm + 0.22, STREET_Y + 4.30, lz + 0.22, 17, [1.0, 0.72, 0.34, 6]);
+    // 2. Lower City Street Canyon, Raised Sidewalks, Curbs & Streetlamps (v130 Pass 3: y = -2.65, road x = 6.5..11.5 so full street, crosswalk, doors & cars are visible right in Window View!)
+    const STREET_Y = -2.65;
+    m.addQuad([2.6, STREET_Y, -30], [18.5, STREET_Y, -30], [18.5, STREET_Y, 76], [2.6, STREET_Y, 76],
+              [0, 0], [16, 0], [16, 106], [0, 106], 16, [0.22, 0.23, 0.25, 4], [0, 1, 0]);
+    const curbCol = [0.44, 0.43, 0.41, 2];
+    const walkCol = [0.38, 0.37, 0.35, 2];
+    m.addBox(2.6, STREET_Y, -30, 6.45, STREET_Y + 0.14, 76, 16, walkCol);
+    m.addBox(6.36, STREET_Y, -30, 6.52, STREET_Y + 0.15, 76, 16, curbCol);
+    m.addBox(11.55, STREET_Y, -30, 18.5, STREET_Y + 0.14, 76, 16, walkCol);
+    m.addBox(11.48, STREET_Y, -30, 11.64, STREET_Y + 0.15, 76, 16, curbCol);
+    for (let lz = -16; lz <= 56; lz += 9.5) {
+      for (const lx of [6.22, 11.82]) {
+        const arm = lx < 9 ? 0.80 : -0.80;
+        const postH = 2.95;
+        m.addBox(lx - 0.12, STREET_Y + 0.14, lz - 0.12, lx + 0.12, STREET_Y + 0.52, lz + 0.12, 16, [0.16, 0.17, 0.19, 2]);
+        m.addBox(lx - 0.06, STREET_Y + 0.52, lz - 0.06, lx + 0.06, STREET_Y + postH, lz + 0.06, 16, [0.13, 0.14, 0.16, 2]);
+        m.addBox(Math.min(lx, lx + arm), STREET_Y + postH - 0.11, lz - 0.05, Math.max(lx, lx + arm), STREET_Y + postH, lz + 0.05, 16, [0.13, 0.14, 0.16, 2]);
+        m.addBox(lx + arm - 0.17, STREET_Y + postH - 0.42, lz - 0.17, lx + arm + 0.17, STREET_Y + postH - 0.10, lz + 0.17, 17, [1.0, 0.74, 0.36, 6]);
       }
     }
 
@@ -10739,18 +10804,18 @@ function buildStaticScene() {
     // 3. LAYER 1 — Foreground Across-the-Street Brick & Limestone Apartment Row (x ≈ 9.6..15.8, z = -18..+52)
     // Heights carefully composed with rhythm & gaps so midground towers, distant skyline & moon shine through!
     const fgBuildings = [
-      // [x0, x1, z0, z1, yTop, rgb, style, extras] — wider avenue (x ≈ 11.4..16.8) + sculpted heights for generous sky & moon!
-      [11.6, 17.0, -18.0, -9.2,  4.8, [0.40, 0.18, 0.13], 0, { cornice: true, wt: true, fe: false }],
-      [11.2, 16.4,  -9.0, -2.2,  3.6, [0.46, 0.38, 0.30], 1, { cornice: true, ac: 2, fe: false }],
-      [11.8, 16.8,  -2.0,  2.5,  2.8, [0.42, 0.17, 0.12], 0, { cornice: true, fe: true, ac: 1 }],
-      [12.4, 17.4,   2.7,  7.4,  2.0, [0.36, 0.26, 0.19], 0, { cornice: true, wt: true, ac: 2 }], // dramatic open valley right across window!
-      [11.4, 16.6,   7.6, 13.0,  3.1, [0.44, 0.19, 0.13], 0, { cornice: true, fe: true, ac: 1 }],
-      [12.2, 17.4,  13.2, 18.8,  2.2, [0.42, 0.38, 0.33], 1, { cornice: true, ac: 2 }],          // open valley for ROOM_CAM sky & moon!
-      [11.6, 16.8,  19.0, 25.2,  3.7, [0.39, 0.17, 0.12], 0, { cornice: true, wt: true, fe: true }],
-      [12.0, 17.2,  25.4, 32.0,  2.9, [0.40, 0.31, 0.22], 0, { cornice: true, ac: 2 }],
-      [11.4, 16.6,  32.2, 39.6,  4.2, [0.38, 0.18, 0.14], 0, { cornice: true, fe: true }],
-      [11.8, 17.2,  39.8, 48.0,  3.3, [0.44, 0.40, 0.35], 1, { cornice: true, wt: true }],
-      [11.6, 17.0,  48.2, 56.0,  4.8, [0.40, 0.20, 0.15], 0, { cornice: true }]
+      // [x0, x1, z0, z1, yTop, rgb, style, extras] — v130 Pass 3: wide sunlit avenue with visible roadway, cars & storefronts
+      [12.9, 18.2, -18.0, -9.2,  4.8, [0.40, 0.18, 0.13], 0, { cornice: true, wt: true, fe: false }],
+      [12.6, 17.8,  -9.0, -2.2,  3.6, [0.46, 0.38, 0.30], 1, { cornice: true, ac: 2, fe: false }],
+      [13.0, 18.0,  -2.0,  2.5,  2.8, [0.42, 0.17, 0.12], 0, { cornice: true, fe: true, ac: 1 }],
+      [13.5, 18.5,   2.7,  7.4,  2.1, [0.36, 0.26, 0.19], 0, { cornice: true, wt: true, ac: 2 }], // dramatic open valley right across window!
+      [12.7, 17.9,   7.6, 13.0,  3.1, [0.44, 0.19, 0.13], 0, { cornice: true, fe: true, ac: 1 }],
+      [13.4, 18.6,  13.2, 18.8,  2.3, [0.42, 0.38, 0.33], 1, { cornice: true, ac: 2 }],          // open valley for ROOM_CAM sky & moon!
+      [12.9, 18.1,  19.0, 25.2,  3.7, [0.39, 0.17, 0.12], 0, { cornice: true, wt: true, fe: true }],
+      [13.2, 18.4,  25.4, 32.0,  2.9, [0.40, 0.31, 0.22], 0, { cornice: true, ac: 2 }],
+      [12.7, 17.9,  32.2, 39.6,  4.2, [0.38, 0.18, 0.14], 0, { cornice: true, fe: true }],
+      [13.0, 18.4,  39.8, 48.0,  3.3, [0.44, 0.40, 0.35], 1, { cornice: true, wt: true }],
+      [12.9, 18.2,  48.2, 56.0,  4.8, [0.40, 0.20, 0.15], 0, { cornice: true }]
     ];
     for (const [x0, x1, z0, z1, yTop, rgb, style, ex] of fgBuildings) {
       m.addBox(x0, STREET_Y, z0, x1, yTop, z1, 16, [rgb[0], rgb[1], rgb[2], style]);
@@ -10781,7 +10846,54 @@ function buildStaticScene() {
         }
       }
       if (ex.fe) {
-        addFireEscape(x0, (z0 + z1) * 0.5, yTop - 5.2, 2);
+        addFireEscape(x0, (z0 + z1) * 0.5, Math.max(STREET_Y + 2.4, yTop - 4.2), 2);
+      }
+      // v130 Pass 3: Street-level blocky building doors, stoops, storefronts & awnings
+      {
+        const yWalk = STREET_Y + 0.14;
+        const zMid = (z0 + z1) * 0.5;
+        const spanZ = z1 - z0;
+        const awningPal = [
+          [0.54, 0.15, 0.14, 2], // burgundy
+          [0.14, 0.34, 0.22, 2], // forest green
+          [0.16, 0.24, 0.42, 2], // navy
+          [0.60, 0.42, 0.14, 2], // warm ochre
+          [0.48, 0.22, 0.15, 2], // terracotta
+        ];
+        const awIdx = Math.abs(Math.round(zMid * 1.7)) % awningPal.length;
+        const awCol = awningPal[awIdx];
+        const doorFrame = [0.24, 0.22, 0.20, 2];
+        const doorWood = [0.30, 0.17, 0.10, 2];
+        const stoopCol = [0.44, 0.42, 0.39, 2];
+        // Main recessed entryway door + stone surround + stoop steps
+        const dz = spanZ > 5.5 ? zMid - 1.15 : zMid;
+        // Stone stoop steps
+        m.addBox(x0 - 0.55, yWalk, dz - 0.72, x0 + 0.02, yWalk + 0.16, dz + 0.72, 16, stoopCol);
+        m.addBox(x0 - 0.32, yWalk + 0.16, dz - 0.64, x0 + 0.02, yWalk + 0.30, dz + 0.64, 16, stoopCol);
+        // Doorway frame pilasters + lintel
+        m.addBox(x0 - 0.16, yWalk + 0.30, dz - 0.62, x0 + 0.02, yWalk + 2.08, dz - 0.48, 16, doorFrame);
+        m.addBox(x0 - 0.16, yWalk + 0.30, dz + 0.48, x0 + 0.02, yWalk + 2.08, dz + 0.62, 16, doorFrame);
+        m.addBox(x0 - 0.20, yWalk + 2.04, dz - 0.68, x0 + 0.02, yWalk + 2.22, dz + 0.68, 16, doorFrame);
+        // Recessed wooden door panel + brass handle
+        m.addBox(x0 - 0.08, yWalk + 0.30, dz - 0.48, x0 + 0.01, yWalk + 1.82, dz + 0.48, 16, doorWood);
+        m.addBox(x0 - 0.12, yWalk + 0.96, dz + 0.26, x0 - 0.06, yWalk + 1.12, dz + 0.34, 16, [0.76, 0.62, 0.28, 2]);
+        // Warm glowing transom light above doorway (MAT 17, w=9)
+        m.addBox(x0 - 0.10, yWalk + 1.84, dz - 0.42, x0 - 0.02, yWalk + 2.02, dz + 0.42, 17, [1.0, 0.78, 0.44, 9]);
+        // Storefront awning + shopfront window next to the door on wider buildings
+        if (spanZ > 4.4) {
+          const sz = spanZ > 5.5 ? zMid + 1.25 : dz;
+          const sw = spanZ > 5.5 ? 1.35 : 0.95;
+          if (spanZ > 5.5) {
+            // Shopfront sill + dark display glass + warm interior glow strip
+            m.addBox(x0 - 0.14, yWalk, sz - sw, x0 + 0.02, yWalk + 0.52, sz + sw, 16, doorFrame);
+            m.addBox(x0 - 0.08, yWalk + 0.52, sz - sw + 0.10, x0 + 0.01, yWalk + 1.92, sz + sw - 0.10, 17, [0.95, 0.76, 0.46, 9]);
+            m.addBox(x0 - 0.14, yWalk + 0.52, sz - sw, x0 + 0.02, yWalk + 1.98, sz - sw + 0.10, 16, doorFrame);
+            m.addBox(x0 - 0.14, yWalk + 0.52, sz + sw - 0.10, x0 + 0.02, yWalk + 1.98, sz + sw, 16, doorFrame);
+          }
+          // Blocky sloped-look storefront awning (2 stepped boxes for cozy blocky depth)
+          m.addBox(x0 - 0.78, yWalk + 1.96, sz - sw - 0.06, x0 + 0.02, yWalk + 2.24, sz + sw + 0.06, 16, awCol);
+          m.addBox(x0 - 0.92, yWalk + 1.84, sz - sw - 0.06, x0 - 0.68, yWalk + 2.02, sz + sw + 0.06, 16, awCol);
+        }
       }
     }
 
@@ -11783,6 +11895,63 @@ function buildWeatherCurtainsMesh() {
   return m.toFloat32();
 }
 
+// v130 Pass 3: Lightweight 3D Blocky Passing Cars on the Street Below
+// 4 stylized vehicles cruising smoothly along +Z (x=6.15) and -Z (x=8.45) lanes at STREET_Y = -3.35
+const _STREET_CARS = [
+  { laneX: 7.85,  dir:  1, speed: 4.2, offset: 25.8, body: [0.92, 0.72, 0.12], len: 2.35, w: 1.08, hBody: 0.56, hCab: 0.46, van: false }, // NYC Yellow Cab
+  { laneX: 10.15, dir: -1, speed: 4.7, offset: 31.0, body: [0.74, 0.16, 0.14], len: 2.25, w: 1.06, hBody: 0.52, hCab: 0.44, van: false }, // Brick-Red Sedan
+  { laneX: 7.85,  dir:  1, speed: 4.2, offset: 51.0, body: [0.20, 0.44, 0.68], len: 2.20, w: 1.04, hBody: 0.54, hCab: 0.45, van: false }, // Slate-Blue Hatchback
+  { laneX: 10.15, dir: -1, speed: 4.7, offset: 56.0, body: [0.86, 0.84, 0.74], len: 2.65, w: 1.14, hBody: 0.64, hCab: 0.54, van: true  }, // Cream Delivery Van
+  { laneX: 10.15, dir: -1, speed: 4.7, offset:  8.0, body: [0.18, 0.54, 0.36], len: 2.25, w: 1.05, hBody: 0.52, hCab: 0.44, van: false }, // Emerald Coupe
+];
+function buildStreetCarsMesh(now) {
+  const m = new MeshBuilder();
+  const STREET_Y = -2.65;
+  const t = (now || 0) * 0.001;
+  const zMin = -24.0, zSpan = 76.0; // -24..+52 seamless loop well outside window sightlines
+  const glassCol = [0.12, 0.16, 0.22, 2];
+  const wheelCol = [0.08, 0.08, 0.09, 2];
+  const bumpCol  = [0.22, 0.23, 0.25, 2];
+  for (const c of _STREET_CARS) {
+    let raw = (c.offset + c.dir * t * c.speed) % zSpan;
+    if (raw < 0) raw += zSpan;
+    const cz = zMin + raw;
+    const cx = c.laneX;
+    const hw = c.w * 0.5;
+    const hl = c.len * 0.5;
+    const y0 = STREET_Y + 0.18;
+    const y1 = y0 + c.hBody;
+    const bodyCol = [c.body[0], c.body[1], c.body[2], 2];
+    // Lower chassis body
+    m.addBox(cx - hw, y0, cz - hl, cx + hw, y1, cz + hl, 16, bodyCol);
+    // Front & rear bumpers
+    m.addBox(cx - hw - 0.03, y0 - 0.02, cz - hl - 0.06, cx + hw + 0.03, y0 + 0.16, cz - hl + 0.04, 16, bumpCol);
+    m.addBox(cx - hw - 0.03, y0 - 0.02, cz + hl - 0.04, cx + hw + 0.03, y0 + 0.16, cz + hl + 0.06, 16, bumpCol);
+    // Upper cabin (centered for sedans, extended for delivery van)
+    const cabZ0 = c.van ? (cz - hl + 0.16) : (cz - hl * 0.52);
+    const cabZ1 = c.van ? (cz + hl - 0.34) : (cz + hl * 0.54);
+    m.addBox(cx - hw + 0.07, y1, cabZ0, cx + hw - 0.07, y1 + c.hCab, cabZ1, 16, bodyCol);
+    // Tinted windshield + side windows band
+    m.addBox(cx - hw + 0.04, y1 + 0.06, cabZ0 - 0.02, cx + hw - 0.04, y1 + c.hCab - 0.07, cabZ1 + 0.02, 16, glassCol);
+    // 4 blocky wheels
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const wx = cx + sx * (hw - 0.04);
+        const wz = cz + sz * (hl - 0.42);
+        m.addBox(wx - 0.10, STREET_Y, wz - 0.22, wx + 0.10, STREET_Y + 0.38, wz + 0.22, 16, wheelCol);
+      }
+    }
+    // Glowing 3D Headlights (MAT 17, w=7) on front face & Red Taillights (MAT 17, w=8) on rear face
+    const frontZ = c.dir > 0 ? (cz + hl + 0.02) : (cz - hl - 0.02);
+    const rearZ  = c.dir > 0 ? (cz - hl - 0.02) : (cz + hl + 0.02);
+    for (const sx of [-0.34, 0.34]) {
+      m.addBox(cx + sx - 0.11, y0 + 0.16, frontZ - 0.05, cx + sx + 0.11, y0 + 0.34, frontZ + 0.05, 17, [1.0, 0.92, 0.72, 7]);
+      m.addBox(cx + sx - 0.11, y0 + 0.16, rearZ  - 0.05, cx + sx + 0.11, y0 + 0.34, rearZ  + 0.05, 17, [1.0, 0.16, 0.12, 8]);
+    }
+  }
+  return m.toFloat32();
+}
+
 // 3D Procedural-Fur Cat driven directly by REAL_APT's cat physics state
 // Pass 12: integrated tail phase (continuous across frequency changes, immune to absolute-time re-phasing)
 let tailPhase = 0, tailPrevNow = null, tailPrevFreq = 0;
@@ -12199,6 +12368,7 @@ window.REAL_APT_SCENE = {
   buildBulbAndSunbeams,
   buildSunbeamMesh,
   buildWeatherCurtainsMesh,
+  buildStreetCarsMesh,
   buildCatMesh,
   getCatMeshVersion: () => (catV2Rig && catV2Rig.evalCount ? catV2Rig.evalCount() : -1),
   getCatYOffset,
@@ -12318,6 +12488,7 @@ let vaoStatic = null, vboStatic = null, countStatic = 0;
 let vaoDoor = null, vboDoor = null, countDoor = 0;
 let vaoBeams = null, vboBeams = null, countBeams = 0;
 let vaoWeather = null, vboWeather = null, countWeather = 0;
+let vaoCars = null, vboCars = null, carsCap = 0;
 let vaoDyn = null, vboDyn = null, dynCap = 0, dynCount = 0;
 // v128 WIP: dynamic sealed pack stack on the album end table
 let vaoPack = null, vboPack = null, packCap = 0, packCountV = 0, lastPackN = -1;
@@ -12526,7 +12697,7 @@ function init() {
     const uNames = [
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg",
-      "uRainMix", "uSnowMix", "uOverMix", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque",
+      "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque",
       "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
     for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
@@ -12549,6 +12720,14 @@ function init() {
     if (S.buildWeatherCurtainsMesh) {
       const wc = createStaticMesh(S.buildWeatherCurtainsMesh());
       vaoWeather = wc.vao; vboWeather = wc.vbo; countWeather = wc.count;
+    }
+
+    if (S.buildStreetCarsMesh) {
+      vaoCars = gl.createVertexArray();
+      vboCars = gl.createBuffer();
+      gl.bindVertexArray(vaoCars);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboCars);
+      setupAttribs();
     }
 
     vaoDyn = gl.createVertexArray();
@@ -12597,7 +12776,7 @@ function render(params) {
   if (hk !== lastHostKey) { lastHostKey = hk; resDirty = true; }
   if (resDirty) applySize();
   const { cam, now, lightMix, dayMix, duskMix, powerOn, doorProg, rainMix, cordJig, showBulb, cat, sunDir } = params;
-  const snowMix = params.snowMix || 0, overMix = params.overMix || 0;
+  const snowMix = params.snowMix || 0, overMix = params.overMix || 0, stormMix = params.stormMix || 0, fogMix = params.fogMix || 0;
   const S = window.REAL_APT_SCENE;
 
   gl.viewport(0, 0, RW, RH);
@@ -12617,6 +12796,8 @@ function render(params) {
   gl.uniform1f(locs.uRainMix, rainMix);
   if (locs.uSnowMix) gl.uniform1f(locs.uSnowMix, snowMix);
   if (locs.uOverMix) gl.uniform1f(locs.uOverMix, overMix);
+  if (locs.uStormMix) gl.uniform1f(locs.uStormMix, stormMix);
+  if (locs.uFogMix) gl.uniform1f(locs.uFogMix, fogMix);
   gl.uniform3f(locs.uCatPos, cat.x, cat.y, cat.z);
   gl.uniform3f(locs.uBulbPos, S.BULB.x, S.BULB.y, S.BULB.z);
   const sd = sunDir || [0.80, 0.58, -0.14];
@@ -12777,8 +12958,26 @@ function render(params) {
     }
   }
 
-  // 4b. Pass 21: True 3D Multi-Depth Outdoor Rain & Snow Curtains (MAT 18)
-  if (vaoWeather && countWeather > 0 && (rainMix > 0.05 || snowMix > 0.05)) {
+  // 4a-cars. v130 Pass 3: 3D Blocky Passing Street Cars
+  if (vaoCars && S.buildStreetCarsMesh) {
+    const carData = S.buildStreetCarsMesh(now);
+    if (carData && carData.length > 0) {
+      gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+      gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+      gl.bindVertexArray(vaoCars);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboCars);
+      if (carData.byteLength <= carsCap) {
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, carData);
+      } else {
+        gl.bufferData(gl.ARRAY_BUFFER, carData, gl.DYNAMIC_DRAW);
+        carsCap = carData.byteLength;
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, carData.length / 13);
+    }
+  }
+
+  // 4b. Pass 21 + v130 Pass 3: True 3D Multi-Depth Outdoor Rain, Snow, Storm & Rolling Fog Curtains (MAT 18)
+  if (vaoWeather && countWeather > 0 && (rainMix > 0.05 || snowMix > 0.05 || stormMix > 0.05 || fogMix > 0.05)) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -12792,7 +12991,7 @@ function render(params) {
 
   // 5. Volumetric Sunbeam Shafts
   // Pass 17: zero sunbeam shafts during rain / snow / overcast (or night)
-  if (dayMix > 0.28 && rainMix < 0.5 && snowMix < 0.5 && overMix < 0.5) {
+  if (dayMix > 0.28 && rainMix < 0.5 && snowMix < 0.5 && stormMix < 0.5 && fogMix < 0.5 && overMix < 0.5) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.depthMask(false);
@@ -12869,7 +13068,7 @@ const ROOM_PITCH_MAX =  35 * Math.PI / 180;
 const ROOM_DRAG_THRESH = 7;
 const WIN = { z1: 2.40, z2: 4.08, y1: 1.02, y2: 2.38, depth: 0.28 };
 const WIN_MID_Z = (WIN.z1 + WIN.z2) / 2;
-const WIN_CAM = { x: 1.06, y: 1.74, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -6.5 * Math.PI / 180 };
+const WIN_CAM = { x: 1.32, y: 1.78, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -11.0 * Math.PI / 180 };
 const WIN_CLOSE_CAM = { x: 1.84, y: 1.72, z: WIN_MID_Z, yaw: Math.PI / 2, pitch: -2.0 * Math.PI / 180 };
 const WIN_LONG_PRESS_MS = 380;
 function wrapAngle(a) {
@@ -12974,18 +13173,34 @@ let testOverride = null; // { hour: number|null, weather: string|null }
 let solarHour = null; // user-controlled continuous solar-cycle hour (0..24)
 let solarAnim = null; // { t, T, fromH, toH }
 let sunCycleRect = null;
+let weatherBtnRect = null;
+const WEATHER_PHASES = ["clear", "rain", "snow", "storm", "fog"];
 let weatherKind = "clear";
-// Pass 17: normalize weather strings (live + REAL_APT.setTestTime) into supported modes
+// v130 Pass 3: normalize weather strings into all 5 dedicated phases (Clear, Rain, Snow, Storm, Fog)
 function weatherMode(w) {
   w = String(w || "clear").toLowerCase();
-  if (w === "rain" || w === "rainy" || w === "storm" || w === "drizzle" || w === "thunder") return "rain";
+  if (w === "storm" || w === "thunder" || w === "thunderstorm") return "storm";
+  if (w === "rain" || w === "rainy" || w === "drizzle") return "rain";
   if (w === "snow" || w === "snowy" || w === "sleet" || w === "blizzard") return "snow";
-  if (w === "overcast" || w === "cloudy" || w === "clouds" || w === "fog" || w === "foggy" || w === "mist") return "overcast";
+  if (w === "fog" || w === "foggy" || w === "mist" || w === "haze" || w === "overcast" || w === "cloudy" || w === "clouds") return "fog";
   return "clear";
 }
-let weatherSeed = (new Date().getHours() * 7 + new Date().getDate() * 13) % 10;
-if (weatherSeed === 8) weatherKind = "overcast";
-else if (weatherSeed === 9) weatherKind = "rain";
+function setWeather(w) {
+  const mode = weatherMode(w);
+  weatherKind = mode;
+  if (testOverride && testOverride.weather) {
+    testOverride = { hour: testOverride.hour, weather: mode };
+  }
+  return mode;
+}
+function getWeather() {
+  return weatherMode((testOverride && testOverride.weather) ? testOverride.weather : weatherKind);
+}
+function cycleWeather() {
+  const cur = getWeather();
+  const idx = WEATHER_PHASES.indexOf(cur);
+  return setWeather(WEATHER_PHASES[(idx + 1) % WEATHER_PHASES.length]);
+}
 
 const clouds = [
   { z: 1.9, y: 2.15, s: 0.58, v: 0.032 },
@@ -15462,6 +15677,31 @@ function drawCenteredButton(x, y, w, h, label, primary) {
   ctx.restore();
   return { x, y, w, h };
 }
+function drawWeatherButton(x, y, w, h, weather, isNight) {
+  const pal = {
+    clear: isNight ? { bg: "rgba(14,20,36,0.94)", border: "rgb(148,186,246)", text: "rgb(220,236,255)" }
+                   : { bg: "rgba(28,22,10,0.95)", border: "rgb(242,198,92)",  text: "rgb(255,238,182)" },
+    rain:  { bg: "rgba(12,22,36,0.94)", border: "rgb(112,184,244)", text: "rgb(208,236,255)" },
+    snow:  { bg: "rgba(18,24,36,0.94)", border: "rgb(206,232,255)", text: "rgb(242,250,255)" },
+    storm: { bg: "rgba(22,16,34,0.95)", border: "rgb(196,158,255)", text: "rgb(236,222,255)" },
+    fog:   { bg: "rgba(20,24,28,0.94)", border: "rgb(186,204,214)", text: "rgb(230,238,244)" },
+  }[weather] || { bg: "rgba(28,22,10,0.95)", border: "rgb(242,198,92)", text: "rgb(255,238,182)" };
+  const label = "WEATHER: " + String(weather || "clear").toUpperCase();
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.58)"; rr(x + 1.5, y + 2, w, h, 4); ctx.fill();
+  ctx.fillStyle = pal.bg; rr(x, y, w, h, 4); ctx.fill();
+  ctx.strokeStyle = pal.border; ctx.lineWidth = 1.25; rr(x + 0.6, y + 0.6, w - 1.2, h - 1.2, 4); ctx.stroke();
+  ctx.font = "8px 'Press Start 2P', monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  const m = ctx.measureText(label);
+  const asc = m.actualBoundingBoxAscent || 6;
+  const desc = m.actualBoundingBoxDescent || 1;
+  ctx.fillStyle = pal.text;
+  ctx.fillText(label, x + w / 2, y + h / 2 + (asc - desc) / 2);
+  ctx.restore();
+  return { x, y, w, h };
+}
 
 // ---------- Camera Animation ----------
 function startCam(to, target, onDone) {
@@ -15822,10 +16062,12 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     }
   }
   const showBulb = !((view === "window" || view === "windowClose" || view === "calendar" || view === "corkboard") && !camAnim);
-  const rainMix = ti.weather === "rain" ? 1.0 : 0.0;
+  const stormMix = ti.weather === "storm" ? 1.0 : 0.0;
+  const rainMix = (ti.weather === "rain" || ti.weather === "storm") ? 1.0 : 0.0;
   const snowMix = ti.weather === "snow" ? 1.0 : 0.0;
-  const overMix = ti.weather === "overcast" ? 1.0 : 0.0;
-  const stormy = rainMix > 0.5 || snowMix > 0.5 || overMix > 0.5;
+  const fogMix = ti.weather === "fog" ? 1.0 : 0.0;
+  const overMix = fogMix;
+  const stormy = rainMix > 0.5 || snowMix > 0.5 || stormMix > 0.5 || fogMix > 0.5;
   let glCanvas = null;
   const glLayered = !!(window.REAL_APT_GL && window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());
   // Perf Pass 1 (Fix 4) + Pass 1b: while a settled Calendar / Corkboard close-up is static (incl. the Hand
@@ -15871,7 +16113,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       aptPerfStats.staticCloseUpSkipCount++;
       if (view === "corkboard" && corkHandPicker) aptPerfStats.pickerBackdropCacheHits++;
     } else if (windowThrottleView && windowStaticSame && _windowStaticKey &&
-               (now - _lastWindowGlRenderMs) < 67 && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
+               (now - _lastWindowGlRenderMs) < ((window.innerWidth || 800) <= 520 ? 50 : 33) && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
       glCanvas = window.REAL_APT_GL.getCanvas();
       aptPerfStats.windowThrottleSkipCount++;
     } else {
@@ -15886,6 +16128,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         rainMix,
         snowMix,
         overMix,
+        stormMix,
+        fogMix,
         cordJig,
         showBulb,
         cat,
@@ -16025,16 +16269,20 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   // Centered STEP BACK button (top-left in window zoom so it never overlaps the cat or stool!); centered Solar-Cycle button in room HUD
   stepBackRect = null;
   sunCycleRect = null;
+  weatherBtnRect = null;
   calHits = null;
   if ((view === "window" || view === "windowClose") && !camAnim) {
-    stepBackRect = drawCenteredButton(12, 12, 96, 24, "STEP BACK", true);
+    stepBackRect = drawCenteredButton(10, 10, 92, 24, "STEP BACK", true);
+    const lbl = solarAnim ? "CYCLING" : (ti.isNight ? "TO DAY" : "TO NIGHT");
+    sunCycleRect = drawCenteredButton(LW - 88, 10, 78, 24, lbl, true);
+    weatherBtnRect = drawWeatherButton((LW - 168) * 0.5, LH - 38, 168, 26, ti.weather, ti.isNight);
     if (view === "windowClose" && !winCloseLook.moved) {
       const age = now - (winCloseLook.enteredAt || now);
       if (age < 4200) {
         const a = age > 3400 ? clamp(1 - (age - 3400) / 800, 0, 1) : 1;
         ctx.save();
         ctx.globalAlpha = a;
-        const hw = 166, hh = 22, hx = (LW - hw) * 0.5, hy = LH - 34;
+        const hw = 166, hh = 22, hx = (LW - hw) * 0.5, hy = LH - 68;
         ctx.fillStyle = "rgba(14,16,22,0.84)";
         ctx.beginPath(); ctx.roundRect(hx, hy, hw, hh, 5); ctx.fill();
         ctx.strokeStyle = "rgba(220,204,168,0.65)"; ctx.lineWidth = 1; ctx.stroke();
@@ -16152,6 +16400,8 @@ function onPointerDown(ev, p) {
   updateProj();
   if (view === "windowClose") {
     if (stepBackRect && hitRect(stepBackRect, p)) return false;
+    if (weatherBtnRect && hitRect(weatherBtnRect, p)) { cycleWeather(); return true; }
+    if (sunCycleRect && hitRect(sunCycleRect, p)) { toggleSunCycle(); return true; }
     if (!camAnim) {
       winLookDrag = { id: ev.pointerId, lastX: p.x, lastY: p.y };
       return true;
@@ -16160,6 +16410,8 @@ function onPointerDown(ev, p) {
   }
   if (view === "window") {
     if (stepBackRect && hitRect(stepBackRect, p)) return false;
+    if (weatherBtnRect && hitRect(weatherBtnRect, p)) { cycleWeather(); return true; }
+    if (sunCycleRect && hitRect(sunCycleRect, p)) { toggleSunCycle(); return true; }
     if (hitWindowCat(p)) {
       const box = catScreenBox();
       const slideU = clamp((p.y - box.y0) / Math.max(16, box.y1 - box.y0), 0, 1);
@@ -16746,13 +16998,13 @@ try {
   window.addEventListener("pointerup", endHostDrag, { passive: true });
   window.addEventListener("pointercancel", endHostDrag, { passive: true });
 } catch (_) {}
-function zoomWindow() {
+function zoomWindow(instant) {
   if (view === "room" && !camAnim) {
     clearRoomPan();
     winTilt = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, hYaw: 0, hPitch: 0 };
     winLookDrag = null;
-    sndTink(0.5);
-    startCam(WIN_CAM, "window");
+    if (instant) { camAnim = null; view = "window"; cam = { ...WIN_CAM }; }
+    else { sndTink(0.5); startCam(WIN_CAM, "window"); }
     return true;
   }
   return false;
@@ -19195,6 +19447,9 @@ window.REAL_APT = {
     winTilt.hYaw = 0; winTilt.hPitch = 0;
     winTilt.yaw = winTilt.tYaw; winTilt.pitch = winTilt.tPitch;
   },
+  setWeather,
+  getWeather,
+  cycleWeather,
   setTestTime: (hour, weather) => {
     if (hour == null && weather == null) testOverride = null;
     else testOverride = { hour: hour != null ? hour : null, weather: weather || null };
@@ -19209,6 +19464,7 @@ window.REAL_APT = {
     grab: !!grab,
     stepBackRect,
     sunCycleRect,
+    weatherBtnRect,
     solarAnim: !!solarAnim,
     cat: { x: cat.x, y: cat.y, z: cat.z, st: cat.st, onStool: cat.onStool, onDesk: !!cat.onDesk, onCrt: !!cat.onCrt, landed: cat.landed, inspectYaw: +(cat.inspectYaw || 0).toFixed(3), inspectPitch: +(cat.inspectPitch || 0).toFixed(3), inspectRoll: +(cat.inspectRoll || 0).toFixed(3), inspecting: !!(grab && grab.inspect) },
     time: getTimeInfo(false)

@@ -5393,6 +5393,14 @@ const ALBUM_CAM = (() => {
   const c = blPt(ALB_MID_U, ALB_REST_Y + 0.01, ALB_REST_OFF + 0.03);
   return { x: c[0] + ALB_N[0] * 0.82, y: ALB_REST_Y + 0.02, z: c[2] + ALB_N[2] * 0.82, yaw: -Math.PI / 4, pitch: -0.02 };
 })();
+// v131 WIP cp5: closest transition distance (album center, along camera forward).
+// Front cover sits ALB_HT (0.026) nearer: depth 0.1737 -> cover projects 251.0 x 422.2 vs full-size leather 252 x 420.5.
+const ALBUM_CLOSE_DIST = 0.1997;
+const ALBUM_CLOSE_UP = 1.75 * (ALBUM_CLOSE_DIST - 0.026) / ((288 * 0.5) / Math.tan(72 * Math.PI / 180 * 0.5));
+function albumClosePose(Bz, dz) {
+  const up = ALBUM_CLOSE_UP;
+  return { x: cam.x + Bz.f[0] * dz + Bz.u[0] * up, y: cam.y + Bz.f[1] * dz + Bz.u[1] * up, z: cam.z + Bz.f[2] * dz + Bz.u[2] * up, yaw: cam.yaw, pitch: -cam.pitch, roll: 0 };
+}
 let albumAnim = null;
 let albumFadeAlpha = 0;
 let albumApproachP = 0;
@@ -5410,8 +5418,8 @@ function computeAlbumPose(now) {
     // v131 WIP cp4: while the opened album screen is up, hold the 3D album at its closest transition pose
     if (view === "albumZoom") {
       const Bz = basis(cam);
-      const dz = 0.29;
-      return { x: cam.x + Bz.f[0] * dz, y: cam.y + Bz.f[1] * dz, z: cam.z + Bz.f[2] * dz, yaw: cam.yaw, pitch: -cam.pitch, roll: 0 };
+      const dz = ALBUM_CLOSE_DIST;
+      return albumClosePose(Bz, dz);
     }
     return ALBUM_REST_POSE;
   }
@@ -5451,10 +5459,12 @@ function computeAlbumPose(now) {
   const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   const fx = sy * cp, fy = sp, fz = cy * cp;
   const zoomP = easeInOutCubic(clamp((rawP - 0.62) / 0.38, 0, 1));
-  const dist = lerp(0.45, 0.29, zoomP);
-  const tx = cam.x + fx * dist;
-  const ty = cam.y + fy * dist;
-  const tz = cam.z + fz * dist;
+  const dist = lerp(0.45, ALBUM_CLOSE_DIST, zoomP);
+  // v131 WIP cp5: nudge the close pose up so the cover center lands on the full-size leather center (y 254.25, 1.75 px above screen center)
+  const closeUp = ALBUM_CLOSE_UP * zoomP;
+  const tx = cam.x + fx * dist - sy * sp * closeUp;
+  const ty = cam.y + fy * dist + cp * closeUp;
+  const tz = cam.z + fz * dist - cy * sp * closeUp;
   const liftArc = 0.065 * Math.sin(Math.PI * e);
   const px = lerp(ALBUM_REST_POSE.x, tx, e);
   const py = lerp(ALBUM_REST_POSE.y, ty, e) + liftArc;
@@ -5588,8 +5598,9 @@ function inEndTableFootprint(x, z, pad) {
 }
 function drawAlbumRoomOverlay(ctx) {
   // v131 WIP cp4: crossfade the matched album UI in over the last stretch of the approach, finishing right as the 3D album reaches full closeness
-  if (albumAnim && albumAnim.dir > 0 && albumApproachP > 0.84 && typeof window.__ydtbDrawAlbumMatched === "function") {
-    const fp = clamp((albumApproachP - 0.84) / 0.16, 0, 1);
+  // v131 WIP cp5: full-size album UI crossfades in over 75% -> 100% of the approach, finishing as the 3D album reaches full-size closeness
+  if (albumAnim && albumAnim.dir > 0 && albumApproachP > 0.75 && typeof window.__ydtbDrawAlbumMatched === "function") {
+    const fp = clamp((albumApproachP - 0.75) / 0.25, 0, 1);
     const fe = fp * fp * fp * (fp * (fp * 6 - 15) + 10);
     try { window.__ydtbDrawAlbumMatched(fe); } catch (e) { console.warn("album match draw", e); }
   }

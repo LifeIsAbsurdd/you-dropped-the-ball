@@ -232,6 +232,104 @@ let lastDynShow = null, lastDynJig = null;
 let vaoCat = null, vboCat = null, catCap = 0;
 let texPainting = null, texProps = null, texCalendar = null, texCorkboard = null, pendingCalCanvas = null;
 let texDoor = null, texPlaque = null;
+let texStaticAlbedo = null, texStaticNorm = null, staticBakeReady = false;
+
+function bakeStaticSurfaces() {
+  staticBakeReady = false;
+  if (!gl || !window.REAL_APT_SHADERS || !window.REAL_APT_SHADERS.BAKE_STATIC_VERT_SRC || !window.REAL_APT_SHADERS.BAKE_STATIC_FRAG_SRC) return;
+  const W = 1024, H = 768, LAYERS = 7;
+  const mipLevels = Math.floor(Math.log2(Math.max(W, H))) + 1;
+  const t0 = performance.now();
+  let bvs = null, bfs = null, bProg = null, fbo = null, bVao = null;
+  let tAlb = null, tNrm = null;
+  try {
+    bvs = compileShader(gl.VERTEX_SHADER, window.REAL_APT_SHADERS.BAKE_STATIC_VERT_SRC);
+    bfs = compileShader(gl.FRAGMENT_SHADER, window.REAL_APT_SHADERS.BAKE_STATIC_FRAG_SRC);
+    if (!bvs || !bfs) throw new Error("static bake shader compile failed");
+    bProg = gl.createProgram();
+    gl.attachShader(bProg, bvs);
+    gl.attachShader(bProg, bfs);
+    gl.linkProgram(bProg);
+    if (!gl.getProgramParameter(bProg, gl.LINK_STATUS)) {
+      throw new Error("static bake link error: " + gl.getProgramInfoLog(bProg));
+    }
+
+    tAlb = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tAlb);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, mipLevels, gl.RGBA8, W, H, LAYERS);
+
+    tNrm = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tNrm);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, mipLevels, gl.RG8, W, H, LAYERS);
+
+    fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    bVao = gl.createVertexArray();
+    gl.bindVertexArray(bVao);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(bProg);
+    const uLayerLoc = gl.getUniformLocation(bProg, "uBakeLayer");
+
+    for (let layer = 0; layer < LAYERS; layer++) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tAlb, 0, layer);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, tNrm, 0, layer);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      if (layer === 0) {
+        const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        if (status !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error("static bake FBO incomplete: 0x" + status.toString(16));
+        }
+      }
+      gl.uniform1i(uLayerLoc, layer);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+
+    for (const tex of [tAlb, tNrm]) {
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (anisoExt && anisoMax > 1) {
+        gl.texParameterf(gl.TEXTURE_2D_ARRAY, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, anisoMax));
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+
+    texStaticAlbedo = tAlb;
+    texStaticNorm = tNrm;
+    staticBakeReady = true;
+    glPerfStats.staticBakeReady = true;
+    glPerfStats.staticBakeMs = Math.round((performance.now() - t0) * 10) / 10;
+    glPerfStats.staticBakeDim = W + "x" + H + "x" + LAYERS;
+  } catch (err) {
+    console.warn("Static wall/floor bake failed, falling back to live shader:", err);
+    if (tAlb) gl.deleteTexture(tAlb);
+    if (tNrm) gl.deleteTexture(tNrm);
+    texStaticAlbedo = null;
+    texStaticNorm = null;
+    staticBakeReady = false;
+    glPerfStats.staticBakeReady = false;
+  } finally {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+    if (fbo) gl.deleteFramebuffer(fbo);
+    if (bVao) gl.deleteVertexArray(bVao);
+    if (bProg) gl.deleteProgram(bProg);
+    if (bvs) gl.deleteShader(bvs);
+    if (bfs) gl.deleteShader(bfs);
+    gl.enable(gl.DEPTH_TEST);
+    gl.viewport(0, 0, RW, RH);
+  }
+}
 let ready = false, initTried = false;
 
 // Reusable scratch matrices (zero per-frame Float32Array GC churn)
@@ -467,7 +565,7 @@ function init() {
     const uNames = [
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg",
-      "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque",
+      "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque", "uTexStaticAlbedo", "uTexStaticNorm", "uStaticBakeReady",
       "uCarPaint", "uCarLightPos", "uCarLightDir", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
     for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
@@ -573,6 +671,7 @@ function init() {
     texCorkboard = S.makeCorkboardCanvas ? createCanvasTex(S.makeCorkboardCanvas()) : createPlaceholderTex();
     texDoor = S.makeDoorCanvas ? createCanvasTex(S.makeDoorCanvas()) : createPlaceholderTex();
     texPlaque = S.makePlayPlaqueCanvas ? createCanvasTex(S.makePlayPlaqueCanvas()) : createPlaceholderTex();
+    bakeStaticSurfaces();
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -681,6 +780,19 @@ function render(params) {
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, texPlaque);
     gl.uniform1i(locs.uTexPlaque, 5);
+  }
+  if (staticBakeReady && texStaticAlbedo && texStaticNorm) {
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texStaticAlbedo);
+    if (locs.uTexStaticAlbedo) gl.uniform1i(locs.uTexStaticAlbedo, 6);
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texStaticNorm);
+    if (locs.uTexStaticNorm) gl.uniform1i(locs.uTexStaticNorm, 7);
+    if (locs.uStaticBakeReady) gl.uniform1f(locs.uStaticBakeReady, 1.0);
+  } else {
+    if (locs.uTexStaticAlbedo) gl.uniform1i(locs.uTexStaticAlbedo, 6);
+    if (locs.uTexStaticNorm) gl.uniform1i(locs.uTexStaticNorm, 7);
+    if (locs.uStaticBakeReady) gl.uniform1f(locs.uStaticBakeReady, 0.0);
   }
 
   gl.disable(gl.BLEND);

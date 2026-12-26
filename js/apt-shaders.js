@@ -101,6 +101,9 @@ uniform sampler2D uTexCalendar;
 uniform sampler2D uTexCorkboard;
 uniform sampler2D uTexDoor;
 uniform sampler2D uTexPlaque;
+uniform highp sampler2DArray uTexStaticAlbedo;
+uniform highp sampler2DArray uTexStaticNorm;
+uniform float uStaticBakeReady;
 
 out vec4 fragColor;
 
@@ -499,22 +502,6 @@ void evalFloorTiles(vec3 pos, vec3 N0, out vec3 albedo, out float rough, out vec
 void evalWood(vec3 pos, vec3 N0, vec2 uv, vec3 tint, float plankMode, out vec3 albedo, out float rough, out vec3 N) {
   vec3 T = abs(N0.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N0));
 
-  float grain = fbm2(vec2(uv.x * 28.0, uv.y * 3.0));
-  float rings = sin(uv.x * 42.0 + grain * 6.5) * 0.5 + 0.5;
-  float fine = vnoise2(vec2(uv.x * 95.0, uv.y * 16.0));
-
-  vec3 col = tint * (0.72 + 0.30 * rings + 0.14 * fine);
-
-  float seam = 0.0;
-  if (plankMode > 0.5) {
-    float pCoord = uv.x * 6.0;
-    float pId = floor(pCoord);
-    float pF = fract(pCoord);
-    col *= (0.86 + 0.28 * hash12(vec2(pId, 3.7)));
-    seam = 1.0 - smoothstep(0.0, 0.055, pF) * smoothstep(1.0, 0.945, pF);
-    col *= (1.0 - seam * 0.65);
-  }
-
   if (plankMode > 1.5) {
     // Pass 18: High-detail weathered painted-wood window sill/sash/mullion PBR trim
     vec3 B = normalize(cross(N0, T));
@@ -529,7 +516,7 @@ void evalWood(vec3 pos, vec3 N0, vec2 uv, vec3 tint, float plankMode, out vec3 a
     float wearMask = fbm2(pos.zy * 4.5 + vec2(6.2, 1.9));
     float chip = smoothstep(0.62, 0.80, edgeChipNoise * 0.72 + wearMask * 0.36) * 0.58;
     vec3 rawWood = tint * vec3(0.50, 0.44, 0.36) * (0.78 + 0.35 * fineFib);
-    col = mix(paintCol, rawWood, chip);
+    vec3 col = mix(paintCol, rawWood, chip);
     // Subtle sill dust / corner grime on upward-facing surfaces & deep jambs
     float grimeNoise = fbm2(pos.zy * 9.5 + vec2(1.7, 4.2));
     float sillDust = smoothstep(0.55, 0.95, N0.y) * (0.12 + 0.16 * grimeNoise);
@@ -542,6 +529,22 @@ void evalWood(vec3 pos, vec3 N0, vec2 uv, vec3 tint, float plankMode, out vec3 a
     rough = clamp(0.32 + (1.0 - paintRings) * 0.14 + chip * 0.28 + sillDust * 0.42 + recessGrime * 0.26, 0.22, 0.88);
     N = normalize(N0 + T * bumpU + B * bumpV);
     return;
+  }
+
+  float grain = fbm2(vec2(uv.x * 28.0, uv.y * 3.0));
+  float rings = sin(uv.x * 42.0 + grain * 6.5) * 0.5 + 0.5;
+  float fine = vnoise2(vec2(uv.x * 95.0, uv.y * 16.0));
+
+  vec3 col = tint * (0.72 + 0.30 * rings + 0.14 * fine);
+
+  float seam = 0.0;
+  if (plankMode > 0.5) {
+    float pCoord = uv.x * 6.0;
+    float pId = floor(pCoord);
+    float pF = fract(pCoord);
+    col *= (0.86 + 0.28 * hash12(vec2(pId, 3.7)));
+    seam = 1.0 - smoothstep(0.0, 0.055, pF) * smoothstep(1.0, 0.945, pF);
+    col *= (1.0 - seam * 0.65);
   }
 
   albedo = col;
@@ -1590,9 +1593,49 @@ void main() {
   vec3 emissive = vec3(0.0);
 
   if (mat == 0) {
-    evalPlasterAndBrick(vPos, N, vUv, vExtra.w, albedo, rough, N);
+    if (uStaticBakeReady > 0.5) {
+      vec3 N0 = N;
+      vec3 T = abs(N0.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N0));
+      vec3 B = normalize(cross(N0, T));
+      float pLayer = 4.0;
+      vec2 pUv = vUv / vec2(4.25, 3.00);
+      if (abs(N0.y) > 0.5) {
+        pLayer = 0.0;
+        pUv = vec2(vUv.y / 5.45, vUv.x / 4.10);
+      } else if (vExtra.w < 1.5) {
+        pLayer = 1.0;
+        pUv = vUv / vec2(1.70, 3.00);
+      } else if (vExtra.w < 2.5) {
+        pLayer = 2.0;
+        pUv = vUv / vec2(1.6970563, 3.00);
+      } else if (vExtra.w < 3.5) {
+        pLayer = 3.0;
+        pUv = vUv / vec2(1.6970563, 3.00);
+      } else if (abs(N0.z) > 0.5) {
+        pLayer = 5.0;
+        pUv = vUv / vec2(4.10, 3.00);
+      }
+      pUv = clamp(pUv, 0.0, 1.0);
+      vec4 ar = texture(uTexStaticAlbedo, vec3(pUv, pLayer));
+      vec2 tn = texture(uTexStaticNorm, vec3(pUv, pLayer)).rg * 2.0 - 1.0;
+      albedo = ar.rgb;
+      rough = ar.a;
+      float nz = sqrt(max(0.001, 1.0 - dot(tn, tn)));
+      N = normalize(T * tn.x + B * tn.y + N0 * nz);
+    } else {
+      evalPlasterAndBrick(vPos, N, vUv, vExtra.w, albedo, rough, N);
+    }
   } else if (mat == 1) {
-    evalFloorTiles(vPos, N, albedo, rough, N);
+    if (uStaticBakeReady > 0.5) {
+      vec2 fUv = clamp(vec2(vPos.z / 5.45, (vPos.x + 2.05) / 4.10), 0.0, 1.0);
+      vec4 ar = texture(uTexStaticAlbedo, vec3(fUv, 6.0));
+      vec2 tn = texture(uTexStaticNorm, vec3(fUv, 6.0)).rg * 2.0 - 1.0;
+      albedo = ar.rgb;
+      rough = ar.a;
+      N = normalize(vec3(tn.x, sqrt(max(0.001, 1.0 - dot(tn, tn))), tn.y));
+    } else {
+      evalFloorTiles(vPos, N, albedo, rough, N);
+    }
   } else if (mat == 2) {
     evalWood(vPos, N, vUv, vExtra.rgb, vExtra.w, albedo, rough, N);
   } else if (mat == 3) {
@@ -1901,6 +1944,351 @@ void main() {
 }
 `;
 
-window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC };
+
+const BAKE_STATIC_VERT_SRC = `#version 300 es
+precision highp float;
+out vec2 vBakeUv;
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  vBakeUv = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+`;
+
+const BAKE_STATIC_FRAG_SRC = `#version 300 es
+precision highp float;
+in vec2 vBakeUv;
+uniform int uBakeLayer;
+layout(location = 0) out vec4 outAlbedo;
+layout(location = 1) out vec2 outNorm;
+
+// --- Hash & Noise ---
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash12(i);
+  float b = hash12(i + vec2(1.0, 0.0));
+  float c = hash12(i + vec2(0.0, 1.0));
+  float d = hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm2(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 3; i++) {
+    v += a * vnoise2(p);
+    p = rot * p * 2.04 + vec2(17.1, 31.7);
+    a *= 0.5;
+  }
+  return v;
+}
+
+
+// --- Crisp Multi-Scale Plaster, Hairline Cracks & Jagged Exposed Brick ---
+void evalPlasterAndBrick(vec3 pos, vec3 N0, vec2 wallUv, float patchMode, out vec3 albedo, out float rough, out vec3 N) {
+  vec3 T = abs(N0.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N0));
+  vec3 B = normalize(cross(N0, T));
+
+  // Crisp multi-scale plaster grit + trowel texture (NO blurry low-freq brown clouds!)
+  vec2 wWarp = vec2(fbm2(wallUv * 1.15 + vec2(1.4, 5.2)), fbm2(wallUv * 1.15 + vec2(6.8, 2.1)));
+  float nStain = fbm2(wallUv * 0.95 + wWarp * 0.55);
+  float nTrowel = fbm2(wallUv * 6.5 + vec2(2.7, 8.3));
+  float nGrit = vnoise2(wallUv * 48.0);
+  float nMicro = vnoise2(wallUv * 115.0);
+
+  // Warm gritty sepia/ochre/cream plaster palette matching the demo, but CRISP
+  vec3 plasterClean = vec3(0.78, 0.67, 0.49);
+  vec3 plasterAged  = vec3(0.60, 0.47, 0.32);
+  vec3 plasterDamp  = vec3(0.36, 0.25, 0.16);
+
+  // Sharp, well-defined damp stain islands with crisp mineral tide rings (not blurry clouds!)
+  float stainMask = smoothstep(0.54, 0.58, nStain);
+  float tideRing = exp(-pow((nStain - 0.56) * 42.0, 2.0));
+
+  vec3 pCol = mix(plasterClean, plasterAged, smoothstep(0.34, 0.55, nStain) * 0.72 + (nTrowel - 0.5) * 0.25);
+  pCol = mix(pCol, plasterDamp, stainMask * 0.74);
+  pCol *= (1.0 - tideRing * 0.26);
+  // Crisp sand/plaster grain micro-contrast
+  pCol *= (0.90 + 0.12 * nGrit + 0.08 * nMicro);
+
+  // Sharp hairline structural plaster cracks (sparse, crisp dark fissures!)
+  float cField = fbm2(wallUv * 2.6 + vec2(11.2, 4.7));
+  float cRegion = smoothstep(0.56, 0.72, fbm2(wallUv * 0.85 + vec2(3.3, 9.1)));
+  float crackLine = smoothstep(0.012, 0.002, abs(cField - 0.50)) * cRegion;
+  pCol *= (1.0 - crackLine * 0.58);
+
+  // Subtle vertical grime/water streaks on walls; crisp aged ceiling plaster
+  if (abs(N0.y) < 0.5) {
+    float drip = smoothstep(0.74, 0.94, vnoise2(vec2(wallUv.x * 16.0, pos.y * 1.8)));
+    pCol *= (1.0 - drip * 0.12 * smoothstep(0.5, 2.6, pos.y));
+  } else {
+    // Ceiling: finer aged sepia plaster — tone down oversized blotches, keep grit + subtle damp rings
+    vec3 fineCeil = mix(plasterClean, plasterAged, 0.30 + (nTrowel - 0.5) * 0.38 + (nGrit - 0.5) * 0.18);
+    float ceilDamp = smoothstep(0.60, 0.70, nStain);
+    fineCeil = mix(fineCeil, plasterDamp, ceilDamp * 0.34);
+    float ceilRing = exp(-pow((nStain - 0.62) * 36.0, 2.0));
+    fineCeil *= (1.0 - ceilRing * 0.16);
+    fineCeil *= (0.90 + 0.12 * nGrit + 0.08 * nMicro);
+    pCol = fineCeil * vec3(0.93, 0.86, 0.75);
+  }
+
+  // Baseboard & crown grime gradient
+  float lowGrime = smoothstep(0.36, 0.08, pos.y);
+  float highGrime = smoothstep(2.68, 3.0, pos.y);
+  pCol *= (1.0 - lowGrime * 0.24 - highGrime * 0.18);
+
+  // Crisp trowel + sand-grit normal perturbation
+  float eps = 0.008;
+  float h0 = nTrowel * 0.45 + nGrit * 0.35 + nMicro * 0.20 - crackLine * 0.65;
+  float hx = fbm2((wallUv + vec2(eps, 0.0)) * 6.5 + vec2(2.7, 8.3)) * 0.45 + vnoise2((wallUv + vec2(eps, 0.0)) * 48.0) * 0.35;
+  float hy = fbm2((wallUv + vec2(0.0, eps)) * 6.5 + vec2(2.7, 8.3)) * 0.45 + vnoise2((wallUv + vec2(0.0, eps)) * 48.0) * 0.35;
+  vec3 Nplaster = normalize(N0 + T * ((h0 - hx) * 1.65) + B * ((h0 - hy) * 1.65));
+
+  albedo = pCol;
+  rough = clamp(0.84 - stainMask * 0.08 + (nGrit - 0.5) * 0.18, 0.60, 0.96);
+  N = Nplaster;
+
+  // JAGGED, LAYERED-PEELING-PAINT EXPOSED BRICK PATCHES
+  if (patchMode > 0.5 && abs(N0.y) < 0.5) {
+    float j1 = fbm2(vec2(wallUv.x * 1.4, pos.y * 2.2) + vec2(4.1, 2.7)) - 0.5;
+    float j2 = fbm2(vec2(wallUv.x * 4.8, pos.y * 6.8) + vec2(9.3, 1.4)) - 0.5;
+    float j3 = vnoise2(vec2(wallUv.x * 18.0, pos.y * 22.0)) - 0.5;
+    float jagged = j1 * 0.52 + j2 * 0.24 + j3 * 0.09;
+
+    float dPatch = 99.0;
+    float wrapBlend = 0.0;   // Pass 10: left-of-door brick patch wrapping around the back-left corner
+    float sWrap = pos.x;     // continuous horizontal wall coordinate (arc length across the corner)
+    if (patchMode < 1.5) {
+      vec2 q1 = (pos.xy - vec2(0.56, 2.30)) * vec2(1.15, 2.25);
+      float d1 = mix(max(abs(q1.x), abs(q1.y)), length(q1), 0.45) + jagged;
+      vec2 q2 = (pos.xy - vec2(-0.68, 1.12)) * vec2(1.35, 1.05);
+      float d2 = mix(max(abs(q2.x), abs(q2.y)), length(q2), 0.45) + jagged;
+      dPatch = min(d1, d2);
+      wrapBlend = 1.0;
+    } else if (patchMode < 2.5) {
+      vec2 q1 = (vec2(wallUv.x, pos.y) - vec2(0.58, 0.78)) * vec2(0.95, 1.30);
+      dPatch = mix(max(abs(q1.x), abs(q1.y)), length(q1), 0.40) + jagged;
+      // Pass 10: continue the left-of-door patch (patchMode 1, q2) past the corner seam at x = -0.85
+      // onto the back-left chamfer, using arc length from the seam so the torn-plaster edge stays organic.
+      float chamLenBL = 1.6970563; // hypot(XW - XB, ZB - ZCH) = hypot(1.2, 1.2)
+      sWrap = -0.85 - (chamLenBL - wallUv.x);
+      vec2 q2w = (vec2(sWrap, pos.y) - vec2(-0.68, 1.12)) * vec2(1.35, 1.05);
+      float d2w = mix(max(abs(q2w.x), abs(q2w.y)), length(q2w), 0.45) + jagged;
+      // only continue it a natural bit past the seam; never bleed into the chamfer's own patch
+      d2w += smoothstep(0.22, 0.40, chamLenBL - wallUv.x) * 2.0;
+      wrapBlend = step(d2w, dPatch);
+      dPatch = min(dPatch, d2w);
+    } else if (patchMode < 3.5) {
+      vec2 q1 = (vec2(wallUv.x, pos.y) - vec2(0.92, 1.32)) * vec2(0.85, 0.92);
+      dPatch = mix(max(abs(q1.x), abs(q1.y)), length(q1), 0.40) + jagged;
+    } else {
+      vec2 q1 = (vec2(pos.z, pos.y) - vec2(3.15, 0.62)) * vec2(0.85, 1.35);
+      vec2 q2 = (vec2(pos.z, pos.y) - vec2(1.85, 1.85)) * vec2(0.95, 1.15);
+      dPatch = min(
+        mix(max(abs(q1.x), abs(q1.y)), length(q1), 0.40),
+        mix(max(abs(q2.x), abs(q2.y)), length(q2), 0.40)
+      ) + jagged;
+    }
+
+    float edgeDist = dPatch - 0.36;
+
+    // Layered flaking paint + raw gray-tan gypsum undercoat rim around the exposed brick!
+    if (edgeDist > 0.0 && edgeDist < 0.065) {
+      float undercoat = smoothstep(0.065, 0.022, edgeDist);
+      float flakeEdge = smoothstep(0.024, 0.002, edgeDist);
+      vec3 oldPaintLayer = vec3(0.54, 0.46, 0.36) * (0.85 + 0.3 * nGrit);
+      vec3 rawGypsum = vec3(0.74, 0.68, 0.58) * (0.85 + 0.3 * nMicro);
+      albedo = mix(albedo, oldPaintLayer, undercoat * 0.65);
+      albedo = mix(albedo, rawGypsum, flakeEdge * 0.72);
+      // Dark crack line right where top paint peels away from undercoat
+      float peelLine = exp(-pow((edgeDist - 0.030) * 90.0, 2.0));
+      albedo *= (1.0 - peelLine * 0.38);
+      N = normalize(N + T * ((flakeEdge - 0.3) * 0.65));
+    }
+
+    if (edgeDist < 0.010) {
+      // wrapped continuation uses the back wall's own brick coordinate (wallUv.x = pos.x + 0.85) for aligned courses & joints
+      float bU = mix(wallUv.x, sWrap + 0.85, wrapBlend * step(1.5, patchMode) * step(patchMode, 2.5));
+      vec2 bCoord = vec2(bU / 0.21, pos.y / 0.072);
+      float row = floor(bCoord.y);
+      bCoord.x += mod(row, 2.0) * 0.5;
+      vec2 bId = floor(bCoord);
+      vec2 bF = fract(bCoord);
+
+      float jx = (vnoise2(bCoord * 3.1) - 0.5) * 0.04;
+      float jy = (vnoise2(bCoord * 3.7 + 9.2) - 0.5) * 0.06;
+      vec2 fJ = bF + vec2(jx, jy);
+
+      vec2 bFw = fwidth(bCoord);
+      float mX = smoothstep(0.0, max(0.065, bFw.x * 1.4), fJ.x) * smoothstep(1.0, 1.0 - max(0.065, bFw.x * 1.4), fJ.x);
+      float mY = smoothstep(0.0, max(0.13, bFw.y * 1.4), fJ.y) * smoothstep(1.0, 1.0 - max(0.13, bFw.y * 1.4), fJ.y);
+      float brickMask = mX * mY;
+
+      float rSeed = hash12(bId + vec2(13.7, 5.3));
+      float rSeed2 = hash12(bId * 1.7 + vec2(2.1, 19.4));
+      vec3 bCol1 = vec3(0.54, 0.20, 0.11);
+      vec3 bCol2 = vec3(0.72, 0.31, 0.16);
+      vec3 bCol3 = vec3(0.36, 0.15, 0.09);
+      vec3 bCol = mix(bCol1, bCol2, rSeed);
+      bCol = mix(bCol, bCol3, smoothstep(0.62, 1.0, rSeed2) * 0.72);
+
+      float pit = fbm2(wallUv * 22.0 + bId * 3.1);
+      bCol *= (0.70 + 0.48 * pit);
+      float dust = smoothstep(0.62, 0.88, fbm2(wallUv * 7.5 + 4.1));
+      bCol = mix(bCol, vec3(0.60, 0.50, 0.39), dust * 0.35);
+
+      vec3 mortarCol = vec3(0.17, 0.13, 0.10) * (0.85 + 0.3 * nGrit);
+      vec3 brickAlbedo = mix(mortarCol, bCol, brickMask);
+
+      float gx = (fJ.x < 0.14 ? -1.0 : (fJ.x > 0.86 ? 1.0 : 0.0)) * (1.0 - mX * 0.85);
+      float gy = (fJ.y < 0.22 ? -1.0 : (fJ.y > 0.78 ? 1.0 : 0.0)) * (1.0 - mY * 0.85);
+      float pitDx = (vnoise2((wallUv + vec2(0.008, 0.0)) * 32.0) - vnoise2(wallUv * 32.0)) * 2.4;
+      float pitDy = (vnoise2((wallUv + vec2(0.0, 0.008)) * 32.0) - vnoise2(wallUv * 32.0)) * 2.4;
+      vec3 Nbrick = normalize(N0 + T * (gx * 0.72 + pitDx) + B * (gy * 0.72 + pitDy));
+
+      float recessShadow = smoothstep(-0.085, 0.008, edgeDist);
+      brickAlbedo *= (1.0 - recessShadow * 0.68);
+
+      float blend = smoothstep(0.010, -0.010, edgeDist);
+      albedo = mix(albedo, brickAlbedo, blend);
+      rough = mix(rough, mix(0.95, 0.76, brickMask), blend);
+      N = normalize(mix(N, Nbrick, blend));
+    }
+  }
+}
+
+// --- Analytically Anti-Aliased Beveled Floor Tiles (ZERO stairstepping, organic chips & scuffs!) ---
+void evalFloorTiles(vec3 pos, vec3 N0, out vec3 albedo, out float rough, out vec3 N) {
+  float tileSize = 0.36;
+  vec2 tc = pos.xz / tileSize;
+  vec2 tId = floor(tc);
+  vec2 tF = fract(tc);
+
+  // Analytic screen-space anti-aliasing via fwidth() so far grout lines NEVER alias/stairstep!
+  vec2 fw = fwidth(tc);
+  float gW = 0.038;
+  vec2 aa = max(vec2(0.012), fw * 1.35);
+  float gx = smoothstep(gW - aa.x, gW + aa.x, tF.x) * smoothstep(1.0 - gW + aa.x, 1.0 - gW - aa.x, tF.x);
+  float gy = smoothstep(gW - aa.y, gW + aa.y, tF.y) * smoothstep(1.0 - gW + aa.y, 1.0 - gW - aa.y, tF.y);
+  float tileMask = gx * gy;
+
+  // Per-tile warm stone-tan variation + subtle wear
+  float hTile = hash12(tId + vec2(4.7, 9.1));
+  float hTile2 = hash12(tId * 2.3 + vec2(11.3, 2.7));
+  vec3 tClean = vec3(0.66, 0.56, 0.42);
+  vec3 tWarm  = vec3(0.54, 0.44, 0.31);
+  vec3 tDirty = vec3(0.36, 0.28, 0.19);
+
+  vec3 tileCol = mix(tClean, tWarm, hTile);
+  float grime = fbm2(pos.xz * 1.55 + vec2(2.3, 5.1));
+  tileCol = mix(tileCol, tDirty, smoothstep(0.36, 0.78, grime) * 0.52);
+
+  // Organic corner tile chips on ~22% of tiles (replaces repetitive squiggle cracks!)
+  float chipSeed = hash12(tId + vec2(31.2, 17.8));
+  float chipMask = 0.0;
+  if (chipSeed > 0.78) {
+    vec2 corner = vec2(step(0.5, hash12(tId + 1.3)), step(0.5, hash12(tId + 7.9)));
+    float dCorner = length(tF - corner) + (vnoise2(pos.xz * 26.0) - 0.5) * 0.08;
+    chipMask = smoothstep(0.16, 0.11, dCorner) * tileMask;
+    tileCol = mix(tileCol, vec3(0.26, 0.21, 0.16), chipMask * 0.78);
+  }
+
+  // Subtle heel scuffs & dust accumulation near walls/baseboards
+  float scuff = smoothstep(0.68, 0.88, vnoise2(pos.xz * vec2(7.5, 19.0) + grime * 2.0));
+  tileCol *= (1.0 - scuff * 0.16);
+  float stoneFine = vnoise2(pos.xz * 34.0);
+  tileCol *= (0.91 + 0.18 * stoneFine);
+
+  // Wall-seam dust & grime along baseboards
+  float wallDist = min(2.05 - abs(pos.x), min(5.45 - pos.z, 6.30 - (abs(pos.x) + pos.z)));
+  float edgeDust = smoothstep(0.38, 0.0, wallDist);
+  tileCol = mix(tileCol, vec3(0.24, 0.19, 0.14), edgeDust * 0.42);
+
+  vec3 groutCol = vec3(0.11, 0.085, 0.062);
+  albedo = mix(groutCol, tileCol, tileMask);
+
+  // Realistic roughness: worn satin-glossy center catching bulb/window specular, matte scuffs/chips/dust/grout
+  float tileRough = clamp(0.20 + grime * 0.30 + scuff * 0.28 + chipMask * 0.45 + edgeDust * 0.35 + hTile2 * 0.10, 0.16, 0.90);
+  rough = mix(0.96, tileRough, tileMask);
+
+  // Distance-attenuated 3D beveled tile edges (clean up close, zero aliasing far away!)
+  float bevFade = clamp(1.0 - max(fw.x, fw.y) * 4.5, 0.0, 1.0);
+  float bev = 0.09;
+  float nx = (tF.x < bev ? -(1.0 - tF.x / bev) : (tF.x > 1.0 - bev ? (tF.x - (1.0 - bev)) / bev : 0.0)) * bevFade;
+  float nz = (tF.y < bev ? -(1.0 - tF.y / bev) : (tF.y > 1.0 - bev ? (tF.y - (1.0 - bev)) / bev : 0.0)) * bevFade;
+  float mDx = (vnoise2((pos.xz + vec2(0.01, 0.0)) * 28.0) - vnoise2(pos.xz * 28.0)) * 0.45 * bevFade;
+  float mDz = (vnoise2((pos.xz + vec2(0.0, 0.01)) * 28.0) - vnoise2(pos.xz * 28.0)) * 0.45 * bevFade;
+  N = normalize(vec3(nx * 0.38 + mDx, 1.0, nz * 0.38 + mDz));
+}
+
+
+void main() {
+  vec3 albedo = vec3(0.5);
+  float rough = 0.8;
+  vec3 N = vec3(0.0, 1.0, 0.0);
+
+  if (uBakeLayer == 6) {
+    vec3 pos = vec3(vBakeUv.y * 4.10 - 2.05, 0.0, vBakeUv.x * 5.45);
+    evalFloorTiles(pos, vec3(0.0, 1.0, 0.0), albedo, rough, N);
+    outAlbedo = vec4(albedo, rough);
+    outNorm = vec2(N.x, N.z) * 0.5 + 0.5;
+    return;
+  }
+
+  vec3 pos = vec3(0.0);
+  vec3 N0 = vec3(1.0, 0.0, 0.0);
+  vec2 wallUv = vec2(0.0);
+  float patchMode = 0.0;
+
+  if (uBakeLayer == 0) {
+    wallUv = vec2(vBakeUv.y * 4.10, vBakeUv.x * 5.45);
+    pos = vec3(wallUv.x - 2.05, 3.00, wallUv.y);
+    N0 = vec3(0.0, -1.0, 0.0);
+    patchMode = 0.0;
+  } else if (uBakeLayer == 1) {
+    wallUv = vBakeUv * vec2(1.70, 3.00);
+    pos = vec3(wallUv.x - 0.85, wallUv.y, 5.45);
+    N0 = vec3(0.0, 0.0, -1.0);
+    patchMode = 1.0;
+  } else if (uBakeLayer == 2) {
+    wallUv = vBakeUv * vec2(1.6970563, 3.00);
+    pos = vec3(-2.05, wallUv.y, 4.25);
+    N0 = normalize(vec3(1.0, 0.0, -1.0));
+    patchMode = 2.0;
+  } else if (uBakeLayer == 3) {
+    wallUv = vBakeUv * vec2(1.6970563, 3.00);
+    pos = vec3(2.05, wallUv.y, 4.25);
+    N0 = normalize(vec3(-1.0, 0.0, -1.0));
+    patchMode = 3.0;
+  } else if (uBakeLayer == 4) {
+    wallUv = vBakeUv * vec2(4.25, 3.00);
+    pos = vec3(-2.05, wallUv.y, wallUv.x);
+    N0 = vec3(1.0, 0.0, 0.0);
+    patchMode = 4.0;
+  } else {
+    wallUv = vBakeUv * vec2(4.10, 3.00);
+    pos = vec3(wallUv.x - 2.05, wallUv.y, 0.0);
+    N0 = vec3(0.0, 0.0, 1.0);
+    patchMode = 4.0;
+  }
+
+  evalPlasterAndBrick(pos, N0, wallUv, patchMode, albedo, rough, N);
+  vec3 T = abs(N0.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N0));
+  vec3 B = normalize(cross(N0, T));
+  outAlbedo = vec4(albedo, rough);
+  outNorm = vec2(dot(N, T), dot(N, B)) * 0.5 + 0.5;
+}
+`;
+
+window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC, BAKE_STATIC_VERT_SRC, BAKE_STATIC_FRAG_SRC };
 })();
 

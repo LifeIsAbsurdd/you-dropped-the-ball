@@ -137,6 +137,8 @@ class MeshBuilder {
     }
   }
   toFloat32() { return new Float32Array(this.v); }
+  // cp8: vertex cursor so static geometry can be split into cullable draw ranges
+  mark() { return this.v.length / 13; }
 }
 
 // =========================================================================
@@ -1286,6 +1288,9 @@ function addPcPowerCord(m) {
 
 function buildStaticScene() {
   const m = new MeshBuilder();
+  const _cp8Marks = [];
+  const _cp8Mark = (name) => { _cp8Marks.push({ name, at: m.mark() }); };
+  _cp8Mark("floor");
 
   // --- 1. Floor (Octagonal V4 footprint, MAT 1 = Beveled Cracked Floor Tiles) ---
   // Main rectangle x in [-XW, XW], z in [ZF, ZCH]
@@ -1434,12 +1439,14 @@ function buildStaticScene() {
     }
   }
 
+  _cp8Mark("ceiling");
   // --- 2. Ceiling (MAT 0 = Plaster, patchMode 0) ---
   m.addQuad([-XW, YC, ZCH], [XW, YC, ZCH], [XW, YC, ZF], [-XW, YC, ZF],
     [0,ZCH],[2*XW,ZCH],[2*XW,ZF],[0,ZF], 0, [1,1,1,0], [0,-1,0]);
   m.addQuad([-XB, YC, ZB], [XB, YC, ZB], [XW, YC, ZCH], [-XW, YC, ZCH],
     [0,ZB],[2*XB,ZB],[2*XW,ZCH],[0,ZCH], 0, [1,1,1,0], [0,-1,0]);
 
+  _cp8Mark("backWall");
   // --- 3. Back Wall with HOLLOW 3-piece Doorway (x in [-0.55, 0.55], y in [0, 2.20]) ---
   // patchMode = 1 -> Hero exposed brick patches above & beside PLAY door!
   const DX = 0.55, DY = 2.20;
@@ -1453,21 +1460,25 @@ function buildStaticScene() {
   m.addQuad([-DX, DY, ZB], [DX, DY, ZB], [DX, YC, ZB], [-DX, YC, ZB],
     [XB-DX,DY],[XB+DX,DY],[XB+DX,YC],[XB-DX,YC], 0, [1,1,1,1], [0,0,-1]);
 
+  _cp8Mark("chamferBL");
   // --- 4. Back-Left 45-deg Chamfer Wall (patchMode = 2) ---
   const chamLen = Math.hypot(XW - XB, ZB - ZCH);
   const nBL = v3Norm([1, 0, -1]);
   m.addQuad([-XW, 0, ZCH], [-XB, 0, ZB], [-XB, YC, ZB], [-XW, YC, ZCH],
     [0,0],[chamLen,0],[chamLen,YC],[0,YC], 0, [1,1,1,2], nBL);
 
+  _cp8Mark("chamferBR");
   // --- 5. Back-Right 45-deg Chamfer Wall (patchMode = 3, behind crooked painting!) ---
   const nBR = v3Norm([-1, 0, -1]);
   m.addQuad([XB, 0, ZB], [XW, 0, ZCH], [XW, YC, ZCH], [XB, YC, ZB],
     [0,0],[chamLen,0],[chamLen,YC],[0,YC], 0, [1,1,1,3], nBR);
 
+  _cp8Mark("leftWall");
   // --- 6. Left Wall (x = -XW, patchMode = 4) ---
   m.addQuad([-XW, 0, ZF], [-XW, 0, ZCH], [-XW, YC, ZCH], [-XW, YC, ZF],
     [ZF,0],[ZCH,0],[ZCH,YC],[ZF,YC], 0, [1,1,1,4], [1,0,0]);
 
+  _cp8Mark("rightWall");
   // --- 7. Right Wall around Recessed Window Opening (x = XW, patchMode = 4) ---
   // Front strip (ZF .. WIN.z1)
   m.addQuad([XW, 0, WIN.z1], [XW, 0, ZF], [XW, YC, ZF], [XW, YC, WIN.z1],
@@ -1482,10 +1493,12 @@ function buildStaticScene() {
   m.addQuad([XW, WIN.y2, WIN.z2], [XW, WIN.y2, WIN.z1], [XW, YC, WIN.z1], [XW, YC, WIN.z2],
     [WIN.z2,WIN.y2],[WIN.z1,WIN.y2],[WIN.z1,YC],[WIN.z2,YC], 0, [1,1,1,4], [-1,0,0]);
 
+  _cp8Mark("frontWall");
   // --- 7b. Front Wall (z = ZF, patchMode = 4, closes in the room for 360-degree look-around) ---
   m.addQuad([-XW, 0, ZF], [XW, 0, ZF], [XW, YC, ZF], [-XW, YC, ZF],
     [0,0],[2*XW,0],[2*XW,YC],[0,YC], 0, [1,1,1,4], [0,0,1]);
 
+  _cp8Mark("trimDoorframe");
   // --- 8. Scuffed Wooden Baseboards along ALL floor-wall junctions (including 45-deg chamfers!) ---
   const bbCol = [0.22, 0.15, 0.09, 0];
   const bbTop = [0.28, 0.19, 0.12, 0];
@@ -1568,6 +1581,7 @@ function buildStaticScene() {
     m.addBox(-DX + 0.002, 0.008, ZB - 0.006, DX - 0.002, 0.0105, ZB + 0.004, 5, [0.07, 0.055, 0.045, 0]); // rubber seal under door
   }
 
+  _cp8Mark("hallway");
   // --- 10. Gritty 3B Indoor Hallway Behind Doorway ---
   const HZ1 = ZB + 0.10, HZ2 = ZB + 2.30, HX = 1.65;
   // Hallway tiled floor (MAT 3, w=1)
@@ -1589,6 +1603,7 @@ function buildStaticScene() {
   m.addQuad([HX, 0, HZ2], [HX, 0, HZ1], [HX, 2.75, HZ1], [HX, 2.75, HZ2],
     [0,0],[2,0],[2,2.75],[0,2.75], 3, [0.42, 0.38, 0.30, 0], [-1,0,0]);
 
+  _cp8Mark("windowFrameA");
   // --- 11. Pass 18: High-Detail PBR Recessed Double-Hung Window (Sill, Apron, Casing, Sashes, Beveled Mullions & Brass Hardware) ---
   const wxOut = XW + WIN.depth;
   const wmZ = (WIN.z1 + WIN.z2) / 2, wmY = (WIN.y1 + WIN.y2) / 2;
@@ -1601,6 +1616,7 @@ function buildStaticScene() {
   const brassHw    = [0.74, 0.58, 0.28, 0]; // aged brushed brass hardware (MAT 5)
   const darkBrass  = [0.48, 0.36, 0.18, 0]; // darker hardware base/shadow
 
+  _cp8Mark("city");
   // Pass 21: True 3D Multi-Layered Outdoor Cityscape, Street Canyon & 3D Sky Dome (strictly x >= wxOut)
   {
     const extSillCol = [0.30, 0.28, 0.26, 2]; // dark weathered stone exterior window sill (sits below sash, catches snow cap!)
@@ -2279,6 +2295,7 @@ function buildStaticScene() {
     }
   }
 
+  _cp8Mark("windowFrameB");
   // 11a. Beveled Overhanging Window Sill + Nose + Side Horns + Sill Apron Molding
   // Deep sill bed (recessed to exterior)
   m.addBox(XW - 0.068, WIN.y1 - 0.044, WIN.z1 - 0.092, wxOut, WIN.y1, WIN.z2 + 0.092, 2, sillWood);
@@ -2357,6 +2374,7 @@ function buildStaticScene() {
 
   // --- 12. Hero CROOKED WALL PAINTING moved to dynamic buildPaintingMiniGameMesh() ---
 
+  _cp8Mark("calendarAlbum");
   // --- 13. Tactile 3D Wall Calendar (Back-Left 45-deg Chamfer Wall -> CALENDAR) ---
   const blPt = (u, y, off) => [
     -XW + (XW - XB) * u + nBL[0] * off,
@@ -2489,6 +2507,7 @@ function buildStaticScene() {
     // lower stretcher shelf
     addBLBox(tU0 + inU, tU1 - inU, 0.15, 0.168, 0.02, tD - 0.02, 2, wood);
   }
+  _cp8Mark("corkboard");
   // --- 14. Redesigned 3D Corkboard (Pass 9: Back-Right 45-deg Chamfer Wall, opposite Calendar!) ---
   {
     const brPt = (u, y, off) => [
@@ -2606,6 +2625,7 @@ function buildStaticScene() {
     addCorkPin(966, 744, pBrass, 0.82);
   }
 
+  _cp8Mark("desk");
   // --- 15. Wooden Desk + Glowing Retro CRT Monitor + Keyboard + PC Tower ---
   const dCol = [0.30, 0.19, 0.10, 0];
   const dX1 = -XW + DESK.w;
@@ -2744,6 +2764,7 @@ function buildStaticScene() {
   m.addBox(-XW + 0.546, DESK.h + 0.023, 3.147, -XW + 0.578, DESK.h + 0.027, 3.172, 3, keyCream); // Right click button
   m.addCyl([-XW + 0.545, DESK.h + 0.012, 3.145], [bx1, DESK.h + 0.020, 3.08], 0.0035, 0.0035, 5, 5, charcoal); // Mouse cable
 
+  _cp8Mark("stool");
   // --- 16. Taller Vintage Wooden Counter/Bar Stool (seat top STOOL.h; cat standing on it sees over the sill) ---
   const stCol = [0.46, 0.30, 0.17, 0];
   const legCol = [0.38, 0.24, 0.14, 0];
@@ -2777,12 +2798,22 @@ function buildStaticScene() {
     m.addCyl(p0, p1, 0.013, 0.013, 6, 2, rungCol);
   }
 
+  _cp8Mark("canopy");
   // --- 17. Edison Hanging Ceiling Canopy + Braided Cord + Brass Socket ---
   m.addCyl([BULB.x, YC - 0.03, BULB.z], [BULB.x, YC, BULB.z], 0.075, 0.08, 14, 5, [0.16, 0.14, 0.12, 0]);
   m.addCyl([BULB.x, BULB.y + 0.11, BULB.z], [BULB.x, YC - 0.02, BULB.z], 0.011, 0.011, 8, 5, [0.12, 0.10, 0.09, 0]);
   m.addCyl([BULB.x, BULB.y + 0.04, BULB.z], [BULB.x, BULB.y + 0.12, BULB.z], 0.028, 0.032, 12, 5, [0.76, 0.58, 0.28, 0]);
 
-  return m.toFloat32();
+  _cp8Mark("end");
+  const out = m.toFloat32();
+  const ranges = [];
+  for (let i = 0; i < _cp8Marks.length; i++) {
+    const start = _cp8Marks[i].at;
+    const end = i + 1 < _cp8Marks.length ? _cp8Marks[i + 1].at : out.length / 13;
+    if (end > start) ranges.push({ name: _cp8Marks[i].name, start, count: end - start });
+  }
+  out.ranges = ranges;
+  return out;
 }
 
 

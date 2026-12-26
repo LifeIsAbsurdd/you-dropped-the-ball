@@ -94,6 +94,115 @@ function setVisible(v) {
   glVisible = want;
   canvas.style.display = want ? "block" : "none";
 }
+
+// cp8: static range culling + per-entity street visibility
+const CP8_CLOSED_OUTWARD = new Set([
+  "pedGlasses", "pedBackpack", "pedMessenger", "pedBrief", "propTote", "propPhone", "propPizza", "propSuitcase",
+  "dogBody", "dogHead", "dogLeg", "smoke", "litterPaper", "litterBag", "hoodPanel", "taxiCabin", "engineBay"
+]);
+let staticRanges = null;
+const cullStats = { staticTrisDrawn: 0, staticTrisTotal: 0, staticDraws: 0, carDrawn: 0, carCulled: 0, pedDrawn: 0, pedCulled: 0, backfaceDraws: 0 };
+function aabbInFrustum(vp, b) {
+  for (let i = 0; i < 6; i++) {
+    const k = i >> 1;
+    const s = (i & 1) ? -1 : 1;
+    const a = vp[3] + s * vp[k];
+    const bb = vp[7] + s * vp[4 + k];
+    const c = vp[11] + s * vp[8 + k];
+    const d = vp[15] + s * vp[12 + k];
+    const px = a >= 0 ? b[3] : b[0];
+    const py = bb >= 0 ? b[4] : b[1];
+    const pz = c >= 0 ? b[5] : b[2];
+    if (a * px + bb * py + c * pz + d < 0) return false;
+  }
+  return true;
+}
+function sphereInFrustum(vp, px, py, pz, R) {
+  for (let i = 0; i < 6; i++) {
+    const k = i >> 1;
+    const s = (i & 1) ? -1 : 1;
+    const a = vp[3] + s * vp[k];
+    const b = vp[7] + s * vp[4 + k];
+    const c = vp[11] + s * vp[8 + k];
+    const d = vp[15] + s * vp[12 + k];
+    const len = Math.hypot(a, b, c) || 1;
+    if (a * px + b * py + c * pz + d < -R * len) return false;
+  }
+  return true;
+}
+const WIN_OPEN = { x: 2.05, z1: 2.40, z2: 4.08, y1: 1.02, y2: 2.38 };
+function windowOpeningVisible(vp) {
+  // Test the opening quad itself (plus the recessed outer lip), not its AABB, so a diagonal
+  // frustum plane cannot keep the exterior city alive when the window is off to the side.
+  const xs = [WIN_OPEN.x - 0.02, WIN_OPEN.x + 0.30];
+  const ys = [WIN_OPEN.y1 - 0.03, WIN_OPEN.y2 + 0.03];
+  const zs = [WIN_OPEN.z1 - 0.03, WIN_OPEN.z2 + 0.03];
+  const corners = [];
+  for (let ix = 0; ix < 2; ix++) for (let iy = 0; iy < 2; iy++) for (let iz = 0; iz < 2; iz++) corners.push([xs[ix], ys[iy], zs[iz]]);
+  for (let i = 0; i < 6; i++) {
+    const k = i >> 1;
+    const s = (i & 1) ? -1 : 1;
+    const a = vp[3] + s * vp[k];
+    const b = vp[7] + s * vp[4 + k];
+    const c = vp[11] + s * vp[8 + k];
+    const d = vp[15] + s * vp[12 + k];
+    let anyInside = false;
+    for (let q = 0; q < corners.length; q++) {
+      const pt = corners[q];
+      if (a * pt[0] + b * pt[1] + c * pt[2] + d >= 0) { anyInside = true; break; }
+    }
+    if (!anyInside) return false;
+  }
+  return true;
+}
+// Conservative window-aperture test. From inside the room, an outside sphere is skipped only
+// when its projection through the window plane misses the opening (expanded by the sphere).
+function sphereThroughWindow(cam, px, py, pz, R) {
+  if (!cam || cam.x >= WIN_OPEN.x - 0.02) return true;
+  if (px - R <= WIN_OPEN.x + 0.02) return true;
+  const dx = px - cam.x;
+  if (dx <= 1e-4) return true;
+  const t = (WIN_OPEN.x - cam.x) / dx;
+  if (!(t > 0 && t < 1)) return true;
+  const iy = cam.y + t * (py - cam.y);
+  const iz = cam.z + t * (pz - cam.z);
+  const dist = Math.hypot(px - cam.x, py - cam.y, pz - cam.z);
+  const nearest = Math.max(0.08, dist - R);
+  const expand = R * ((WIN_OPEN.x - cam.x) / nearest) + 0.18;
+  if (iy + expand < WIN_OPEN.y1 || iy - expand > WIN_OPEN.y2) return false;
+  if (iz + expand < WIN_OPEN.z1 || iz - expand > WIN_OPEN.z2) return false;
+  return true;
+}
+function streetSphereVisible(vp, cam, px, py, pz, R) {
+  if (!sphereInFrustum(vp, px, py, pz, R)) return false;
+  if (!sphereThroughWindow(cam, px, py, pz, R)) return false;
+  return true;
+}
+function boundsSphere(data, stride) {
+  let b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+  const n = data.length / stride;
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) {
+      const v = data[i * stride + k];
+      if (v < b[k]) b[k] = v;
+      if (v > b[k + 3]) b[k + 3] = v;
+    }
+  }
+  const cx = (b[0] + b[3]) * 0.5, cy = (b[1] + b[4]) * 0.5, cz = (b[2] + b[5]) * 0.5;
+  const R = Math.hypot(b[3] - cx, b[4] - cy, b[5] - cz) + 0.15;
+  return { cx, cy, cz, R, b };
+}
+function rangeAABB(data, start, count) {
+  let b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+  for (let i = start; i < start + count; i++) {
+    for (let k = 0; k < 3; k++) {
+      const v = data[i * 13 + k];
+      if (v < b[k]) b[k] = v;
+      if (v > b[k + 3]) b[k + 3] = v;
+    }
+  }
+  return b;
+}
 let vaoStatic = null, vboStatic = null, countStatic = 0;
 let vaoDoor = null, vboDoor = null, countDoor = 0;
 let vaoBeams = null, vboBeams = null, countBeams = 0;
@@ -365,8 +474,14 @@ function init() {
 
     const S = window.REAL_APT_SCENE;
   glPerfStats.renderCount++;
-    const st = createStaticMesh(S.buildStaticScene());
+    const staticData = S.buildStaticScene();
+    const st = createStaticMesh(staticData);
     vaoStatic = st.vao; vboStatic = st.vbo; countStatic = st.count;
+    if (staticData.ranges && staticData.ranges.length) {
+      staticRanges = staticData.ranges.map((rg) => ({ name: rg.name, start: rg.start, count: rg.count, aabb: rangeAABB(staticData, rg.start, rg.count) }));
+    } else {
+      staticRanges = [{ name: "all", start: 0, count: countStatic, aabb: rangeAABB(staticData, 0, countStatic) }];
+    }
 
     const dr = createStaticMesh(S.buildDoorMesh());
     vaoDoor = dr.vao; vboDoor = dr.vbo; countDoor = dr.count;
@@ -393,7 +508,8 @@ function init() {
       const nModels = S.getFleetModelCount ? S.getFleetModelCount() : S.getStreetCarCount();
       for (let i = 0; i < nModels; i++) {
         const sm = createStreetCarMesh(S.buildStreetCarLocalMesh(i));
-        streetCarStatic.push(sm);
+        sm.sphere = boundsSphere(S.buildStreetCarLocalMesh(i), 16);
+      streetCarStatic.push(sm);
         if (S.buildStreetCarLightLocalMesh) {
           streetCarLightStatic.push(createStaticMesh(S.buildStreetCarLightLocalMesh(i)));
         }
@@ -418,6 +534,8 @@ function init() {
       livingStreetStatic = {};
       for (const k of Object.keys(rawLS)) {
         livingStreetStatic[k] = createStaticMesh(rawLS[k]);
+      livingStreetStatic[k].sphere = boundsSphere(rawLS[k], 13);
+      livingStreetStatic[k].cullBack = CP8_CLOSED_OUTWARD.has(k);
       }
     }
     if (S.buildWindFlagMesh) {
@@ -607,11 +725,42 @@ function render(params) {
   if (locs.uCarLightPos) gl.uniform4fv(locs.uCarLightPos, carLightPosBuf);
   if (locs.uCarLightDir) gl.uniform4fv(locs.uCarLightDir, carLightDirBuf);
 
-  // 1. Static Room + Brick + Floor + Props
+  // 1. Static Room + Brick + Floor + Props (cp8: zone ranges, hallway hidden behind closed door, city only if window opening is in frustum)
   gl.uniformMatrix4fv(locs.uModel, false, ID_M);
   gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
   gl.bindVertexArray(vaoStatic);
-  gl.drawArrays(gl.TRIANGLES, 0, countStatic);
+  const winOpenVis = windowOpeningVisible(vp);
+  const doorClosed = !(doorProg > 0.001);
+  cullStats.staticTrisDrawn = 0;
+  cullStats.staticTrisTotal = countStatic / 3;
+  cullStats.staticDraws = 0;
+  if (staticRanges && staticRanges.length) {
+    let runStart = -1, runCount = 0;
+    const flushRun = () => {
+      if (runCount > 0) {
+        gl.drawArrays(gl.TRIANGLES, runStart, runCount);
+        cullStats.staticDraws++;
+        cullStats.staticTrisDrawn += runCount / 3;
+      }
+      runStart = -1; runCount = 0;
+    };
+    for (let ri = 0; ri < staticRanges.length; ri++) {
+      const rg = staticRanges[ri];
+      let show = true;
+      if (rg.name === "hallway" && doorClosed) show = false;
+      else if (rg.name === "city" && !winOpenVis) show = false;
+      else if (!aabbInFrustum(vp, rg.aabb)) show = false;
+      if (!show) { flushRun(); continue; }
+      if (runStart < 0) { runStart = rg.start; runCount = rg.count; }
+      else if (rg.start === runStart + runCount) runCount += rg.count;
+      else { flushRun(); runStart = rg.start; runCount = rg.count; }
+    }
+    flushRun();
+  } else {
+    gl.drawArrays(gl.TRIANGLES, 0, countStatic);
+    cullStats.staticDraws = 1;
+    cullStats.staticTrisDrawn = countStatic / 3;
+  }
 
   // 1b. Dynamic 3D Crooked Painting + Protruding Nail + Floating/Held 3D Claw Hammer
   if (S.buildPaintingMiniGameMesh && vaoPaint) {
@@ -634,7 +783,7 @@ function render(params) {
         }
       }
     }
-    if (paintCount > 0) {
+    if (paintCount > 0 && aabbInFrustum(vp, [-2.25, 1.15, 2.30, -1.70, 2.80, 3.80])) {
       gl.uniformMatrix4fv(locs.uModel, false, ID_M);
       gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
       gl.bindVertexArray(vaoPaint);
@@ -648,7 +797,7 @@ function render(params) {
   gl.uniformMatrix4fv(locs.uModel, false, dTr.M);
   gl.uniformMatrix3fv(locs.uNormMat, false, dTr.N);
   gl.bindVertexArray(vaoDoor);
-  gl.drawArrays(gl.TRIANGLES, 0, countDoor);
+  if (aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) gl.drawArrays(gl.TRIANGLES, 0, countDoor);
 
   // 3. Dynamic Bulb + Pull-Cord (cached when static; bufferSubData when animating)
   const effJig = Math.abs(cordJig) < 1e-4 ? 0 : cordJig;
@@ -668,7 +817,7 @@ function render(params) {
       }
     }
   }
-  if (dynCount > 0) {
+  if (dynCount > 0 && aabbInFrustum(vp, [-0.25, 1.70, 2.50, 0.25, 2.45, 3.00])) {
     gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
     gl.bindVertexArray(vaoDyn);
@@ -687,7 +836,7 @@ function render(params) {
       if (pkData.byteLength <= packCap) gl.bufferSubData(gl.ARRAY_BUFFER, 0, pkData);
       else { gl.bufferData(gl.ARRAY_BUFFER, pkData, gl.DYNAMIC_DRAW); packCap = pkData.byteLength; }
     }
-    if (packCountV > 0) {
+    if (packCountV > 0 && aabbInFrustum(vp, [-1.95, 0.45, 4.05, -1.20, 1.05, 4.85])) {
       gl.uniformMatrix4fv(locs.uModel, false, ID_M);
       gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
       gl.bindVertexArray(vaoPack);
@@ -696,7 +845,7 @@ function render(params) {
   }
 
   // 3c. v130 WIP Pass 2: Dynamic 3D Card Album (shelf rest or grab/rotate/zoom transition)
-  if (vaoAlbum && countAlbum > 0 && params.albumPose) {
+  if (vaoAlbum && countAlbum > 0 && params.albumPose && sphereInFrustum(vp, params.albumPose.x, params.albumPose.y, params.albumPose.z, 0.55)) {
     const ap = params.albumPose;
     const alTr = buildInspectTransform(ap.x, ap.y, ap.z, ap.yaw, ap.pitch, ap.roll, _ZERO_COM);
     gl.uniformMatrix4fv(locs.uModel, false, alTr.M);
@@ -762,11 +911,15 @@ function render(params) {
   streetCarDrawCallsLastFrame = 0;
   if (streetCarsVisNow && nStreetCarsNow > 0) {
     const nCars = nStreetCarsNow;
+    cullStats.carDrawn = 0; cullStats.carCulled = 0;
     for (let i = 0; i < nCars; i++) {
       const mIdx = S.getStreetCarModelIdx ? S.getStreetCarModelIdx(i) : i;
       const sm = streetCarStatic[mIdx];
       if (!sm || sm.count <= 0) continue;
       const pz = S.getStreetCarPoseZ(i);
+      const sph = sm.sphere;
+      if (!streetSphereVisible(vp, cam, S.getStreetCarPoseX(i) + (sph ? sph.cx : 0), sph ? sph.cy : -1.6, pz + (sph ? sph.cz : 0), sph ? sph.R : 3.2)) { cullStats.carCulled++; streetCarZLastFrame[i] = pz; continue; }
+      cullStats.carDrawn++;
       const tr = buildTransform(S.getStreetCarPoseX(i), 0, pz, S.getStreetCarPoseYaw(i), 0, 0, 1);
       gl.uniformMatrix4fv(locs.uModel, false, tr.M);
       gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
@@ -785,6 +938,9 @@ function render(params) {
       for (let i = 0; i < nCars; i++) {
         const ph = S.getStreetCarPoliceFlash(i, now);
         if (!ph) continue;
+        const mIdxP = S.getStreetCarModelIdx ? S.getStreetCarModelIdx(i) : i;
+        const sphP = streetCarStatic[mIdxP] && streetCarStatic[mIdxP].sphere;
+        if (!streetSphereVisible(vp, cam, S.getStreetCarPoseX(i) + (sphP ? sphP.cx : 0), sphP ? sphP.cy : -1.6, S.getStreetCarPoseZ(i) + (sphP ? sphP.cz : 0), sphP ? sphP.R : 3.2)) continue;
         const fm = ph === 1 ? policeFlashStatic.red : policeFlashStatic.blue;
         if (!fm || fm.count <= 0) continue;
         const tr = buildTransform(S.getStreetCarPoseX(i), 0, S.getStreetCarPoseZ(i), S.getStreetCarPoseYaw(i), 0, 0, 1);
@@ -802,7 +958,7 @@ function render(params) {
   }
 
   // 4a-wind-flag. Wind-Reactive NYC Storefront Flag (1 draw call, GPU vertex-shader wave, window-culled)
-  if (windFlagStatic && windFlagStatic.count > 0 && streetCarsVisible(params.view, cam)) {
+  if (windFlagStatic && windFlagStatic.count > 0 && streetCarsVisible(params.view, cam) && aabbInFrustum(vp, [12.2, -1.6, 5.5, 13.9, -0.2, 7.5]) && sphereThroughWindow(cam, 13.04, -0.9, 6.47, 1.3)) {
     gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
     if (locs.uWheelDist) gl.uniform1f(locs.uWheelDist, 0.0);
@@ -822,7 +978,14 @@ function render(params) {
         gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
         if (locs.uCarPaint && col) gl.uniform3f(locs.uCarPaint, col[0], col[1], col[2]);
         gl.bindVertexArray(mesh.vao);
+        if (mesh.cullBack) {
+          gl.enable(gl.CULL_FACE);
+          gl.cullFace(gl.BACK);
+          gl.frontFace(gl.CCW);
+          cullStats.backfaceDraws++;
+        }
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+        if (mesh.cullBack) gl.disable(gl.CULL_FACE);
         lsDraws++;
       };
 
@@ -830,6 +993,8 @@ function render(params) {
         const ec = lsFrame.cars[i];
         const sm = streetCarStatic[ec.modelIdx];
         if (!sm || sm.count <= 0) continue;
+        const sphE = sm.sphere;
+        if (!streetSphereVisible(vp, cam, ec.x + (sphE ? sphE.cx : 0), sphE ? sphE.cy : -1.6, ec.z + (sphE ? sphE.cz : 0), sphE ? sphE.R : 3.4)) { cullStats.carCulled++; continue; }
         const tr = buildTransform(ec.x, 0, ec.z, ec.yaw, 0, 0, 1); // live fleet scale (1.15) is baked into the mesh
         gl.uniformMatrix4fv(locs.uModel, false, tr.M);
         gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
@@ -850,8 +1015,11 @@ function render(params) {
         return [tx - L * r01, ty - L * r11, tz - L * r21];
       };
 
+      cullStats.pedDrawn = 0; cullStats.pedCulled = 0;
       for (let i = 0; i < lsFrame.peds.length; i++) {
         const p = lsFrame.peds[i];
+        if (!streetSphereVisible(vp, cam, p.x, (p.y || -2.65) + 0.95, p.z, 1.85)) { cullStats.pedCulled++; continue; }
+        cullStats.pedDrawn++;
         const PS = 0.8988; // pedH 1.62*PS = 1.456 m = 0.80 * live doorH (1.82 m)
         const bt = p.bodyType || "male_normal";
         const isHeavy = (bt === "male_heavy" || bt === "female_heavy");
@@ -1048,6 +1216,7 @@ function render(params) {
 
       for (let i = 0; i < lsFrame.dogs.length; i++) {
         const d = lsFrame.dogs[i];
+        if (!streetSphereVisible(vp, cam, d.x, (d.y || -2.65) + 0.35, d.z, 1.15)) continue;
         const DS = 0.7963; // dogH 0.64*DS = 0.510 m = 0.28 * live doorH (1.82 m)
         const cy = Math.cos(d.yaw), sy = Math.sin(d.yaw);
         const bodyY = d.y + 0.26 * DS;
@@ -1128,7 +1297,7 @@ function render(params) {
   }
 
   // Compact 2-Person NYC Bus Stop Shelter (static VBOs, strictly window-culled)
-  if (busStopOpaqueStatic && streetCarsVisible(params.view, cam)) {
+  if (busStopOpaqueStatic && streetCarsVisible(params.view, cam) && aabbInFrustum(vp, [11.4, -2.7, 9.5, 12.9, -0.05, 12.5]) && sphereThroughWindow(cam, 12.13, -1.37, 11.0, 1.8)) {
     gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
     gl.bindVertexArray(busStopOpaqueStatic.vao);
@@ -1167,6 +1336,8 @@ function render(params) {
       const mIdx = S.getStreetCarModelIdx ? S.getStreetCarModelIdx(i) : i;
       const lm = streetCarLightStatic[mIdx];
       if (!lm || lm.count <= 0 || streetNightAmt <= 0.05) continue;
+      const sphL = streetCarStatic[mIdx] && streetCarStatic[mIdx].sphere;
+      if (!streetSphereVisible(vp, cam, S.getStreetCarPoseX(i) + (sphL ? sphL.cx : 0), sphL ? sphL.cy : -1.6, S.getStreetCarPoseZ(i) + (sphL ? sphL.cz : 0), (sphL ? sphL.R : 3.2) + 1.4)) continue;
       const tr = buildTransform(S.getStreetCarPoseX(i), 0, S.getStreetCarPoseZ(i), S.getStreetCarPoseYaw(i), 0, 0, 1);
       gl.uniformMatrix4fv(locs.uModel, false, tr.M);
       gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
@@ -1181,6 +1352,9 @@ function render(params) {
         if (!ph) continue;
         const pm = ph === 1 ? policeFlashStatic.redPool : policeFlashStatic.bluePool;
         if (!pm || pm.count <= 0) continue;
+        const mIdxG = S.getStreetCarModelIdx ? S.getStreetCarModelIdx(i) : i;
+        const sphG = streetCarStatic[mIdxG] && streetCarStatic[mIdxG].sphere;
+        if (!streetSphereVisible(vp, cam, S.getStreetCarPoseX(i) + (sphG ? sphG.cx : 0), sphG ? sphG.cy : -1.6, S.getStreetCarPoseZ(i) + (sphG ? sphG.cz : 0), (sphG ? sphG.R : 3.2) + 1.6)) continue;
         const tr = buildTransform(S.getStreetCarPoseX(i), 0, S.getStreetCarPoseZ(i), S.getStreetCarPoseYaw(i), 0, 0, 1);
         gl.uniformMatrix4fv(locs.uModel, false, tr.M);
         gl.uniformMatrix3fv(locs.uNormMat, false, tr.N);
@@ -1196,7 +1370,7 @@ function render(params) {
   }
 
   // 4b. Pass 21 + v130 Pass 3: True 3D Multi-Depth Outdoor Rain, Snow, Storm & Rolling Fog Curtains (MAT 18)
-  if (vaoWeather && countWeather > 0 && (rainMix > 0.05 || snowMix > 0.05 || stormMix > 0.05 || fogMix > 0.05)) {
+  if (vaoWeather && countWeather > 0 && winOpenVis && (rainMix > 0.05 || snowMix > 0.05 || stormMix > 0.05 || fogMix > 0.05)) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -1209,7 +1383,7 @@ function render(params) {
   }
 
   // 4c. Window Glass Pane Raindrops & Gravity Rivulets (MAT 20, 1 draw call = 8 tris, strictly clipped inside 4 panes)
-  if (vaoWindowGlass && countWindowGlass > 0 && (wetness > 0.01 || rainMix > 0.05 || stormMix > 0.05)) {
+  if (vaoWindowGlass && countWindowGlass > 0 && winOpenVis && (wetness > 0.01 || rainMix > 0.05 || stormMix > 0.05)) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -1223,7 +1397,7 @@ function render(params) {
 
   // 5. Volumetric Sunbeam Shafts
   // Pass 17: zero sunbeam shafts during rain / snow / overcast (or night)
-  if (dayMix > 0.28 && rainMix < 0.5 && snowMix < 0.5 && stormMix < 0.5 && fogMix < 0.5 && overMix < 0.5) {
+  if (dayMix > 0.28 && rainMix < 0.5 && snowMix < 0.5 && stormMix < 0.5 && fogMix < 0.5 && overMix < 0.5 && aabbInFrustum(vp, [-0.30, 0.05, 2.30, 2.15, 2.45, 4.55])) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.depthMask(false);
@@ -1284,6 +1458,6 @@ function prepareExternal() {
 window.REAL_APT_GL = { render, prepareExternal, updateCalendarTexture, updateCorkboardTexture, isReady: () => ready,
   size: () => ({ w: RW, h: RH, scale: resScale, avgMs: +perfAvg.toFixed(2), steps: perfSteps }),
   markDirty, setVisible, isLayered: () => glLayered, getCanvas: () => canvas,
-  perfStats: () => ({ ...glPerfStats, streetCarDrawCalls: streetCarDrawCallsLastFrame, streetCarLightDrawCalls: streetCarLightDrawCallsLastFrame, streetCarStaticCount: streetCarStatic.length, streetCarZ: Array.from(streetCarZLastFrame) }) };
+  perfStats: () => ({ ...glPerfStats, ...cullStats, streetCarDrawCalls: streetCarDrawCallsLastFrame, streetCarLightDrawCalls: streetCarLightDrawCallsLastFrame, streetCarStaticCount: streetCarStatic.length, streetCarZ: Array.from(streetCarZLastFrame) }) };
 })();
 

@@ -5319,9 +5319,6 @@ window.__ydtbDrawAlbumMatched = function(alpha){
   a.restore();
 };
 window.__ydtbDrawAlbumRoomScreen = function(t){
-  try {
-    if (window.REAL_APT && REAL_APT.draw) REAL_APT.draw(a, t, !pr(), !!(so && ml), !!Ae, !!so);
-  } catch (err) { console.error("album room backdrop", err); }
   let alpha = 1;
   const fo = window.__ydtbAlbumFadeOut;
   if (fo) {
@@ -5333,6 +5330,16 @@ window.__ydtbDrawAlbumRoomScreen = function(t){
       if (typeof fo.done === "function") fo.done();
       return;
     }
+  }
+  /* v131 WIP cp7: once the opened album is opaque, skip the 3D room redraw. Keep the GL backing store
+     allocated (syncBackingStore still treats the opened album as a GL host) so BACK does not hitch.
+     Redraw the held 3D close-up only while the BACK fade-out is revealing it. */
+  if (fo) {
+    window.__ydtbInAlbumRoomScreen = true;
+    try {
+      if (window.REAL_APT && REAL_APT.draw) REAL_APT.draw(a, t, !pr(), !!(so && ml), !!Ae, !!so);
+    } catch (err) { console.error("album room backdrop", err); }
+    window.__ydtbInAlbumRoomScreen = false;
   }
   window.__ydtbDrawAlbumMatched(alpha);
 };

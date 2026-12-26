@@ -5399,8 +5399,11 @@ const ALBUM_CAM = (() => {
 })();
 // v131 WIP cp5: closest transition distance (album center, along camera forward).
 // Front cover sits ALB_HT (0.026) nearer: depth 0.1737 -> cover projects 251.0 x 422.2 vs full-size leather 252 x 420.5.
-const ALBUM_CLOSE_DIST = 0.1997;
-const ALBUM_CLOSE_UP = 1.75 * (ALBUM_CLOSE_DIST - 0.026) / ((288 * 0.5) / Math.tan(72 * Math.PI / 180 * 0.5));
+// v131 WIP cp7: bring the close pose a little nearer so the 3D cover fully covers the 2D leather outer box.
+// Leather outer box in img_001_album_flip (source px / 2): x 17.5..270.5 (253.0), y 44.0..467.5 (423.5), center y 255.75.
+// Front-cover depth 0.1665 projects 261.9 x 440.4, about 3.5% larger than that leather box, and stays above NEAR 0.06.
+const ALBUM_CLOSE_DIST = 0.1925;
+const ALBUM_CLOSE_UP = 0.25 * (ALBUM_CLOSE_DIST - 0.026) / ((288 * 0.5) / Math.tan(72 * Math.PI / 180 * 0.5));
 function albumClosePose(Bz, dz) {
   const up = ALBUM_CLOSE_UP;
   return { x: cam.x + Bz.f[0] * dz + Bz.u[0] * up, y: cam.y + Bz.f[1] * dz + Bz.u[1] * up, z: cam.z + Bz.f[2] * dz + Bz.u[2] * up, yaw: cam.yaw, pitch: -cam.pitch, roll: 0 };
@@ -5629,10 +5632,18 @@ function inEndTableFootprint(x, z, pad) {
 function drawAlbumRoomOverlay(ctx) {
   // v131 WIP cp4: crossfade the matched album UI in over the last stretch of the approach, finishing right as the 3D album reaches full closeness
   // v131 WIP cp5: full-size album UI crossfades in over 75% -> 100% of the approach, finishing as the 3D album reaches full-size closeness
-  if (albumAnim && albumAnim.dir > 0 && albumApproachP > 0.75 && typeof window.__ydtbDrawAlbumMatched === "function") {
-    const fp = clamp((albumApproachP - 0.75) / 0.25, 0, 1);
+  // v131 WIP cp7: start that crossfade at 80% so the 3D album is closer to full size before the 2D binder fades in
+  if (albumAnim && albumAnim.dir > 0 && albumApproachP > 0.80 && typeof window.__ydtbDrawAlbumMatched === "function") {
+    const fp = clamp((albumApproachP - 0.80) / 0.20, 0, 1);
     const fe = fp * fp * fp * (fp * (fp * 6 - 15) + 10);
     try { window.__ydtbDrawAlbumMatched(fe); } catch (e) { console.warn("album match draw", e); }
+  }
+  // v131 WIP cp7: completion frame nulls albumAnim and switches L to "albums" before this overlay runs,
+  // so the approach branch above skips and the bare 3D close-up flashes for one frame.
+  // Draw the opaque matched album here only when this draw is NOT the opened-album screen's own backdrop
+  // (that path draws the matched album itself, including the BACK fade-out at alpha < 1).
+  if (!albumAnim && view === "albumZoom" && !window.__ydtbInAlbumRoomScreen && typeof window.__ydtbDrawAlbumMatched === "function") {
+    try { window.__ydtbDrawAlbumMatched(1); } catch (e) { console.warn("album handoff draw", e); }
   }
   if (albumFadeAlpha > 0.005) {
     ctx.save();

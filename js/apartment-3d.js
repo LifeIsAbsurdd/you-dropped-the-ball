@@ -3180,6 +3180,8 @@ function hostInfo() {
 function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   ctx = g;
   const now = performance.now();
+  finishAlbumAnimIfDue(now);
+  recoverAlbumZoomIfRoomScreen();
   const dt = lastT ? Math.min(0.14, Math.max(0, (now - lastT) / 1000)) : 0.016;
   updatePaintingMiniGame(dt);
   lastT = now;
@@ -3699,6 +3701,8 @@ function hitHostRoomButton(p) {
 
 // ---------- Pointer Handlers (Integrated directly with main canvas It — zero overlay lock!) ----------
 function onPointerDown(ev, p) {
+  finishAlbumAnimIfDue(performance.now());
+  recoverAlbumZoomIfRoomScreen();
   updateProj();
   if (view === "windowClose") {
     if (stepBackRect && hitRect(stepBackRect, p)) return false;
@@ -5412,6 +5416,30 @@ function lerpAngleShort(a, b, t) {
   let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
   return a + d * t;
 }
+function albumScreenName() {
+  try {
+    if (window.__DTB6 && typeof window.__DTB6.L === "function") return window.__DTB6.L();
+  } catch (_) {}
+  return null;
+}
+function finishAlbumAnimIfDue(now) {
+  if (!albumAnim || albumAnim.previewP != null) return;
+  const t = now || performance.now();
+  if (t - albumAnim.t0 < (albumAnim.dur || 1280) + 80) return;
+  // v131 WIP cp6: if a frame never reached the normal completion branch, finish the transition so room taps work again
+  computeAlbumPose(t);
+}
+function recoverAlbumZoomIfRoomScreen() {
+  // v131 WIP cp6: albumZoom left on the room screen blocks album taps while look-drag still works
+  if (view !== "albumZoom" || albumAnim) return;
+  const scr = albumScreenName();
+  if (scr && scr !== "albums" && scr !== "albumView") {
+    view = "room";
+    albumApproachP = 0;
+    albumFadeAlpha = 0;
+    window.__ydtbAlbumRoomMatch = false;
+  }
+}
 function computeAlbumPose(now) {
   if (!albumAnim) {
     albumFadeAlpha = 0;
@@ -5452,6 +5480,8 @@ function computeAlbumPose(now) {
         albumAnim = null;
         view = "room";
       }
+      // v131 WIP cp6: keep the close pose on the completion frame so the 3D album does not snap back to the shelf
+      if (an.dir > 0) return albumClosePose(basis(cam), ALBUM_CLOSE_DIST);
       return ALBUM_REST_POSE;
     }
   }

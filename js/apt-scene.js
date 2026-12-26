@@ -7788,6 +7788,8 @@ window.REAL_APT_SCENE = {
   buildStaticScene,
   buildPackStackMesh,
   buildAlbumMesh,
+  // v131 WIP cp9: the live props atlas canvas (quadrant 2 = 3D album front cover art) for the 2D closed cover
+  propsAtlasCanvas: () => dtbPackUploadedCanvas,
   ALBUM_SPOT,
   STANDING_SPOTS,
   buildDoorMesh,

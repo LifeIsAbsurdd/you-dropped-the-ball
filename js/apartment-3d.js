@@ -5574,6 +5574,8 @@ function packScreenOpen() {
 function openAlbumFromRoom() {
   if (view !== "room" || camAnim || albumAnim) return false;
   clearRoomPan();
+  // v131 WIP cp9: every room open starts on the closed 2D front cover (Page 0), including the arrival crossfade
+  try { if (typeof window.__ydtbAlbumCoverReset === "function") window.__ydtbAlbumCoverReset(); } catch (_) {}
   try { if (typeof Cr === "function") { if (typeof dt === "number" && dt < 1) dt = 1; Cr("albumOpen", 0.85); } } catch (_) {}
   albumAnim = {
     dir: 1,

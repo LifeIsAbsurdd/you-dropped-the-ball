@@ -56,6 +56,10 @@ const NEAR = 0.06, FAR = 600.0; // Pass 24: far plane pushed out so oblique clos
 const STRIDE = 13 * 4;
 
 let gl = null, canvas = null, prog = null, locs = {};
+// v131cp14: two lean programs split from the old uber-shader. `prog`/`locs` always point at the bound program.
+let progInt = null, progExt = null, locsInt = {}, locsExt = {};
+let staticShellIntRanges = null, staticCityRanges = null;
+let progSwitchesLastFrame = 0;
 let glLayered = false, glVisible = false;
 let lastCatVer = -1, catVertCount = 0;
 const glPerfStats = { catSkipCount: 0, catSkinSkipCount: 0, catUploadCount: 0, catDrawCount: 0, renderCount: 0 };
@@ -662,21 +666,35 @@ function init() {
 
     const vs = compileShader(gl.VERTEX_SHADER, window.REAL_APT_SHADERS.VERT_SRC);
     // v128 WIP: Cat V2.4 fur/eye/eyelid shader (velvet fur, per-pixel eyes, blink lids, rainbow coat kept selectable)
-    let catFragSrc = window.REAL_APT_SHADERS.FRAG_SRC;
+    // v131cp14: FRAG_SRC is the interior source, so the V2.4 MAT 9 patch applies exactly as before.
+    const SHD = window.REAL_APT_SHADERS;
+    let catFragSrc = SHD.FRAG_INT_SRC || SHD.FRAG_SRC;
     if (window.CAT_SHADER_V2_4 && window.CAT_SHADER_V2_4.patchFragmentShader) {
       catFragSrc = window.CAT_SHADER_V2_4.patchFragmentShader(catFragSrc);
     }
     const fs = compileShader(gl.FRAGMENT_SHADER, catFragSrc);
     if (!vs || !fs) return false;
+    // v131cp14: exterior program (MAT 8, 16-20 + MAT 10). Falls back to the interior source only if missing.
+    const extFragSrc = SHD.FRAG_EXT_SRC || catFragSrc;
+    const fsExt = (extFragSrc === catFragSrc) ? fs : compileShader(gl.FRAGMENT_SHADER, extFragSrc);
+    if (!fsExt) return false;
 
-    prog = gl.createProgram();
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error("WebGL2 link error:", gl.getProgramInfoLog(prog));
-      return false;
-    }
+    const linkProgram = (frag, label) => {
+      const p = gl.createProgram();
+      gl.attachShader(p, vs);
+      gl.attachShader(p, frag);
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.error("WebGL2 link error (" + label + "):", gl.getProgramInfoLog(p));
+        return null;
+      }
+      return p;
+    };
+    progInt = linkProgram(fs, "interior");
+    if (!progInt) return false;
+    progExt = (fsExt === fs) ? progInt : linkProgram(fsExt, "exterior");
+    if (!progExt) return false;
+    prog = progInt;
 
     const uNames = [
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
@@ -684,7 +702,9 @@ function init() {
       "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque", "uTexStaticAlbedo", "uTexStaticNorm", "uStaticBakeReady", "uTexWoodBake", "uWoodBakeReady", "uTexNoise", "uNoiseTexReady",
       "uCarPaint", "uCarLightPos", "uCarLightDir", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
-    for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
+    for (const u of uNames) locsInt[u] = gl.getUniformLocation(progInt, u);
+    for (const u of uNames) locsExt[u] = gl.getUniformLocation(progExt, u);
+    locs = locsInt;
 
     const S = window.REAL_APT_SCENE;
   glPerfStats.renderCount++;
@@ -703,6 +723,9 @@ function init() {
       }));
       staticPropRanges = staticRanges.filter((rg) => PROP_SET.has(rg.name));
       staticShellRanges = staticRanges.filter((rg) => !PROP_SET.has(rg.name));
+      // v131cp14: the "city" range is exterior (MAT 8/16/17) and is drawn with progExt.
+      staticShellIntRanges = staticShellRanges.filter((rg) => rg.name !== "city");
+      staticCityRanges = staticShellRanges.filter((rg) => rg.name === "city");
     } else {
       staticRanges = [{ name: "all", start: 0, count: countStatic, aabb: rangeAABB(staticData, 0, countStatic), cullBack: false }];
       staticPropRanges = [];
@@ -852,100 +875,12 @@ function render(params) {
   gl.clearColor(0.03, 0.025, 0.02, 1.0);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-  gl.useProgram(prog);
-  const vp = buildViewProj(cam);
-  gl.uniformMatrix4fv(locs.uViewProj, false, vp);
-  gl.uniform3f(locs.uCamPos, cam.x, cam.y, cam.z);
-  gl.uniform1f(locs.uTime, now * 0.001);
-  gl.uniform1f(locs.uLightMix, lightMix);
-  gl.uniform1f(locs.uDayMix, dayMix);
-  if (locs.uCarPaint) gl.uniform3f(locs.uCarPaint, 1.0, 1.0, 1.0);
-  gl.uniform1f(locs.uDuskMix, duskMix);
-  gl.uniform1f(locs.uPowerOn, powerOn ? 1.0 : 0.0);
-  gl.uniform1f(locs.uDoorProg, doorProg);
-  gl.uniform1f(locs.uRainMix, rainMix);
-  if (locs.uSnowMix) gl.uniform1f(locs.uSnowMix, snowMix);
-  if (locs.uOverMix) gl.uniform1f(locs.uOverMix, overMix);
-  if (locs.uStormMix) gl.uniform1f(locs.uStormMix, stormMix);
-  if (locs.uFogMix) gl.uniform1f(locs.uFogMix, fogMix);
-  if (locs.uWetness) gl.uniform1f(locs.uWetness, wetness);
   const windStrength = Math.max(0.05, Math.min(1.0, (rainMix || 0) * 0.48 + (stormMix || 0) * 1.0));
-  if (locs.uWindStrength) gl.uniform1f(locs.uWindStrength, windStrength);
-  if (typeof window !== "undefined" && window.__WIND_PREVIEW_SEC != null) {
-    gl.uniform1f(locs.uTime, Number(window.__WIND_PREVIEW_SEC));
-  }
-  if (locs.uLightning) gl.uniform1f(locs.uLightning, lightning);
-  if (locs.uLightningSeed) gl.uniform1f(locs.uLightningSeed, lightningSeed);
-  gl.uniform3f(locs.uCatPos, cat.x, cat.y, cat.z);
-  gl.uniform3f(locs.uBulbPos, S.BULB.x, S.BULB.y, S.BULB.z);
-  const sd = sunDir || [0.80, 0.58, -0.14];
-  gl.uniform3f(locs.uSunDir, sd[0], sd[1], sd[2]);
-
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, texPainting);
-  gl.uniform1i(locs.uTexPainting, 0);
-
-  gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D, texProps);
-  gl.uniform1i(locs.uTexProps, 1);
-
-  if (texCalendar) {
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, texCalendar);
-    gl.uniform1i(locs.uTexCalendar, 2);
-  }
-
-  if (texCorkboard) {
-    gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, texCorkboard);
-    gl.uniform1i(locs.uTexCorkboard, 3);
-  }
-
-  if (texDoor) {
-    gl.activeTexture(gl.TEXTURE4);
-    gl.bindTexture(gl.TEXTURE_2D, texDoor);
-    gl.uniform1i(locs.uTexDoor, 4);
-  }
-  if (texPlaque) {
-    gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, texPlaque);
-    gl.uniform1i(locs.uTexPlaque, 5);
-  }
-  if (staticBakeReady && texStaticAlbedo && texStaticNorm) {
-    gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texStaticAlbedo);
-    if (locs.uTexStaticAlbedo) gl.uniform1i(locs.uTexStaticAlbedo, 6);
-    gl.activeTexture(gl.TEXTURE7);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texStaticNorm);
-    if (locs.uTexStaticNorm) gl.uniform1i(locs.uTexStaticNorm, 7);
-    if (locs.uStaticBakeReady) gl.uniform1f(locs.uStaticBakeReady, 1.0);
-  } else {
-    if (locs.uTexStaticAlbedo) gl.uniform1i(locs.uTexStaticAlbedo, 6);
-    if (locs.uTexStaticNorm) gl.uniform1i(locs.uTexStaticNorm, 7);
-    if (locs.uStaticBakeReady) gl.uniform1f(locs.uStaticBakeReady, 0.0);
-  }
-  if (woodBakeReady && texWoodBake) {
-    gl.activeTexture(gl.TEXTURE8);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texWoodBake);
-    if (locs.uTexWoodBake) gl.uniform1i(locs.uTexWoodBake, 8);
-    if (locs.uWoodBakeReady) gl.uniform1f(locs.uWoodBakeReady, 1.0);
-  } else {
-    if (locs.uTexWoodBake) gl.uniform1i(locs.uTexWoodBake, 8);
-    if (locs.uWoodBakeReady) gl.uniform1f(locs.uWoodBakeReady, 0.0);
-  }
-  if (noiseTexReady && texNoise) {
-    gl.activeTexture(gl.TEXTURE9);
-    gl.bindTexture(gl.TEXTURE_2D, texNoise);
-    if (locs.uTexNoise) gl.uniform1i(locs.uTexNoise, 9);
-    if (locs.uNoiseTexReady) gl.uniform1f(locs.uNoiseTexReady, 1.0);
-  } else {
-    if (locs.uTexNoise) gl.uniform1i(locs.uTexNoise, 9);
-    if (locs.uNoiseTexReady) gl.uniform1f(locs.uNoiseTexReady, 0.0);
-  }
-
-  gl.disable(gl.BLEND);
-  gl.depthMask(true);
-
+  // v131cp14: start every frame on the interior program.
+  prog = progInt;
+  locs = locsInt;
+  progSwitchesLastFrame = 0;
+  gl.useProgram(progInt);
   // 0. Update street car poses & upload uCarLightPos[6] / uCarLightDir[6] ONCE before static street + cars (0 extra draw calls)
   const streetCarsVisNow = streetCarStatic.length > 0 && S.updateStreetCarPoses && streetCarsVisible(params.view, cam);
   const nStreetCarsNow = streetCarsVisNow ? S.updateStreetCarPoses(now) : 0;
@@ -982,8 +917,105 @@ function render(params) {
       carLightDirBuf[o + 3] = c.hw;
     }
   }
-  if (locs.uCarLightPos) gl.uniform4fv(locs.uCarLightPos, carLightPosBuf);
-  if (locs.uCarLightDir) gl.uniform4fv(locs.uCarLightDir, carLightDirBuf);
+
+  // v131cp14: upload per-frame uniforms/samplers to whichever program is currently bound (null locations skipped by WebGL).
+  const vp = buildViewProj(cam);
+  const uploadFrameUniforms = () => {
+    gl.uniformMatrix4fv(locs.uViewProj, false, vp);
+    gl.uniform3f(locs.uCamPos, cam.x, cam.y, cam.z);
+    gl.uniform1f(locs.uTime, now * 0.001);
+    gl.uniform1f(locs.uLightMix, lightMix);
+    gl.uniform1f(locs.uDayMix, dayMix);
+    if (locs.uCarPaint) gl.uniform3f(locs.uCarPaint, 1.0, 1.0, 1.0);
+    gl.uniform1f(locs.uDuskMix, duskMix);
+    gl.uniform1f(locs.uPowerOn, powerOn ? 1.0 : 0.0);
+    gl.uniform1f(locs.uDoorProg, doorProg);
+    gl.uniform1f(locs.uRainMix, rainMix);
+    if (locs.uSnowMix) gl.uniform1f(locs.uSnowMix, snowMix);
+    if (locs.uOverMix) gl.uniform1f(locs.uOverMix, overMix);
+    if (locs.uStormMix) gl.uniform1f(locs.uStormMix, stormMix);
+    if (locs.uFogMix) gl.uniform1f(locs.uFogMix, fogMix);
+    if (locs.uWetness) gl.uniform1f(locs.uWetness, wetness);
+    if (locs.uWindStrength) gl.uniform1f(locs.uWindStrength, windStrength);
+    if (typeof window !== "undefined" && window.__WIND_PREVIEW_SEC != null) {
+      gl.uniform1f(locs.uTime, Number(window.__WIND_PREVIEW_SEC));
+    }
+    if (locs.uLightning) gl.uniform1f(locs.uLightning, lightning);
+    if (locs.uLightningSeed) gl.uniform1f(locs.uLightningSeed, lightningSeed);
+    gl.uniform3f(locs.uCatPos, cat.x, cat.y, cat.z);
+    gl.uniform3f(locs.uBulbPos, S.BULB.x, S.BULB.y, S.BULB.z);
+    const sd = sunDir || [0.80, 0.58, -0.14];
+    gl.uniform3f(locs.uSunDir, sd[0], sd[1], sd[2]);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texPainting);
+    gl.uniform1i(locs.uTexPainting, 0);
+
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, texProps);
+    gl.uniform1i(locs.uTexProps, 1);
+
+    if (texCalendar) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, texCalendar);
+      gl.uniform1i(locs.uTexCalendar, 2);
+    }
+
+    if (texCorkboard) {
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, texCorkboard);
+      gl.uniform1i(locs.uTexCorkboard, 3);
+    }
+
+    if (texDoor) {
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, texDoor);
+      gl.uniform1i(locs.uTexDoor, 4);
+    }
+    if (texPlaque) {
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, texPlaque);
+      gl.uniform1i(locs.uTexPlaque, 5);
+    }
+    if (staticBakeReady && texStaticAlbedo && texStaticNorm) {
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, texStaticAlbedo);
+      if (locs.uTexStaticAlbedo) gl.uniform1i(locs.uTexStaticAlbedo, 6);
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, texStaticNorm);
+      if (locs.uTexStaticNorm) gl.uniform1i(locs.uTexStaticNorm, 7);
+      if (locs.uStaticBakeReady) gl.uniform1f(locs.uStaticBakeReady, 1.0);
+    } else {
+      if (locs.uTexStaticAlbedo) gl.uniform1i(locs.uTexStaticAlbedo, 6);
+      if (locs.uTexStaticNorm) gl.uniform1i(locs.uTexStaticNorm, 7);
+      if (locs.uStaticBakeReady) gl.uniform1f(locs.uStaticBakeReady, 0.0);
+    }
+    if (woodBakeReady && texWoodBake) {
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, texWoodBake);
+      if (locs.uTexWoodBake) gl.uniform1i(locs.uTexWoodBake, 8);
+      if (locs.uWoodBakeReady) gl.uniform1f(locs.uWoodBakeReady, 1.0);
+    } else {
+      if (locs.uTexWoodBake) gl.uniform1i(locs.uTexWoodBake, 8);
+      if (locs.uWoodBakeReady) gl.uniform1f(locs.uWoodBakeReady, 0.0);
+    }
+    if (noiseTexReady && texNoise) {
+      gl.activeTexture(gl.TEXTURE9);
+      gl.bindTexture(gl.TEXTURE_2D, texNoise);
+      if (locs.uTexNoise) gl.uniform1i(locs.uTexNoise, 9);
+      if (locs.uNoiseTexReady) gl.uniform1f(locs.uNoiseTexReady, 1.0);
+    } else {
+      if (locs.uTexNoise) gl.uniform1i(locs.uTexNoise, 9);
+      if (locs.uNoiseTexReady) gl.uniform1f(locs.uNoiseTexReady, 0.0);
+    }
+
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+
+    if (locs.uCarLightPos) gl.uniform4fv(locs.uCarLightPos, carLightPosBuf);
+    if (locs.uCarLightDir) gl.uniform4fv(locs.uCarLightDir, carLightDirBuf);
+  };
+  uploadFrameUniforms();
 
   // v131cp11 Hardware Early-Z Opaque Order:
   //   1. Dynamic foreground props (packs [CULL], album [CULL], cat, door, painting, bulb+cord)
@@ -1180,8 +1212,10 @@ function render(params) {
   }
 
   // 3. Static Room Shell (walls, floor, ceiling, hallway, city) — Early-Z rejects pixels behind props
-  if (staticShellRanges && staticShellRanges.length) {
-    drawStaticRangeList(staticShellRanges);
+  if (staticShellIntRanges && staticShellIntRanges.length) {
+    drawStaticRangeList(staticShellIntRanges);
+  } else if (staticShellRanges && staticShellRanges.length) {
+    drawStaticRangeList(staticShellRanges.filter((rg) => rg.name !== "city"));
   } else if (staticRanges && staticRanges.length) {
     drawStaticRangeList(staticRanges);
   } else {
@@ -1191,6 +1225,23 @@ function render(params) {
     gl.drawArrays(gl.TRIANGLES, 0, countStatic);
     cullStats.staticDraws = 1;
     cullStats.staticTrisDrawn = countStatic / 3;
+  }
+
+  // v131cp14: switch ONCE to the exterior program for the city range + every street/vehicle/weather/glass pass.
+  // Also switch when streetCarsVisible is true but the opening test is false, so no exterior mesh is ever
+  // shaded by the interior program. Sunbeams (MAT 10, 0.5 < w <= 1.5) are included in progExt, so no switch back.
+  const extPassNow = winOpenVis || streetCarsVisible(params.view, cam);
+  if (extPassNow && progExt && progExt !== progInt) {
+    prog = progExt;
+    locs = locsExt;
+    gl.useProgram(progExt);
+    progSwitchesLastFrame++;
+    uploadFrameUniforms();
+    if (locs.uCarLightPos) gl.uniform4fv(locs.uCarLightPos, carLightPosBuf);
+    if (locs.uCarLightDir) gl.uniform4fv(locs.uCarLightDir, carLightDirBuf);
+  }
+  if (staticCityRanges && staticCityRanges.length) {
+    drawStaticRangeList(staticCityRanges);
   }
 
   // 4a-cars. v130 Cherry-Pick #3: original lightweight street cars from static VBOs, moved by uModel,

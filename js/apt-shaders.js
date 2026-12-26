@@ -65,7 +65,8 @@ void main() {
 }
 `;
 
-const FRAG_SRC = `#version 300 es
+// v131cp14: INTERIOR apartment program (MAT 0-7, 9, 10 bulb/cord/sunbeams, 11-15). Byte-identical cp11 math.
+const FRAG_INT_SRC = `#version 300 es
 precision highp float;
 
 in vec3 vPos;
@@ -145,92 +146,6 @@ float fbm2(vec2 p) {
     a *= 0.5;
   }
   return v;
-}
-
-// --- Glass Pane Raindrop & Gravity Rivulet Procedural Helpers (MAT 20, v130cp24 elongated & spaced polish) ---
-// Returns vec4(dropMask, trailMask, normX, normY)
-vec4 glassRivuletLayer(vec2 p, vec2 grid, float t, float seed, float keepProb, float wiggleAmp) {
-  vec2 st = p * grid;
-  float colId = floor(st.x);
-  float colSeed = hash12(vec2(colId + seed * 19.3, seed * 7.1));
-  float colSpeed = 0.24 + 0.34 * hash12(vec2(colId + 3.7, seed * 13.1));
-  st.y += t * colSpeed + colSeed * 9.0;
-  vec2 id = floor(st);
-  vec2 gv = fract(st) - 0.5;
-
-  float h = hash12(id + vec2(seed * 31.7, seed * 11.3));
-  if (h > keepProb) return vec4(0.0);
-
-  float wig = sin(p.y * 15.0 + colSeed * 40.0 + sin(p.y * 6.5 + h * 17.0) * 1.3) * wiggleAmp;
-  float xOff = (hash12(id + vec2(5.2, 8.9)) - 0.5) * 0.44 + wig;
-  float slidePhase = fract(t * (0.34 + 0.24 * colSpeed) + h * 6.2831);
-  float slip = slidePhase - sin(slidePhase * 6.2831) * 0.08;
-  float yHead = mix(0.38, -0.38, slip);
-
-  // Sleek vertically elongated teardrop head
-  vec2 dVec = vec2((gv.x - xOff) * 1.50, (gv.y - yHead) * (grid.x / max(grid.y, 0.5)) * 0.50);
-  float dropR = mix(0.095, 0.175, hash12(id + vec2(17.1, 2.3)));
-  float dDist = length(dVec);
-  float dropMask = smoothstep(dropR, dropR * 0.32, dDist);
-  vec2 dNorm = (dDist < dropR) ? (dVec / max(dropR, 0.001)) : vec2(0.0);
-
-  // Longer tapering wet rivulet trail ABOVE the descending drop head
-  float above = clamp((gv.y - yHead) / max(0.68, 0.5 - yHead), 0.0, 1.0);
-  float inTrailY = step(yHead, gv.y) * smoothstep(0.98, 0.06, above);
-  float trailW = mix(dropR * 0.46, dropR * 0.11, above);
-  float tx = abs(gv.x - xOff) * 1.50;
-  float trailLine = smoothstep(trailW, trailW * 0.18, tx) * inTrailY * (1.0 - above * 0.58);
-
-  // Sparse elongated micro-wake streaks along the wet trail
-  float wakeCellY = fract(gv.y * 3.5 + h * 13.0) - 0.5;
-  vec2 wakeVec = vec2((gv.x - xOff) * 2.4, wakeCellY * 0.92);
-  float wakeR = mix(0.14, 0.055, above);
-  float wakeMask = smoothstep(wakeR, wakeR * 0.28, length(wakeVec)) * inTrailY * 0.65;
-  vec2 wakeNorm = (length(wakeVec) < wakeR) ? (wakeVec / max(wakeR, 0.001)) : vec2(0.0);
-
-  float finalDrop = max(dropMask, wakeMask);
-  vec2 finalNorm = (dropMask >= wakeMask) ? dNorm : wakeNorm;
-  return vec4(finalDrop, trailLine, finalNorm.x, finalNorm.y);
-}
-
-// Clinging glass teardrop beads (spread out & vertically elongated): returns vec3(mask, normX, normY)
-vec3 glassStaticBeads(vec2 p, float scale, float seed, float keepProb, float minR, float maxR) {
-  vec2 st = p * scale;
-  vec2 id = floor(st);
-  vec2 gv = fract(st) - 0.5;
-  float h = hash12(id + vec2(seed * 41.3, seed * 19.7));
-  if (h > keepProb) return vec3(0.0);
-  vec2 jit = (vec2(hash12(id + vec2(3.1, 17.4)), hash12(id + vec2(29.2, 6.7))) - 0.5) * 0.62;
-  vec2 dv = gv - jit;
-  // Pronounced gravity-sagging teardrop elongation (breaks any round-dot look)
-  dv.x *= 1.18;
-  dv.y *= 0.66;
-  float r = mix(minR, maxR, hash12(id + vec2(11.8, 23.5)));
-  float d = length(dv);
-  float m = smoothstep(r, r * 0.30, d);
-  vec2 n = (d < r) ? (dv / max(r, 0.001)) : vec2(0.0);
-  return vec3(m, n.x, n.y);
-}
-
-// Exterior concrete windowsill concentric raindrop splash ripple grid
-// Returns vec2(ringIntensity, crownSplash)
-vec2 sillSplashGrid(vec2 xz, float scale, float t, float speed, float seed, float density) {
-  vec2 st = xz * scale;
-  vec2 id = floor(st);
-  vec2 gv = fract(st) - 0.5;
-  float h = hash12(id + vec2(seed * 27.1, seed * 13.7));
-  if (h > density) return vec2(0.0);
-  vec2 jit = (vec2(hash12(id + vec2(7.3, 19.1)), hash12(id + vec2(31.7, 5.9))) - 0.5) * 0.46;
-  float phase = fract(t * (speed * (0.75 + 0.5 * h)) + h * 7.13);
-  float d = length(gv - jit);
-  float r1 = phase * 0.46;
-  float ring1 = exp(-pow((d - r1) / 0.036, 2.0));
-  float r2 = max(0.0, (phase - 0.14) * 0.42);
-  float ring2 = step(0.14, phase) * exp(-pow((d - r2) / 0.030, 2.0)) * 0.55;
-  float fade = pow(1.0 - phase, 1.45) * smoothstep(0.0, 0.06, phase);
-  float rings = (ring1 + ring2) * fade;
-  float crown = smoothstep(0.065, 0.012, d) * smoothstep(0.18, 0.0, phase);
-  return vec2(rings, crown);
 }
 
 // --- ACES Filmic Tone Mapping ---
@@ -713,6 +628,577 @@ float computeRoomAO(vec3 p, vec3 N) {
   }
 
   return clamp(ao, 0.16, 1.0);
+}
+
+void main() {
+  int mat = int(floor(vMat + 0.5));
+  vec3 N = normalize(vNorm);
+  vec3 V = normalize(uCamPos - vPos);
+
+  // Material 10: Emissive Edison Bulb Glass, Soft Volumetric Sunbeams & Nighttime Car Headlight Beams
+  if (mat == 10) {
+    if (vExtra.w > 1.5) {
+      // v130 Cherry-Pick 3: ground-projected headlight cones / taillight pools. extra.w - 2 = peak alpha.
+      float baseAlpha = vExtra.w - 2.0;
+      float nightBoost = smoothstep(0.72, 0.14, uDayMix);
+      // v130cp8: police strobe ground pools (extra.w = 2.80) keep a subtle floor at dusk/day.
+      float policeDay = step(2.70, vExtra.w) * 0.30;
+      float lowVis = max(max(nightBoost, policeDay), max(uStormMix * 0.45, uFogMix * 0.35));
+      float edgeX = smoothstep(0.0, 0.46, vUv.x) * smoothstep(1.0, 0.54, vUv.x);
+      float fallY = smoothstep(0.0, 0.12, vUv.y) * pow(1.0 - clamp(vUv.y, 0.0, 1.0), 1.75);
+      float a = clamp(baseAlpha * lowVis * edgeX * fallY, 0.0, 0.90);
+      fragColor = vec4(vExtra.rgb * 1.35, a);
+      return;
+    }
+    if (vExtra.w > 0.5) {
+      float beamAlpha = vExtra.x * smoothstep(0.28, 0.68, uDayMix) * (1.0 - clamp(max(uRainMix, max(uSnowMix, max(uStormMix, max(uFogMix, uOverMix)))), 0.0, 1.0));
+      vec3 beamCol = mix(vec3(1.0, 0.93, 0.78), vec3(1.0, 0.74, 0.46), uDuskMix) * 0.30;
+      float fade = smoothstep(0.0, 0.34, vUv.x) * smoothstep(1.0, 0.66, vUv.x) * smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.24, vUv.y);
+      fragColor = vec4(beamCol, clamp(beamAlpha * fade, 0.0, 0.18));
+      return;
+    }
+    float fres = pow(1.0 - max(dot(N, V), 0.0), 2.0);
+    vec3 offCol = vec3(0.28, 0.25, 0.22) + vec3(0.18) * fres;
+    vec3 onCol = mix(vec3(3.2, 2.5, 1.3), vec3(1.5, 0.92, 0.36), fres);
+    vec3 bCol = mix(offCol, onCol, uLightMix);
+    fragColor = vec4(acesFilm(bCol), 0.95);
+    return;
+  }
+
+  vec3 albedo = vExtra.rgb;
+  float rough = 0.7;
+  float metal = 0.0;
+  vec3 emissive = vec3(0.0);
+
+  if (mat == 0) {
+    if (uStaticBakeReady > 0.5) {
+      vec3 N0 = N;
+      vec3 T = abs(N0.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N0));
+      vec3 B = normalize(cross(N0, T));
+      float pLayer = 4.0;
+      vec2 pUv = vUv / vec2(4.25, 3.00);
+      if (abs(N0.y) > 0.5) {
+        pLayer = 0.0;
+        pUv = vec2(vUv.y / 5.45, vUv.x / 4.10);
+      } else if (vExtra.w < 1.5) {
+        pLayer = 1.0;
+        pUv = vUv / vec2(1.70, 3.00);
+      } else if (vExtra.w < 2.5) {
+        pLayer = 2.0;
+        pUv = vUv / vec2(1.6970563, 3.00);
+      } else if (vExtra.w < 3.5) {
+        pLayer = 3.0;
+        pUv = vUv / vec2(1.6970563, 3.00);
+      } else if (abs(N0.z) > 0.5) {
+        pLayer = 5.0;
+        pUv = vUv / vec2(4.10, 3.00);
+      }
+      pUv = clamp(pUv, 0.0, 1.0);
+      vec4 ar = texture(uTexStaticAlbedo, vec3(pUv, pLayer));
+      vec2 tn = texture(uTexStaticNorm, vec3(pUv, pLayer)).rg * 2.0 - 1.0;
+      albedo = ar.rgb;
+      rough = ar.a;
+      float nz = sqrt(max(0.001, 1.0 - dot(tn, tn)));
+      N = normalize(T * tn.x + B * tn.y + N0 * nz);
+    } else {
+      evalPlasterAndBrick(vPos, N, vUv, vExtra.w, albedo, rough, N);
+    }
+  } else if (mat == 1) {
+    if (uStaticBakeReady > 0.5) {
+      vec2 fUv = clamp(vec2(vPos.z / 5.45, (vPos.x + 2.05) / 4.10), 0.0, 1.0);
+      vec4 ar = texture(uTexStaticAlbedo, vec3(fUv, 6.0));
+      vec2 tn = texture(uTexStaticNorm, vec3(fUv, 6.0)).rg * 2.0 - 1.0;
+      albedo = ar.rgb;
+      rough = ar.a;
+      N = normalize(vec3(tn.x, sqrt(max(0.001, 1.0 - dot(tn, tn))), tn.y));
+    } else {
+      evalFloorTiles(vPos, N, albedo, rough, N);
+    }
+  } else if (mat == 2) {
+    evalWood(vPos, N, vUv, vExtra.rgb, vExtra.w, albedo, rough, N);
+  } else if (mat == 3) {
+    // Textured plastic/beige CRT casing or Hallway walls
+    float n = vnoise2Fast(vUv * 42.0);
+    albedo = vExtra.rgb * (0.90 + 0.18 * n);
+    rough = 0.62;
+    if (vExtra.w > 0.5) {
+      vec2 hc = vPos.xz / 0.32;
+      vec2 hf = fract(hc);
+      vec2 hfw = max(vec2(0.02), fwidth(hc) * 1.4);
+      float hm = smoothstep(0.04 - hfw.x, 0.04 + hfw.x, hf.x) * smoothstep(0.96 + hfw.x, 0.96 - hfw.x, hf.x)
+               * smoothstep(0.04 - hfw.y, 0.04 + hfw.y, hf.y) * smoothstep(0.96 + hfw.y, 0.96 - hfw.y, hf.y);
+      albedo *= mix(0.42, 1.0, hm);
+      rough = mix(0.92, 0.44, hm);
+    }
+  } else if (mat == 4) {
+    vec4 tex = texture(uTexPainting, vUv);
+    albedo = tex.rgb * 1.18;
+    float weave = (vnoise2Fast(vUv * 120.0) - 0.5) * 0.08;
+    float tear = smoothstep(0.06, 0.0, abs(vUv.x - (0.35 + vUv.y * 0.25)));
+    rough = mix(0.50, 0.92, tear);
+    vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N));
+    vec3 B = normalize(cross(N, T));
+    N = normalize(N + T * (weave + tear * 0.28) + B * weave);
+  } else if (mat == 5) {
+    float brush = vnoise2Fast(vUv * vec2(8.0, 60.0));
+    albedo = vExtra.rgb * (0.88 + 0.22 * brush);
+    rough = 0.26 + 0.14 * brush;
+    metal = 0.88;
+  } else if (mat == 6) {
+    // Subtle CRT glass barrel curvature + corner mask + scanlines + phosphor flicker
+    vec2 cen = vUv - 0.5;
+    float r2 = dot(cen, cen);
+    vec2 cuv = cen * (1.0 + 0.18 * r2) + 0.5;
+    float inGlass = step(0.015, cuv.x) * step(cuv.x, 0.985) * step(0.015, cuv.y) * step(cuv.y, 0.985);
+    float scan = 0.84 + 0.16 * sin(cuv.y * 150.0 + uTime * 2.0);
+    float flicker = 0.95 + 0.05 * sin(uTime * 37.0) * sin(uTime * 13.0);
+    float vig = clamp(1.0 - r2 * 2.0, 0.16, 1.0);
+
+    // Scrolling retro terminal text rows + blinking cursor
+    float scrollY = cuv.y * 15.0 + floor(uTime * 0.45) * 0.25;
+    float row = floor(scrollY);
+    float rowF = fract(scrollY);
+    float rowW = 0.22 + 0.58 * hash12(vec2(row, 4.2));
+    float textLine = step(0.08, cuv.x) * step(cuv.x, 0.08 + rowW) * step(0.32, rowF) * step(rowF, 0.70);
+    float blink = step(0.5, fract(uTime * 1.8)) * step(0.08, cuv.x) * step(cuv.x, 0.15) * step(0.10, cuv.y) * step(cuv.y, 0.17);
+
+    // Periodic retro pop-up alert window (appears for ~2.6s every 6.5s, flashes subtly, then closes!)
+    float popCycle = mod(uTime, 6.5);
+    float popOn = smoothstep(2.0, 2.15, popCycle) * smoothstep(4.85, 4.70, popCycle);
+    float popFlash = 0.88 + 0.12 * sin(uTime * 16.0);
+    vec2 pMin = vec2(0.18, 0.26), pMax = vec2(0.84, 0.74);
+    float inBox = step(pMin.x, cuv.x) * step(cuv.x, pMax.x) * step(pMin.y, cuv.y) * step(cuv.y, pMax.y);
+    float inInner = step(pMin.x + 0.03, cuv.x) * step(cuv.x, pMax.x - 0.03) * step(pMin.y + 0.035, cuv.y) * step(cuv.y, pMax.y - 0.11);
+    float inTitle = step(pMin.x + 0.02, cuv.x) * step(cuv.x, pMax.x - 0.02) * step(pMax.y - 0.10, cuv.y) * step(cuv.y, pMax.y - 0.025);
+    float pRow = fract((cuv.y - pMin.y) * 14.0);
+    float pTxt = inInner * step(pMin.x + 0.08, cuv.x) * step(cuv.x, pMax.x - 0.12) * step(0.35, pRow) * step(pRow, 0.68);
+    float boxBorder = inBox * (1.0 - inInner) * (1.0 - inTitle);
+
+    vec3 termCol = vec3(0.06, 0.30, 0.12) + vec3(0.26, 1.18, 0.46) * (textLine * 0.88 + blink * 1.35);
+    vec3 popCol = mix(vec3(0.04, 0.16, 0.07), vec3(0.95, 0.84, 0.32), inTitle * 0.92 + boxBorder * 0.85) + vec3(0.45, 1.35, 0.65) * pTxt * 1.15;
+    vec3 phos = mix(termCol, popCol * popFlash, inBox * popOn);
+
+    albedo = vec3(0.03, 0.07, 0.05);
+    emissive = phos * inGlass * scan * vig * flicker * (0.10 + 1.15 * uPowerOn);
+    rough = 0.12;
+    metal = 0.08;
+  } else if (mat == 7) {
+    vec4 tex = texture(uTexProps, vUv);
+    albedo = tex.rgb;
+    rough = 0.76;
+  } else if (mat == 11) {
+    vec4 tex = texture(uTexCalendar, vUv);
+    float grain = (vnoise2Fast(vUv * vec2(160.0, 240.0)) - 0.5) * 0.032;
+    albedo = clamp(tex.rgb + vec3(grain), 0.0, 1.0);
+    rough = 0.84;
+  } else if (mat == 12) {
+    // Corkboard Phase 1: crisp negative LOD bias + ultra-fine grain so true 3D close-up text & Polaroid stay razor-sharp
+    vec4 tex = texture(uTexCorkboard, vUv, -0.55);
+    float grain = (vnoise2Fast(vUv * vec2(220.0, 160.0)) - 0.5) * 0.008;
+    albedo = clamp(tex.rgb + vec3(grain), 0.0, 1.0);
+    rough = 0.86;
+  } else if (mat == 13) {
+    // Pass 10: high-res door face (rgb = albedo, a = height -> crisp derived normal)
+    vec4 td = texture(uTexDoor, vUv);
+    albedo = td.rgb;
+    float hx = texture(uTexDoor, vUv + vec2(1.0 / 1024.0, 0.0)).a - texture(uTexDoor, vUv - vec2(1.0 / 1024.0, 0.0)).a;
+    float hy = texture(uTexDoor, vUv + vec2(0.0, 1.0 / 2048.0)).a - texture(uTexDoor, vUv - vec2(0.0, 1.0 / 2048.0)).a;
+    vec3 Td = normalize(cross(vec3(0.0, 1.0, 0.0), N));
+    vec3 Bd = normalize(cross(N, Td));
+    // texture v runs downward, so flip B
+    N = normalize(N - Td * hx * 7.0 + Bd * hy * 7.0);
+    float worn = smoothstep(0.0, 0.12, vUv.y) ;
+    rough = clamp(0.46 + (1.0 - td.a) * 0.22 + (1.0 - worn) * 0.18, 0.30, 0.90);
+  } else if (mat == 14) {
+    // Pass 10: crisp brass PLAY nameplate
+    // Pass 12: negative LOD bias keeps letter strokes crisp at full-room distance instead of blurring into coarse mips
+    vec4 tp = texture(uTexPlaque, vUv, -1.25);
+    albedo = tp.rgb;
+    rough = 0.34;
+    metal = 0.82;
+  } else if (mat == 15) {
+    // Pass 10: crisp brass door hardware — polished brass with a darker rim for definition
+    float brush = vnoise2Fast(vUv * vec2(10.0, 50.0));
+    albedo = vExtra.rgb * (0.92 + 0.16 * brush);
+    rough = 0.24;
+    metal = 0.62;
+    // Hinge fix: extra.w = 1 marks the aged-brass hinges. The bulb specular peak lands only on the top hinge
+    // (N.H ~0.99) so the middle/lower leaves rendered as dark wood-toned outlines. A small brass self-fill, scaled
+    // by the bulb switch and day mix, lifts all three leaves to matching brass without glowing at night.
+    if (vExtra.w > 0.5) { emissive += albedo * 0.24 * uLightMix * (0.22 + 0.78 * uDayMix); }
+    float rimH = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    albedo *= (1.0 - rimH * 0.50);
+  } else if (mat == 9) {
+    float fur = vnoise2(vUv * vec2(55.0, 34.0));
+    float stripe = smoothstep(0.45, 0.65, sin(vUv.y * 22.0 + fbm2(vUv * 8.0) * 3.0) * 0.5 + 0.5);
+    albedo = vExtra.rgb * (0.80 + 0.28 * fur) * mix(1.0, 0.74, stripe * vExtra.w);
+    rough = 0.88;
+    float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5);
+    emissive += albedo * rim * 0.16 * (0.3 + 0.7 * uLightMix);
+  }
+
+  vec3 Lo = vec3(0.0);
+  float ao = computeRoomAO(vPos, N);
+
+  // 1. Warm Edison Hanging Bulb Light (accurate 3D point light + desk occlusion + warm ceiling pool at night)
+  vec3 toBulb = uBulbPos - vPos;
+  float bulbDist = length(toBulb);
+  vec3 Lb = toBulb / max(bulbDist, 0.001);
+  // YDTB-302: Lb.y > 0 means the surface sits below the bulb; Lb.y < 0 means it sits above (ceiling).
+  float belowBulb = smoothstep(-0.18, 0.62, Lb.y);
+  float aboveBulb = smoothstep(0.00, 0.72, -Lb.y);
+  float nightBulb = 1.0 - uDayMix;
+  // Push the ceiling hotspot farther away in the falloff so the plaster keeps a warm glow without blowing out.
+  float shapedDist = bulbDist + aboveBulb * mix(0.22, 0.72, nightBulb);
+  // Gentler quadratic falloff so the tiled floor (~2.2 m under the bulb) still gets a real warm pool.
+  float bulbAtt = 1.0 / (1.0 + 0.36 * shapedDist + 0.36 * shapedDist * shapedDist);
+  float nightWarmth = mix(2.35, 0.96, uDayMix);
+  vec3 bulbRad = vec3(3.25, 2.10, 1.00) * uLightMix * bulbAtt * nightWarmth * (0.985 + 0.015 * sin(uTime * 19.0));
+  // Milder night distance shaping than Pass 5, and mostly spared on downward rays so the floor is not sunk.
+  float nightFall = 1.22 / (1.0 + 0.20 * bulbDist * bulbDist);
+  bulbRad *= mix(1.0, nightFall, nightBulb * mix(0.85, 0.55, belowBulb));
+  // Tame upward light and downward-facing ceiling normals; keep a natural warm ceiling glow.
+  float ceilFace = smoothstep(0.05, 0.80, -N.y);
+  float ceilTame = mix(1.0, mix(0.74, 0.46, nightBulb), clamp(max(aboveBulb, ceilFace * 0.90), 0.0, 1.0));
+  bulbRad *= ceilTame;
+  // Exchange some of that top intensity downward and sideways onto floor, lower walls, door, desk and stool.
+  float sideBulb = (1.0 - aboveBulb) * (1.0 - belowBulb);
+  float downBoost = 1.0 + belowBulb * mix(0.12, 0.38, nightBulb) + sideBulb * mix(0.04, 0.16, nightBulb);
+  bulbRad *= downBoost;
+  if (vPos.y < 0.76 && vPos.x < -1.32 && vPos.z > 1.98 && vPos.z < 3.62) {
+    bulbRad *= 0.18;
+  }
+  if (vPos.z > 5.48) bulbRad *= (0.18 + 0.45 * uDoorProg);
+  Lo += pbrLight(N, V, Lb, bulbRad, albedo, rough, metal);
+
+  // 2. Direct Window Sunlight (Pass 23: fades cleanly to EXACT 0.0 before moonlight rises — zero daytime wall glow at night!)
+  float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, max(uStormMix, max(uFogMix * 0.88, uOverMix * 0.85)))), 0.0, 1.0);
+  float sunVis = smoothstep(0.28, 0.68, uDayMix);
+  if (sunVis > 0.001) {
+    vec3 sunDir = normalize(uSunDir);
+    float sMask = windowSunMask(vPos);
+    vec3 sunCol = vec3(3.35, 2.85, 2.15);
+    sunCol = mix(sunCol, vec3(3.65, 1.88, 0.82), uDuskMix * 0.75);
+    // Pass 17: diffuse storm/overcast/snow light — no hard directional sun patch through the window
+    sunCol *= (1.0 - stormMix * 0.94);
+    sunCol = mix(sunCol, vec3(dot(sunCol, vec3(0.33))) * vec3(0.86, 0.92, 1.06), stormMix);
+    Lo += pbrLight(N, V, sunDir, sunCol * sMask * sunVis, albedo, rough, metal);
+  }
+
+  // 2b. Pass 18/23: Cool Silver-Blue Night Moonlight through the Window (cleanly handed off after sunlight reaches 0)
+  float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.60) * mix(1.0, 0.28, stormMix);
+  vec3 moonDir = normalize(vec3(0.76, 0.56, -0.18));
+  float mMask = 0.0;
+  if (moonAmt > 0.005) {
+    mMask = windowMoonMask(vPos, moonDir);
+    // Crisp-yet-soft silver-blue directional pool on floor tiles, stool top & lower wall
+    vec3 moonBeamCol = vec3(0.42, 0.58, 0.95) * moonAmt;
+    Lo += pbrLight(N, V, moonDir, moonBeamCol * mMask, albedo, rough, metal);
+  }
+
+  // 3. Soft Window Skylight Fill (+ cool silver-blue moonlight spill on sill, stool & right wall)
+  vec3 winCenter = vec3(2.05, 1.70, 3.24);
+  vec3 toWin = winCenter - vPos;
+  float winDist = length(toWin);
+  vec3 Lw = toWin / max(winDist, 0.001);
+  float winAtt = 1.0 / (1.0 + 0.22 * winDist + 0.12 * winDist * winDist);
+  vec3 skyFill = mix(vec3(0.018, 0.032, 0.082), vec3(0.95, 1.08, 1.28), smoothstep(0.08, 0.95, uDayMix));
+  skyFill = mix(skyFill, vec3(1.15, 0.68, 0.44), uDuskMix * 0.65 * smoothstep(0.14, 0.48, uDayMix));
+  if (vPos.z > 5.48) skyFill *= 0.15;
+  // Pass 17: storm light is dimmer & cooler; snow bounce is slightly brighter/cooler
+  skyFill *= (1.0 - stormMix * 0.42) * (1.0 + uSnowMix * 0.18 * uDayMix);
+  skyFill = mix(skyFill, vec3(dot(skyFill, vec3(0.33))) * vec3(0.84, 0.92, 1.10), stormMix * 0.8);
+  Lo += pbrLight(N, V, Lw, skyFill * winAtt, albedo, rough, metal);
+  if (moonAmt > 0.005 && vPos.z <= 5.48) {
+    float moonSpillAtt = 1.0 / (1.0 + 0.36 * winDist + 0.32 * winDist * winDist);
+    // Extra gentle grazing catch on window sill, sash bars & stool top near the glass
+    vec3 moonSpillCol = vec3(0.28, 0.40, 0.72) * moonAmt * moonSpillAtt;
+    Lo += pbrLight(N, V, Lw, moonSpillCol, albedo, rough, metal);
+  }
+  // v130cp25: Storm lightning enters only through the window opening — a window-aperture projection cone.
+  // The solid window wall blocks the direct beam beside the opening; outside the cone only a faint bounce remains.
+  if (uLightning > 0.005 && vPos.x < 2.05 + 0.05 && vPos.z <= 5.65) {
+    float boltAtt = 1.0 / (1.0 + 0.22 * winDist + 0.16 * winDist * winDist);
+    float roomReach = clamp(1.0 - winDist * 0.14, 0.15, 1.0);
+    // Actual window opening on the window wall x = 2.05 (WIN: y 1.02..2.38, z 2.40..4.08)
+    float winYMin = 1.02, winYMax = 2.38;
+    float winZMin = 2.40, winZMax = 4.08;
+    float winMidY = 0.5 * (winYMin + winYMax);
+    float winMidZ = 0.5 * (winZMin + winZMax);
+    vec3 boltSrc = vec3(2.05 + 2.8, winMidY + 0.55, winMidZ + clamp(uLightningSeed, -0.6, 0.6) * 2.2);
+    float coneMask = 0.0;
+    float denom = boltSrc.x - vPos.x;
+    if (denom > 0.001) {
+      float tHit = (2.05 - vPos.x) / denom;
+      if (tHit >= -0.02 && tHit <= 1.02) {
+        float yHit = mix(vPos.y, boltSrc.y, tHit);
+        float zHit = mix(vPos.z, boltSrc.z, tHit);
+        float soft = 0.10;
+        float inY = smoothstep(winYMin - soft, winYMin + soft, yHit) * smoothstep(winYMax + soft, winYMax - soft, yHit);
+        float inZ = smoothstep(winZMin - soft, winZMin + soft, zHit) * smoothstep(winZMax + soft, winZMax - soft, zHit);
+        coneMask = inY * inZ;
+      }
+    }
+    vec3 boltDir = normalize(boltSrc - vPos);
+    vec3 boltSpillCol = vec3(1.85, 2.20, 3.00) * uLightning * boltAtt * coneMask;
+    Lo += pbrLight(N, V, boltDir, boltSpillCol, albedo, rough, metal);
+    // Very subtle cool ambient bounce so blocked walls still react faintly without filling the room
+    Lo += albedo * vec3(0.05, 0.07, 0.12) * uLightning * roomReach;
+  }
+
+  // 4. Alive CRT Phosphor Bounce Spill (breathes & pulses in sync with retro screen pop-ups!)
+  vec3 crtPos = vec3(-1.50, 1.10, 2.78);
+  vec3 toCrt = crtPos - vPos;
+  float crtDist = length(toCrt);
+  // Pass 11: extra.w = 1 marks the aged-brass door hinges: skip the green CRT phosphor bounce (it turned the
+  // middle hinge leaf green) while keeping normal bulb/sun/ambient lighting so hinges follow day/night.
+  // Pass 16: removed the hard circular cutoff (crtDist < 3.2) that drew a visible ring edge on the night
+  // floor/wall glow. Replaced by a wide smoothstep window that reaches exactly 0 well before the branch limit.
+  if (crtDist < 6.0 && uPowerOn > 0.1 && !(mat == 15 && vExtra.w > 0.5)) {
+    float popCycleS = mod(uTime, 6.5);
+    float popBoost = smoothstep(2.0, 2.15, popCycleS) * smoothstep(4.85, 4.70, popCycleS);
+    float crtPulse = 0.92 + 0.08 * sin(uTime * 2.4) + 0.48 * popBoost * (0.9 + 0.1 * sin(uTime * 16.0));
+    vec3 Lc = toCrt / max(crtDist, 0.001);
+    float crtAtt = 1.0 / (1.0 + 0.72 * crtDist + 0.92 * crtDist * crtDist);
+    // Pass 16: wide, smooth radial feather; normalized so the near-field brightness stays as before.
+    float crtEdge = 1.0 - smoothstep(1.0, 3.2, crtDist);
+    float crtFar = 1.0 - smoothstep(2.6, 5.8, crtDist);
+    crtAtt *= crtFar * crtFar * (0.35 + 0.65 * crtEdge);
+    vec3 crtCol = mix(vec3(0.34, 2.35, 0.72), vec3(0.75, 2.55, 0.62), popBoost * 0.45);
+    Lo += pbrLight(N, V, Lc, crtCol * crtAtt * crtPulse * uPowerOn, albedo, rough, metal);
+  }
+
+  // 5. Hallway Overhead Fixture (v131cp11: skip interior pixels when door is closed)
+  if (vPos.z > 5.45 || uDoorProg > 0.001) {
+    vec3 hallPos = vec3(0.0, 2.55, 6.85);
+    vec3 toH = hallPos - vPos;
+    float hDist = length(toH);
+    vec3 Lh = toH / max(hDist, 0.001);
+    float hAtt = 1.0 / (1.0 + 0.28 * hDist + 0.18 * hDist * hDist);
+    float spill = vPos.z > 5.45 ? 1.0 : uDoorProg * 0.55;
+    Lo += pbrLight(N, V, Lh, vec3(1.85, 1.52, 1.05) * hAtt * spill, albedo, rough, metal);
+  }
+
+  float nightAmt = 1.0 - uDayMix;
+  vec3 ambWarm = vec3(0.18, 0.13, 0.08) * (0.24 + 0.76 * uLightMix) * mix(1.0, 0.08, nightAmt);
+  vec3 ambDay  = vec3(0.135, 0.142, 0.155) * (0.15 + 0.85 * uDayMix) * mix(1.0, 0.30, nightAmt);
+  vec3 ambNight = vec3(0.016, 0.022, 0.046) * nightAmt; // Pass 5: lower cool night fill
+  vec3 ambient = (ambWarm + ambDay + ambNight) * albedo * ao;
+  // Pass 4: slightly deeper night floor so the Edison pool, moonlit window & CRT spill read moodier
+  if (mat == 1 && vPos.y < 0.05) ambient *= mix(1.0, mix(0.50, 0.56, uLightMix), nightAmt);
+  ambient *= mix(1.0, mix(0.55, 0.58, uLightMix), nightAmt); // night ambient stays deeper when the bulb is off
+  // YDTB-302: subtle warm room bounce from the hanging bulb, strongest on the lower room, off when the bulb is off.
+  float bounceLow = 1.0 - smoothstep(0.15, 2.55, vPos.y);
+  ambient += vec3(0.040, 0.026, 0.014) * albedo * uLightMix * nightAmt * (0.25 + 0.75 * bounceLow) * ao;
+
+  // Pass 5: night mood - deepen shadows in room corners, along baseboards, and under the desk (scaled by nightAmt only)
+  float nightShade = 1.0;
+  if (nightAmt > 0.001) {
+    float dWX = 2.05 - abs(vPos.x);
+    float dZE = min(vPos.z, 5.45 - vPos.z);
+    float cornerD = min(dWX, dZE);
+    nightShade *= mix(0.42, 1.0, smoothstep(0.0, 0.95, cornerD));
+    nightShade *= mix(mix(0.50, 0.58, uLightMix), 1.0, smoothstep(0.0, 0.38, vPos.y));
+    float dDeskN = length(vec2(max(0.0, vPos.x - (-1.36)), max(0.0, max(2.02 - vPos.z, vPos.z - 3.58))));
+    if (vPos.x < -1.30 || dDeskN < 0.6) nightShade *= mix(0.55, 1.0, smoothstep(0.0, 0.55, dDeskN + (vPos.y > 0.80 ? 1.0 : 0.0)));
+  }
+  if (moonAmt > 0.005 && mMask > 0.01) {
+    nightShade = mix(nightShade, 1.0, mMask * moonAmt * 0.62);
+  }
+  // Corkboard Phase 1: subtle indirect room-bounce lift on the 3D corkboard so paper notes & Polaroid stay crisp in day and night
+  if (mat == 12) {
+    ambient += vec3(0.085, 0.082, 0.076) * albedo * uDayMix;
+    if (nightAmt > 0.001) {
+      nightShade = mix(nightShade, 1.0, 0.80);
+      ambient += vec3(0.125, 0.108, 0.088) * albedo * (0.44 + 0.56 * uLightMix) * nightAmt;
+    }
+  }
+  vec3 color = (ambient + Lo * (0.30 + 0.70 * ao)) * mix(1.0, nightShade, nightAmt) + emissive;
+  color *= 1.15;
+  color = acesFilm(color);
+  color = pow(color, vec3(1.0 / 2.2));
+
+  fragColor = vec4(color, 1.0);
+}
+`;
+
+// v131cp14: EXTERIOR city/street/sky/vehicle/weather/window-glass program (MAT 8, 16-20, MAT 10 incl. ground light pools + sunbeams).
+const FRAG_EXT_SRC = `#version 300 es
+precision highp float;
+
+in vec3 vPos;
+in vec3 vNorm;
+in vec2 vUv;
+in float vMat;
+in vec4 vExtra;
+
+uniform vec3 uCamPos;
+uniform float uTime;
+uniform float uLightMix;
+uniform float uDayMix;
+uniform float uDuskMix;
+uniform float uPowerOn;
+uniform float uDoorProg;
+uniform float uRainMix;
+uniform float uSnowMix; // Pass 17: snowfall
+uniform float uOverMix; // Pass 17: overcast / cloudy / fog
+uniform float uStormMix; // v130 Pass 3: dedicated brooding storm + lightning phase
+uniform float uFogMix;   // v130 Pass 3: dedicated layered rolling fog phase
+uniform float uWetness;       // v130cp23: gradual rain soaking/drying & scattered puddles (0..1)
+uniform float uLightning;     // v130cp23: synced storm lightning intensity (0..1)
+uniform float uLightningSeed; // v130cp23: per-strike azimuth/seed for jagged skyline bolt
+uniform vec3 uCatPos;
+uniform vec3 uBulbPos;
+uniform vec3 uSunDir;
+uniform vec3 uCarPaint;
+uniform vec4 uCarLightPos[6];
+uniform vec4 uCarLightDir[6];
+uniform sampler2D uTexPainting;
+uniform sampler2D uTexProps;
+uniform sampler2D uTexCalendar;
+uniform sampler2D uTexCorkboard;
+uniform sampler2D uTexDoor;
+uniform sampler2D uTexPlaque;
+uniform highp sampler2DArray uTexStaticAlbedo;
+uniform highp sampler2DArray uTexStaticNorm;
+uniform float uStaticBakeReady;
+uniform highp sampler2DArray uTexWoodBake;
+uniform float uWoodBakeReady;
+uniform sampler2D uTexNoise;
+uniform float uNoiseTexReady;
+
+out vec4 fragColor;
+
+// --- Hash & Noise ---
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash12(i);
+  float b = hash12(i + vec2(1.0, 0.0));
+  float c = hash12(i + vec2(0.0, 1.0));
+  float d = hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// v131cp11: Hardware-bilinear 256x256 tileable R8 noise LUT (1 tap instead of 4x hash12)
+float vnoise2Fast(vec2 p) {
+  if (uNoiseTexReady > 0.5) return texture(uTexNoise, (p + 0.5) * (1.0 / 256.0)).r;
+  return vnoise2(p);
+}
+
+float fbm2(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 3; i++) {
+    v += a * vnoise2(p);
+    p = rot * p * 2.04 + vec2(17.1, 31.7);
+    a *= 0.5;
+  }
+  return v;
+}
+
+// --- Glass Pane Raindrop & Gravity Rivulet Procedural Helpers (MAT 20, v130cp24 elongated & spaced polish) ---
+// Returns vec4(dropMask, trailMask, normX, normY)
+vec4 glassRivuletLayer(vec2 p, vec2 grid, float t, float seed, float keepProb, float wiggleAmp) {
+  vec2 st = p * grid;
+  float colId = floor(st.x);
+  float colSeed = hash12(vec2(colId + seed * 19.3, seed * 7.1));
+  float colSpeed = 0.24 + 0.34 * hash12(vec2(colId + 3.7, seed * 13.1));
+  st.y += t * colSpeed + colSeed * 9.0;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+
+  float h = hash12(id + vec2(seed * 31.7, seed * 11.3));
+  if (h > keepProb) return vec4(0.0);
+
+  float wig = sin(p.y * 15.0 + colSeed * 40.0 + sin(p.y * 6.5 + h * 17.0) * 1.3) * wiggleAmp;
+  float xOff = (hash12(id + vec2(5.2, 8.9)) - 0.5) * 0.44 + wig;
+  float slidePhase = fract(t * (0.34 + 0.24 * colSpeed) + h * 6.2831);
+  float slip = slidePhase - sin(slidePhase * 6.2831) * 0.08;
+  float yHead = mix(0.38, -0.38, slip);
+
+  // Sleek vertically elongated teardrop head
+  vec2 dVec = vec2((gv.x - xOff) * 1.50, (gv.y - yHead) * (grid.x / max(grid.y, 0.5)) * 0.50);
+  float dropR = mix(0.095, 0.175, hash12(id + vec2(17.1, 2.3)));
+  float dDist = length(dVec);
+  float dropMask = smoothstep(dropR, dropR * 0.32, dDist);
+  vec2 dNorm = (dDist < dropR) ? (dVec / max(dropR, 0.001)) : vec2(0.0);
+
+  // Longer tapering wet rivulet trail ABOVE the descending drop head
+  float above = clamp((gv.y - yHead) / max(0.68, 0.5 - yHead), 0.0, 1.0);
+  float inTrailY = step(yHead, gv.y) * smoothstep(0.98, 0.06, above);
+  float trailW = mix(dropR * 0.46, dropR * 0.11, above);
+  float tx = abs(gv.x - xOff) * 1.50;
+  float trailLine = smoothstep(trailW, trailW * 0.18, tx) * inTrailY * (1.0 - above * 0.58);
+
+  // Sparse elongated micro-wake streaks along the wet trail
+  float wakeCellY = fract(gv.y * 3.5 + h * 13.0) - 0.5;
+  vec2 wakeVec = vec2((gv.x - xOff) * 2.4, wakeCellY * 0.92);
+  float wakeR = mix(0.14, 0.055, above);
+  float wakeMask = smoothstep(wakeR, wakeR * 0.28, length(wakeVec)) * inTrailY * 0.65;
+  vec2 wakeNorm = (length(wakeVec) < wakeR) ? (wakeVec / max(wakeR, 0.001)) : vec2(0.0);
+
+  float finalDrop = max(dropMask, wakeMask);
+  vec2 finalNorm = (dropMask >= wakeMask) ? dNorm : wakeNorm;
+  return vec4(finalDrop, trailLine, finalNorm.x, finalNorm.y);
+}
+
+// Clinging glass teardrop beads (spread out & vertically elongated): returns vec3(mask, normX, normY)
+vec3 glassStaticBeads(vec2 p, float scale, float seed, float keepProb, float minR, float maxR) {
+  vec2 st = p * scale;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  float h = hash12(id + vec2(seed * 41.3, seed * 19.7));
+  if (h > keepProb) return vec3(0.0);
+  vec2 jit = (vec2(hash12(id + vec2(3.1, 17.4)), hash12(id + vec2(29.2, 6.7))) - 0.5) * 0.62;
+  vec2 dv = gv - jit;
+  // Pronounced gravity-sagging teardrop elongation (breaks any round-dot look)
+  dv.x *= 1.18;
+  dv.y *= 0.66;
+  float r = mix(minR, maxR, hash12(id + vec2(11.8, 23.5)));
+  float d = length(dv);
+  float m = smoothstep(r, r * 0.30, d);
+  vec2 n = (d < r) ? (dv / max(r, 0.001)) : vec2(0.0);
+  return vec3(m, n.x, n.y);
+}
+
+// Exterior concrete windowsill concentric raindrop splash ripple grid
+// Returns vec2(ringIntensity, crownSplash)
+vec2 sillSplashGrid(vec2 xz, float scale, float t, float speed, float seed, float density) {
+  vec2 st = xz * scale;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  float h = hash12(id + vec2(seed * 27.1, seed * 13.7));
+  if (h > density) return vec2(0.0);
+  vec2 jit = (vec2(hash12(id + vec2(7.3, 19.1)), hash12(id + vec2(31.7, 5.9))) - 0.5) * 0.46;
+  float phase = fract(t * (speed * (0.75 + 0.5 * h)) + h * 7.13);
+  float d = length(gv - jit);
+  float r1 = phase * 0.46;
+  float ring1 = exp(-pow((d - r1) / 0.036, 2.0));
+  float r2 = max(0.0, (phase - 0.14) * 0.42);
+  float ring2 = step(0.14, phase) * exp(-pow((d - r2) / 0.030, 2.0)) * 0.55;
+  float fade = pow(1.0 - phase, 1.45) * smoothstep(0.0, 0.06, phase);
+  float rings = (ring1 + ring2) * fade;
+  float crown = smoothstep(0.065, 0.012, d) * smoothstep(0.18, 0.0, phase);
+  return vec2(rings, crown);
+}
+
+// --- ACES Filmic Tone Mapping ---
+vec3 acesFilm(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
 
 void main() {
@@ -1637,362 +2123,14 @@ void main() {
     return;
   }
 
-  vec3 albedo = vExtra.rgb;
-  float rough = 0.7;
-  float metal = 0.0;
-  vec3 emissive = vec3(0.0);
-
-  if (mat == 0) {
-    if (uStaticBakeReady > 0.5) {
-      vec3 N0 = N;
-      vec3 T = abs(N0.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N0));
-      vec3 B = normalize(cross(N0, T));
-      float pLayer = 4.0;
-      vec2 pUv = vUv / vec2(4.25, 3.00);
-      if (abs(N0.y) > 0.5) {
-        pLayer = 0.0;
-        pUv = vec2(vUv.y / 5.45, vUv.x / 4.10);
-      } else if (vExtra.w < 1.5) {
-        pLayer = 1.0;
-        pUv = vUv / vec2(1.70, 3.00);
-      } else if (vExtra.w < 2.5) {
-        pLayer = 2.0;
-        pUv = vUv / vec2(1.6970563, 3.00);
-      } else if (vExtra.w < 3.5) {
-        pLayer = 3.0;
-        pUv = vUv / vec2(1.6970563, 3.00);
-      } else if (abs(N0.z) > 0.5) {
-        pLayer = 5.0;
-        pUv = vUv / vec2(4.10, 3.00);
-      }
-      pUv = clamp(pUv, 0.0, 1.0);
-      vec4 ar = texture(uTexStaticAlbedo, vec3(pUv, pLayer));
-      vec2 tn = texture(uTexStaticNorm, vec3(pUv, pLayer)).rg * 2.0 - 1.0;
-      albedo = ar.rgb;
-      rough = ar.a;
-      float nz = sqrt(max(0.001, 1.0 - dot(tn, tn)));
-      N = normalize(T * tn.x + B * tn.y + N0 * nz);
-    } else {
-      evalPlasterAndBrick(vPos, N, vUv, vExtra.w, albedo, rough, N);
-    }
-  } else if (mat == 1) {
-    if (uStaticBakeReady > 0.5) {
-      vec2 fUv = clamp(vec2(vPos.z / 5.45, (vPos.x + 2.05) / 4.10), 0.0, 1.0);
-      vec4 ar = texture(uTexStaticAlbedo, vec3(fUv, 6.0));
-      vec2 tn = texture(uTexStaticNorm, vec3(fUv, 6.0)).rg * 2.0 - 1.0;
-      albedo = ar.rgb;
-      rough = ar.a;
-      N = normalize(vec3(tn.x, sqrt(max(0.001, 1.0 - dot(tn, tn))), tn.y));
-    } else {
-      evalFloorTiles(vPos, N, albedo, rough, N);
-    }
-  } else if (mat == 2) {
-    evalWood(vPos, N, vUv, vExtra.rgb, vExtra.w, albedo, rough, N);
-  } else if (mat == 3) {
-    // Textured plastic/beige CRT casing or Hallway walls
-    float n = vnoise2Fast(vUv * 42.0);
-    albedo = vExtra.rgb * (0.90 + 0.18 * n);
-    rough = 0.62;
-    if (vExtra.w > 0.5) {
-      vec2 hc = vPos.xz / 0.32;
-      vec2 hf = fract(hc);
-      vec2 hfw = max(vec2(0.02), fwidth(hc) * 1.4);
-      float hm = smoothstep(0.04 - hfw.x, 0.04 + hfw.x, hf.x) * smoothstep(0.96 + hfw.x, 0.96 - hfw.x, hf.x)
-               * smoothstep(0.04 - hfw.y, 0.04 + hfw.y, hf.y) * smoothstep(0.96 + hfw.y, 0.96 - hfw.y, hf.y);
-      albedo *= mix(0.42, 1.0, hm);
-      rough = mix(0.92, 0.44, hm);
-    }
-  } else if (mat == 4) {
-    vec4 tex = texture(uTexPainting, vUv);
-    albedo = tex.rgb * 1.18;
-    float weave = (vnoise2Fast(vUv * 120.0) - 0.5) * 0.08;
-    float tear = smoothstep(0.06, 0.0, abs(vUv.x - (0.35 + vUv.y * 0.25)));
-    rough = mix(0.50, 0.92, tear);
-    vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N));
-    vec3 B = normalize(cross(N, T));
-    N = normalize(N + T * (weave + tear * 0.28) + B * weave);
-  } else if (mat == 5) {
-    float brush = vnoise2Fast(vUv * vec2(8.0, 60.0));
-    albedo = vExtra.rgb * (0.88 + 0.22 * brush);
-    rough = 0.26 + 0.14 * brush;
-    metal = 0.88;
-  } else if (mat == 6) {
-    // Subtle CRT glass barrel curvature + corner mask + scanlines + phosphor flicker
-    vec2 cen = vUv - 0.5;
-    float r2 = dot(cen, cen);
-    vec2 cuv = cen * (1.0 + 0.18 * r2) + 0.5;
-    float inGlass = step(0.015, cuv.x) * step(cuv.x, 0.985) * step(0.015, cuv.y) * step(cuv.y, 0.985);
-    float scan = 0.84 + 0.16 * sin(cuv.y * 150.0 + uTime * 2.0);
-    float flicker = 0.95 + 0.05 * sin(uTime * 37.0) * sin(uTime * 13.0);
-    float vig = clamp(1.0 - r2 * 2.0, 0.16, 1.0);
-
-    // Scrolling retro terminal text rows + blinking cursor
-    float scrollY = cuv.y * 15.0 + floor(uTime * 0.45) * 0.25;
-    float row = floor(scrollY);
-    float rowF = fract(scrollY);
-    float rowW = 0.22 + 0.58 * hash12(vec2(row, 4.2));
-    float textLine = step(0.08, cuv.x) * step(cuv.x, 0.08 + rowW) * step(0.32, rowF) * step(rowF, 0.70);
-    float blink = step(0.5, fract(uTime * 1.8)) * step(0.08, cuv.x) * step(cuv.x, 0.15) * step(0.10, cuv.y) * step(cuv.y, 0.17);
-
-    // Periodic retro pop-up alert window (appears for ~2.6s every 6.5s, flashes subtly, then closes!)
-    float popCycle = mod(uTime, 6.5);
-    float popOn = smoothstep(2.0, 2.15, popCycle) * smoothstep(4.85, 4.70, popCycle);
-    float popFlash = 0.88 + 0.12 * sin(uTime * 16.0);
-    vec2 pMin = vec2(0.18, 0.26), pMax = vec2(0.84, 0.74);
-    float inBox = step(pMin.x, cuv.x) * step(cuv.x, pMax.x) * step(pMin.y, cuv.y) * step(cuv.y, pMax.y);
-    float inInner = step(pMin.x + 0.03, cuv.x) * step(cuv.x, pMax.x - 0.03) * step(pMin.y + 0.035, cuv.y) * step(cuv.y, pMax.y - 0.11);
-    float inTitle = step(pMin.x + 0.02, cuv.x) * step(cuv.x, pMax.x - 0.02) * step(pMax.y - 0.10, cuv.y) * step(cuv.y, pMax.y - 0.025);
-    float pRow = fract((cuv.y - pMin.y) * 14.0);
-    float pTxt = inInner * step(pMin.x + 0.08, cuv.x) * step(cuv.x, pMax.x - 0.12) * step(0.35, pRow) * step(pRow, 0.68);
-    float boxBorder = inBox * (1.0 - inInner) * (1.0 - inTitle);
-
-    vec3 termCol = vec3(0.06, 0.30, 0.12) + vec3(0.26, 1.18, 0.46) * (textLine * 0.88 + blink * 1.35);
-    vec3 popCol = mix(vec3(0.04, 0.16, 0.07), vec3(0.95, 0.84, 0.32), inTitle * 0.92 + boxBorder * 0.85) + vec3(0.45, 1.35, 0.65) * pTxt * 1.15;
-    vec3 phos = mix(termCol, popCol * popFlash, inBox * popOn);
-
-    albedo = vec3(0.03, 0.07, 0.05);
-    emissive = phos * inGlass * scan * vig * flicker * (0.10 + 1.15 * uPowerOn);
-    rough = 0.12;
-    metal = 0.08;
-  } else if (mat == 7) {
-    vec4 tex = texture(uTexProps, vUv);
-    albedo = tex.rgb;
-    rough = 0.76;
-  } else if (mat == 11) {
-    vec4 tex = texture(uTexCalendar, vUv);
-    float grain = (vnoise2Fast(vUv * vec2(160.0, 240.0)) - 0.5) * 0.032;
-    albedo = clamp(tex.rgb + vec3(grain), 0.0, 1.0);
-    rough = 0.84;
-  } else if (mat == 12) {
-    // Corkboard Phase 1: crisp negative LOD bias + ultra-fine grain so true 3D close-up text & Polaroid stay razor-sharp
-    vec4 tex = texture(uTexCorkboard, vUv, -0.55);
-    float grain = (vnoise2Fast(vUv * vec2(220.0, 160.0)) - 0.5) * 0.008;
-    albedo = clamp(tex.rgb + vec3(grain), 0.0, 1.0);
-    rough = 0.86;
-  } else if (mat == 13) {
-    // Pass 10: high-res door face (rgb = albedo, a = height -> crisp derived normal)
-    vec4 td = texture(uTexDoor, vUv);
-    albedo = td.rgb;
-    float hx = texture(uTexDoor, vUv + vec2(1.0 / 1024.0, 0.0)).a - texture(uTexDoor, vUv - vec2(1.0 / 1024.0, 0.0)).a;
-    float hy = texture(uTexDoor, vUv + vec2(0.0, 1.0 / 2048.0)).a - texture(uTexDoor, vUv - vec2(0.0, 1.0 / 2048.0)).a;
-    vec3 Td = normalize(cross(vec3(0.0, 1.0, 0.0), N));
-    vec3 Bd = normalize(cross(N, Td));
-    // texture v runs downward, so flip B
-    N = normalize(N - Td * hx * 7.0 + Bd * hy * 7.0);
-    float worn = smoothstep(0.0, 0.12, vUv.y) ;
-    rough = clamp(0.46 + (1.0 - td.a) * 0.22 + (1.0 - worn) * 0.18, 0.30, 0.90);
-  } else if (mat == 14) {
-    // Pass 10: crisp brass PLAY nameplate
-    // Pass 12: negative LOD bias keeps letter strokes crisp at full-room distance instead of blurring into coarse mips
-    vec4 tp = texture(uTexPlaque, vUv, -1.25);
-    albedo = tp.rgb;
-    rough = 0.34;
-    metal = 0.82;
-  } else if (mat == 15) {
-    // Pass 10: crisp brass door hardware — polished brass with a darker rim for definition
-    float brush = vnoise2Fast(vUv * vec2(10.0, 50.0));
-    albedo = vExtra.rgb * (0.92 + 0.16 * brush);
-    rough = 0.24;
-    metal = 0.62;
-    // Hinge fix: extra.w = 1 marks the aged-brass hinges. The bulb specular peak lands only on the top hinge
-    // (N.H ~0.99) so the middle/lower leaves rendered as dark wood-toned outlines. A small brass self-fill, scaled
-    // by the bulb switch and day mix, lifts all three leaves to matching brass without glowing at night.
-    if (vExtra.w > 0.5) { emissive += albedo * 0.24 * uLightMix * (0.22 + 0.78 * uDayMix); }
-    float rimH = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-    albedo *= (1.0 - rimH * 0.50);
-  } else if (mat == 9) {
-    float fur = vnoise2(vUv * vec2(55.0, 34.0));
-    float stripe = smoothstep(0.45, 0.65, sin(vUv.y * 22.0 + fbm2(vUv * 8.0) * 3.0) * 0.5 + 0.5);
-    albedo = vExtra.rgb * (0.80 + 0.28 * fur) * mix(1.0, 0.74, stripe * vExtra.w);
-    rough = 0.88;
-    float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5);
-    emissive += albedo * rim * 0.16 * (0.3 + 0.7 * uLightMix);
-  }
-
-  vec3 Lo = vec3(0.0);
-  float ao = computeRoomAO(vPos, N);
-
-  // 1. Warm Edison Hanging Bulb Light (accurate 3D point light + desk occlusion + warm ceiling pool at night)
-  vec3 toBulb = uBulbPos - vPos;
-  float bulbDist = length(toBulb);
-  vec3 Lb = toBulb / max(bulbDist, 0.001);
-  // YDTB-302: Lb.y > 0 means the surface sits below the bulb; Lb.y < 0 means it sits above (ceiling).
-  float belowBulb = smoothstep(-0.18, 0.62, Lb.y);
-  float aboveBulb = smoothstep(0.00, 0.72, -Lb.y);
-  float nightBulb = 1.0 - uDayMix;
-  // Push the ceiling hotspot farther away in the falloff so the plaster keeps a warm glow without blowing out.
-  float shapedDist = bulbDist + aboveBulb * mix(0.22, 0.72, nightBulb);
-  // Gentler quadratic falloff so the tiled floor (~2.2 m under the bulb) still gets a real warm pool.
-  float bulbAtt = 1.0 / (1.0 + 0.36 * shapedDist + 0.36 * shapedDist * shapedDist);
-  float nightWarmth = mix(2.35, 0.96, uDayMix);
-  vec3 bulbRad = vec3(3.25, 2.10, 1.00) * uLightMix * bulbAtt * nightWarmth * (0.985 + 0.015 * sin(uTime * 19.0));
-  // Milder night distance shaping than Pass 5, and mostly spared on downward rays so the floor is not sunk.
-  float nightFall = 1.22 / (1.0 + 0.20 * bulbDist * bulbDist);
-  bulbRad *= mix(1.0, nightFall, nightBulb * mix(0.85, 0.55, belowBulb));
-  // Tame upward light and downward-facing ceiling normals; keep a natural warm ceiling glow.
-  float ceilFace = smoothstep(0.05, 0.80, -N.y);
-  float ceilTame = mix(1.0, mix(0.74, 0.46, nightBulb), clamp(max(aboveBulb, ceilFace * 0.90), 0.0, 1.0));
-  bulbRad *= ceilTame;
-  // Exchange some of that top intensity downward and sideways onto floor, lower walls, door, desk and stool.
-  float sideBulb = (1.0 - aboveBulb) * (1.0 - belowBulb);
-  float downBoost = 1.0 + belowBulb * mix(0.12, 0.38, nightBulb) + sideBulb * mix(0.04, 0.16, nightBulb);
-  bulbRad *= downBoost;
-  if (vPos.y < 0.76 && vPos.x < -1.32 && vPos.z > 1.98 && vPos.z < 3.62) {
-    bulbRad *= 0.18;
-  }
-  if (vPos.z > 5.48) bulbRad *= (0.18 + 0.45 * uDoorProg);
-  Lo += pbrLight(N, V, Lb, bulbRad, albedo, rough, metal);
-
-  // 2. Direct Window Sunlight (Pass 23: fades cleanly to EXACT 0.0 before moonlight rises — zero daytime wall glow at night!)
-  float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, max(uStormMix, max(uFogMix * 0.88, uOverMix * 0.85)))), 0.0, 1.0);
-  float sunVis = smoothstep(0.28, 0.68, uDayMix);
-  if (sunVis > 0.001) {
-    vec3 sunDir = normalize(uSunDir);
-    float sMask = windowSunMask(vPos);
-    vec3 sunCol = vec3(3.35, 2.85, 2.15);
-    sunCol = mix(sunCol, vec3(3.65, 1.88, 0.82), uDuskMix * 0.75);
-    // Pass 17: diffuse storm/overcast/snow light — no hard directional sun patch through the window
-    sunCol *= (1.0 - stormMix * 0.94);
-    sunCol = mix(sunCol, vec3(dot(sunCol, vec3(0.33))) * vec3(0.86, 0.92, 1.06), stormMix);
-    Lo += pbrLight(N, V, sunDir, sunCol * sMask * sunVis, albedo, rough, metal);
-  }
-
-  // 2b. Pass 18/23: Cool Silver-Blue Night Moonlight through the Window (cleanly handed off after sunlight reaches 0)
-  float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.60) * mix(1.0, 0.28, stormMix);
-  vec3 moonDir = normalize(vec3(0.76, 0.56, -0.18));
-  float mMask = 0.0;
-  if (moonAmt > 0.005) {
-    mMask = windowMoonMask(vPos, moonDir);
-    // Crisp-yet-soft silver-blue directional pool on floor tiles, stool top & lower wall
-    vec3 moonBeamCol = vec3(0.42, 0.58, 0.95) * moonAmt;
-    Lo += pbrLight(N, V, moonDir, moonBeamCol * mMask, albedo, rough, metal);
-  }
-
-  // 3. Soft Window Skylight Fill (+ cool silver-blue moonlight spill on sill, stool & right wall)
-  vec3 winCenter = vec3(2.05, 1.70, 3.24);
-  vec3 toWin = winCenter - vPos;
-  float winDist = length(toWin);
-  vec3 Lw = toWin / max(winDist, 0.001);
-  float winAtt = 1.0 / (1.0 + 0.22 * winDist + 0.12 * winDist * winDist);
-  vec3 skyFill = mix(vec3(0.018, 0.032, 0.082), vec3(0.95, 1.08, 1.28), smoothstep(0.08, 0.95, uDayMix));
-  skyFill = mix(skyFill, vec3(1.15, 0.68, 0.44), uDuskMix * 0.65 * smoothstep(0.14, 0.48, uDayMix));
-  if (vPos.z > 5.48) skyFill *= 0.15;
-  // Pass 17: storm light is dimmer & cooler; snow bounce is slightly brighter/cooler
-  skyFill *= (1.0 - stormMix * 0.42) * (1.0 + uSnowMix * 0.18 * uDayMix);
-  skyFill = mix(skyFill, vec3(dot(skyFill, vec3(0.33))) * vec3(0.84, 0.92, 1.10), stormMix * 0.8);
-  Lo += pbrLight(N, V, Lw, skyFill * winAtt, albedo, rough, metal);
-  if (moonAmt > 0.005 && vPos.z <= 5.48) {
-    float moonSpillAtt = 1.0 / (1.0 + 0.36 * winDist + 0.32 * winDist * winDist);
-    // Extra gentle grazing catch on window sill, sash bars & stool top near the glass
-    vec3 moonSpillCol = vec3(0.28, 0.40, 0.72) * moonAmt * moonSpillAtt;
-    Lo += pbrLight(N, V, Lw, moonSpillCol, albedo, rough, metal);
-  }
-  // v130cp25: Storm lightning enters only through the window opening — a window-aperture projection cone.
-  // The solid window wall blocks the direct beam beside the opening; outside the cone only a faint bounce remains.
-  if (uLightning > 0.005 && vPos.x < 2.05 + 0.05 && vPos.z <= 5.65) {
-    float boltAtt = 1.0 / (1.0 + 0.22 * winDist + 0.16 * winDist * winDist);
-    float roomReach = clamp(1.0 - winDist * 0.14, 0.15, 1.0);
-    // Actual window opening on the window wall x = 2.05 (WIN: y 1.02..2.38, z 2.40..4.08)
-    float winYMin = 1.02, winYMax = 2.38;
-    float winZMin = 2.40, winZMax = 4.08;
-    float winMidY = 0.5 * (winYMin + winYMax);
-    float winMidZ = 0.5 * (winZMin + winZMax);
-    vec3 boltSrc = vec3(2.05 + 2.8, winMidY + 0.55, winMidZ + clamp(uLightningSeed, -0.6, 0.6) * 2.2);
-    float coneMask = 0.0;
-    float denom = boltSrc.x - vPos.x;
-    if (denom > 0.001) {
-      float tHit = (2.05 - vPos.x) / denom;
-      if (tHit >= -0.02 && tHit <= 1.02) {
-        float yHit = mix(vPos.y, boltSrc.y, tHit);
-        float zHit = mix(vPos.z, boltSrc.z, tHit);
-        float soft = 0.10;
-        float inY = smoothstep(winYMin - soft, winYMin + soft, yHit) * smoothstep(winYMax + soft, winYMax - soft, yHit);
-        float inZ = smoothstep(winZMin - soft, winZMin + soft, zHit) * smoothstep(winZMax + soft, winZMax - soft, zHit);
-        coneMask = inY * inZ;
-      }
-    }
-    vec3 boltDir = normalize(boltSrc - vPos);
-    vec3 boltSpillCol = vec3(1.85, 2.20, 3.00) * uLightning * boltAtt * coneMask;
-    Lo += pbrLight(N, V, boltDir, boltSpillCol, albedo, rough, metal);
-    // Very subtle cool ambient bounce so blocked walls still react faintly without filling the room
-    Lo += albedo * vec3(0.05, 0.07, 0.12) * uLightning * roomReach;
-  }
-
-  // 4. Alive CRT Phosphor Bounce Spill (breathes & pulses in sync with retro screen pop-ups!)
-  vec3 crtPos = vec3(-1.50, 1.10, 2.78);
-  vec3 toCrt = crtPos - vPos;
-  float crtDist = length(toCrt);
-  // Pass 11: extra.w = 1 marks the aged-brass door hinges: skip the green CRT phosphor bounce (it turned the
-  // middle hinge leaf green) while keeping normal bulb/sun/ambient lighting so hinges follow day/night.
-  // Pass 16: removed the hard circular cutoff (crtDist < 3.2) that drew a visible ring edge on the night
-  // floor/wall glow. Replaced by a wide smoothstep window that reaches exactly 0 well before the branch limit.
-  if (crtDist < 6.0 && uPowerOn > 0.1 && !(mat == 15 && vExtra.w > 0.5)) {
-    float popCycleS = mod(uTime, 6.5);
-    float popBoost = smoothstep(2.0, 2.15, popCycleS) * smoothstep(4.85, 4.70, popCycleS);
-    float crtPulse = 0.92 + 0.08 * sin(uTime * 2.4) + 0.48 * popBoost * (0.9 + 0.1 * sin(uTime * 16.0));
-    vec3 Lc = toCrt / max(crtDist, 0.001);
-    float crtAtt = 1.0 / (1.0 + 0.72 * crtDist + 0.92 * crtDist * crtDist);
-    // Pass 16: wide, smooth radial feather; normalized so the near-field brightness stays as before.
-    float crtEdge = 1.0 - smoothstep(1.0, 3.2, crtDist);
-    float crtFar = 1.0 - smoothstep(2.6, 5.8, crtDist);
-    crtAtt *= crtFar * crtFar * (0.35 + 0.65 * crtEdge);
-    vec3 crtCol = mix(vec3(0.34, 2.35, 0.72), vec3(0.75, 2.55, 0.62), popBoost * 0.45);
-    Lo += pbrLight(N, V, Lc, crtCol * crtAtt * crtPulse * uPowerOn, albedo, rough, metal);
-  }
-
-  // 5. Hallway Overhead Fixture (v131cp11: skip interior pixels when door is closed)
-  if (vPos.z > 5.45 || uDoorProg > 0.001) {
-    vec3 hallPos = vec3(0.0, 2.55, 6.85);
-    vec3 toH = hallPos - vPos;
-    float hDist = length(toH);
-    vec3 Lh = toH / max(hDist, 0.001);
-    float hAtt = 1.0 / (1.0 + 0.28 * hDist + 0.18 * hDist * hDist);
-    float spill = vPos.z > 5.45 ? 1.0 : uDoorProg * 0.55;
-    Lo += pbrLight(N, V, Lh, vec3(1.85, 1.52, 1.05) * hAtt * spill, albedo, rough, metal);
-  }
-
-  float nightAmt = 1.0 - uDayMix;
-  vec3 ambWarm = vec3(0.18, 0.13, 0.08) * (0.24 + 0.76 * uLightMix) * mix(1.0, 0.08, nightAmt);
-  vec3 ambDay  = vec3(0.135, 0.142, 0.155) * (0.15 + 0.85 * uDayMix) * mix(1.0, 0.30, nightAmt);
-  vec3 ambNight = vec3(0.016, 0.022, 0.046) * nightAmt; // Pass 5: lower cool night fill
-  vec3 ambient = (ambWarm + ambDay + ambNight) * albedo * ao;
-  // Pass 4: slightly deeper night floor so the Edison pool, moonlit window & CRT spill read moodier
-  if (mat == 1 && vPos.y < 0.05) ambient *= mix(1.0, mix(0.50, 0.56, uLightMix), nightAmt);
-  ambient *= mix(1.0, mix(0.55, 0.58, uLightMix), nightAmt); // night ambient stays deeper when the bulb is off
-  // YDTB-302: subtle warm room bounce from the hanging bulb, strongest on the lower room, off when the bulb is off.
-  float bounceLow = 1.0 - smoothstep(0.15, 2.55, vPos.y);
-  ambient += vec3(0.040, 0.026, 0.014) * albedo * uLightMix * nightAmt * (0.25 + 0.75 * bounceLow) * ao;
-
-  // Pass 5: night mood - deepen shadows in room corners, along baseboards, and under the desk (scaled by nightAmt only)
-  float nightShade = 1.0;
-  if (nightAmt > 0.001) {
-    float dWX = 2.05 - abs(vPos.x);
-    float dZE = min(vPos.z, 5.45 - vPos.z);
-    float cornerD = min(dWX, dZE);
-    nightShade *= mix(0.42, 1.0, smoothstep(0.0, 0.95, cornerD));
-    nightShade *= mix(mix(0.50, 0.58, uLightMix), 1.0, smoothstep(0.0, 0.38, vPos.y));
-    float dDeskN = length(vec2(max(0.0, vPos.x - (-1.36)), max(0.0, max(2.02 - vPos.z, vPos.z - 3.58))));
-    if (vPos.x < -1.30 || dDeskN < 0.6) nightShade *= mix(0.55, 1.0, smoothstep(0.0, 0.55, dDeskN + (vPos.y > 0.80 ? 1.0 : 0.0)));
-  }
-  if (moonAmt > 0.005 && mMask > 0.01) {
-    nightShade = mix(nightShade, 1.0, mMask * moonAmt * 0.62);
-  }
-  // Corkboard Phase 1: subtle indirect room-bounce lift on the 3D corkboard so paper notes & Polaroid stay crisp in day and night
-  if (mat == 12) {
-    ambient += vec3(0.085, 0.082, 0.076) * albedo * uDayMix;
-    if (nightAmt > 0.001) {
-      nightShade = mix(nightShade, 1.0, 0.80);
-      ambient += vec3(0.125, 0.108, 0.088) * albedo * (0.44 + 0.56 * uLightMix) * nightAmt;
-    }
-  }
-  vec3 color = (ambient + Lo * (0.30 + 0.70 * ao)) * mix(1.0, nightShade, nightAmt) + emissive;
-  color *= 1.15;
-  color = acesFilm(color);
-  color = pow(color, vec3(1.0 / 2.2));
-
-  fragColor = vec4(color, 1.0);
+  // cp14: exterior program only shades MAT 8, 16-20 and MAT 10; nothing else reaches it.
+  fragColor = vec4(0.0);
 }
 `;
+
+// v131cp14: FRAG_SRC stays exported as the interior source so cat-3d.js V2.4 MAT 9 patch keeps applying unchanged.
+const FRAG_SRC = FRAG_INT_SRC;
+
 
 
 const BAKE_STATIC_VERT_SRC = `#version 300 es
@@ -2404,6 +2542,6 @@ void main() {
 }
 `;
 
-window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC, BAKE_STATIC_VERT_SRC, BAKE_STATIC_FRAG_SRC, BAKE_WOOD_FRAG_SRC };
+window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC, FRAG_INT_SRC, FRAG_EXT_SRC, BAKE_STATIC_VERT_SRC, BAKE_STATIC_FRAG_SRC, BAKE_WOOD_FRAG_SRC };
 })();
 

@@ -1749,7 +1749,9 @@ function buildStaticScene() {
       [13.0, 18.4,  39.8, 48.0,  3.3, [0.44, 0.40, 0.35], 1, { cornice: true, wt: true }],
       [12.9, 18.2,  48.2, 56.0,  4.8, [0.40, 0.20, 0.15], 0, { cornice: true }]
     ];
+    _cp8Mark("cityStreet"); // v131cp12: sky dome + exterior sill + street/sidewalks/lamps
     for (let bIdx = 0; bIdx < fgBuildings.length; bIdx++) {
+      _cp8Mark("cityFg" + bIdx); // v131cp12: one frustum-culled range per foreground building
       const [x0, x1, z0, z1, yTop, rgb, style, ex] = fgBuildings[bIdx];
       m.addBox(x0, STREET_Y, z0, x1, yTop, z1, 16, [rgb[0], rgb[1], rgb[2], style]);
       const isDeli = Math.abs(z0 - (-9.0)) < 0.05 && Math.abs(z1 - (-2.2)) < 0.05;
@@ -2252,7 +2254,9 @@ function buildStaticScene() {
       [22.0, 29.0,  47,  57,  8.4, [0.39, 0.28, 0.22], 0, false],
       [24.0, 31.0,  58,  68,  9.6, [0.34, 0.37, 0.42], 1, false]
     ];
+    let mgIdx = 0;
     for (const [x0, x1, z0, z1, yTop, rgb, style, hasWt] of mgBuildings) {
+      _cp8Mark("cityMg" + (mgIdx++)); // v131cp12
       m.addBox(x0, STREET_Y, z0, x1, yTop, z1, 16, [rgb[0], rgb[1], rgb[2], style]);
       const cap = [rgb[0]*0.82, rgb[1]*0.82, rgb[2]*0.84, 2];
       // Stepped penthouse crown
@@ -2277,7 +2281,9 @@ function buildStaticScene() {
       [48, 57,  69,  82, 18.0, [0.29, 0.33, 0.42], 5.2, 0.38],
       [45, 54,  84,  96, 14.5, [0.30, 0.34, 0.40], 3.5, 0.72]
     ];
+    let skyIdx = 0;
     for (const [x0, x1, z0, z1, yTop, rgb, spireH, phase] of skyline) {
+      _cp8Mark("citySky" + (skyIdx++)); // v131cp12
       m.addBox(x0, STREET_Y, z0, x1, yTop, z1, 16, [rgb[0], rgb[1], rgb[2], 3]);
       // Art-Deco stepped upper tier
       m.addBox(x0 + 1.4, yTop, z0 + 1.4, x1 - 1.4, yTop + 2.4, z1 - 1.4, 16, [rgb[0]*0.9, rgb[1]*0.9, rgb[2]*0.95, 3]);
@@ -2814,6 +2820,9 @@ function buildStaticScene() {
   }
   for (let i = 0; i < ranges.length; i++) {
     if (ranges[i].name === "calendarAlbum" || ranges[i].name === "windowFrameB" || ranges[i].name === "stool" || ranges[i].name === "canopy") ensureOutwardCCW(out, ranges[i].start, ranges[i].count);
+    // v131cp12: midground + distant skyline chunks are closed addBox/addCyl solids only -> orient outward for CULL_FACE.
+    // Foreground row chunks keep original winding (they contain one-sided awning/cheek quads) and are never culled.
+    if (/^city(Mg|Sky)\d+$/.test(ranges[i].name)) ensureOutwardCCW(out, ranges[i].start, ranges[i].count);
   }
   out.ranges = ranges;
   return out;

@@ -2812,9 +2812,38 @@ function buildStaticScene() {
     const end = i + 1 < _cp8Marks.length ? _cp8Marks[i + 1].at : out.length / 13;
     if (end > start) ranges.push({ name: _cp8Marks[i].name, start, count: end - start });
   }
+  for (let i = 0; i < ranges.length; i++) {
+    if (ranges[i].name === "calendarAlbum" || ranges[i].name === "windowFrameB" || ranges[i].name === "stool" || ranges[i].name === "canopy") ensureOutwardCCW(out, ranges[i].start, ranges[i].count);
+  }
   out.ranges = ranges;
   return out;
 }
+
+// v131cp11: Enforce outward-CCW triangle winding against each triangle's explicit outward vertex normals
+function ensureOutwardCCW(arr, startVert, vertCount) {
+  const s = startVert || 0;
+  const n = vertCount != null ? vertCount : (arr.length / 13);
+  for (let i = s; i < s + n; i += 3) {
+    const i0 = i * 13, i1 = (i + 1) * 13, i2 = (i + 2) * 13;
+    const ex1 = arr[i1] - arr[i0], ey1 = arr[i1 + 1] - arr[i0 + 1], ez1 = arr[i1 + 2] - arr[i0 + 2];
+    const ex2 = arr[i2] - arr[i0], ey2 = arr[i2 + 1] - arr[i0 + 1], ez2 = arr[i2 + 2] - arr[i0 + 2];
+    const cx = ey1 * ez2 - ez1 * ey2;
+    const cy = ez1 * ex2 - ex1 * ez2;
+    const cz = ex1 * ey2 - ey1 * ex2;
+    const nx = arr[i0 + 3] + arr[i1 + 3] + arr[i2 + 3];
+    const ny = arr[i0 + 4] + arr[i1 + 4] + arr[i2 + 4];
+    const nz = arr[i0 + 5] + arr[i1 + 5] + arr[i2 + 5];
+    if (cx * nx + cy * ny + cz * nz > 0) {
+      for (let k = 0; k < 13; k++) {
+        const tmp = arr[i1 + k];
+        arr[i1 + k] = arr[i2 + k];
+        arr[i2 + k] = tmp;
+      }
+    }
+  }
+  return arr;
+}
+
 
 
 // =========================================================================
@@ -5263,7 +5292,7 @@ function buildPackStackMesh(count) {
     // empty wooden tray / coaster
     addOriented(C0[0], C0[2], 0, 0.15, 0.11, y0, y0 + 0.012, 2, [0.27, 0.17, 0.09, 0]);
     addOriented(C0[0], C0[2], 0, 0.125, 0.088, y0 + 0.012, y0 + 0.016, 2, [0.20, 0.12, 0.07, 0]);
-    return new Float32Array(m.v);
+    return ensureOutwardCCW(new Float32Array(m.v));
   }
   const jit = [0.00, 0.07, -0.05, 0.04, -0.08, 0.03, -0.02, 0.06, -0.06];
   const ju = [0, 0.004, -0.005, 0.003, -0.002, 0.005, -0.004, 0.002, -0.003];
@@ -5285,7 +5314,7 @@ function buildPackStackMesh(count) {
     addCrimpFlangeMesh(m, c[0], c[2], jit[i], 1, yb, yt);
     addCrimpFlangeMesh(m, c[0], c[2], jit[i], -1, yb, yt);
   }
-  return new Float32Array(m.v);
+  return ensureOutwardCCW(new Float32Array(m.v));
 }
 
 
@@ -5351,7 +5380,7 @@ function buildAlbumMesh() {
     m.addQuad([-phw - 0.0005, -phh + 0.004, zz + dz], [-phw - 0.0005, -phh + 0.004, zz - dz], [-phw - 0.0005, phh - 0.004, zz - dz], [-phw - 0.0005, phh - 0.004, zz + dz], [0,0],[1,0],[1,1],[0,1], 3, pageLine, [-1, 0, 0]);
     m.addQuad([-phw + 0.004, -phh - 0.0005, zz - dz], [ phw - 0.004, -phh - 0.0005, zz - dz], [ phw - 0.004, -phh - 0.0005, zz + dz], [-phw + 0.004, -phh - 0.0005, zz + dz], [0,0],[1,0],[1,1],[0,1], 3, pageLine, [0, -1, 0]);
   }
-  return new Float32Array(m.v);
+  return ensureOutwardCCW(new Float32Array(m.v));
 }
 
 // Living Street Event Director + Shared Low-Poly 3D Actor VBOs (Twice Pass 6, merged live v130cp14)

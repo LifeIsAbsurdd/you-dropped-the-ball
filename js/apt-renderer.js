@@ -101,6 +101,8 @@ const CP8_CLOSED_OUTWARD = new Set([
   "dogBody", "dogHead", "dogLeg", "smoke", "litterPaper", "litterBag", "hoodPanel", "taxiCabin", "engineBay"
 ]);
 let staticRanges = null;
+let staticPropRanges = null;
+let staticShellRanges = null;
 const cullStats = { staticTrisDrawn: 0, staticTrisTotal: 0, staticDraws: 0, carDrawn: 0, carCulled: 0, pedDrawn: 0, pedCulled: 0, backfaceDraws: 0 };
 function aabbInFrustum(vp, b) {
   for (let i = 0; i < 6; i++) {
@@ -233,6 +235,8 @@ let vaoCat = null, vboCat = null, catCap = 0;
 let texPainting = null, texProps = null, texCalendar = null, texCorkboard = null, pendingCalCanvas = null;
 let texDoor = null, texPlaque = null;
 let texStaticAlbedo = null, texStaticNorm = null, staticBakeReady = false;
+let texWoodBake = null, woodBakeReady = false;
+let texNoise = null, noiseTexReady = false;
 
 function bakeStaticSurfaces() {
   staticBakeReady = false;
@@ -330,6 +334,118 @@ function bakeStaticSurfaces() {
     gl.viewport(0, 0, RW, RH);
   }
 }
+
+function bakeWoodTextures() {
+  woodBakeReady = false;
+  if (!gl || !window.REAL_APT_SHADERS || !window.REAL_APT_SHADERS.BAKE_STATIC_VERT_SRC || !window.REAL_APT_SHADERS.BAKE_WOOD_FRAG_SRC) return;
+  const W = 512, H = 512, LAYERS = 2;
+  const mipLevels = Math.floor(Math.log2(W)) + 1;
+  const t0 = performance.now();
+  let bvs = null, bfs = null, bProg = null, fbo = null, bVao = null, tWood = null;
+  try {
+    bvs = compileShader(gl.VERTEX_SHADER, window.REAL_APT_SHADERS.BAKE_STATIC_VERT_SRC);
+    bfs = compileShader(gl.FRAGMENT_SHADER, window.REAL_APT_SHADERS.BAKE_WOOD_FRAG_SRC);
+    if (!bvs || !bfs) throw new Error("wood bake shader compile failed");
+    bProg = gl.createProgram();
+    gl.attachShader(bProg, bvs);
+    gl.attachShader(bProg, bfs);
+    gl.linkProgram(bProg);
+    if (!gl.getProgramParameter(bProg, gl.LINK_STATUS)) throw new Error("wood bake link error: " + gl.getProgramInfoLog(bProg));
+
+    tWood = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tWood);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, mipLevels, gl.RGBA8, W, H, LAYERS);
+
+    fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    bVao = gl.createVertexArray();
+    gl.bindVertexArray(bVao);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(bProg);
+    const uLayerLoc = gl.getUniformLocation(bProg, "uBakeLayer");
+
+    for (let layer = 0; layer < LAYERS; layer++) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tWood, 0, layer);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      if (layer === 0 && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        throw new Error("wood bake FBO incomplete");
+      }
+      gl.uniform1i(uLayerLoc, layer);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tWood);
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    if (anisoExt && anisoMax > 1) {
+      gl.texParameterf(gl.TEXTURE_2D_ARRAY, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, anisoMax));
+    }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+
+    texWoodBake = tWood;
+    woodBakeReady = true;
+    glPerfStats.woodBakeReady = true;
+    glPerfStats.woodBakeMs = Math.round((performance.now() - t0) * 10) / 10;
+  } catch (err) {
+    console.warn("Wood bake failed, falling back to live shader:", err);
+    if (tWood) gl.deleteTexture(tWood);
+    texWoodBake = null;
+    woodBakeReady = false;
+    glPerfStats.woodBakeReady = false;
+  } finally {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+    if (fbo) gl.deleteFramebuffer(fbo);
+    if (bVao) gl.deleteVertexArray(bVao);
+    if (bProg) gl.deleteProgram(bProg);
+    if (bvs) gl.deleteShader(bvs);
+    if (bfs) gl.deleteShader(bfs);
+    gl.enable(gl.DEPTH_TEST);
+    gl.viewport(0, 0, RW, RH);
+  }
+}
+
+function createNoiseLutTex() {
+  noiseTexReady = false;
+  if (!gl) return;
+  try {
+    const N = 256;
+    const data = new Uint8Array(N * N);
+    let seed = 0x9e3779b9;
+    for (let i = 0; i < data.length; i++) {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      data[i] = ((t ^ (t >>> 14)) >>> 24) & 255;
+    }
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, N, N, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    texNoise = tex;
+    noiseTexReady = true;
+    glPerfStats.noiseTexReady = true;
+  } catch (err) {
+    console.warn("Noise LUT creation failed, falling back to live vnoise2:", err);
+    texNoise = null;
+    noiseTexReady = false;
+  }
+}
+
 let ready = false, initTried = false;
 
 // Reusable scratch matrices (zero per-frame Float32Array GC churn)
@@ -565,7 +681,7 @@ function init() {
     const uNames = [
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg",
-      "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque", "uTexStaticAlbedo", "uTexStaticNorm", "uStaticBakeReady",
+      "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque", "uTexStaticAlbedo", "uTexStaticNorm", "uStaticBakeReady", "uTexWoodBake", "uWoodBakeReady", "uTexNoise", "uNoiseTexReady",
       "uCarPaint", "uCarLightPos", "uCarLightDir", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
     for (const u of uNames) locs[u] = gl.getUniformLocation(prog, u);
@@ -576,9 +692,21 @@ function init() {
     const st = createStaticMesh(staticData);
     vaoStatic = st.vao; vboStatic = st.vbo; countStatic = st.count;
     if (staticData.ranges && staticData.ranges.length) {
-      staticRanges = staticData.ranges.map((rg) => ({ name: rg.name, start: rg.start, count: rg.count, aabb: rangeAABB(staticData, rg.start, rg.count) }));
+      const PROP_SET = new Set(["calendarAlbum", "corkboard", "desk", "stool", "windowFrameB", "windowFrameA", "trimDoorframe", "canopy"]);
+      const CULL_OK_SET = new Set(["calendarAlbum", "windowFrameB", "stool", "canopy"]);
+      staticRanges = staticData.ranges.map((rg) => ({
+        name: rg.name,
+        start: rg.start,
+        count: rg.count,
+        aabb: rangeAABB(staticData, rg.start, rg.count),
+        cullBack: CULL_OK_SET.has(rg.name),
+      }));
+      staticPropRanges = staticRanges.filter((rg) => PROP_SET.has(rg.name));
+      staticShellRanges = staticRanges.filter((rg) => !PROP_SET.has(rg.name));
     } else {
-      staticRanges = [{ name: "all", start: 0, count: countStatic, aabb: rangeAABB(staticData, 0, countStatic) }];
+      staticRanges = [{ name: "all", start: 0, count: countStatic, aabb: rangeAABB(staticData, 0, countStatic), cullBack: false }];
+      staticPropRanges = [];
+      staticShellRanges = staticRanges;
     }
 
     const dr = createStaticMesh(S.buildDoorMesh());
@@ -672,6 +800,8 @@ function init() {
     texDoor = S.makeDoorCanvas ? createCanvasTex(S.makeDoorCanvas()) : createPlaceholderTex();
     texPlaque = S.makePlayPlaqueCanvas ? createCanvasTex(S.makePlayPlaqueCanvas()) : createPlaceholderTex();
     bakeStaticSurfaces();
+    bakeWoodTextures();
+    createNoiseLutTex();
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -794,6 +924,24 @@ function render(params) {
     if (locs.uTexStaticNorm) gl.uniform1i(locs.uTexStaticNorm, 7);
     if (locs.uStaticBakeReady) gl.uniform1f(locs.uStaticBakeReady, 0.0);
   }
+  if (woodBakeReady && texWoodBake) {
+    gl.activeTexture(gl.TEXTURE8);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texWoodBake);
+    if (locs.uTexWoodBake) gl.uniform1i(locs.uTexWoodBake, 8);
+    if (locs.uWoodBakeReady) gl.uniform1f(locs.uWoodBakeReady, 1.0);
+  } else {
+    if (locs.uTexWoodBake) gl.uniform1i(locs.uTexWoodBake, 8);
+    if (locs.uWoodBakeReady) gl.uniform1f(locs.uWoodBakeReady, 0.0);
+  }
+  if (noiseTexReady && texNoise) {
+    gl.activeTexture(gl.TEXTURE9);
+    gl.bindTexture(gl.TEXTURE_2D, texNoise);
+    if (locs.uTexNoise) gl.uniform1i(locs.uTexNoise, 9);
+    if (locs.uNoiseTexReady) gl.uniform1f(locs.uNoiseTexReady, 1.0);
+  } else {
+    if (locs.uTexNoise) gl.uniform1i(locs.uTexNoise, 9);
+    if (locs.uNoiseTexReady) gl.uniform1f(locs.uNoiseTexReady, 0.0);
+  }
 
   gl.disable(gl.BLEND);
   gl.depthMask(true);
@@ -837,44 +985,142 @@ function render(params) {
   if (locs.uCarLightPos) gl.uniform4fv(locs.uCarLightPos, carLightPosBuf);
   if (locs.uCarLightDir) gl.uniform4fv(locs.uCarLightDir, carLightDirBuf);
 
-  // 1. Static Room + Brick + Floor + Props (cp8: zone ranges, hallway hidden behind closed door, city only if window opening is in frustum)
-  gl.uniformMatrix4fv(locs.uModel, false, ID_M);
-  gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
-  gl.bindVertexArray(vaoStatic);
+  // v131cp11 Hardware Early-Z Opaque Order:
+  //   1. Dynamic foreground props (packs [CULL], album [CULL], cat, door, painting, bulb+cord)
+  //   2. Static interior props (calendar/shelf/table [CULL], corkboard, desk, stool [CULL], windowFrameB [CULL], trim, canopy [CULL])
+  //   3. Static room enclosure shell + hallway + city (Early-Z rejects hidden wall/floor pixels!)
   const winOpenVis = windowOpeningVisible(vp);
   const doorClosed = !(doorProg > 0.001);
   cullStats.staticTrisDrawn = 0;
   cullStats.staticTrisTotal = countStatic / 3;
   cullStats.staticDraws = 0;
-  if (staticRanges && staticRanges.length) {
-    let runStart = -1, runCount = 0;
+
+  const drawStaticRangeList = (list) => {
+    if (!list || !list.length) return;
+    gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+    gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+    gl.bindVertexArray(vaoStatic);
+    let runStart = -1, runCount = 0, runCull = false;
     const flushRun = () => {
       if (runCount > 0) {
+        if (runCull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
         gl.drawArrays(gl.TRIANGLES, runStart, runCount);
+        if (runCull) gl.disable(gl.CULL_FACE);
         cullStats.staticDraws++;
         cullStats.staticTrisDrawn += runCount / 3;
       }
-      runStart = -1; runCount = 0;
+      runStart = -1; runCount = 0; runCull = false;
     };
-    for (let ri = 0; ri < staticRanges.length; ri++) {
-      const rg = staticRanges[ri];
+    for (let ri = 0; ri < list.length; ri++) {
+      const rg = list[ri];
       let show = true;
       if (rg.name === "hallway" && doorClosed) show = false;
       else if (rg.name === "city" && !winOpenVis) show = false;
       else if (!aabbInFrustum(vp, rg.aabb)) show = false;
       if (!show) { flushRun(); continue; }
-      if (runStart < 0) { runStart = rg.start; runCount = rg.count; }
-      else if (rg.start === runStart + runCount) runCount += rg.count;
-      else { flushRun(); runStart = rg.start; runCount = rg.count; }
+      const cb = !!rg.cullBack;
+      if (runStart < 0) { runStart = rg.start; runCount = rg.count; runCull = cb; }
+      else if (rg.start === runStart + runCount && cb === runCull) runCount += rg.count;
+      else { flushRun(); runStart = rg.start; runCount = rg.count; runCull = cb; }
     }
     flushRun();
-  } else {
-    gl.drawArrays(gl.TRIANGLES, 0, countStatic);
-    cullStats.staticDraws = 1;
-    cullStats.staticTrisDrawn = countStatic / 3;
+  };
+
+  // 1a. Dynamic sealed pack stack (verified 100% outward-CCW -> CULL_FACE)
+  if (S.buildPackStackMesh) {
+    const pn = Math.max(0, Math.min(9, (params.packCount | 0)));
+    if (pn !== lastPackN) {
+      const pkData = S.buildPackStackMesh(pn);
+      lastPackN = pn;
+      packCountV = pkData.length / 13;
+      gl.bindVertexArray(vaoPack);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboPack);
+      if (pkData.byteLength <= packCap) gl.bufferSubData(gl.ARRAY_BUFFER, 0, pkData);
+      else { gl.bufferData(gl.ARRAY_BUFFER, pkData, gl.DYNAMIC_DRAW); packCap = pkData.byteLength; }
+    }
+    if (packCountV > 0 && aabbInFrustum(vp, [-1.95, 0.45, 4.05, -1.20, 1.05, 4.85])) {
+      gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+      gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+      gl.bindVertexArray(vaoPack);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      gl.drawArrays(gl.TRIANGLES, 0, packCountV);
+      gl.disable(gl.CULL_FACE);
+    }
   }
 
-  // 1b. Dynamic 3D Crooked Painting + Protruding Nail + Floating/Held 3D Claw Hammer
+  // 1b. Dynamic 3D Card Album (verified 100% outward-CCW -> CULL_FACE)
+  if (vaoAlbum && countAlbum > 0 && params.albumPose && sphereInFrustum(vp, params.albumPose.x, params.albumPose.y, params.albumPose.z, 0.55)) {
+    const ap = params.albumPose;
+    const alTr = buildInspectTransform(ap.x, ap.y, ap.z, ap.yaw, ap.pitch, ap.roll, _ZERO_COM);
+    gl.uniformMatrix4fv(locs.uModel, false, alTr.M);
+    gl.uniformMatrix3fv(locs.uNormMat, false, alTr.N);
+    gl.bindVertexArray(vaoAlbum);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.drawArrays(gl.TRIANGLES, 0, countAlbum);
+    gl.disable(gl.CULL_FACE);
+  }
+
+  // 1c. 3D Procedural-Fur Cat
+  if (!isCatInFrustum(vp, cat)) {
+    glPerfStats.catSkipCount++;
+  } else {
+    const catData = S.buildCatMesh(cat, now);
+    const catYOff = S.getCatYOffset ? S.getCatYOffset() : 0;
+    const catSpin = (cat.y > 0.35 && cat.st === "air") ? (cat.spin || 0) * Math.min(1, (cat.y - 0.35) / 0.35) : 0;
+    const inspecting = (cat.inspectBlend || 0) > 0.001;
+    const catTr = inspecting
+      ? buildInspectTransform(cat.x, cat.y + catYOff, cat.z, (cat.yaw || 0) + (cat.inspectYaw || 0), cat.inspectPitch || 0, cat.inspectRoll || 0, _INS_COM)
+      : buildTransform(cat.x, cat.y + catYOff, cat.z, cat.yaw, 0, catSpin, 1);
+    gl.uniformMatrix4fv(locs.uModel, false, catTr.M);
+    gl.uniformMatrix3fv(locs.uNormMat, false, catTr.N);
+    const coat = S.getCatCoat ? S.getCatCoat() : null;
+    if (coat && locs.uCoatMode) {
+      gl.uniform1f(locs.uCoatMode, coat.mode);
+      gl.uniform1f(locs.uEyeTintOn, coat.tintOn);
+      gl.uniform3f(locs.uEyeLColor, coat.eyeL[0], coat.eyeL[1], coat.eyeL[2]);
+      gl.uniform3f(locs.uEyeRColor, coat.eyeR[0], coat.eyeR[1], coat.eyeR[2]);
+      gl.uniform1f(locs.uEyeGlow, coat.glow);
+      gl.uniform3f(locs.uEyeLPos, 0.0245, 0.2505, 0.2285);
+      gl.uniform3f(locs.uEyeRPos, -0.0245, 0.2505, 0.2285);
+      gl.uniform1f(locs.uPawHueShift, coat.pawHueShift);
+      gl.uniform1f(locs.uPawGradMode, coat.pawGradMode);
+      const M = catTr.M, cc = inspecting ? _INS_COM : _ZERO_COM;
+      gl.uniform3f(locs.uCatRoot, M[0]*cc[0] + M[4]*cc[1] + M[8]*cc[2] + M[12], M[1]*cc[0] + M[5]*cc[1] + M[9]*cc[2] + M[13], M[2]*cc[0] + M[6]*cc[1] + M[10]*cc[2] + M[14]);
+      gl.uniform1f(locs.uCatYaw, Math.atan2(M[8], M[0]));
+    }
+    gl.bindVertexArray(vaoCat);
+    const curVer = S.getCatMeshVersion ? S.getCatMeshVersion() : -1;
+    if (curVer < 0 || curVer !== lastCatVer || catData.byteLength > catCap) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboCat);
+      if (catData.byteLength <= catCap) {
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, catData);
+      } else {
+        gl.bufferData(gl.ARRAY_BUFFER, catData, gl.DYNAMIC_DRAW);
+        catCap = catData.byteLength;
+      }
+      lastCatVer = curVer;
+      catVertCount = catData.length / 13;
+      glPerfStats.catUploadCount++;
+    } else {
+      glPerfStats.catSkinSkipCount++;
+    }
+    if (catVertCount > 0) {
+      gl.drawArrays(gl.TRIANGLES, 0, catVertCount);
+      glPerfStats.catDrawCount++;
+    }
+  }
+
+  // 1d. Swinging 3D PLAY Door
+  const swingAngle = -doorProg * 1.48;
+  const dTr = buildTransform(-0.55, 0, S.ZB + 0.02, swingAngle, 0, 0, 1);
+  gl.uniformMatrix4fv(locs.uModel, false, dTr.M);
+  gl.uniformMatrix3fv(locs.uNormMat, false, dTr.N);
+  gl.bindVertexArray(vaoDoor);
+  if (aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) gl.drawArrays(gl.TRIANGLES, 0, countDoor);
+
+  // 1e. Dynamic 3D Crooked Painting + Protruding Nail + Floating/Held 3D Claw Hammer
   if (S.buildPaintingMiniGameMesh && vaoPaint) {
     const ps = params.paintState || null;
     const pKey = ps
@@ -903,15 +1149,7 @@ function render(params) {
     }
   }
 
-  // 2. Swinging 3D PLAY Door
-  const swingAngle = -doorProg * 1.48;
-  const dTr = buildTransform(-0.55, 0, S.ZB + 0.02, swingAngle, 0, 0, 1);
-  gl.uniformMatrix4fv(locs.uModel, false, dTr.M);
-  gl.uniformMatrix3fv(locs.uNormMat, false, dTr.N);
-  gl.bindVertexArray(vaoDoor);
-  if (aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) gl.drawArrays(gl.TRIANGLES, 0, countDoor);
-
-  // 3. Dynamic Bulb + Pull-Cord (cached when static; bufferSubData when animating)
+  // 1f. Dynamic Bulb + Pull-Cord
   const effJig = Math.abs(cordJig) < 1e-4 ? 0 : cordJig;
   if (showBulb !== lastDynShow || effJig !== lastDynJig) {
     const dynData = S.buildBulbAndSunbeams(effJig, showBulb);
@@ -936,86 +1174,23 @@ function render(params) {
     gl.drawArrays(gl.TRIANGLES, 0, dynCount);
   }
 
-  // 3b. v128 WIP: dynamic sealed pack stack (re-uploaded only when the held pack count changes)
-  if (S.buildPackStackMesh) {
-    const pn = Math.max(0, Math.min(9, (params.packCount | 0)));
-    if (pn !== lastPackN) {
-      const pkData = S.buildPackStackMesh(pn);
-      lastPackN = pn;
-      packCountV = pkData.length / 13;
-      gl.bindVertexArray(vaoPack);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vboPack);
-      if (pkData.byteLength <= packCap) gl.bufferSubData(gl.ARRAY_BUFFER, 0, pkData);
-      else { gl.bufferData(gl.ARRAY_BUFFER, pkData, gl.DYNAMIC_DRAW); packCap = pkData.byteLength; }
-    }
-    if (packCountV > 0 && aabbInFrustum(vp, [-1.95, 0.45, 4.05, -1.20, 1.05, 4.85])) {
-      gl.uniformMatrix4fv(locs.uModel, false, ID_M);
-      gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
-      gl.bindVertexArray(vaoPack);
-      gl.drawArrays(gl.TRIANGLES, 0, packCountV);
-    }
+  // 2. Static Interior Props (front of walls/floor for Hardware Early-Z)
+  if (staticPropRanges && staticPropRanges.length) {
+    drawStaticRangeList(staticPropRanges);
   }
 
-  // 3c. v130 WIP Pass 2: Dynamic 3D Card Album (shelf rest or grab/rotate/zoom transition)
-  if (vaoAlbum && countAlbum > 0 && params.albumPose && sphereInFrustum(vp, params.albumPose.x, params.albumPose.y, params.albumPose.z, 0.55)) {
-    const ap = params.albumPose;
-    const alTr = buildInspectTransform(ap.x, ap.y, ap.z, ap.yaw, ap.pitch, ap.roll, _ZERO_COM);
-    gl.uniformMatrix4fv(locs.uModel, false, alTr.M);
-    gl.uniformMatrix3fv(locs.uNormMat, false, alTr.N);
-    gl.bindVertexArray(vaoAlbum);
-    gl.drawArrays(gl.TRIANGLES, 0, countAlbum);
-  }
-
-  // 4. 3D Procedural-Fur Cat (Perf Pass 1 Fix 1: frustum cull + dirty-flag VBO upload skip)
-  if (!isCatInFrustum(vp, cat)) {
-    glPerfStats.catSkipCount++;
+  // 3. Static Room Shell (walls, floor, ceiling, hallway, city) — Early-Z rejects pixels behind props
+  if (staticShellRanges && staticShellRanges.length) {
+    drawStaticRangeList(staticShellRanges);
+  } else if (staticRanges && staticRanges.length) {
+    drawStaticRangeList(staticRanges);
   } else {
-    const catData = S.buildCatMesh(cat, now);
-    const catYOff = S.getCatYOffset ? S.getCatYOffset() : 0;
-    const catSpin = (cat.y > 0.35 && cat.st === "air") ? (cat.spin || 0) * Math.min(1, (cat.y - 0.35) / 0.35) : 0;
-    const inspecting = (cat.inspectBlend || 0) > 0.001;
-    const catTr = inspecting
-      ? buildInspectTransform(cat.x, cat.y + catYOff, cat.z, (cat.yaw || 0) + (cat.inspectYaw || 0), cat.inspectPitch || 0, cat.inspectRoll || 0, _INS_COM)
-      : buildTransform(cat.x, cat.y + catYOff, cat.z, cat.yaw, 0, catSpin, 1);
-    gl.uniformMatrix4fv(locs.uModel, false, catTr.M);
-    gl.uniformMatrix3fv(locs.uNormMat, false, catTr.N);
-    // v128 WIP: Cat V2.4 coat uniforms (default Blue-and-White Tuxedo; rainbow selectable via REAL_APT.setCatCoat)
-    const coat = S.getCatCoat ? S.getCatCoat() : null;
-    if (coat && locs.uCoatMode) {
-      gl.uniform1f(locs.uCoatMode, coat.mode);
-      gl.uniform1f(locs.uEyeTintOn, coat.tintOn);
-      gl.uniform3f(locs.uEyeLColor, coat.eyeL[0], coat.eyeL[1], coat.eyeL[2]);
-      gl.uniform3f(locs.uEyeRColor, coat.eyeR[0], coat.eyeR[1], coat.eyeR[2]);
-      gl.uniform1f(locs.uEyeGlow, coat.glow);
-      gl.uniform3f(locs.uEyeLPos, 0.0245, 0.2505, 0.2285);
-      gl.uniform3f(locs.uEyeRPos, -0.0245, 0.2505, 0.2285);
-      gl.uniform1f(locs.uPawHueShift, coat.pawHueShift);
-      gl.uniform1f(locs.uPawGradMode, coat.pawGradMode);
-      // object-space frame for the rainbow gradient: world = T * R * p  ->  root = T*R*c + t, yaw from R column
-      const M = catTr.M, cc = inspecting ? _INS_COM : _ZERO_COM;
-      gl.uniform3f(locs.uCatRoot, M[0]*cc[0] + M[4]*cc[1] + M[8]*cc[2] + M[12], M[1]*cc[0] + M[5]*cc[1] + M[9]*cc[2] + M[13], M[2]*cc[0] + M[6]*cc[1] + M[10]*cc[2] + M[14]);
-      gl.uniform1f(locs.uCatYaw, Math.atan2(M[8], M[0]));
-    }
-    gl.bindVertexArray(vaoCat);
-    const curVer = S.getCatMeshVersion ? S.getCatMeshVersion() : -1;
-    if (curVer < 0 || curVer !== lastCatVer || catData.byteLength > catCap) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, vboCat);
-      if (catData.byteLength <= catCap) {
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, catData);
-      } else {
-        gl.bufferData(gl.ARRAY_BUFFER, catData, gl.DYNAMIC_DRAW);
-        catCap = catData.byteLength;
-      }
-      lastCatVer = curVer;
-      catVertCount = catData.length / 13;
-      glPerfStats.catUploadCount++;
-    } else {
-      glPerfStats.catSkinSkipCount++;
-    }
-    if (catVertCount > 0) {
-      gl.drawArrays(gl.TRIANGLES, 0, catVertCount);
-      glPerfStats.catDrawCount++;
-    }
+    gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+    gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+    gl.bindVertexArray(vaoStatic);
+    gl.drawArrays(gl.TRIANGLES, 0, countStatic);
+    cullStats.staticDraws = 1;
+    cullStats.staticTrisDrawn = countStatic / 3;
   }
 
   // 4a-cars. v130 Cherry-Pick #3: original lightweight street cars from static VBOs, moved by uModel,

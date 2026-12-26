@@ -104,6 +104,10 @@ uniform sampler2D uTexPlaque;
 uniform highp sampler2DArray uTexStaticAlbedo;
 uniform highp sampler2DArray uTexStaticNorm;
 uniform float uStaticBakeReady;
+uniform highp sampler2DArray uTexWoodBake;
+uniform float uWoodBakeReady;
+uniform sampler2D uTexNoise;
+uniform float uNoiseTexReady;
 
 out vec4 fragColor;
 
@@ -123,6 +127,12 @@ float vnoise2(vec2 p) {
   float c = hash12(i + vec2(0.0, 1.0));
   float d = hash12(i + vec2(1.0, 1.0));
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// v131cp11: Hardware-bilinear 256x256 tileable R8 noise LUT (1 tap instead of 4x hash12)
+float vnoise2Fast(vec2 p) {
+  if (uNoiseTexReady > 0.5) return texture(uTexNoise, (p + 0.5) * (1.0 / 256.0)).r;
+  return vnoise2(p);
 }
 
 float fbm2(vec2 p) {
@@ -501,6 +511,46 @@ void evalFloorTiles(vec3 pos, vec3 N0, out vec3 albedo, out float rough, out vec
 // --- Procedural Wood Grain ---
 void evalWood(vec3 pos, vec3 N0, vec2 uv, vec3 tint, float plankMode, out vec3 albedo, out float rough, out vec3 N) {
   vec3 T = abs(N0.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N0));
+
+  if (uWoodBakeReady > 0.5) {
+    if (plankMode > 1.5) {
+      vec3 B = normalize(cross(N0, T));
+      vec2 wuv = vec2(dot(pos, T), dot(pos, B));
+      vec4 w0 = texture(uTexWoodBake, vec3(wuv, 1.0));
+      float wearMask = texture(uTexWoodBake, vec3(pos.zy * 0.45, 1.0)).a;
+      float paintRings = w0.r;
+      float fineFib = w0.g;
+      float edgeChipNoise = w0.b;
+      float grimeNoise = w0.a;
+      vec3 paintCol = tint * (0.86 + 0.16 * paintRings + 0.08 * fineFib);
+      float chip = smoothstep(0.62, 0.80, edgeChipNoise * 0.72 + wearMask * 0.36) * 0.58;
+      vec3 rawWood = tint * vec3(0.50, 0.44, 0.36) * (0.78 + 0.35 * fineFib);
+      vec3 col = mix(paintCol, rawWood, chip);
+      float sillDust = smoothstep(0.55, 0.95, N0.y) * (0.12 + 0.16 * grimeNoise);
+      float recessGrime = smoothstep(2.04, 2.26, pos.x) * (0.10 + 0.14 * grimeNoise);
+      col *= (1.0 - sillDust * 0.32 - recessGrime * 0.28);
+      float bumpU = (paintRings - 0.5) * 0.16 + (fineFib - 0.5) * 0.10 - chip * 0.24;
+      float bumpV = (grimeNoise - 0.5) * 0.08 + chip * 0.18;
+      albedo = col;
+      rough = clamp(0.32 + (1.0 - paintRings) * 0.14 + chip * 0.28 + sillDust * 0.42 + recessGrime * 0.26, 0.22, 0.88);
+      N = normalize(N0 + T * bumpU + B * bumpV);
+      return;
+    }
+    vec4 wd = texture(uTexWoodBake, vec3(uv, 0.0));
+    float rings = wd.r;
+    float fine = wd.g;
+    vec3 col = tint * (0.72 + 0.30 * rings + 0.14 * fine);
+    float seam = 0.0;
+    if (plankMode > 0.5) {
+      col *= (0.80 + 0.40 * wd.a);
+      seam = wd.b;
+      col *= (1.0 - seam * 0.65);
+    }
+    albedo = col;
+    rough = clamp(0.40 + (1.0 - rings) * 0.22 + seam * 0.38, 0.26, 0.88);
+    N = normalize(N0 + T * ((rings - 0.5) * 0.22 + seam * 0.50));
+    return;
+  }
 
   if (plankMode > 1.5) {
     // Pass 18: High-detail weathered painted-wood window sill/sash/mullion PBR trim
@@ -1640,7 +1690,7 @@ void main() {
     evalWood(vPos, N, vUv, vExtra.rgb, vExtra.w, albedo, rough, N);
   } else if (mat == 3) {
     // Textured plastic/beige CRT casing or Hallway walls
-    float n = vnoise2(vUv * 42.0);
+    float n = vnoise2Fast(vUv * 42.0);
     albedo = vExtra.rgb * (0.90 + 0.18 * n);
     rough = 0.62;
     if (vExtra.w > 0.5) {
@@ -1655,14 +1705,14 @@ void main() {
   } else if (mat == 4) {
     vec4 tex = texture(uTexPainting, vUv);
     albedo = tex.rgb * 1.18;
-    float weave = (vnoise2(vUv * 120.0) - 0.5) * 0.08;
+    float weave = (vnoise2Fast(vUv * 120.0) - 0.5) * 0.08;
     float tear = smoothstep(0.06, 0.0, abs(vUv.x - (0.35 + vUv.y * 0.25)));
     rough = mix(0.50, 0.92, tear);
     vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N));
     vec3 B = normalize(cross(N, T));
     N = normalize(N + T * (weave + tear * 0.28) + B * weave);
   } else if (mat == 5) {
-    float brush = vnoise2(vUv * vec2(8.0, 60.0));
+    float brush = vnoise2Fast(vUv * vec2(8.0, 60.0));
     albedo = vExtra.rgb * (0.88 + 0.22 * brush);
     rough = 0.26 + 0.14 * brush;
     metal = 0.88;
@@ -1710,13 +1760,13 @@ void main() {
     rough = 0.76;
   } else if (mat == 11) {
     vec4 tex = texture(uTexCalendar, vUv);
-    float grain = (vnoise2(vUv * vec2(160.0, 240.0)) - 0.5) * 0.032;
+    float grain = (vnoise2Fast(vUv * vec2(160.0, 240.0)) - 0.5) * 0.032;
     albedo = clamp(tex.rgb + vec3(grain), 0.0, 1.0);
     rough = 0.84;
   } else if (mat == 12) {
     // Corkboard Phase 1: crisp negative LOD bias + ultra-fine grain so true 3D close-up text & Polaroid stay razor-sharp
     vec4 tex = texture(uTexCorkboard, vUv, -0.55);
-    float grain = (vnoise2(vUv * vec2(220.0, 160.0)) - 0.5) * 0.008;
+    float grain = (vnoise2Fast(vUv * vec2(220.0, 160.0)) - 0.5) * 0.008;
     albedo = clamp(tex.rgb + vec3(grain), 0.0, 1.0);
     rough = 0.86;
   } else if (mat == 13) {
@@ -1740,7 +1790,7 @@ void main() {
     metal = 0.82;
   } else if (mat == 15) {
     // Pass 10: crisp brass door hardware — polished brass with a darker rim for definition
-    float brush = vnoise2(vUv * vec2(10.0, 50.0));
+    float brush = vnoise2Fast(vUv * vec2(10.0, 50.0));
     albedo = vExtra.rgb * (0.92 + 0.16 * brush);
     rough = 0.24;
     metal = 0.62;
@@ -1890,8 +1940,8 @@ void main() {
     Lo += pbrLight(N, V, Lc, crtCol * crtAtt * crtPulse * uPowerOn, albedo, rough, metal);
   }
 
-  // 5. Hallway Overhead Fixture
-  if (vPos.z > 5.20 || uDoorProg > 0.02) {
+  // 5. Hallway Overhead Fixture (v131cp11: skip interior pixels when door is closed)
+  if (vPos.z > 5.45 || uDoorProg > 0.001) {
     vec3 hallPos = vec3(0.0, 2.55, 6.85);
     vec3 toH = hallPos - vPos;
     float hDist = length(toH);
@@ -2289,6 +2339,71 @@ void main() {
 }
 `;
 
-window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC, BAKE_STATIC_VERT_SRC, BAKE_STATIC_FRAG_SRC };
+
+// v131cp11: Seamless tileable 512x512x2 wood grain + painted window-trim GPU boot bake
+const BAKE_WOOD_FRAG_SRC = `#version 300 es
+precision highp float;
+in vec2 vBakeUv;
+uniform int uBakeLayer;
+layout(location = 0) out vec4 outWood;
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise2Tile(vec2 uv, vec2 period) {
+  vec2 p = uv * period;
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  vec2 i0 = mod(i, period);
+  vec2 i1 = mod(i + 1.0, period);
+  float a = hash12(vec2(i0.x, i0.y));
+  float b = hash12(vec2(i1.x, i0.y));
+  float c = hash12(vec2(i0.x, i1.y));
+  float d = hash12(vec2(i1.x, i1.y));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm2Tile(vec2 uv, vec2 period, vec2 seed) {
+  float v = 0.0;
+  float a = 0.5;
+  vec2 per = period;
+  for (int k = 0; k < 3; k++) {
+    v += a * vnoise2Tile(uv + seed * float(k + 1) * 0.137, per);
+    per *= 2.0;
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  vec2 uv = vBakeUv;
+  if (uBakeLayer == 0) {
+    // Layer 0: Standard wood (plankMode 0 & 1)
+    float grain = fbm2Tile(uv, vec2(28.0, 3.0), vec2(0.11, 0.23));
+    float rings = sin(uv.x * 43.982297 + grain * 6.5) * 0.5 + 0.5;
+    float fine = vnoise2Tile(uv, vec2(96.0, 16.0));
+    float pCoord = uv.x * 6.0;
+    float pId = floor(pCoord);
+    float pF = fract(pCoord);
+    float plankTint = 0.86 + 0.28 * hash12(vec2(pId, 3.7));
+    float seam = 1.0 - smoothstep(0.0, 0.055, pF) * smoothstep(1.0, 0.945, pF);
+    outWood = vec4(rings, fine, seam, clamp((plankTint - 0.80) / 0.40, 0.0, 1.0));
+  } else {
+    // Layer 1: Weathered painted-wood window trim (plankMode 2, 1m x 1m tile)
+    float hiGrain = fbm2Tile(uv, vec2(38.0, 8.0), vec2(0.17, 0.31));
+    float fineFib = vnoise2Tile(uv, vec2(164.0, 28.0));
+    float paintRings = sin(uv.x * 56.548668 + hiGrain * 5.2) * 0.5 + 0.5;
+    float edgeChipNoise = fbm2Tile(uv, vec2(19.0, 19.0), vec2(0.31, 0.74));
+    float grimeNoise = fbm2Tile(uv, vec2(10.0, 10.0), vec2(0.17, 0.42));
+    outWood = vec4(paintRings, fineFib, edgeChipNoise, grimeNoise);
+  }
+}
+`;
+
+window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC, BAKE_STATIC_VERT_SRC, BAKE_STATIC_FRAG_SRC, BAKE_WOOD_FRAG_SRC };
 })();
 

@@ -694,14 +694,12 @@ function init() {
     if (staticData.ranges && staticData.ranges.length) {
       const PROP_SET = new Set(["calendarAlbum", "corkboard", "desk", "stool", "windowFrameB", "windowFrameA", "trimDoorframe", "canopy"]);
       const CULL_OK_SET = new Set(["calendarAlbum", "windowFrameB", "stool", "canopy"]);
-      // v131cp12: closed midground/skyline city chunks (oriented by ensureOutwardCCW) get scoped backface culling
-      const cityCullOk = (nm) => /^city(Mg|Sky)\d+$/.test(nm);
       staticRanges = staticData.ranges.map((rg) => ({
         name: rg.name,
         start: rg.start,
         count: rg.count,
         aabb: rangeAABB(staticData, rg.start, rg.count),
-        cullBack: CULL_OK_SET.has(rg.name) || cityCullOk(rg.name),
+        cullBack: CULL_OK_SET.has(rg.name),
       }));
       staticPropRanges = staticRanges.filter((rg) => PROP_SET.has(rg.name));
       staticShellRanges = staticRanges.filter((rg) => !PROP_SET.has(rg.name));
@@ -1017,7 +1015,7 @@ function render(params) {
       const rg = list[ri];
       let show = true;
       if (rg.name === "hallway" && doorClosed) show = false;
-      else if ((rg.name === "city" || rg.name.startsWith("city")) && !winOpenVis) show = false;
+      else if (rg.name === "city" && !winOpenVis) show = false;
       else if (!aabbInFrustum(vp, rg.aabb)) show = false;
       if (!show) { flushRun(); continue; }
       const cb = !!rg.cullBack;

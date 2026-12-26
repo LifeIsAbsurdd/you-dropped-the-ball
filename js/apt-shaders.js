@@ -135,19 +135,6 @@ float vnoise2Fast(vec2 p) {
   return vnoise2(p);
 }
 
-// v131cp12: same 3-octave fbm2 (identical rotation/lacunarity/weights) built on the GPU noise LUT
-float fbm2Fast(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-  for (int i = 0; i < 3; i++) {
-    v += a * vnoise2Fast(p);
-    p = rot * p * 2.04 + vec2(17.1, 31.7);
-    a *= 0.5;
-  }
-  return v;
-}
-
 float fbm2(vec2 p) {
   float v = 0.0;
   float a = 0.5;
@@ -858,8 +845,8 @@ void main() {
           vec3 mNorm = normalize(vec3(mUv.x, mUv.y, sphereZ));
           // Waxing gibbous illumination from upper-left so it reads unmistakably as a 3D moon
           float lunarLight = smoothstep(-0.32, 0.58, dot(mNorm, normalize(vec3(-0.48, 0.34, 0.81))));
-          float maria = fbm2Fast(mUv * 2.8 + vec2(1.4, 2.7));
-          float craters = fbm2Fast(mUv * 8.5 + vec2(5.2, 1.9));
+          float maria = fbm2(mUv * 2.8 + vec2(1.4, 2.7));
+          float craters = fbm2(mUv * 8.5 + vec2(5.2, 1.9));
           float mareMask = smoothstep(0.36, 0.62, maria);
           vec3 darkMare = vec3(0.34, 0.39, 0.48);
           vec3 brightHighland = vec3(0.82, 0.86, 0.93);
@@ -874,8 +861,8 @@ void main() {
       // Multi-Layer Drifting Volumetric-Feel Clouds (projected onto sky plane for true 3D depth)
       if (elev > -0.02) {
         vec2 cProj = dir.zy / max(elev + 0.18, 0.10);
-        float c1 = fbm2Fast(cProj * vec2(0.85, 1.15) + vec2(uTime * 0.014, 0.0));
-        float c2 = fbm2Fast(cProj * vec2(1.90, 2.30) + vec2(uTime * 0.026 + 4.3, 1.7));
+        float c1 = fbm2(cProj * vec2(0.85, 1.15) + vec2(uTime * 0.014, 0.0));
+        float c2 = fbm2(cProj * vec2(1.90, 2.30) + vec2(uTime * 0.026 + 4.3, 1.7));
         float cNoise = c1 * 0.68 + c2 * 0.32;
         float cElevFade = smoothstep(-0.01, 0.12, elev) * smoothstep(0.85, 0.25, elev * 0.65);
 
@@ -1079,11 +1066,7 @@ void main() {
       float rimBright = smoothstep(0.10, 0.90, dn.y) * dropMask;
       float streetGlint = pow(max(dot(domeN, normalize(streetL + V)), 0.0), 14.0) * nightAmt;
 
-      // v131cp12: condensation fbm only when any wet/weather mix is active (uWetness kept so drying glass stays identical)
-      float condNoise = 1.0;
-      if (uWetness > 0.005 || uRainMix > 0.01 || uSnowMix > 0.01 || uStormMix > 0.01 || uFogMix > 0.01) {
-        condNoise = 0.65 + 0.35 * fbm2Fast(p * 4.5 + paneSeed * 3.1);
-      }
+      float condNoise = 0.65 + 0.35 * fbm2(p * 4.5 + paneSeed * 3.1);
       float condHaze = smoothstep(0.55, 0.0, vUv.y) * effWet * 0.13 * condNoise;
       float wetFilm = effWet * (0.040 + 0.032 * stormAmt);
 
@@ -1150,7 +1133,7 @@ void main() {
         // v130 Pass 3: Layered 3D rolling fog/mist banks drifting smoothly across the street canyon
         float drift = uTime * mix(0.22, 0.09, layer);
         vec2 fUv = vec2(vPos.z * mix(0.14, 0.07, layer) - drift, vPos.y * mix(0.26, 0.15, layer) + layer * 3.1);
-        float wisps = vnoise2Fast(fUv * 1.35 + vec2(layer * 4.7, 1.3)) * 0.65 + vnoise2Fast(fUv * 2.85 - vec2(drift * 0.6, layer * 2.1)) * 0.35;
+        float wisps = vnoise2(fUv * 1.35 + vec2(layer * 4.7, 1.3)) * 0.65 + vnoise2(fUv * 2.85 - vec2(drift * 0.6, layer * 2.1)) * 0.35;
         float lowBand = smoothstep(5.5, -2.5, vPos.y);
         float bank = smoothstep(0.30, 0.76, wisps) * (0.42 + 0.58 * lowBand);
         float a = bank * fogAmt * mix(0.16, 0.34, layer);
@@ -1206,17 +1189,17 @@ void main() {
         vec2 bid = floor(bCell);
         float mortar = step(0.07, bf.x) * step(0.11, bf.y);
         float bVar = 0.82 + 0.34 * hash12(bid + floor(vPos.x * 0.5));
-        float grime = 0.86 + 0.24 * fbm2Fast(fUv * 0.45);
+        float grime = 0.86 + 0.24 * fbm2(fUv * 0.45);
         baseCol = mix(baseCol * 0.42, baseCol * bVar, mortar) * grime;
       } else if (style == 1) {
         // Weathered limestone / concrete mid-rise panels
         float seamY = smoothstep(0.04, 0.0, abs(fract(fUv.y * 0.36) - 0.5));
         float seamX = smoothstep(0.03, 0.0, abs(fract(fUv.x * 0.32) - 0.5));
-        float stone = 0.88 + 0.22 * fbm2Fast(fUv * 0.85);
+        float stone = 0.88 + 0.22 * fbm2(fUv * 0.85);
         baseCol = baseCol * stone * (1.0 - max(seamY, seamX) * 0.22);
       } else {
         // Distant high-rise facade
-        float panel = 0.88 + 0.20 * vnoise2Fast(fUv * 0.5);
+        float panel = 0.88 + 0.20 * vnoise2(fUv * 0.5);
         baseCol *= panel;
       }
 
@@ -1304,7 +1287,7 @@ void main() {
     } else if (style == 4) {
       // v130 Pass 3: Crisp city street asphalt, dashed yellow center line, white crosswalk stripes & warm streetlamp pools
       vec2 sUv = vPos.xz;
-      float grain = 0.88 + 0.22 * vnoise2Fast(sUv * 3.5);
+      float grain = 0.88 + 0.22 * vnoise2(sUv * 3.5);
       baseCol = mix(vec3(0.035, 0.040, 0.055), vec3(0.19, 0.20, 0.22), uDayMix) * grain;
       float isWalk = step(vPos.x, 6.52) + step(11.48, vPos.x);
       if (isWalk > 0.5) {
@@ -1349,16 +1332,10 @@ void main() {
       float carLightVis = max(nightAmt, max(uStormMix * 0.45, uFogMix * 0.35));
       if (carLightVis > 0.02 && vPos.x > 5.0 && vPos.x < 14.0) {
         float wetRoad = clamp(max(uWetness, max(uRainMix, uStormMix) * 0.5), 0.0, 1.0);
-        // v131cp12: wet-asphalt noise only feeds the wetRoad > 0.05 specular branches
-        float wetTex = 1.0;
-        if (wetRoad > 0.05) wetTex = 0.68 + 0.32 * vnoise2Fast(sUv * 2.6);
+        float wetTex = 0.68 + 0.32 * vnoise2(sUv * 2.6);
         for (int k = 0; k < 6; k++) {
           vec4 lp = uCarLightPos[k];
           if (lp.w <= 0.001) continue;
-          // v131cp12: cheap radius reject — every head/tail pool ends < 13.5 m from the nose/tail,
-          // and nose/tail sit <= ~6 m from the car centre, so pixels > 24 m away get exactly zero.
-          vec2 dCarC = vPos.xz - lp.xz;
-          if (dot(dCarC, dCarC) > 576.0) continue;
           vec4 ld = uCarLightDir[k];
           vec2 fwd = ld.xz;
           vec2 rgt = vec2(-fwd.y, fwd.x);
@@ -1374,8 +1351,6 @@ void main() {
             float lampSep = clamp(halfW * 0.60, 0.56, 0.62);
             float coneHalfW = 0.22 + 0.34 * max(0.0, fwdD - 0.55);
             coneHalfW = min(coneHalfW, max(1.45, halfW * 1.85));
-            // v131cp12: outside both cones (|lat| >= coneHalfW + lampSep) twin == 0 exactly
-            if (abs(latRaw) < coneHalfW + lampSep) {
             float beamL = smoothstep(coneHalfW, coneHalfW * 0.12, abs(latRaw - lampSep));
             float beamR = smoothstep(coneHalfW, coneHalfW * 0.12, abs(latRaw + lampSep));
             beamL = beamL * beamL * (3.0 - 2.0 * beamL);
@@ -1392,7 +1367,6 @@ void main() {
               float specH = pow(max(dot(Rh, V), 0.0), 16.0) * smoothstep(13.0, 1.10, fwdD) * twin * nearGap;
               extEmissive += vec3(1.00, 0.95, 0.80) * specH * 1.05 * wetRoad * wetTex * carLightVis;
             }
-            }
           }
 
           // Taillight analytical rearward crimson wash
@@ -1401,8 +1375,6 @@ void main() {
           if (rearD > -0.18 && rearD < 5.8) {
             float latT = abs(dot(dT, rgt));
             float tConeW = mix(halfW * 1.08, halfW * 2.20, clamp(rearD / 4.8, 0.0, 1.0));
-            // v131cp12: latT >= tConeW -> tSide == 0 exactly
-            if (latT < tConeW) {
             float tSide = smoothstep(tConeW, 0.0, latT);
             tSide = tSide * tSide;
             float tFwd = smoothstep(0.38, 1.20, rearD) * (1.0 / (1.0 + 0.38 * rearD * rearD)) * smoothstep(5.8, 0.7, rearD);
@@ -1414,22 +1386,21 @@ void main() {
               float specT = pow(max(dot(reflect(-Lt, N), V), 0.0), 14.0) * smoothstep(5.8, 0.2, rearD) * tSide * smoothstep(0.38, 1.20, rearD);
               extEmissive += vec3(1.00, 0.18, 0.09) * specT * 0.85 * wetRoad * wetTex * carLightVis;
             }
-            }
           }
         }
       }
       // v130cp23: Gradual soaking/drying darkening (~14-18%) + scattered full-street/sidewalk puddles + rain ripples
       if (uWetness > 0.01) {
-        float soakVar = 0.85 + 0.30 * vnoise2Fast(sUv * 0.75);
+        float soakVar = 0.85 + 0.30 * vnoise2(sUv * 0.75);
         baseCol *= mix(1.0, 0.83, clamp(uWetness * soakVar, 0.0, 1.0));
         extRough = mix(extRough, 0.22, uWetness);
         // Multi-scale organic puddles spanning the ENTIRE street & sidewalks (left past bus stop to far-right storefront)
-        float pNoise = vnoise2Fast(sUv * 0.42 + vec2(3.1, 7.4)) * 0.65 + vnoise2Fast(sUv * 1.18 - vec2(1.7, 4.2)) * 0.35;
+        float pNoise = vnoise2(sUv * 0.42 + vec2(3.1, 7.4)) * 0.65 + vnoise2(sUv * 1.18 - vec2(1.7, 4.2)) * 0.35;
         // Puddles expand as uWetness rises and shrink/evaporate as uWetness dries!
         float pThresh = mix(0.84, 0.55, uWetness);
         float puddle = smoothstep(pThresh, pThresh + 0.11, pNoise) * smoothstep(0.05, 0.30, uWetness);
         // Subtle general wet sheen outside puddles + mirror-like sky/building reflection inside puddles
-        float wetSheen = (0.08 + 0.14 * vnoise2Fast(sUv * 1.4)) * uWetness;
+        float wetSheen = (0.08 + 0.14 * vnoise2(sUv * 1.4)) * uWetness;
         vec3 reflSky = mix(horCol, topCol, 0.30) * (0.38 + 0.42 * uDayMix) + vec3(0.45, 0.54, 0.74) * lightning * 0.55;
         float fres = pow(1.0 - max(dot(N, V), 0.0), 2.4);
         baseCol = mix(baseCol, baseCol * 0.78, puddle * 0.65);
@@ -1459,17 +1430,17 @@ void main() {
       if (style == 5) {
         baseCol = clamp(baseCol * uCarPaint, 0.0, 1.0);
       }
-      float tex = 0.88 + 0.24 * vnoise2Fast(vPos.zy * 2.4 + vPos.xy * 1.8);
+      float tex = 0.88 + 0.24 * vnoise2(vPos.zy * 2.4 + vPos.xy * 1.8);
       baseCol *= tex;
       // v130cp24: Exterior Concrete/Stone Windowsill Ledge — organic fbm2 puddles, spaced concentric splash ripples & calmer night reflection
       if (style == 2 && N.y > 0.78 && vPos.x > 2.30 && vPos.x < 2.70 && vPos.y > 0.94 && vPos.y < 1.06 && vPos.z > 2.20 && vPos.z < 4.28) {
-        float grit = 0.90 + 0.20 * vnoise2Fast(vPos.xz * 26.0);
+        float grit = 0.90 + 0.20 * vnoise2(vPos.xz * 26.0);
         baseCol *= grit;
         float sillWet = clamp(uWetness, 0.0, 1.0);
         if (sillWet > 0.01) {
           float rainAct = clamp(max(uRainMix, uStormMix), 0.0, 1.0);
           float stormAmt = clamp(uStormMix, 0.0, 1.0);
-          float pNoise = fbm2Fast(vPos.xz * 5.6 + vec2(1.4, 2.9));
+          float pNoise = fbm2(vPos.xz * 5.6 + vec2(1.4, 2.9));
           float damp = smoothstep(0.0, 0.40, sillWet);
           float puddle = smoothstep(0.92 - sillWet * 0.82, 0.62 - sillWet * 0.50, pNoise) * smoothstep(0.08, 0.34, sillWet);
           float innerBias = smoothstep(2.62, 2.48, vPos.x);
@@ -1502,7 +1473,7 @@ void main() {
           float fres = pow(1.0 - max(dot(N, V), 0.0), 2.8);
           vec3 skyRefl = mix(horCol, topCol, 0.32) * mix(0.50, 1.12, uDayMix);
           // Night street reflection: faint cool slate with only a whisper of warm sheen (was bright amber ~0.20-0.52)
-          vec3 nightStreetRefl = mix(vec3(0.16, 0.19, 0.24), vec3(0.24, 0.21, 0.17), 0.30 * vnoise2Fast(vPos.xz * 3.8)) * nightAmt;
+          vec3 nightStreetRefl = mix(vec3(0.16, 0.19, 0.24), vec3(0.24, 0.21, 0.17), 0.30 * vnoise2(vPos.xz * 3.8)) * nightAmt;
           vec3 lampRefl = vec3(0.85, 0.58, 0.30) * uLightMix * 0.11 * mix(1.0, 0.28, nightAmt);
           vec3 reflCol = skyRefl + nightStreetRefl + lampRefl;
           vec3 flashCol = vec3(0.62, 0.74, 0.96) * lightning * 0.95;
@@ -1525,9 +1496,9 @@ void main() {
       } else if (uWetness > 0.01 && style == 2 && N.y > 0.65 && vPos.y > -2.62 && vPos.y < -2.42) {
         // v130cp23 preserved: Upward-facing concrete sidewalks/curbs soak, puddle, ripple & dry with uWetness
         vec2 wUv = vPos.xz;
-        float soakVar = 0.86 + 0.28 * vnoise2Fast(wUv * 0.9);
+        float soakVar = 0.86 + 0.28 * vnoise2(wUv * 0.9);
         baseCol *= mix(1.0, 0.84, clamp(uWetness * soakVar, 0.0, 1.0));
-        float pN = vnoise2Fast(wUv * 0.52 + vec2(2.4, 5.1)) * 0.65 + vnoise2Fast(wUv * 1.248 - vec2(1.2, 3.8)) * 0.35;
+        float pN = vnoise2(wUv * 0.52 + vec2(2.4, 5.1)) * 0.65 + vnoise2(wUv * 1.248 - vec2(1.2, 3.8)) * 0.35;
         float pTh = mix(0.84, 0.58, uWetness);
         float pud = smoothstep(pTh, pTh + 0.10, pN) * smoothstep(0.05, 0.30, uWetness);
         float fres = pow(1.0 - max(dot(N, V), 0.0), 2.3);
@@ -1554,10 +1525,6 @@ void main() {
         for (int k = 0; k < 6; k++) {
           vec4 lp = uCarLightPos[k];
           if (lp.w <= 0.001) continue;
-          // v131cp12: cheap radius reject — every head/tail pool ends < 13.5 m from the nose/tail,
-          // and nose/tail sit <= ~6 m from the car centre, so pixels > 24 m away get exactly zero.
-          vec2 dCarC = vPos.xz - lp.xz;
-          if (dot(dCarC, dCarC) > 576.0) continue;
           vec4 ld = uCarLightDir[k];
           vec2 fwd = ld.xz;
           vec2 rgt = vec2(-fwd.y, fwd.x);
@@ -1571,8 +1538,6 @@ void main() {
           if (fwdD > 0.25 && fwdD < 10.5) {
             float latD = abs(dot(dH, rgt));
             float coneW = mix(halfW * 1.20, halfW * 3.15, clamp(fwdD / 9.0, 0.0, 1.0));
-            // v131cp12: latD >= coneW -> sideF == 0 exactly
-            if (latD < coneW) {
             float sideF = smoothstep(coneW, 0.0, latD);
             vec3 lightPosH = vec3(noseXZ.x, lp.y + 0.62, noseXZ.y);
             vec3 toLight = normalize(lightPosH - vPos);
@@ -1580,7 +1545,6 @@ void main() {
             float hMask = smoothstep(2.1, 0.15, vPos.y - lp.y);
             float att = smoothstep(0.25, 0.65, fwdD) * (1.0 / (1.0 + 0.13 * fwdD * fwdD)) * smoothstep(10.5, 2.0, fwdD);
             extEmissive += (baseCol * 0.72 + vec3(0.28)) * vec3(1.00, 0.92, 0.74) * (sideF * ndl * hMask * att) * 1.55 * carSurfVis;
-            }
           }
 
           // Crimson taillights onto the hood/grille of the car directly behind (rearD > 0.25 excludes self)
@@ -1589,8 +1553,6 @@ void main() {
           if (rearD > 0.25 && rearD < 6.8) {
             float latT = abs(dot(dT, rgt));
             float tConeW = mix(halfW * 1.20, halfW * 2.25, clamp(rearD / 6.0, 0.0, 1.0));
-            // v131cp12: latT >= tConeW -> tSide == 0 exactly
-            if (latT < tConeW) {
             float tSide = smoothstep(tConeW, 0.0, latT);
             vec3 lightPosT = vec3(tailXZ.x, lp.y + 0.58, tailXZ.y);
             vec3 toLightT = normalize(lightPosT - vPos);
@@ -1598,7 +1560,6 @@ void main() {
             float hMaskT = smoothstep(1.8, 0.15, vPos.y - lp.y);
             float attT = smoothstep(0.25, 0.55, rearD) * (1.0 / (1.0 + 0.26 * rearD * rearD)) * smoothstep(6.8, 1.2, rearD);
             extEmissive += (baseCol * 0.62 + vec3(0.38)) * vec3(1.00, 0.14, 0.07) * (tSide * ndlT * hMaskT * attT) * 1.25 * carSurfVis;
-            }
           }
         }
       }
@@ -1606,7 +1567,7 @@ void main() {
 
     // Automatic Snow Dusting on Upward-Facing Rooftops, Cornices, Exterior Sill & Sidewalks!
     if (uSnowMix > 0.05 && N.y > 0.52) {
-      float snowNoise = 0.72 + 0.28 * vnoise2Fast(vPos.xz * 1.6);
+      float snowNoise = 0.72 + 0.28 * vnoise2(vPos.xz * 1.6);
       float snowCap = smoothstep(0.52, 0.85, N.y) * uSnowMix * snowNoise;
       if (style == 4 && vPos.x > 4.4 && vPos.x < 8.6) snowCap *= 0.35; // tire-tracked asphalt gets lighter slush
       vec3 snowCol = mix(vec3(0.55, 0.64, 0.80), vec3(0.95, 0.97, 1.0), uDayMix);

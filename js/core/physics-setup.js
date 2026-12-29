@@ -2712,11 +2712,11 @@ function n3() {
               Math.abs(l - (s.y - 4 * s.sc - _C.Et)) < 2.5
             )
               _C.ot.setVelocity(e, { x: o.x + (s.belt - o.x) * 0.15, y: o.y });
-            else if (s.k === "ring" && i && !(e.ringF > _C.O))
+            else if (s.k === "ring" && i && !s.gone && !(e.ringF > _C.O))
               l - o.y < s.y &&
                 l >= s.y &&
                 Math.abs(n - s.x) < s.rw - 3 &&
-                ((e.ringF = _C.O + 30), (s.useF = _C.O), _C.hl(s.value, s.x, s.y));
+                ((s.gone = !0), (e.ringF = _C.O + 30), (s.useF = _C.O), _C.hl(s.value, s.x, s.y));
             else if (
               s.k === "shot" &&
               !s.float &&

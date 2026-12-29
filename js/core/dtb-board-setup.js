@@ -1,4 +1,4 @@
-// DTB board geometry, sky/backgrounds, level init (j6), walls, panes, slots, cups, pegs, bumpers, paddles & hippo
+// DTB board geometry, sky/backgrounds, level init (resetBoardObjects), walls, panes, slots, cups, pegs, bumpers, paddles & hippo
 (function () {
   "use strict";
   const _C = (window._YDTB_CORE = window._YDTB_CORE || {});
@@ -11,8 +11,8 @@
   _C.ox = ox;
   _C.lx = lx;
   _C.wh = wh;
-  _C.Rt = Rt;
-  _C.vn = vn;
+  _C.formatDollars = formatDollars;
+  _C.formatWorth = formatWorth;
   _C.ix = ix;
   _C.Qf = Qf;
   _C.M6 = M6;
@@ -44,7 +44,7 @@
   _C.K6 = K6;
   _C.Oh = Oh;
   _C.Ch = Ch;
-  _C.j6 = j6;
+  _C.resetBoardObjects = resetBoardObjects;
   _C.hippoFull = hippoFull;
   _C.Fh = Fh;
   _C.Uu = Uu;
@@ -53,9 +53,9 @@
   _C.q6 = q6;
 
 function bh(t, e, n, l, o, i, c) {
-    (_C.a.save(), _C.a.translate(e, n), _C.a.rotate(i || 0));
+    (_C.ctx2d.save(), _C.ctx2d.translate(e, n), _C.ctx2d.rotate(i || 0));
     const s = _C.Tc(l);
-    (_C.G(t, 0, (-2.5 * s) / 2, l, o, c), _C.a.restore());
+    (_C.drawPixelText(t, 0, (-2.5 * s) / 2, l, o, c), _C.ctx2d.restore());
   }
 
 function Pu(t) {
@@ -104,7 +104,7 @@ const g6 = "rgba(8,12,14,0.85)";
 function zi(t) {
     t = +t || 0;
     const e = Math.abs(t);
-    if (e < 1e3) return _C.Rt(t);
+    if (e < 1e3) return _C.formatDollars(t);
     const n = t < 0 ? "-" : "";
     for (const [l, o] of [
       [1e12, "T"],
@@ -116,7 +116,7 @@ function zi(t) {
         const i = Math.round((e / l) * 10) / 10;
         return n + "$" + (i % 1 === 0 ? String(i) : i.toFixed(1)) + o;
       }
-    return _C.Rt(t);
+    return _C.formatDollars(t);
   }
 
 function m6(t, e) {
@@ -136,14 +136,14 @@ function A0(t, e, n, l, o) {
       u = c + 3,
       d = n - o,
       h = d - u;
-    (_C.a.save(),
-      (_C.a.fillStyle = "rgba(10,12,18,0.78)"),
-      _C.a.fillRect(e - f / 2, h, f, u),
-      (_C.a.strokeStyle = l === _C.Ou ? "rgba(150,156,162,0.55)" : "rgba(124,186,136,0.5)"),
-      (_C.a.lineWidth = 0.5),
-      _C.a.strokeRect(e - f / 2 + 0.25, h + 0.25, f - 0.5, u - 0.5),
-      _C.a.restore(),
-      _C.G(t, e, h + 1.5, i, l, 1, "S"));
+    (_C.ctx2d.save(),
+      (_C.ctx2d.fillStyle = "rgba(10,12,18,0.78)"),
+      _C.ctx2d.fillRect(e - f / 2, h, f, u),
+      (_C.ctx2d.strokeStyle = l === _C.Ou ? "rgba(150,156,162,0.55)" : "rgba(124,186,136,0.5)"),
+      (_C.ctx2d.lineWidth = 0.5),
+      _C.ctx2d.strokeRect(e - f / 2 + 0.25, h + 0.25, f - 0.5, u - 0.5),
+      _C.ctx2d.restore(),
+      _C.drawPixelText(t, e, h + 1.5, i, l, 1, "S"));
   }
 
 function A0nb(t, e, n, l, o) {
@@ -164,9 +164,9 @@ function lx(t, e, n, l, o) {
     const i = _C.wt(t, 1.5, "S"),
       c = Math.min(1, l / i),
       s = 0.625 * _C.ii(1.5, "S");
-    (_C.a.save(), _C.a.translate(Math.round(e * 2) / 2, n - (s * c) / 2), _C.a.scale(c, c));
+    (_C.ctx2d.save(), _C.ctx2d.translate(Math.round(e * 2) / 2, n - (s * c) / 2), _C.ctx2d.scale(c, c));
     const f = 0.6 / Math.max(c, 0.5);
-    _C.a.save();
+    _C.ctx2d.save();
     for (const [u, d] of [
       [-f, 0],
       [f, 0],
@@ -177,14 +177,14 @@ function lx(t, e, n, l, o) {
       [-f, f],
       [f, -f],
     ])
-      _C.G(t, u, d, 1.5, "rgba(8,12,14,0.9)", 1, "S");
-    (_C.a.restore(), _C.G(t, 0, 0, 1.5, o, 1, "S"), _C.a.restore());
+      _C.drawPixelText(t, u, d, 1.5, "rgba(8,12,14,0.9)", 1, "S");
+    (_C.ctx2d.restore(), _C.drawPixelText(t, 0, 0, 1.5, o, 1, "S"), _C.ctx2d.restore());
   }
 
 function wh(t, e, n, l, o, i, c) {
     c && (l = Math.min(l, m6(t, c)));
     const s = 0.5;
-    (_C.a.save(), (_C.a.globalAlpha = i ?? 1));
+    (_C.ctx2d.save(), (_C.ctx2d.globalAlpha = i ?? 1));
     for (const [f, u] of [
       [-s, 0],
       [s, 0],
@@ -195,15 +195,15 @@ function wh(t, e, n, l, o, i, c) {
       [-s, s],
       [s, -s],
     ])
-      _C.G(t, e + f, n + u, l, g6, 1, "S");
-    (_C.a.restore(), _C.G(t, e, n, l, o, i, "S"));
+      _C.drawPixelText(t, e + f, n + u, l, g6, 1, "S");
+    (_C.ctx2d.restore(), _C.drawPixelText(t, e, n, l, o, i, "S"));
   }
 
-function Rt(t) {
+function formatDollars(t) {
     return "$" + _C.Pu(t);
   }
 
-function vn(t) {
+function formatWorth(t) {
     return _C.De + _C.Pu(t);
   }
 
@@ -230,16 +230,16 @@ function v6(t, e, n) {
       o = l.length,
       i = Math.round(t * 2) / 2,
       c = Math.round(e * 2) / 2;
-    (_C.a.save(), (_C.a.globalAlpha = n));
+    (_C.ctx2d.save(), (_C.ctx2d.globalAlpha = n));
     for (let s = 0; s < o; s++)
       for (let f = 0; f < l[s].length; f++)
-        l[s][f] | 0 && ((_C.a.fillStyle = "#000"), _C.a.fillRect(i + f - 0.5, c + s - 0.5, 2, 2));
+        l[s][f] | 0 && ((_C.ctx2d.fillStyle = "#000"), _C.ctx2d.fillRect(i + f - 0.5, c + s - 0.5, 2, 2));
     for (let s = 0; s < o; s++)
       for (let f = 0; f < l[s].length; f++) {
         const u = l[s][f] | 0;
-        u && ((_C.a.fillStyle = w6[u]), _C.a.fillRect(i + f, c + s, 1, 1));
+        u && ((_C.ctx2d.fillStyle = w6[u]), _C.ctx2d.fillRect(i + f, c + s, 1, 1));
       }
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 function LT(t) {
@@ -259,7 +259,7 @@ function LT(t) {
     return (
       v6(d, h, 1),
       _C.an(n, d + l + o, u, t, _C.Bn, 1, "T"),
-      (_C.w.worth = {
+      (_C.uiHitboxes.worth = {
         lab: e,
         amt: n,
         packBank: _C.ht,
@@ -270,7 +270,7 @@ function LT(t) {
         w: s,
         h: 14,
       }),
-      _C.w.worth
+      _C.uiHitboxes.worth
     );
   }
 
@@ -293,7 +293,7 @@ _C.T0 = [];
 _C.Cc = null;
 _C.Fc = { step: 0, render: 0, n: 0 };
 _C.rx = null;
-_C.Ca = 0;
+_C.levelEarned = 0;
 _C.Cu = [];
 _C.de = [];
 _C.Fu = 0;
@@ -305,8 +305,8 @@ _C.Cn = null;
 _C.Iu = 0;
 _C.fa = [];
 _C.R0 = -99;
-_C.Wt = [];
-_C.Kt = 3;
+_C.activeBalls = [];
+_C.ballsLeft = 3;
 _C.Jf = [];
 _C.Ps = [];
 _C.R = { hits: [0, 0, 0], breaks: [] };
@@ -315,13 +315,13 @@ _C.xe = undefined;
 _C.ge = undefined;
 _C.Fe = undefined;
 _C.ul = undefined;
-_C.yt = undefined;
+_C.dropState = undefined;
 _C.At = undefined;
 _C.bo = undefined;
 _C.ql = undefined;
 _C.fi = undefined;
 _C.me = undefined;
-_C.O = undefined;
+_C.simFrame = undefined;
 _C.$i = undefined;
 _C.k6 = undefined;
 _C.Lu = undefined;
@@ -356,7 +356,7 @@ function Qf(t, e, n, l, o, i, c, s) {
 
 function M6(t, e, n) {
     if (t.kind === "cup") {
-      const l = _C.Nt[t.ci];
+      const l = _C.boardCups[t.ci];
       if (!l.body) return -1;
       const o = _C.Nr(l, e, n);
       ((e = o.x), (n = o.y));
@@ -436,7 +436,7 @@ function Sh(t) {
           const f = Math.max(l.x0, s * e.cw),
             u = Math.min(l.x1, c * e.cw);
           if (u - f < _C.$e.sliver && f > 0 && u < _C.S) {
-            for (let d = s; d < c; d++) for (let h = 0; h < e.rows; h++) e.d[h * e.cols + d] && _C.f1(e, h * e.cols + d);
+            for (let d = s; d < c; d++) for (let h = 0; h < e.rows; h++) e.d[h * e.cols + d] && _C.erodeGlassCell(e, h * e.cols + d);
             _C.R.slivers = (_C.R.slivers || 0) + 1;
           } else _C.Nu(t, f, u, l.damage);
         } else c++;
@@ -446,7 +446,7 @@ function Sh(t) {
 
 function Wu(t) {
     if (t.kind === "cup") {
-      ((t.dirty = !1), _C.zx(t.ci), _C.Vh(t.ci), _C.Kh(t.ci));
+      ((t.dirty = !1), _C.zx(t.ci), _C.rebuildCupBody(t.ci), _C.Kh(t.ci));
       return;
     }
     ((t.dirty = !1),
@@ -550,7 +550,7 @@ function R6() {
       !_C.B.noWater && _C.B.waterH != null && (_C.Ct = _C.B.waterTop ? ui(_C.xt - _C.B.waterH) : Math.max(_C.Ct, ui(_C.xt - _C.B.waterH))),
       _C.B.noWater && (_C.Ct = _C.xt + 4e3),
       (_C.no = 512 + (_C.xt - 489.5)),
-      (_C.Nt = (_C.B.cups || _C.V5).map((s) => {
+      (_C.boardCups = (_C.B.cups || _C.V5).map((s) => {
         if (s.kind === "bowl") {
           const m = s.w / 2,
             k = ui(_C.xt - s.d),
@@ -632,7 +632,7 @@ function R6() {
           body: null,
         };
       })),
-      (_C.rh = Math.min(..._C.Nt.map((s) => s.top))),
+      (_C.rh = Math.min(..._C.boardCups.map((s) => s.top))),
       (_C.ca = (_C.B.bumpers || []).map((s, f) => ({ ...s, i: f, hitF: -99, boingF: -99, body: null }))),
       (_C.Ps = _C.$t.map((s) => _C.Oh(Math.round(s.h * 2), s.S, s.metal))),
       U6());
@@ -687,11 +687,11 @@ function ux(t) {
     if (!Hc) return;
     const e = Math.max(0, 1 - t / 500);
     e <= 0 ||
-      (_C.a.save(),
-      _C.a.setTransform(1, 0, 0, 1, 0, 0),
-      (_C.a.globalAlpha = e),
-      _C.a.drawImage(Hc, 0, -Math.round(t * 2)),
-      _C.a.restore());
+      (_C.ctx2d.save(),
+      _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0),
+      (_C.ctx2d.globalAlpha = e),
+      _C.ctx2d.drawImage(Hc, 0, -Math.round(t * 2)),
+      _C.ctx2d.restore());
   }
 
 function DT(t) {
@@ -699,13 +699,13 @@ function DT(t) {
       const n = 3 + _C.Yt(e * 11 + 5) * 5,
         l = _C.Yt(e * 11 + 6) * _C.S,
         o =
-          ((((_C.Yt(e * 11 + 7) * _C.X * 1.6 - t * 0.35 - _C.O * 0.04 * (1 + (e % 3))) % (_C.X * 1.6)) + _C.X * 1.6) % (_C.X * 1.6)) -
+          ((((_C.Yt(e * 11 + 7) * _C.X * 1.6 - t * 0.35 - _C.simFrame * 0.04 * (1 + (e % 3))) % (_C.X * 1.6)) + _C.X * 1.6) % (_C.X * 1.6)) -
           _C.X * 0.3,
         i = 0.04 + _C.Yt(e * 11 + 8) * 0.05;
-      _C.a.fillStyle = `rgba(${e % 3 ? "150,190,230" : "240,210,160"},${i.toFixed(3)})`;
+      _C.ctx2d.fillStyle = `rgba(${e % 3 ? "150,190,230" : "240,210,160"},${i.toFixed(3)})`;
       for (let c = -n; c < n; c += 1) {
         const s = Math.round(Math.sqrt(Math.max(0, 1 - ((c + 0.5) / n) ** 2)) * n * 2) / 2;
-        _C.a.fillRect(Math.round(l * 2) / 2 - s, Math.round((o + c) * 2) / 2, 2 * s, 1);
+        _C.ctx2d.fillRect(Math.round(l * 2) / 2 - s, Math.round((o + c) * 2) / 2, 2 * s, 1);
       }
     }
   }
@@ -716,11 +716,11 @@ function dx(t, e) {
         o = _C.Yt(n * 7 + 2),
         i = _C.Yt(n * 7 + 3),
         c = 0.15 + i * 0.35,
-        s = (((l * _C.S + Math.sin((_C.O + n * 97) * 0.011) * 6) % _C.S) + _C.S) % _C.S,
-        f = (((o * _C.X - _C.O * c * 0.25 - t * (0.15 + i * 0.25)) % _C.X) + _C.X) % _C.X,
-        u = 0.35 + 0.35 * Math.sin(_C.O * 0.05 + n);
-      ((_C.a.fillStyle = `rgba(238,226,200,${(u * e * (0.3 + i * 0.5)).toFixed(3)})`),
-        _C.a.fillRect(Math.round(s * 2) / 2, Math.round(f * 2) / 2, i > 0.7 ? 1 : 0.5, i > 0.7 ? 1 : 0.5));
+        s = (((l * _C.S + Math.sin((_C.simFrame + n * 97) * 0.011) * 6) % _C.S) + _C.S) % _C.S,
+        f = (((o * _C.X - _C.simFrame * c * 0.25 - t * (0.15 + i * 0.25)) % _C.X) + _C.X) % _C.X,
+        u = 0.35 + 0.35 * Math.sin(_C.simFrame * 0.05 + n);
+      ((_C.ctx2d.fillStyle = `rgba(238,226,200,${(u * e * (0.3 + i * 0.5)).toFixed(3)})`),
+        _C.ctx2d.fillRect(Math.round(s * 2) / 2, Math.round(f * 2) / 2, i > 0.7 ? 1 : 0.5, i > 0.7 ? 1 : 0.5));
     }
   }
 
@@ -1245,7 +1245,7 @@ function F6(t) {
   }
 
 function Fl() {
-    return _C.Cs ?? _C.px((typeof _C.lt == "number" ? _C.lt : 0) + 1);
+    return _C.Cs ?? _C.px((typeof _C.levelIndex == "number" ? _C.levelIndex : 0) + 1);
   }
 
 function Gu(t) {
@@ -1256,7 +1256,7 @@ function Gu(t) {
     ((_C.La = gx(e)),
       (_C.Ji = e),
       _C.kt && _C.kt.from && _C.kt.from !== n && _C.Zl(_C.kt.from),
-      n && t && !_C.L && e > l
+      n && t && !_C.currentScreen && e > l
         ? (_C.kt =
             e >= 11 && l >= 10
               ? { from: n, fp: l, tp: e, f0: _C.Jn, dur: 150, quiet: !0 }
@@ -1322,27 +1322,27 @@ function D6() {
       o = wx,
       i = vx;
     if (
-      (_C.a.save(),
-      _C.a.setTransform(1, 0, 0, 1, 0, 0),
-      (_C.a.globalAlpha = 1),
-      (_C.a.globalCompositeOperation = "source-over"),
+      (_C.ctx2d.save(),
+      _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0),
+      (_C.ctx2d.globalAlpha = 1),
+      (_C.ctx2d.globalCompositeOperation = "source-over"),
       n > 0)
     ) {
-      ((_C.a.fillStyle = "rgb(14,18,22)"), _C.a.fillRect(0, 0, _C.It.width, n));
+      ((_C.ctx2d.fillStyle = "rgb(14,18,22)"), _C.ctx2d.fillRect(0, 0, _C.It.width, n));
       const s = Math.min(n - i, Qo - l);
-      s > 0 && _C.a.drawImage(_C.kt.from, 0, l, 576, s, o, i, Math.max(576, _C.It.width), s);
+      s > 0 && _C.ctx2d.drawImage(_C.kt.from, 0, l, 576, s, o, i, Math.max(576, _C.It.width), s);
     }
     const c = _C.Fa[_C.kt.tp].c[2];
     for (let s = 0; s < 4; s++)
-      ((_C.a.fillStyle =
+      ((_C.ctx2d.fillStyle =
         "rgba(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + "," + (0.55 - s * 0.12).toFixed(2) + ")"),
-        _C.a.fillRect(0, n - s * 4, _C.It.width, 4));
+        _C.ctx2d.fillRect(0, n - s * 4, _C.It.width, 4));
     for (let s = 0; s < 18; s++) {
       const f = Math.floor(_C.Yt(s * 7 + _C.kt.f0 + Math.floor(_C.Jn / 3)) * 288) * 2,
         u = n - 4 - Math.floor(_C.Yt(s * 11 + _C.Jn) * 24);
-      ((_C.a.fillStyle = "rgba(255,255,240," + (0.5 + 0.5 * _C.Yt(s + _C.Jn)).toFixed(2) + ")"), _C.a.fillRect(f, u, 2, 2));
+      ((_C.ctx2d.fillStyle = "rgba(255,255,240," + (0.5 + 0.5 * _C.Yt(s + _C.Jn)).toFixed(2) + ")"), _C.ctx2d.fillRect(f, u, 2, 2));
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 function kx(t, e, n) {
@@ -1352,15 +1352,15 @@ function kx(t, e, n) {
       const c = performance.now();
       ((_C.Jn += Mh ? Math.min(6, (c - Mh) / 16.667) : 1), (Mh = c));
     }
-    if ((_C.a.setTransform(1, 0, 0, 1, 0, 0), _C.a.drawImage(_C.La, 0, l, 576, 1024, e, n, 576, 1024), _C.kt && _C.kt.quiet)) {
+    if ((_C.ctx2d.setTransform(1, 0, 0, 1, 0, 0), _C.ctx2d.drawImage(_C.La, 0, l, 576, 1024, e, n, 576, 1024), _C.kt && _C.kt.quiet)) {
       const c = (_C.Jn - _C.kt.f0) / _C.kt.dur;
       c >= 1
         ? (_C.Zl(_C.kt.from), (_C.kt = null))
         : _C.kt.from &&
           _C.kt.from.width &&
-          ((_C.a.globalAlpha = 1 - c * c * (3 - 2 * c)),
-          _C.a.drawImage(_C.kt.from, 0, l, 576, 1024, e, n, 576, 1024),
-          (_C.a.globalAlpha = 1));
+          ((_C.ctx2d.globalAlpha = 1 - c * c * (3 - 2 * c)),
+          _C.ctx2d.drawImage(_C.kt.from, 0, l, 576, 1024, e, n, 576, 1024),
+          (_C.ctx2d.globalAlpha = 1));
     } else _C.kt && (_C.Jn - _C.kt.f0) / _C.kt.dur >= 1 && (_C.Zl(_C.kt.from), (_C.kt = null));
     ((bx = l), (wx = e), (vx = n));
     const o = _C.Fa[_C.Ji].st * (_C.kt ? 0.5 : 1);
@@ -1372,13 +1372,13 @@ function kx(t, e, n) {
         if (f < -4 || f > 1024) continue;
         const d = o * u * u * (_C.Fa[_C.Ji].pe <= 1 ? 1 : Math.max(0, 1 - (f + l) / dl));
         d < 0.05 ||
-          ((_C.a.fillStyle = `rgba(240,244,255,${d.toFixed(2)})`),
-          _C.a.fillRect(s + e, f + n, 2, 2),
+          ((_C.ctx2d.fillStyle = `rgba(240,244,255,${d.toFixed(2)})`),
+          _C.ctx2d.fillRect(s + e, f + n, 2, 2),
           u > 0.9 &&
             _C.Yt(c * 3 + 704) > 0.6 &&
-            ((_C.a.fillStyle = `rgba(240,244,255,${(d * 0.4).toFixed(2)})`),
-            _C.a.fillRect(s + e - 2, f + n, 6, 2),
-            _C.a.fillRect(s + e, f + n - 2, 2, 6)));
+            ((_C.ctx2d.fillStyle = `rgba(240,244,255,${(d * 0.4).toFixed(2)})`),
+            _C.ctx2d.fillRect(s + e - 2, f + n, 6, 2),
+            _C.ctx2d.fillRect(s + e, f + n - 2, 2, 6)));
       }
     if (o > 0.15) {
       if (!_C.Fs && _C.Jn >= _C.Yu) {
@@ -1412,12 +1412,12 @@ function kx(t, e, n) {
             const m = (1 - b / g) * f * o,
               k = Math.round((y - (u / h) * b) / 2) * 2,
               v = Math.round((x - (d / h) * b) / 2) * 2;
-            ((_C.a.fillStyle = b < 4 ? `rgba(255,255,255,${m.toFixed(2)})` : `rgba(190,215,255,${(m * 0.8).toFixed(2)})`),
-              _C.a.fillRect(k + e, v + n, 2, 2));
+            ((_C.ctx2d.fillStyle = b < 4 ? `rgba(255,255,255,${m.toFixed(2)})` : `rgba(190,215,255,${(m * 0.8).toFixed(2)})`),
+              _C.ctx2d.fillRect(k + e, v + n, 2, 2));
           }
-          ((_C.a.fillStyle = `rgba(255,255,255,${(0.35 * f * o).toFixed(2)})`),
-            _C.a.fillRect(Math.round(y / 2) * 2 - 2 + e, Math.round(x / 2) * 2 + n, 6, 2),
-            _C.a.fillRect(Math.round(y / 2) * 2 + e, Math.round(x / 2) * 2 - 2 + n, 2, 6));
+          ((_C.ctx2d.fillStyle = `rgba(255,255,255,${(0.35 * f * o).toFixed(2)})`),
+            _C.ctx2d.fillRect(Math.round(y / 2) * 2 - 2 + e, Math.round(x / 2) * 2 + n, 6, 2),
+            _C.ctx2d.fillRect(Math.round(y / 2) * 2 + e, Math.round(x / 2) * 2 - 2 + n, 2, 6));
         }
       }
     } else _C.Fs = null;
@@ -1425,15 +1425,15 @@ function kx(t, e, n) {
     if (i.sun != null) {
       const c = dl + i.sun * 54 - l,
         s = 0.05 + 0.03 * Math.sin(_C.Jn * 0.03);
-      (_C.a.save(), _C.a.translate(376 + e, c + n), _C.a.scale(1, 0.62));
-      const f = _C.a.createRadialGradient(0, 0, 30, 0, 0, 150);
+      (_C.ctx2d.save(), _C.ctx2d.translate(376 + e, c + n), _C.ctx2d.scale(1, 0.62));
+      const f = _C.ctx2d.createRadialGradient(0, 0, 30, 0, 0, 150);
       (f.addColorStop(0, `rgba(255,220,160,${(s * 2.2).toFixed(3)})`),
         f.addColorStop(1, "rgba(255,220,160,0)"),
-        (_C.a.fillStyle = f),
-        _C.a.beginPath(),
-        _C.a.arc(0, 0, 150, 0, 6.2832),
-        _C.a.fill(),
-        _C.a.restore());
+        (_C.ctx2d.fillStyle = f),
+        _C.ctx2d.beginPath(),
+        _C.ctx2d.arc(0, 0, 150, 0, 6.2832),
+        _C.ctx2d.fill(),
+        _C.ctx2d.restore());
     }
   }
 
@@ -1447,23 +1447,23 @@ function HT() {
     if (e < 0 || t >= 1) return;
     const n = Math.min(1, e / _C.Ia.bin, (_C.kt.dur - t * _C.kt.dur) / _C.Ia.bout),
       l = H6;
-    (_C.a.setTransform(2, 0, 0, 2, 0, 0),
-      (_C.a.globalAlpha = n * 0.55),
-      (_C.a.fillStyle = "rgb(6,6,14)"),
-      _C.a.fillRect(0, l, _C.S, Th),
-      (_C.a.globalAlpha = n),
-      (_C.a.fillStyle = "rgb(236,190,90)"),
-      _C.a.fillRect(18, l, _C.S - 36, 1),
-      _C.a.fillRect(18, l + Th - 1, _C.S - 36, 1),
-      _C.G("LEVEL " + (_C.lt + 1) + " - A NEW SKY", _C.S / 2, l + 5, 1.5, "rgb(214,222,226)", n, void 0, _C.S - 48));
+    (_C.ctx2d.setTransform(2, 0, 0, 2, 0, 0),
+      (_C.ctx2d.globalAlpha = n * 0.55),
+      (_C.ctx2d.fillStyle = "rgb(6,6,14)"),
+      _C.ctx2d.fillRect(0, l, _C.S, Th),
+      (_C.ctx2d.globalAlpha = n),
+      (_C.ctx2d.fillStyle = "rgb(236,190,90)"),
+      _C.ctx2d.fillRect(18, l, _C.S - 36, 1),
+      _C.ctx2d.fillRect(18, l + Th - 1, _C.S - 36, 1),
+      _C.drawPixelText("LEVEL " + (_C.levelIndex + 1) + " - A NEW SKY", _C.S / 2, l + 5, 1.5, "rgb(214,222,226)", n, void 0, _C.S - 48));
     const o = _C.E0[_C.kt.tp],
       i = o.length > 11 ? 3 : 3.5;
-    _C.G(o, _C.S / 2, l + 15, i, _C.tt, n, void 0, _C.S - 48);
+    _C.drawPixelText(o, _C.S / 2, l + 15, i, _C.tt, n, void 0, _C.S - 48);
     for (let c = 0; c < 10; c++) {
       const s = c <= _C.kt.tp;
-      ((_C.a.fillStyle = s ? _C.tt : "rgba(214,222,226,0.35)"), _C.a.fillRect(_C.S / 2 - 49 + c * 10, l + 38, 6, 3));
+      ((_C.ctx2d.fillStyle = s ? _C.tt : "rgba(214,222,226,0.35)"), _C.ctx2d.fillRect(_C.S / 2 - 49 + c * 10, l + 38, 6, 3));
     }
-    ((_C.w.skyBan = { x: 0, y: l, w: _C.S, h: Th }), (_C.a.globalAlpha = 1));
+    ((_C.uiHitboxes.skyBan = { x: 0, y: l, w: _C.S, h: Th }), (_C.ctx2d.globalAlpha = 1));
   }
 
 function Sx() {
@@ -1471,13 +1471,13 @@ function Sx() {
   }
 
 function Rh(t, e, n, l, o, i, c, s) {
-    ((_C.a.font = l + "px " + _C.Fr), (_C.a.fontKerning = "none"), (_C.a.textAlign = "center"), (_C.a.textBaseline = "middle"));
-    let f = _C.a.measureText(t).width;
-    if ((s && f > s && ((l = (l * s) / f), (_C.a.font = l + "px " + _C.Fr)), c)) {
+    ((_C.ctx2d.font = l + "px " + _C.Fr), (_C.ctx2d.fontKerning = "none"), (_C.ctx2d.textAlign = "center"), (_C.ctx2d.textBaseline = "middle"));
+    let f = _C.ctx2d.measureText(t).width;
+    if ((s && f > s && ((l = (l * s) / f), (_C.ctx2d.font = l + "px " + _C.Fr)), c)) {
       const u = Math.max(2, Math.floor(l / 0.4 / 12)) * 0.4;
-      ((_C.a.globalAlpha = i), (_C.a.fillStyle = "#000"), _C.a.fillText(t, e + u, n + u));
+      ((_C.ctx2d.globalAlpha = i), (_C.ctx2d.fillStyle = "#000"), _C.ctx2d.fillText(t, e + u, n + u));
     }
-    ((_C.a.globalAlpha = i), (_C.a.fillStyle = o), _C.a.fillText(t, e, n));
+    ((_C.ctx2d.globalAlpha = i), (_C.ctx2d.fillStyle = o), _C.ctx2d.fillText(t, e, n));
   }
 
 function B6() {
@@ -1495,7 +1495,7 @@ function B6() {
     }
     const l = Math.max(t, n);
     if (l <= 0.001) return;
-    const o = !!(_C.lo && (Sx() || (e && _C.lo.from === _C.lt))),
+    const o = !!(_C.lo && (Sx() || (e && _C.lo.from === _C.levelIndex))),
       i = o ? _C.Av(_C.lo.carry) : "",
       c = 0.4,
       s = _C.S / 2,
@@ -1504,10 +1504,10 @@ function B6() {
       d = ((o ? (i ? 740 : 676) : 566) / 1280) * _C.X,
       h = 24 * c,
       y = _C.S - 24 * c;
-    (_C.a.save(), _C.a.setTransform(2, 0, 0, 2, 0, 0));
+    (_C.ctx2d.save(), _C.ctx2d.setTransform(2, 0, 0, 2, 0, 0));
     const f2 = e ? _C.kt.tp : _C.Fl(),
       k = _C.E0[f2] || _C.E0[_C.Fl()] || _C.E0[_C.E0.length - 1] || "",
-      lv = _C.lt + 1,
+      lv = _C.levelIndex + 1,
       boss = lv % 10 === 0;
     const lab = boss
       ? "LEVEL " + lv + "  -  " + (lv % 20 === 0 ? "BOSS LEVEL: MONSTER" : "BOSS LEVEL: PUZZLE")
@@ -1523,7 +1523,7 @@ function B6() {
     _C.v126ShadowText(k, cx, cy, k.length > 11 ? 3 : 3.5, boss ? "rgb(255,206,110)" : "rgb(96,220,248)", l);
     _C.v126ShadowText(debtTxt, cx, cy + 24, 1.5, "rgb(255,110,110)", l);
     _C.v126ShadowText(lab, cx, cy + 40, 1.25, "rgb(236,240,244)", l);
-    ((_C.w.skyBan = {
+    ((_C.uiHitboxes.skyBan = {
       x: cx - 110,
       y: cy - 16,
       w: 220,
@@ -1536,8 +1536,8 @@ function B6() {
       debt: debtTxt,
       level: lab,
     }),
-      _C.a.restore(),
-      (_C.a.globalAlpha = 1));
+      _C.ctx2d.restore(),
+      (_C.ctx2d.globalAlpha = 1));
   }
 
 function Eh() {
@@ -1653,9 +1653,9 @@ function Tx(t, e, n, l, o) {
       y = Math.max(e, e + l * f) + 1,
       x = (m) => m.bounds.max.x >= u && m.bounds.min.x <= d && m.bounds.max.y >= h && m.bounds.min.y <= y,
       g = [];
-    for (const m of _C.Nt) m.body && !m.gone && s.push(m.body);
+    for (const m of _C.boardCups) m.body && !m.gone && s.push(m.body);
     for (const m of _C.ca) m.body && !m.gone && s.push(m.body);
-    for (const m of _C.Tt) m.body && !m.gone && s.push(m.body);
+    for (const m of _C.boardObjects) m.body && !m.gone && s.push(m.body);
     for (const m of s) x(m) && g.push(m);
     const b = [];
     for (const m of _C.Fe) {
@@ -1688,98 +1688,98 @@ function Rx(t, e) {
 function Ex(t, e) {
     const n = Math.round(t * 2) / 2,
       l = Math.round(e * 2) / 2;
-    (_C.N("rgba(0,0,0,0.28)", n - 2, l - 1, 4.5, 4),
-      _C.N("rgb(24,24,30)", n - 2, l - 2.5, 4, 5),
-      _C.N("rgb(24,24,30)", n - 2.5, l - 2, 5, 4),
-      _C.N("rgb(150,154,166)", n - 1.5, l - 2, 3, 4),
-      _C.N("rgb(150,154,166)", n - 2, l - 1.5, 4, 3),
-      _C.N("rgb(222,226,236)", n - 1.5, l - 2, 2, 0.5),
-      _C.N("rgb(222,226,236)", n - 2, l - 1.5, 0.5, 1.5),
-      _C.N("rgb(250,250,255)", n - 1.5, l - 1.5, 0.5, 0.5),
-      _C.N("rgb(96,100,112)", n + 1.5, l - 1, 0.5, 2.5),
-      _C.N("rgb(96,100,112)", n - 1, l + 1.5, 2.5, 0.5),
-      _C.N("rgb(60,62,72)", n - 1, l - 0.25, 2, 0.5),
-      _C.N("rgb(190,194,204)", n - 1, l + 0.25, 2, 0.25));
+    (_C.fillRect2d("rgba(0,0,0,0.28)", n - 2, l - 1, 4.5, 4),
+      _C.fillRect2d("rgb(24,24,30)", n - 2, l - 2.5, 4, 5),
+      _C.fillRect2d("rgb(24,24,30)", n - 2.5, l - 2, 5, 4),
+      _C.fillRect2d("rgb(150,154,166)", n - 1.5, l - 2, 3, 4),
+      _C.fillRect2d("rgb(150,154,166)", n - 2, l - 1.5, 4, 3),
+      _C.fillRect2d("rgb(222,226,236)", n - 1.5, l - 2, 2, 0.5),
+      _C.fillRect2d("rgb(222,226,236)", n - 2, l - 1.5, 0.5, 1.5),
+      _C.fillRect2d("rgb(250,250,255)", n - 1.5, l - 1.5, 0.5, 0.5),
+      _C.fillRect2d("rgb(96,100,112)", n + 1.5, l - 1, 0.5, 2.5),
+      _C.fillRect2d("rgb(96,100,112)", n - 1, l + 1.5, 2.5, 0.5),
+      _C.fillRect2d("rgb(60,62,72)", n - 1, l - 0.25, 2, 0.5),
+      _C.fillRect2d("rgb(190,194,204)", n - 1, l + 0.25, 2, 0.25));
   }
 
 function G6(t, e) {
     const n = Rx(t, e);
     (Ex(n.x, n.y - _6),
-      _C.N("rgb(200,204,214)", n.x - 1, n.y - 0.5, 2, 0.5),
-      _C.N("rgb(200,204,214)", n.x - 1.5, n.y, 0.5, 1),
-      _C.N("rgb(200,204,214)", n.x + 1, n.y, 0.5, 1),
-      _C.N("rgb(150,154,166)", n.x - 1, n.y + 1, 2, 0.5));
+      _C.fillRect2d("rgb(200,204,214)", n.x - 1, n.y - 0.5, 2, 0.5),
+      _C.fillRect2d("rgb(200,204,214)", n.x - 1.5, n.y, 0.5, 1),
+      _C.fillRect2d("rgb(200,204,214)", n.x + 1, n.y, 0.5, 1),
+      _C.fillRect2d("rgb(150,154,166)", n.x - 1, n.y + 1, 2, 0.5));
   }
 
 function V6(t, e) {
-    if (!_C.Qn || _C.L) return;
+    if (!_C.Qn || _C.currentScreen) return;
     const n = _C.Nc(),
       l = Rx(t, e),
-      o = Math.max(0, Math.min(6, _C.O - _C.re.f));
-    if (_C.re.f < 0 || _C.O < _C.re.f) (_C.Is(), Ax(_C.et.x));
+      o = Math.max(0, Math.min(6, _C.simFrame - _C.re.f));
+    if (_C.re.f < 0 || _C.simFrame < _C.re.f) (_C.Is(), Ax(_C.et.x));
     else for (let u = 0; u < o; u++) Ax(_C.et.x);
-    ((_C.re.f = _C.O), G6(t, e));
+    ((_C.re.f = _C.simFrame), G6(t, e));
     const i = Math.sin(_C.re.th),
       c = Math.cos(_C.re.th),
       s = { x: l.x + i * n.len, y: l.y + c * n.len };
-    if (((_C.re.tip = s), _C.yt === "aim" && !_C.He)) {
+    if (((_C.re.tip = s), _C.dropState === "aim" && !_C.He)) {
       const u = _C.Tx(s.x, s.y, i, c);
       ((_C.re.end = u), (_C.re.hit = u.hit));
-      const d = 0.85 + 0.15 * Math.sin(_C.O * 0.7);
+      const d = 0.85 + 0.15 * Math.sin(_C.simFrame * 0.7);
       if (
-        (_C.a.save(),
-        (_C.a.lineCap = "butt"),
-        (_C.a.strokeStyle = `rgba(${n.col},${(0.16 * d).toFixed(3)})`),
-        (_C.a.lineWidth = n.glow),
-        _C.a.beginPath(),
-        _C.a.moveTo(s.x, s.y),
-        _C.a.lineTo(u.x, u.y),
-        _C.a.stroke(),
-        (_C.a.strokeStyle = `rgba(${n.col},${(0.9 * d).toFixed(3)})`),
-        (_C.a.lineWidth = n.width),
-        _C.a.beginPath(),
-        _C.a.moveTo(s.x, s.y),
-        _C.a.lineTo(u.x, u.y),
-        _C.a.stroke(),
-        _C.a.restore(),
+        (_C.ctx2d.save(),
+        (_C.ctx2d.lineCap = "butt"),
+        (_C.ctx2d.strokeStyle = `rgba(${n.col},${(0.16 * d).toFixed(3)})`),
+        (_C.ctx2d.lineWidth = n.glow),
+        _C.ctx2d.beginPath(),
+        _C.ctx2d.moveTo(s.x, s.y),
+        _C.ctx2d.lineTo(u.x, u.y),
+        _C.ctx2d.stroke(),
+        (_C.ctx2d.strokeStyle = `rgba(${n.col},${(0.9 * d).toFixed(3)})`),
+        (_C.ctx2d.lineWidth = n.width),
+        _C.ctx2d.beginPath(),
+        _C.ctx2d.moveTo(s.x, s.y),
+        _C.ctx2d.lineTo(u.x, u.y),
+        _C.ctx2d.stroke(),
+        _C.ctx2d.restore(),
         u.hit !== "off" && u.hit !== "max")
       ) {
         const h = Math.round(u.x * 2) / 2,
           y = Math.round(u.y * 2) / 2;
-        (_C.N(`rgba(${n.col},${(0.3 * d).toFixed(2)})`, h - 1.5, y - 1.5, 3.5, 3.5),
-          _C.N(`rgb(${n.core})`, h - n.dot / 2, y - n.dot / 2, n.dot, n.dot),
-          _C.N("rgba(255,255,255,0.8)", h - 0.25, y - 0.25, 0.5, 0.5));
+        (_C.fillRect2d(`rgba(${n.col},${(0.3 * d).toFixed(2)})`, h - 1.5, y - 1.5, 3.5, 3.5),
+          _C.fillRect2d(`rgb(${n.core})`, h - n.dot / 2, y - n.dot / 2, n.dot, n.dot),
+          _C.fillRect2d("rgba(255,255,255,0.8)", h - 0.25, y - 0.25, 0.5, 0.5));
       }
     } else ((_C.re.end = null), (_C.re.hit = null));
-    (_C.a.save(), _C.a.translate(l.x, l.y), _C.a.rotate(-_C.re.th));
+    (_C.ctx2d.save(), _C.ctx2d.translate(l.x, l.y), _C.ctx2d.rotate(-_C.re.th));
     for (let u = 0; u < 3; u++)
-      _C.N(u % 2 ? "rgb(150,154,166)" : "rgb(214,218,228)", -0.5 + (u % 2) * 0.25, u * 1.5 + 0.5, u % 2 ? 0.5 : 1, 1.5);
+      _C.fillRect2d(u % 2 ? "rgb(150,154,166)" : "rgb(214,218,228)", -0.5 + (u % 2) * 0.25, u * 1.5 + 0.5, u % 2 ? 0.5 : 1, 1.5);
     const f = n.len - 5;
-    (_C.N("rgb(16,16,22)", -2, 4.5, 4, f + 1),
-      _C.N("rgb(150,156,170)", -1.5, 5, 3, f - 0.5),
-      _C.N("rgb(228,232,240)", -1, 5, 0.5, f - 1),
-      _C.N("rgb(96,100,112)", 1, 5, 0.5, f - 0.5),
-      _C.N("rgb(54,54,64)", -1.5, 5, 3, 1.5),
-      _C.N("rgb(200,204,214)", -0.5, 4.5, 1, 0.5),
-      _C.N("rgb(210,36,36)", -1, 8, 2, 1.5),
-      _C.N("rgb(255,110,100)", -0.5, 8, 0.5, 0.5),
-      _C.N("rgb(54,54,64)", -1.5, n.len - 1.5, 3, 1),
-      _C.N("rgb(255,70,60)", -1, n.len - 0.5, 2, 0.5),
-      _C.N("rgba(255,210,200,0.95)", -0.5, n.len - 0.5, 0.5, 0.5),
-      _C.a.restore());
+    (_C.fillRect2d("rgb(16,16,22)", -2, 4.5, 4, f + 1),
+      _C.fillRect2d("rgb(150,156,170)", -1.5, 5, 3, f - 0.5),
+      _C.fillRect2d("rgb(228,232,240)", -1, 5, 0.5, f - 1),
+      _C.fillRect2d("rgb(96,100,112)", 1, 5, 0.5, f - 0.5),
+      _C.fillRect2d("rgb(54,54,64)", -1.5, 5, 3, 1.5),
+      _C.fillRect2d("rgb(200,204,214)", -0.5, 4.5, 1, 0.5),
+      _C.fillRect2d("rgb(210,36,36)", -1, 8, 2, 1.5),
+      _C.fillRect2d("rgb(255,110,100)", -0.5, 8, 0.5, 0.5),
+      _C.fillRect2d("rgb(54,54,64)", -1.5, n.len - 1.5, 3, 1),
+      _C.fillRect2d("rgb(255,70,60)", -1, n.len - 0.5, 2, 0.5),
+      _C.fillRect2d("rgba(255,210,200,0.95)", -0.5, n.len - 0.5, 0.5, 0.5),
+      _C.ctx2d.restore());
   }
 
 function K6(t, e, n) {
-    (_C.a.save(), _C.a.translate(t, e), _C.a.scale(n, n), Ex(-6, -4.5));
-    for (let l = 0; l < 3; l++) _C.N("rgb(214,218,228)", -6.5, -1.5 + l * 1.5, 1, 1);
-    (_C.a.rotate(-0.25),
-      _C.N("rgb(20,20,26)", -7.5, 2.5, 3, 9),
-      _C.N("rgb(170,176,190)", -7, 3, 2, 8),
-      _C.N("rgb(255,90,80)", -7, 10, 2, 1),
-      _C.a.restore(),
-      (_C.a.fillStyle = "rgba(255,46,46,0.75)"),
-      _C.a.fillRect(t - 4 * n, e + 11 * n, 0.5, 9 * n),
-      _C.N("rgb(255,150,140)", t - 4 * n - 0.5, e + 20 * n, 1.5, 1.5));
+    (_C.ctx2d.save(), _C.ctx2d.translate(t, e), _C.ctx2d.scale(n, n), Ex(-6, -4.5));
+    for (let l = 0; l < 3; l++) _C.fillRect2d("rgb(214,218,228)", -6.5, -1.5 + l * 1.5, 1, 1);
+    (_C.ctx2d.rotate(-0.25),
+      _C.fillRect2d("rgb(20,20,26)", -7.5, 2.5, 3, 9),
+      _C.fillRect2d("rgb(170,176,190)", -7, 3, 2, 8),
+      _C.fillRect2d("rgb(255,90,80)", -7, 10, 2, 1),
+      _C.ctx2d.restore(),
+      (_C.ctx2d.fillStyle = "rgba(255,46,46,0.75)"),
+      _C.ctx2d.fillRect(t - 4 * n, e + 11 * n, 0.5, 9 * n),
+      _C.fillRect2d("rgb(255,150,140)", t - 4 * n - 0.5, e + 20 * n, 1.5, 1.5));
   }
 
 function U6() {
@@ -1852,7 +1852,7 @@ function X6() {
       b.drawImage(t, 0, 905, 576, 70, 0, 0, 576, 70);
       const m = b.getImageData(0, 0, 576, 70).data;
       g.width = g.height = 0;
-      const k = _C.cl(97),
+      const k = _C.createSeededRng(97),
         v = u + h,
         A = l - y;
       let T = 0,
@@ -1987,7 +1987,7 @@ function Oh(t, e, n) {
     return l;
   }
 
-_C.Tt = [];
+_C.boardObjects = [];
 _C.Ku = [];
 _C.Je = null;
 
@@ -2090,8 +2090,8 @@ function Ch(t) {
                           : null;
   }
 
-function j6() {
-    ((_C.Tt = (_C.B.objs || []).map((t, e) => ({
+function resetBoardObjects() {
+    ((_C.boardObjects = (_C.B.objs || []).map((t, e) => ({
       ...t,
       i: e,
       tilt: t.k === "ice" ? t.ang : t.tilt || 0,
@@ -2106,7 +2106,7 @@ function j6() {
     }))),
       (_C.Ku = []),
       (_C.Je = null));
-    for (const t of _C.Tt) {
+    for (const t of _C.boardObjects) {
       if (t.k === "pool" || t.k === "goo" || t.k === "spikes") {
         const l = _C.$t[t.pane];
         l && (t.y = l.y);
@@ -2255,7 +2255,7 @@ function $6() {
     for (let t = 0; t < _C.$t.length; t++) {
       const e = _C.$t[t];
       if (!e.mv) continue;
-      const n = J6(e.y00 + e.mv.A * Math.sin((2 * Math.PI * (_C.O / 60)) / e.mv.P + e.mv.ph)),
+      const n = J6(e.y00 + e.mv.A * Math.sin((2 * Math.PI * (_C.simFrame / 60)) / e.mv.P + e.mv.ph)),
         l = n - e.y;
       if (l) {
         ((e.y = n), (e.vy = l), _C.Jo[t] && (_C.Jo[t].y0 += l));
@@ -2264,8 +2264,8 @@ function $6() {
             o.y += l;
             for (const i of o.bodies) _C.ot.translate(i, { x: 0, y: l });
           }
-        for (const o of _C.Tt) o.pane === t && !o.gone && (o.y0 += l);
-        for (const o of _C.Wt) {
+        for (const o of _C.boardObjects) o.pane === t && !o.gone && (o.y0 += l);
+        for (const o of _C.activeBalls) {
           if (o.dissolved) continue;
           const i = _C.Et * (o.sc || 1);
           l < 0 &&
@@ -2284,12 +2284,12 @@ function Q6() {
     for (const t of _C.ca) {
       if (!t.mv || t.gone || !t.body) continue;
       t.bx0 == null && ((t.bx0 = t.x), (t.by0 = t.y));
-      const e = Math.sin((2 * Math.PI * (_C.O / 60)) / t.mv.P + t.mv.ph),
+      const e = Math.sin((2 * Math.PI * (_C.simFrame / 60)) / t.mv.P + t.mv.ph),
         n = t.bx0 + (t.mv.ax === "x" ? t.mv.A * e : 0),
         l = t.by0 + (t.mv.ax === "y" ? t.mv.A * e : 0);
       ((t.vx = n - t.x), (t.vy = l - t.y), (t.x = n), (t.y = l), _C.ot.setPosition(t.body, { x: n, y: l }));
     }
-    for (const t of _C.Tt) {
+    for (const t of _C.boardObjects) {
       if (t.gone) continue;
       if (t.float || t.k === "rotor") {
         ((t.vx = t.vy = t.w1 = 0),
@@ -2306,16 +2306,16 @@ function Q6() {
       if (t.k === "shark" || t.k === "megalodon") {
         let l;
         if (t.mv && t.mv.alt) {
-          const o = _C.O / 60,
+          const o = _C.simFrame / 60,
             i = t.mv.P,
             c = t.mv.fast || 3,
             s = i + i / c;
           l = (((o + (t.mv.ph || 0)) % s) + s) % s < i ? 1 : -1;
-        } else l = Math.cos((2 * Math.PI * (_C.O / 60)) / t.mv.P + t.mv.ph) >= 0 ? 1 : -1;
+        } else l = Math.cos((2 * Math.PI * (_C.simFrame / 60)) / t.mv.P + t.mv.ph) >= 0 ? 1 : -1;
         l !== t.face && ((t.face = l), (t.cx = (-l * (t.k === "megalodon" ? _C.Mgd.L : _C.Gn.L)) / 4));
       }
-      const e = _C.Uu(t, _C.O),
-        n = _C.Uu(t, _C.O + 1);
+      const e = _C.Uu(t, _C.simFrame),
+        n = _C.Uu(t, _C.simFrame + 1);
       if (
         ((t.vx = n.x - e.x),
         (t.vy = n.y - e.y),
@@ -2340,7 +2340,7 @@ _C.Xu = (t, e, n) => {
   };
 
 function q6(t, e) {
-    for (const n of _C.Tt) {
+    for (const n of _C.boardObjects) {
       if (n.gone || !n.body) continue;
       const l = n.body.bounds;
       if (t < l.min.x - 1 || t > l.max.x + 1 || e < l.min.y - 1 || e > l.max.y + 1) continue;

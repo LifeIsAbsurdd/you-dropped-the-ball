@@ -1,4 +1,4 @@
-// Bony Cards dark-mode TCG storefront, cart & checkout (bcStore, bcCheckout, bcDone)
+// Bony Cards dark-mode TCG storefront, cart & checkout (bcStore, bcCheckout, bcDone, drawPackStorePage)
 (function () {
   "use strict";
   const _C = (window._YDTB_CORE = window._YDTB_CORE || {});
@@ -7,7 +7,7 @@
   _C.bcBannerMove = bcBannerMove;
   _C.bcCheckout = bcCheckout;
   _C.bcDone = bcDone;
-  _C.q8 = q8;
+  _C.drawPackStorePage = drawPackStorePage;
   _C.wf = wf;
 
 const BC_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -53,20 +53,20 @@ _C.bcMax = (t, pg) => (t === "packs" ? (pg === "list" ? bcMaxScroll() : 0) : _C.
 _C.bcLastOrder = { q: 1, total: 10 };
 
 function bcTextAlign(t, x, cy, font, col, align) {
-    _C.a.save();
-    _C.a.font = font;
-    _C.a.fillStyle = col;
-    _C.a.textAlign = align;
-    _C.a.textBaseline = "alphabetic";
-    const m = _C.a.measureText(t);
+    _C.ctx2d.save();
+    _C.ctx2d.font = font;
+    _C.ctx2d.fillStyle = col;
+    _C.ctx2d.textAlign = align;
+    _C.ctx2d.textBaseline = "alphabetic";
+    const m = _C.ctx2d.measureText(t);
     let asc = m.actualBoundingBoxAscent,
       dsc = m.actualBoundingBoxDescent;
     if (!(asc > 0)) {
       asc = parseFloat(font.match(/([\d.]+)px/)[1]) * 0.72;
       dsc = 0;
     }
-    _C.a.fillText(t, x, cy + (asc - dsc) / 2);
-    _C.a.restore();
+    _C.ctx2d.fillText(t, x, cy + (asc - dsc) / 2);
+    _C.ctx2d.restore();
     return m.width;
   }
 
@@ -74,8 +74,8 @@ const BC_TOP = 53;
 
 function bcChrome(urlStr, cn) {
     const e = _C.Ti.packs;
-    _C.a.fillStyle = "#0F1116";
-    _C.a.fillRect(0, 0, _C.S, BC_TOP);
+    _C.ctx2d.fillStyle = "#0F1116";
+    _C.ctx2d.fillRect(0, 0, _C.S, BC_TOP);
     const BF = (wt, px) => wt + " " + px + "px " + BC_FONT;
     bcPlate(6, 6, 50, 22, 5, "#181F22", "#2E4240", 1);
     bcText("BACK", 6 + 25, 6 + 11, BF(700, 11.5), "#F0FDF8");
@@ -93,26 +93,26 @@ function bcChrome(urlStr, cn) {
   }
 
 function bcRR(x, y, w, h, r) {
-    _C.a.beginPath();
-    if (_C.a.roundRect) _C.a.roundRect(x, y, w, h, r);
-    else _C.a.rect(x, y, w, h);
+    _C.ctx2d.beginPath();
+    if (_C.ctx2d.roundRect) _C.ctx2d.roundRect(x, y, w, h, r);
+    else _C.ctx2d.rect(x, y, w, h);
   }
 
 function bcText(t, cx, cy, font, col) {
-    _C.a.save();
-    _C.a.font = font;
-    _C.a.fillStyle = col;
-    _C.a.textAlign = "center";
-    _C.a.textBaseline = "alphabetic";
-    const m = _C.a.measureText(t);
+    _C.ctx2d.save();
+    _C.ctx2d.font = font;
+    _C.ctx2d.fillStyle = col;
+    _C.ctx2d.textAlign = "center";
+    _C.ctx2d.textBaseline = "alphabetic";
+    const m = _C.ctx2d.measureText(t);
     let asc = m.actualBoundingBoxAscent,
       dsc = m.actualBoundingBoxDescent;
     if (!(asc > 0)) {
       asc = parseFloat(font.match(/([\d.]+)px/)[1]) * 0.72;
       dsc = 0;
     }
-    _C.a.fillText(t, cx, cy + (asc - dsc) / 2);
-    _C.a.restore();
+    _C.ctx2d.fillText(t, cx, cy + (asc - dsc) / 2);
+    _C.ctx2d.restore();
     return m.width;
   }
 
@@ -123,96 +123,96 @@ function bcImg(im, cx, cy, maxW, maxH) {
       k = Math.min(maxW / iw, maxH / ih),
       dw = iw * k,
       dh = ih * k;
-    const s = _C.a.imageSmoothingEnabled,
-      q = _C.a.imageSmoothingQuality;
-    _C.a.imageSmoothingEnabled = !0;
-    _C.a.imageSmoothingQuality = "high";
-    _C.a.drawImage(im, cx - dw / 2, cy - dh / 2, dw, dh);
-    _C.a.imageSmoothingEnabled = s;
-    _C.a.imageSmoothingQuality = q;
+    const s = _C.ctx2d.imageSmoothingEnabled,
+      q = _C.ctx2d.imageSmoothingQuality;
+    _C.ctx2d.imageSmoothingEnabled = !0;
+    _C.ctx2d.imageSmoothingQuality = "high";
+    _C.ctx2d.drawImage(im, cx - dw / 2, cy - dh / 2, dw, dh);
+    _C.ctx2d.imageSmoothingEnabled = s;
+    _C.ctx2d.imageSmoothingQuality = q;
   }
 
 function bcCardIcon(cx, cy) {
-    _C.a.save();
-    _C.a.translate(cx, cy);
-    _C.a.rotate(-0.18);
+    _C.ctx2d.save();
+    _C.ctx2d.translate(cx, cy);
+    _C.ctx2d.rotate(-0.18);
     bcRR(-6, -8, 12, 16, 2);
-    _C.a.fillStyle = "#1E222B";
-    _C.a.fill();
-    _C.a.strokeStyle = "#F8FAFC";
-    _C.a.lineWidth = 1.3;
-    _C.a.stroke();
-    _C.a.fillStyle = "#2563EB";
+    _C.ctx2d.fillStyle = "#1E222B";
+    _C.ctx2d.fill();
+    _C.ctx2d.strokeStyle = "#F8FAFC";
+    _C.ctx2d.lineWidth = 1.3;
+    _C.ctx2d.stroke();
+    _C.ctx2d.fillStyle = "#2563EB";
     bcRR(-3.2, -4.5, 6.4, 5, 1);
-    _C.a.fill();
-    _C.a.fillStyle = "#94A3B8";
-    _C.a.fillRect(-3.2, 2.6, 6.4, 1.4);
-    _C.a.restore();
+    _C.ctx2d.fill();
+    _C.ctx2d.fillStyle = "#94A3B8";
+    _C.ctx2d.fillRect(-3.2, 2.6, 6.4, 1.4);
+    _C.ctx2d.restore();
   }
 
 function bcCartIcon(cx, cy, col) {
-    _C.a.save();
-    _C.a.strokeStyle = col;
-    _C.a.lineWidth = 1.5;
-    _C.a.lineJoin = "round";
-    _C.a.lineCap = "round";
-    _C.a.beginPath();
-    _C.a.moveTo(cx - 8, cy - 6);
-    _C.a.lineTo(cx - 5.5, cy - 6);
-    _C.a.lineTo(cx - 3.4, cy + 2.6);
-    _C.a.lineTo(cx + 5.2, cy + 2.6);
-    _C.a.lineTo(cx + 7, cy - 3.6);
-    _C.a.lineTo(cx - 4.6, cy - 3.6);
-    _C.a.stroke();
-    _C.a.fillStyle = col;
-    _C.a.beginPath();
-    _C.a.arc(cx - 2.4, cy + 5.8, 1.5, 0, 6.2832);
-    _C.a.fill();
-    _C.a.beginPath();
-    _C.a.arc(cx + 4.4, cy + 5.8, 1.5, 0, 6.2832);
-    _C.a.fill();
-    _C.a.restore();
+    _C.ctx2d.save();
+    _C.ctx2d.strokeStyle = col;
+    _C.ctx2d.lineWidth = 1.5;
+    _C.ctx2d.lineJoin = "round";
+    _C.ctx2d.lineCap = "round";
+    _C.ctx2d.beginPath();
+    _C.ctx2d.moveTo(cx - 8, cy - 6);
+    _C.ctx2d.lineTo(cx - 5.5, cy - 6);
+    _C.ctx2d.lineTo(cx - 3.4, cy + 2.6);
+    _C.ctx2d.lineTo(cx + 5.2, cy + 2.6);
+    _C.ctx2d.lineTo(cx + 7, cy - 3.6);
+    _C.ctx2d.lineTo(cx - 4.6, cy - 3.6);
+    _C.ctx2d.stroke();
+    _C.ctx2d.fillStyle = col;
+    _C.ctx2d.beginPath();
+    _C.ctx2d.arc(cx - 2.4, cy + 5.8, 1.5, 0, 6.2832);
+    _C.ctx2d.fill();
+    _C.ctx2d.beginPath();
+    _C.ctx2d.arc(cx + 4.4, cy + 5.8, 1.5, 0, 6.2832);
+    _C.ctx2d.fill();
+    _C.ctx2d.restore();
   }
 
 function bcGem(cx, cy, col, k) {
-    _C.a.save();
-    _C.a.translate(cx, cy);
-    _C.a.scale(k, k);
-    _C.a.fillStyle = col;
-    _C.a.beginPath();
-    _C.a.moveTo(-7, -5);
-    _C.a.lineTo(-4, -8);
-    _C.a.lineTo(4, -8);
-    _C.a.lineTo(7, -5);
-    _C.a.lineTo(0, 8);
-    _C.a.closePath();
-    _C.a.fill();
-    _C.a.strokeStyle = "rgba(255,255,255,0.55)";
-    _C.a.lineWidth = 0.7;
-    _C.a.stroke();
-    _C.a.beginPath();
-    _C.a.moveTo(-7, -5);
-    _C.a.lineTo(7, -5);
-    _C.a.moveTo(-4, -8);
-    _C.a.lineTo(-2, -5);
-    _C.a.lineTo(0, 8);
-    _C.a.moveTo(4, -8);
-    _C.a.lineTo(2, -5);
-    _C.a.lineTo(0, 8);
-    _C.a.stroke();
-    _C.a.restore();
+    _C.ctx2d.save();
+    _C.ctx2d.translate(cx, cy);
+    _C.ctx2d.scale(k, k);
+    _C.ctx2d.fillStyle = col;
+    _C.ctx2d.beginPath();
+    _C.ctx2d.moveTo(-7, -5);
+    _C.ctx2d.lineTo(-4, -8);
+    _C.ctx2d.lineTo(4, -8);
+    _C.ctx2d.lineTo(7, -5);
+    _C.ctx2d.lineTo(0, 8);
+    _C.ctx2d.closePath();
+    _C.ctx2d.fill();
+    _C.ctx2d.strokeStyle = "rgba(255,255,255,0.55)";
+    _C.ctx2d.lineWidth = 0.7;
+    _C.ctx2d.stroke();
+    _C.ctx2d.beginPath();
+    _C.ctx2d.moveTo(-7, -5);
+    _C.ctx2d.lineTo(7, -5);
+    _C.ctx2d.moveTo(-4, -8);
+    _C.ctx2d.lineTo(-2, -5);
+    _C.ctx2d.lineTo(0, 8);
+    _C.ctx2d.moveTo(4, -8);
+    _C.ctx2d.lineTo(2, -5);
+    _C.ctx2d.lineTo(0, 8);
+    _C.ctx2d.stroke();
+    _C.ctx2d.restore();
   }
 
 function bcBtn(act, x, y, w, h, lab, fill, col, font) {
     bcRR(x, y, w, h, 6);
-    _C.a.fillStyle = fill;
-    _C.a.fill();
+    _C.ctx2d.fillStyle = fill;
+    _C.ctx2d.fill();
     bcText(lab, x + w / 2, y + h / 2, font, col);
     bcPush(x, y, w, h, act, lab);
   }
 
 function bcPush(x, y, ww, hh, act, lab) {
-    (_C.w.webBtns = _C.w.webBtns || []).push({ x: x, y: y, w: ww, h: hh, act: act, lab: lab, off: !1 });
+    (_C.uiHitboxes.webBtns = _C.uiHitboxes.webBtns || []).push({ x: x, y: y, w: ww, h: hh, act: act, lab: lab, off: !1 });
   }
 
 _C.bonyBannerScrollX = 0;
@@ -227,7 +227,7 @@ function bcBannerHit(p) {
     const r = _C.BC_BAN.rect;
     return (
       !!r &&
-      _C.L === "cardshop" &&
+      _C.currentScreen === "cardshop" &&
       _C.ne === "list" &&
       p.x >= r.x &&
       p.x <= r.x + r.w &&
@@ -261,14 +261,14 @@ function bcRRB(x, y, w, h, r) {
 
 function bcPlate(x, y, w, h, r, fill, stroke, lw) {
     bcRR(x + 0.0, y, w, h, r);
-    _C.a.fillStyle = fill;
-    _C.a.fill();
+    _C.ctx2d.fillStyle = fill;
+    _C.ctx2d.fill();
     if (stroke) {
       const q = lw / 2;
       bcRR(x + q, y + q, w - lw, h - lw, Math.max(0, r - q));
-      _C.a.strokeStyle = stroke;
-      _C.a.lineWidth = lw;
-      _C.a.stroke();
+      _C.ctx2d.strokeStyle = stroke;
+      _C.ctx2d.lineWidth = lw;
+      _C.ctx2d.stroke();
     }
   }
 
@@ -276,57 +276,57 @@ function bcStore() {
     const t = "packs",
       e = _C.Ti[t],
       n = e.item;
-    _C.w.webBtns = [];
-    _C.w.webSite = t;
-    _C.w.webPage = _C.ne;
+    _C.uiHitboxes.webBtns = [];
+    _C.uiHitboxes.webSite = t;
+    _C.uiHitboxes.webPage = _C.ne;
     const mx = bcMaxScroll();
     _C._n[t] = _C.at(_C._n[t] || 0, 0, mx);
-    _C.a.fillStyle = "#0F1115";
-    _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
-    _C.a.save();
-    _C.a.beginPath();
-    _C.a.rect(0, BC_TOP, _C.S, _C.X - BC_TOP);
-    _C.a.clip();
+    _C.ctx2d.fillStyle = "#0F1115";
+    _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+    _C.ctx2d.save();
+    _C.ctx2d.beginPath();
+    _C.ctx2d.rect(0, BC_TOP, _C.S, _C.X - BC_TOP);
+    _C.ctx2d.clip();
     const i = BC_TOP - _C._n[t];
     const F = (wt, px) => wt + " " + px + "px " + BC_FONT;
     const WH = "#F8FAFC",
       MU = "#94A3B8",
       BD = "#2B303B";
     /* header */
-    _C.a.fillStyle = "#14171D";
-    _C.a.fillRect(0, i, _C.S, BC_L.hdrH);
-    _C.a.fillStyle = BD;
-    _C.a.fillRect(0, i + BC_L.hdrH - 1, _C.S, 1);
+    _C.ctx2d.fillStyle = "#14171D";
+    _C.ctx2d.fillRect(0, i, _C.S, BC_L.hdrH);
+    _C.ctx2d.fillStyle = BD;
+    _C.ctx2d.fillRect(0, i + BC_L.hdrH - 1, _C.S, 1);
     {
       const cy = i + BC_L.hdrH / 2 - 0.5;
       bcCardIcon(19, cy);
-      _C.a.save();
-      _C.a.font = F(800, 15);
-      const tw = _C.a.measureText("BONY CARDS").width;
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.font = F(800, 15);
+      const tw = _C.ctx2d.measureText("BONY CARDS").width;
+      _C.ctx2d.restore();
       bcText("BONY CARDS", 33 + tw / 2, cy, F(800, 15), WH);
       const bx = _C.S - 10 - 44,
         by = cy - 14;
       bcRR(bx, by, 44, 28, 8);
-      _C.a.fillStyle = "#1E222B";
-      _C.a.fill();
-      _C.a.strokeStyle = BD;
-      _C.a.lineWidth = 1;
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = "#1E222B";
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = BD;
+      _C.ctx2d.lineWidth = 1;
+      _C.ctx2d.stroke();
       bcCartIcon(bx + 22, cy, "#F8FAFC");
       bcPush(bx, by, 44, 28, "cartImg", "CART");
       const cn = _C.cd(t);
-      _C.w.webCartIcon = { x: bx, y: by, w: 44, h: 28, n: cn };
+      _C.uiHitboxes.webCartIcon = { x: bx, y: by, w: 44, h: 28, n: cn };
       if (cn > 0) {
         const gx = bx + 44 - 2,
           gy = by + 2;
-        _C.a.fillStyle = "#EF4444";
-        _C.a.beginPath();
-        _C.a.arc(gx, gy, 7, 0, 6.2832);
-        _C.a.fill();
-        _C.a.strokeStyle = "#14171D";
-        _C.a.lineWidth = 1.2;
-        _C.a.stroke();
+        _C.ctx2d.fillStyle = "#EF4444";
+        _C.ctx2d.beginPath();
+        _C.ctx2d.arc(gx, gy, 7, 0, 6.2832);
+        _C.ctx2d.fill();
+        _C.ctx2d.strokeStyle = "#14171D";
+        _C.ctx2d.lineWidth = 1.2;
+        _C.ctx2d.stroke();
         bcText(String(cn), gx, gy, F(700, 9), "#FFFFFF");
       }
     }
@@ -336,24 +336,24 @@ function bcStore() {
         y = i + BC_L.ban,
         bw = _C.S - 16,
         bh = BC_L.banH;
-      const g = _C.a.createLinearGradient(0, y, 0, y + bh);
+      const g = _C.ctx2d.createLinearGradient(0, y, 0, y + bh);
       g.addColorStop(0, "#171A21");
       g.addColorStop(1, "#111318");
       bcRR(x, y, bw, bh, 10);
-      _C.a.fillStyle = g;
-      _C.a.fill();
-      _C.a.strokeStyle = BD;
-      _C.a.lineWidth = 1;
-      _C.a.stroke();
-      _C.a.save();
-      _C.a.font = F(700, 9);
-      const pw = _C.a.measureText("DTB SERIES").width + 16;
-      _C.a.restore();
+      _C.ctx2d.fillStyle = g;
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = BD;
+      _C.ctx2d.lineWidth = 1;
+      _C.ctx2d.stroke();
+      _C.ctx2d.save();
+      _C.ctx2d.font = F(700, 9);
+      const pw = _C.ctx2d.measureText("DTB SERIES").width + 16;
+      _C.ctx2d.restore();
       bcRR(x + 8, y + 7, pw, 16, 8);
-      _C.a.fillStyle = "#1E222B";
-      _C.a.fill();
-      _C.a.strokeStyle = BD;
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = "#1E222B";
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = BD;
+      _C.ctx2d.stroke();
       bcText("DTB SERIES", x + 8 + pw / 2, y + 15, F(700, 9), "#CBD5E1");
       const keys = ["newp", "classic", "frost", "vault", "ember"];
       const ix0 = x + 2,
@@ -366,14 +366,14 @@ function bcStore() {
       _C.BC_BAN.rect = { x: x, y: y, w: bw, h: bh };
       const pTop = y + 27,
         pBot = y + bh - 13;
-      _C.a.save();
-      _C.a.beginPath();
-      _C.a.rect(ix0, y + 2, iw, bh - 4);
-      _C.a.clip();
+      _C.ctx2d.save();
+      _C.ctx2d.beginPath();
+      _C.ctx2d.rect(ix0, y + 2, iw, bh - 4);
+      _C.ctx2d.clip();
       keys.forEach((k, q) =>
         bcImg(BC_IMG[k], ix0 + slot * (q + 0.5) - _C.bonyBannerScrollX, (pTop + pBot) / 2, slot - 6, pBot - pTop),
       );
-      _C.a.restore();
+      _C.ctx2d.restore();
       /* horizontal scroll track */
       {
         const tx = x + 12,
@@ -381,14 +381,14 @@ function bcStore() {
           ty = y + bh - 8,
           th = 3;
         bcRR(tx, ty, tw, th, th / 2);
-        _C.a.fillStyle = "#232833";
-        _C.a.fill();
+        _C.ctx2d.fillStyle = "#232833";
+        _C.ctx2d.fill();
         const frac = iw / total,
           thw = Math.max(18, tw * frac),
           thumbX = tx + (tw - thw) * (_C.BC_BAN.max > 0 ? _C.bonyBannerScrollX / _C.BC_BAN.max : 0);
         bcRR(thumbX, ty, thw, th, th / 2);
-        _C.a.fillStyle = "#10B981";
-        _C.a.fill();
+        _C.ctx2d.fillStyle = "#10B981";
+        _C.ctx2d.fill();
         _C.BC_BAN.track = { x: tx, y: ty, w: tw, h: th, thumbX: thumbX, thumbW: thw };
       }
     }
@@ -397,101 +397,101 @@ function bcStore() {
       const y = i + BC_L.flt,
         h = BC_L.fltH,
         cy = y + h / 2;
-      _C.a.save();
-      _C.a.font = F(600, 11.5);
-      const fw = _C.a.measureText("Filters").width;
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.font = F(600, 11.5);
+      const fw = _C.ctx2d.measureText("Filters").width;
+      _C.ctx2d.restore();
       const p1w = 10 + 11 + 5 + fw + 10;
       let px = 8;
       bcRR(px, y, p1w, h, h / 2);
-      _C.a.fillStyle = "#1A1D24";
-      _C.a.fill();
-      _C.a.strokeStyle = BD;
-      _C.a.lineWidth = 1;
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = "#1A1D24";
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = BD;
+      _C.ctx2d.lineWidth = 1;
+      _C.ctx2d.stroke();
       {
         const ix = px + 10 + 5.5;
-        _C.a.strokeStyle = WH;
-        _C.a.lineWidth = 1.4;
-        _C.a.lineCap = "round";
+        _C.ctx2d.strokeStyle = WH;
+        _C.ctx2d.lineWidth = 1.4;
+        _C.ctx2d.lineCap = "round";
         [-3.5, 0, 3.5].forEach((dy, q) => {
-          _C.a.beginPath();
-          _C.a.moveTo(ix - 5, cy + dy);
-          _C.a.lineTo(ix + 5, cy + dy);
-          _C.a.stroke();
-          _C.a.fillStyle = "#1A1D24";
-          _C.a.beginPath();
-          _C.a.arc(ix + (q === 1 ? 2 : -2), cy + dy, 1.7, 0, 6.2832);
-          _C.a.fill();
-          _C.a.stroke();
+          _C.ctx2d.beginPath();
+          _C.ctx2d.moveTo(ix - 5, cy + dy);
+          _C.ctx2d.lineTo(ix + 5, cy + dy);
+          _C.ctx2d.stroke();
+          _C.ctx2d.fillStyle = "#1A1D24";
+          _C.ctx2d.beginPath();
+          _C.ctx2d.arc(ix + (q === 1 ? 2 : -2), cy + dy, 1.7, 0, 6.2832);
+          _C.ctx2d.fill();
+          _C.ctx2d.stroke();
         });
       }
       bcText("Filters", px + 10 + 11 + 5 + fw / 2, cy, F(600, 11.5), WH);
       {
         const ccx = px + p1w + 1,
           ccy = y + 1;
-        _C.a.fillStyle = "#2563EB";
-        _C.a.beginPath();
-        _C.a.arc(ccx, ccy, 7, 0, 6.2832);
-        _C.a.fill();
+        _C.ctx2d.fillStyle = "#2563EB";
+        _C.ctx2d.beginPath();
+        _C.ctx2d.arc(ccx, ccy, 7, 0, 6.2832);
+        _C.ctx2d.fill();
         bcText("5", ccx, ccy, F(700, 9), "#FFFFFF");
       }
       px += p1w + 10;
-      _C.a.save();
-      _C.a.font = F(600, 11.5);
-      const bwid = _C.a.measureText("Best Match").width;
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.font = F(600, 11.5);
+      const bwid = _C.ctx2d.measureText("Best Match").width;
+      _C.ctx2d.restore();
       const p2w = 12 + bwid + 6 + 8 + 12;
       bcRR(px, y, p2w, h, h / 2);
-      _C.a.fillStyle = "#1A1D24";
-      _C.a.fill();
-      _C.a.strokeStyle = BD;
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = "#1A1D24";
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = BD;
+      _C.ctx2d.stroke();
       bcText("Best Match", px + 12 + bwid / 2, cy, F(600, 11.5), WH);
       {
         const dx = px + 12 + bwid + 6 + 4;
-        _C.a.strokeStyle = MU;
-        _C.a.lineWidth = 1.5;
-        _C.a.lineCap = "round";
-        _C.a.lineJoin = "round";
-        _C.a.beginPath();
-        _C.a.moveTo(dx - 3.5, cy - 1.8);
-        _C.a.lineTo(dx, cy + 1.8);
-        _C.a.lineTo(dx + 3.5, cy - 1.8);
-        _C.a.stroke();
+        _C.ctx2d.strokeStyle = MU;
+        _C.ctx2d.lineWidth = 1.5;
+        _C.ctx2d.lineCap = "round";
+        _C.ctx2d.lineJoin = "round";
+        _C.ctx2d.beginPath();
+        _C.ctx2d.moveTo(dx - 3.5, cy - 1.8);
+        _C.ctx2d.lineTo(dx, cy + 1.8);
+        _C.ctx2d.lineTo(dx + 3.5, cy - 1.8);
+        _C.ctx2d.stroke();
       }
       const ib = 30,
         lx = _C.S - 8 - ib,
         gx = lx - 6 - ib;
       bcRR(gx, y, ib, h, 8);
-      _C.a.fillStyle = "#2563EB";
-      _C.a.fill();
+      _C.ctx2d.fillStyle = "#2563EB";
+      _C.ctx2d.fill();
       {
         const s = 4.2,
           gp = 2,
           ox = gx + ib / 2 - (2 * s + gp) / 2,
           oy = cy - (2 * s + gp) / 2;
-        _C.a.fillStyle = "#FFFFFF";
+        _C.ctx2d.fillStyle = "#FFFFFF";
         for (let r = 0; r < 2; r++)
           for (let c = 0; c < 2; c++) {
             bcRR(ox + c * (s + gp), oy + r * (s + gp), s, s, 1);
-            _C.a.fill();
+            _C.ctx2d.fill();
           }
       }
       bcRR(lx, y, ib, h, 8);
-      _C.a.fillStyle = "#1A1D24";
-      _C.a.fill();
-      _C.a.strokeStyle = BD;
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = "#1A1D24";
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = BD;
+      _C.ctx2d.stroke();
       {
-        _C.a.fillStyle = MU;
+        _C.ctx2d.fillStyle = MU;
         for (let r = 0; r < 3; r++) {
           const ly = cy - 5 + r * 5;
-          _C.a.beginPath();
-          _C.a.arc(lx + 9, ly, 1.3, 0, 6.2832);
-          _C.a.fill();
+          _C.ctx2d.beginPath();
+          _C.ctx2d.arc(lx + 9, ly, 1.3, 0, 6.2832);
+          _C.ctx2d.fill();
           bcRR(lx + 12.5, ly - 0.9, 9, 1.8, 0.9);
-          _C.a.fill();
+          _C.ctx2d.fill();
         }
       }
     }
@@ -509,20 +509,20 @@ function bcStore() {
         cw = _C.S - 16,
         ch = BC_L.cH;
       bcRR(x, y, cw, ch, 10);
-      _C.a.fillStyle = "#1A1D24";
-      _C.a.fill();
-      _C.a.strokeStyle = BD;
-      _C.a.lineWidth = 1;
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = "#1A1D24";
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = BD;
+      _C.ctx2d.lineWidth = 1;
+      _C.ctx2d.stroke();
       const sx = x + Math.round(cw * 0.37);
-      _C.a.save();
+      _C.ctx2d.save();
       bcRR(x, y, cw, ch, 10);
-      _C.a.clip();
-      _C.a.fillStyle = "#14171D";
-      _C.a.fillRect(x, y, sx - x, ch);
-      _C.a.restore();
-      _C.a.fillStyle = BD;
-      _C.a.fillRect(sx, y + 1, 1, ch - 2);
+      _C.ctx2d.clip();
+      _C.ctx2d.fillStyle = "#14171D";
+      _C.ctx2d.fillRect(x, y, sx - x, ch);
+      _C.ctx2d.restore();
+      _C.ctx2d.fillStyle = BD;
+      _C.ctx2d.fillRect(sx, y + 1, 1, ch - 2);
       bcImg(BC_IMG[c.k], (x + sx) / 2, y + ch / 2, sx - x - 18, ch - 20);
       const rx0 = sx + 1,
         rx1 = x + cw,
@@ -538,18 +538,18 @@ function bcStore() {
         yy += 16;
         {
           const pr = n.price + " " + _C.De;
-          _C.a.save();
-          _C.a.font = F(800, 16);
-          const pw = _C.a.measureText(pr).width;
-          _C.a.font = F(700, 9.5);
-          const iw = _C.a.measureText("In Stock").width + 12;
-          _C.a.restore();
+          _C.ctx2d.save();
+          _C.ctx2d.font = F(800, 16);
+          const pw = _C.ctx2d.measureText(pr).width;
+          _C.ctx2d.font = F(700, 9.5);
+          const iw = _C.ctx2d.measureText("In Stock").width + 12;
+          _C.ctx2d.restore();
           const tot = pw + 8 + iw,
             x0 = rcx - tot / 2;
           bcText(pr, x0 + pw / 2, yy + 9, F(800, 16), "#F6D678");
           bcRR(x0 + pw + 8, yy + 1, iw, 16, 8);
-          _C.a.fillStyle = "rgba(34,197,94,0.14)";
-          _C.a.fill();
+          _C.ctx2d.fillStyle = "rgba(34,197,94,0.14)";
+          _C.ctx2d.fill();
           bcText("In Stock", x0 + pw + 8 + iw / 2, yy + 9, F(700, 9.5), "#22C55E");
           yy += 24;
         }
@@ -559,25 +559,25 @@ function bcStore() {
             qb = bw - 2 * sb - 8,
             x0 = rx0 + pad;
           bcRR(x0, yy, sb, bh, 6);
-          _C.a.fillStyle = "#1E222B";
-          _C.a.fill();
-          _C.a.strokeStyle = BD;
-          _C.a.stroke();
+          _C.ctx2d.fillStyle = "#1E222B";
+          _C.ctx2d.fill();
+          _C.ctx2d.strokeStyle = BD;
+          _C.ctx2d.stroke();
           bcText("\u2212", x0 + sb / 2, yy + bh / 2, F(700, 15), WH);
           bcPush(x0, yy, sb, bh, "qminus", "-");
           const qx = x0 + sb + 4;
           bcRR(qx, yy, qb, bh, 6);
-          _C.a.fillStyle = "#0F1115";
-          _C.a.fill();
-          _C.a.strokeStyle = BD;
-          _C.a.stroke();
+          _C.ctx2d.fillStyle = "#0F1115";
+          _C.ctx2d.fill();
+          _C.ctx2d.strokeStyle = BD;
+          _C.ctx2d.stroke();
           bcText("QTY " + _C.Ri, qx + qb / 2, yy + bh / 2, F(700, 11), WH);
           const px2 = qx + qb + 4;
           bcRR(px2, yy, sb, bh, 6);
-          _C.a.fillStyle = "#1E222B";
-          _C.a.fill();
-          _C.a.strokeStyle = BD;
-          _C.a.stroke();
+          _C.ctx2d.fillStyle = "#1E222B";
+          _C.ctx2d.fill();
+          _C.ctx2d.strokeStyle = BD;
+          _C.ctx2d.stroke();
           bcText("+", px2 + sb / 2, yy + bh / 2, F(700, 15), WH);
           bcPush(px2, yy, sb, bh, "qplus", "+");
           yy += bh + 7;
@@ -594,16 +594,16 @@ function bcStore() {
         yy += 16;
         bcText(c.price + " " + _C.De, rcx, yy + 11, F(800, 16), "#F6D678");
         yy += 30;
-        _C.a.save();
-        _C.a.font = F(800, 10.5);
-        const sw = _C.a.measureText("SOLD OUT").width + 26;
-        _C.a.restore();
+        _C.ctx2d.save();
+        _C.ctx2d.font = F(800, 10.5);
+        const sw = _C.ctx2d.measureText("SOLD OUT").width + 26;
+        _C.ctx2d.restore();
         bcRR(rcx - sw / 2, yy, sw, 24, 12);
-        _C.a.fillStyle = "#2A1A1F";
-        _C.a.fill();
-        _C.a.strokeStyle = "rgba(239,68,68,0.55)";
-        _C.a.lineWidth = 1;
-        _C.a.stroke();
+        _C.ctx2d.fillStyle = "#2A1A1F";
+        _C.ctx2d.fill();
+        _C.ctx2d.strokeStyle = "rgba(239,68,68,0.55)";
+        _C.ctx2d.lineWidth = 1;
+        _C.ctx2d.stroke();
         bcText("SOLD OUT", rcx, yy + 12, F(800, 10.5), "#EF4444");
       }
     });
@@ -614,28 +614,28 @@ function bcStore() {
         cw = _C.S - 16,
         ch = BC_L.pullH;
       bcRR(x, y, cw, ch, 10);
-      _C.a.fillStyle = "#1A1D24";
-      _C.a.fill();
-      _C.a.strokeStyle = BD;
-      _C.a.lineWidth = 1;
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = "#1A1D24";
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = BD;
+      _C.ctx2d.lineWidth = 1;
+      _C.ctx2d.stroke();
       bcText("PULL RATES", x + cw / 2, y + 17, F(800, 13), WH);
-      _C.a.fillStyle = BD;
-      _C.a.fillRect(x + 12, y + 31, cw - 24, 1);
+      _C.ctx2d.fillStyle = BD;
+      _C.ctx2d.fillRect(x + 12, y + 31, cw - 24, 1);
       const col = cw / 4;
       for (let m = 0; m < 4; m++) {
         const cx = x + col * (m + 0.5),
           v = _C.v2[_C.Gs[m]];
         if (m > 0) {
-          _C.a.fillStyle = BD;
-          _C.a.fillRect(x + col * m, y + 42, 1, ch - 54);
+          _C.ctx2d.fillStyle = BD;
+          _C.ctx2d.fillRect(x + col * m, y + 42, 1, ch - 54);
         }
         bcGem(cx, y + 52, v, 1.35);
         bcText(_C.Gs[m], cx, y + 74, F(700, 9.5), v);
         const C = _C.N0[m] * 100;
         bcText(Math.round(C * 10) / 10 + " %", cx, y + 93, F(800, 14), WH);
       }
-      _C.w.webPull = { tiers: _C.Gs.slice(), odds: _C.N0.slice(), colors: _C.Gs.map((m) => _C.v2[m]) };
+      _C.uiHitboxes.webPull = { tiers: _C.Gs.slice(), odds: _C.N0.slice(), colors: _C.Gs.map((m) => _C.v2[m]) };
     }
     /* footer */
     bcText(
@@ -651,10 +651,10 @@ function bcStore() {
         th = Math.max(24, (vh * vh) / BC_H),
         ty = BC_TOP + ((vh - th) * _C._n[t]) / mx;
       bcRR(_C.S - 4, ty, 2.5, th, 1.25);
-      _C.a.fillStyle = "rgba(148,163,184,0.55)";
-      _C.a.fill();
+      _C.ctx2d.fillStyle = "rgba(148,163,184,0.55)";
+      _C.ctx2d.fill();
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
     /* browser chrome (Bony Cards: Emerald dark bar, Option D) */
     bcChrome(e.url, _C.cd(t));
     _C.wf();
@@ -668,30 +668,30 @@ function bcCheckout() {
       total = _C.Hb(t),
       canAfford = _C.ht >= total,
       DY = BC_TOP - _C.Te;
-    _C.w.webBtns = [];
-    _C.w.webSite = t;
-    _C.w.webPage = "checkout";
-    _C.w.coInfo = { q: q, total: total, balance: _C.ht, item: n.name };
-    _C.a.fillStyle = "#0F1115";
-    _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+    _C.uiHitboxes.webBtns = [];
+    _C.uiHitboxes.webSite = t;
+    _C.uiHitboxes.webPage = "checkout";
+    _C.uiHitboxes.coInfo = { q: q, total: total, balance: _C.ht, item: n.name };
+    _C.ctx2d.fillStyle = "#0F1115";
+    _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
     const F = (wt, px) => wt + " " + px + "px " + BC_FONT;
     const WH = "#F8FAFC",
       MU = "#94A3B8",
       BD = "#2B303B";
     /* sub-header */
-    _C.a.fillStyle = "#14171D";
-    _C.a.fillRect(0, BC_TOP, _C.S, 42);
-    _C.a.fillStyle = BD;
-    _C.a.fillRect(0, BC_TOP + 41, _C.S, 1);
+    _C.ctx2d.fillStyle = "#14171D";
+    _C.ctx2d.fillRect(0, BC_TOP, _C.S, 42);
+    _C.ctx2d.fillStyle = BD;
+    _C.ctx2d.fillRect(0, BC_TOP + 41, _C.S, 1);
     {
       const cy = BC_TOP + 21;
       bcCardIcon(19, cy);
       bcTextAlign("CHECKOUT", 33, cy, F(800, 15), WH, "left");
       const pillTxt = q > 0 ? q + (q === 1 ? " PACK" : " PACKS") : "EMPTY";
-      _C.a.save();
-      _C.a.font = F(700, 9);
-      const pw = _C.a.measureText(pillTxt).width + 16;
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.font = F(700, 9);
+      const pw = _C.ctx2d.measureText(pillTxt).width + 16;
+      _C.ctx2d.restore();
       const px = _C.S - 10 - pw,
         py = cy - 10;
       bcPlate(px, py, pw, 20, 10, "#1E222B", q > 0 ? "#10B981" : BD, 1);
@@ -704,13 +704,13 @@ function bcCheckout() {
         cw = _C.S - 32,
         ch = 196;
       bcPlate(x, y, cw, ch, 12, "#1A1D24", BD, 1);
-      _C.a.fillStyle = "#1E222B";
-      _C.a.beginPath();
-      _C.a.arc(_C.S / 2, y + 48, 22, 0, 6.2832);
-      _C.a.fill();
-      _C.a.strokeStyle = BD;
-      _C.a.lineWidth = 1;
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = "#1E222B";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(_C.S / 2, y + 48, 22, 0, 6.2832);
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = BD;
+      _C.ctx2d.lineWidth = 1;
+      _C.ctx2d.stroke();
       bcCartIcon(_C.S / 2, y + 48, "#94A3B8");
       bcText("YOUR CART IS EMPTY", _C.S / 2, y + 94, F(800, 14), WH);
       bcText("Add booster packs to checkout", _C.S / 2, y + 115, F(500, 10.5), MU);
@@ -724,14 +724,14 @@ function bcCheckout() {
           ch = 132;
         bcPlate(x, y, cw, ch, 10, "#1A1D24", BD, 1);
         const sx = x + 92;
-        _C.a.save();
+        _C.ctx2d.save();
         bcRR(x, y, cw, ch, 10);
-        _C.a.clip();
-        _C.a.fillStyle = "#14171D";
-        _C.a.fillRect(x, y, sx - x, ch);
-        _C.a.restore();
-        _C.a.fillStyle = BD;
-        _C.a.fillRect(sx, y + 1, 1, ch - 2);
+        _C.ctx2d.clip();
+        _C.ctx2d.fillStyle = "#14171D";
+        _C.ctx2d.fillRect(x, y, sx - x, ch);
+        _C.ctx2d.restore();
+        _C.ctx2d.fillStyle = BD;
+        _C.ctx2d.fillRect(sx, y + 1, 1, ch - 2);
         bcImg(BC_IMG.newp, (x + sx) / 2, y + ch / 2, sx - x - 16, ch - 18);
         const rx0 = sx + 1,
           rx1 = x + cw,
@@ -744,12 +744,12 @@ function bcCheckout() {
         {
           const p1 = n.price + " " + _C.De,
             p2 = " each";
-          _C.a.save();
-          _C.a.font = F(800, 12);
-          const w1 = _C.a.measureText(p1).width;
-          _C.a.font = F(500, 10);
-          const w2 = _C.a.measureText(p2).width;
-          _C.a.restore();
+          _C.ctx2d.save();
+          _C.ctx2d.font = F(800, 12);
+          const w1 = _C.ctx2d.measureText(p1).width;
+          _C.ctx2d.font = F(500, 10);
+          const w2 = _C.ctx2d.measureText(p2).width;
+          _C.ctx2d.restore();
           const x0 = rcx - (w1 + w2) / 2;
           bcTextAlign(p1, x0, y + 55, F(800, 12), "#F6D678", "left");
           bcTextAlign(p2, x0 + w1, y + 55, F(500, 10), MU, "left");
@@ -789,8 +789,8 @@ function bcCheckout() {
           ch = 134;
         bcPlate(x, y, cw, ch, 10, "#1A1D24", BD, 1);
         bcText("ORDER SUMMARY", x + cw / 2, y + 15, F(800, 10.5), MU);
-        _C.a.fillStyle = BD;
-        _C.a.fillRect(x + 12, y + 27, cw - 24, 1);
+        _C.ctx2d.fillStyle = BD;
+        _C.ctx2d.fillRect(x + 12, y + 27, cw - 24, 1);
         const lx = x + 14,
           rx = x + cw - 14;
         {
@@ -804,8 +804,8 @@ function bcCheckout() {
         bcTextAlign(total + " " + _C.De, rx, y + 43, F(700, 11.5), "#F6D678", "right");
         bcTextAlign("Shipping", lx, y + 63, F(500, 11), "#CBD5E1", "left");
         bcTextAlign("FREE", rx, y + 63, F(800, 11), "#10B981", "right");
-        _C.a.fillStyle = BD;
-        _C.a.fillRect(x + 12, y + 76, cw - 24, 1);
+        _C.ctx2d.fillStyle = BD;
+        _C.ctx2d.fillRect(x + 12, y + 76, cw - 24, 1);
         bcTextAlign("Total", lx, y + 94, F(800, 13.5), WH, "left");
         bcTextAlign(total + " " + _C.De, rx, y + 94, F(800, 15), "#F6D678", "right");
         bcTextAlign("Your Balance", lx, y + 117, F(600, 11), MU, "left");
@@ -844,20 +844,20 @@ function bcCheckout() {
 function bcDone() {
     const t = "packs",
       DY = BC_TOP - _C.Te;
-    _C.w.webBtns = [];
-    _C.w.webSite = t;
-    _C.w.webPage = "done";
-    _C.a.fillStyle = "#0F1115";
-    _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+    _C.uiHitboxes.webBtns = [];
+    _C.uiHitboxes.webSite = t;
+    _C.uiHitboxes.webPage = "done";
+    _C.ctx2d.fillStyle = "#0F1115";
+    _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
     const F = (wt, px) => wt + " " + px + "px " + BC_FONT;
     const WH = "#F8FAFC",
       MU = "#94A3B8",
       BD = "#2B303B";
     /* sub-header */
-    _C.a.fillStyle = "#14171D";
-    _C.a.fillRect(0, BC_TOP, _C.S, 42);
-    _C.a.fillStyle = BD;
-    _C.a.fillRect(0, BC_TOP + 41, _C.S, 1);
+    _C.ctx2d.fillStyle = "#14171D";
+    _C.ctx2d.fillRect(0, BC_TOP, _C.S, 42);
+    _C.ctx2d.fillStyle = BD;
+    _C.ctx2d.fillRect(0, BC_TOP + 41, _C.S, 1);
     {
       const cy = BC_TOP + 21;
       bcCardIcon(19, cy);
@@ -872,22 +872,22 @@ function bcDone() {
       bcPlate(x, y, cw, ch, 12, "#1A1D24", "#10B981", 1.2);
       const ccx = _C.S / 2,
         ccy = y + 34;
-      _C.a.fillStyle = "rgba(16,185,129,0.16)";
-      _C.a.beginPath();
-      _C.a.arc(ccx, ccy, 17, 0, 6.2832);
-      _C.a.fill();
-      _C.a.strokeStyle = "#10B981";
-      _C.a.lineWidth = 1.6;
-      _C.a.stroke();
-      _C.a.strokeStyle = "#10B981";
-      _C.a.lineWidth = 2.4;
-      _C.a.lineCap = "round";
-      _C.a.lineJoin = "round";
-      _C.a.beginPath();
-      _C.a.moveTo(ccx - 7, ccy + 0.5);
-      _C.a.lineTo(ccx - 2, ccy + 5.5);
-      _C.a.lineTo(ccx + 7.5, ccy - 5);
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = "rgba(16,185,129,0.16)";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(ccx, ccy, 17, 0, 6.2832);
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = "#10B981";
+      _C.ctx2d.lineWidth = 1.6;
+      _C.ctx2d.stroke();
+      _C.ctx2d.strokeStyle = "#10B981";
+      _C.ctx2d.lineWidth = 2.4;
+      _C.ctx2d.lineCap = "round";
+      _C.ctx2d.lineJoin = "round";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(ccx - 7, ccy + 0.5);
+      _C.ctx2d.lineTo(ccx - 2, ccy + 5.5);
+      _C.ctx2d.lineTo(ccx + 7.5, ccy - 5);
+      _C.ctx2d.stroke();
       bcText("ORDER PLACED!", _C.S / 2, y + 68, F(800, 15), "#10B981");
       bcImg(BC_IMG.newp, _C.S / 2, y + 122, 56, 74);
       bcText(_C.bcLastOrder.q + "\u00D7 DTB Booster Pack", _C.S / 2, y + 174, F(800, 13.5), WH);
@@ -895,11 +895,11 @@ function bcDone() {
       {
         const b1 = "Packs Owned: " + _C._e + "  ·  Balance: ",
           b2 = _C.ht + " " + _C.De;
-        _C.a.save();
-        _C.a.font = F(600, 10);
-        const q1 = _C.a.measureText(b1).width,
-          q2 = _C.a.measureText(b2).width;
-        _C.a.restore();
+        _C.ctx2d.save();
+        _C.ctx2d.font = F(600, 10);
+        const q1 = _C.ctx2d.measureText(b1).width,
+          q2 = _C.ctx2d.measureText(b2).width;
+        _C.ctx2d.restore();
         const bx0 = _C.S / 2 - (q1 + q2) / 2;
         bcTextAlign(b1, bx0, y + 215, F(600, 10), MU, "left");
         bcTextAlign(b2, bx0 + q1, y + 215, F(700, 10), "#22C55E", "left");
@@ -925,7 +925,7 @@ function bcDone() {
     _C.wf();
   }
 
-function q8(t) {
+function drawPackStorePage(t) {
     if (t === "packs" && _C.ne === "list") {
       bcStore();
       return;
@@ -934,35 +934,35 @@ function q8(t) {
       n = e.item,
       l = _C.j[_C.X8[t]],
       o = _C.sd(n.id);
-    ((_C.w.webBtns = []),
-      (_C.w.webSite = t),
-      (_C.w.webPage = _C.ne),
+    ((_C.uiHitboxes.webBtns = []),
+      (_C.uiHitboxes.webSite = t),
+      (_C.uiHitboxes.webPage = _C.ne),
       (_C._n[t] = _C.at(_C._n[t], 0, _C.$a())),
-      (_C.a.fillStyle = e.bg),
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8),
-      _C.a.save(),
-      _C.a.beginPath(),
-      _C.a.rect(0, _C.Te, _C.S, _C.X - _C.Te),
-      _C.a.clip());
+      (_C.ctx2d.fillStyle = e.bg),
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8),
+      _C.ctx2d.save(),
+      _C.ctx2d.beginPath(),
+      _C.ctx2d.rect(0, _C.Te, _C.S, _C.X - _C.Te),
+      _C.ctx2d.clip());
     const i = _C.Te - _C._n[t];
     if (l && (l.naturalWidth || l.width)) {
-      const m = _C.a.imageSmoothingEnabled;
-      ((_C.a.imageSmoothingEnabled = !0), _C.a.drawImage(l, 0, i, _C.S, _C.ns), (_C.a.imageSmoothingEnabled = m));
+      const m = _C.ctx2d.imageSmoothingEnabled;
+      ((_C.ctx2d.imageSmoothingEnabled = !0), _C.ctx2d.drawImage(l, 0, i, _C.S, _C.ns), (_C.ctx2d.imageSmoothingEnabled = m));
     }
     const c = (m) => [m[0] * _C.ve, i + m[1] * _C.ve, (m[2] - m[0]) * _C.ve, (m[3] - m[1]) * _C.ve],
-      s = (m, k, v) => _C.w.webBtns.push({ x: k[0], y: k[1], w: k[2], h: k[3], act: m, lab: v || m });
+      s = (m, k, v) => _C.uiHitboxes.webBtns.push({ x: k[0], y: k[1], w: k[2], h: k[3], act: m, lab: v || m });
     if (t === "packs" && _C.j.packArt && (_C.j.packArt.naturalWidth || _C.j.packArt.width)) {
       const m = c(_C.$8.packs);
-      _C.a.drawImage(_C.j.packArt, m[0], m[1], m[2], m[3]);
+      _C.ctx2d.drawImage(_C.j.packArt, m[0], m[1], m[2], m[3]);
     }
     if (
-      (t === "furn" && ((_C.a.fillStyle = "rgb(21,25,29)"), _C.a.fillRect(466 * _C.ve, i + 1216 * _C.ve, 170 * _C.ve, 23 * _C.ve)),
+      (t === "furn" && ((_C.ctx2d.fillStyle = "rgb(21,25,29)"), _C.ctx2d.fillRect(466 * _C.ve, i + 1216 * _C.ve, 170 * _C.ve, 23 * _C.ve)),
       t === "packs")
     ) {
-      ((_C.a.fillStyle = "rgb(0,0,24)"), _C.a.fillRect(20 * _C.ve, i + 972 * _C.ve, 677 * _C.ve, 188 * _C.ve));
+      ((_C.ctx2d.fillStyle = "rgb(0,0,24)"), _C.ctx2d.fillRect(20 * _C.ve, i + 972 * _C.ve, 677 * _C.ve, 188 * _C.ve));
       for (let m = 1; m < 4; m++) {
         const k = (20 + (677 * m) / 4) * _C.ve;
-        ((_C.a.fillStyle = "rgba(255,79,216,0.35)"), _C.a.fillRect(k, i + 984 * _C.ve, 0.5, 166 * _C.ve));
+        ((_C.ctx2d.fillStyle = "rgba(255,79,216,0.35)"), _C.ctx2d.fillRect(k, i + 984 * _C.ve, 0.5, 166 * _C.ve));
       }
       for (let m = 0; m < 4; m++) {
         const k = (20 + (677 * (m + 0.5)) / 4) * _C.ve,
@@ -971,12 +971,12 @@ function q8(t) {
         const A = (677 / 4) * _C.ve - 6;
         let T = 1.1;
         for (; T > 0.6 && _C.wt(_C.Gs[m], T, "S") > A;) T -= 0.1;
-        _C.G(_C.Gs[m], k, i + 1046 * _C.ve, T, v, 1, "S");
+        _C.drawPixelText(_C.Gs[m], k, i + 1046 * _C.ve, T, v, 1, "S");
         const C = _C.N0[m] * 100,
           H = Math.round(C * 10) / 10 + " %";
-        _C.G(H, k, i + 1096 * _C.ve, 1.2, _C.tt, 1, "S");
+        _C.drawPixelText(H, k, i + 1096 * _C.ve, 1.2, _C.tt, 1, "S");
       }
-      _C.w.webPull = { tiers: _C.Gs.slice(), odds: _C.N0.slice(), colors: _C.Gs.map((m) => _C.v2[m]) };
+      _C.uiHitboxes.webPull = { tiers: _C.Gs.slice(), odds: _C.N0.slice(), colors: _C.Gs.map((m) => _C.v2[m]) };
     }
     const f = c(_C.z8[t]),
       u = f[0] + f[2] / 2,
@@ -984,16 +984,16 @@ function q8(t) {
     let h = f[1] + 5;
     if (t === "packs")
       ((h = f[1] + (f[3] - 99) / 2 + 2),
-        _C.G(n.name, u, h, 1.4, _C.tt, 1, "S"),
+        _C.drawPixelText(n.name, u, h, 1.4, _C.tt, 1, "S"),
         (h += 15),
         _C.q0(n.price, u, h, 1.6),
         (h += 17),
         _C.Ge(t, "qminus", u - 48, h, 26, 20, "-", { s: 1.5 }),
-        (_C.a.fillStyle = "#1c1628"),
-        _C.a.fillRect(u - 20, h, 40, 20),
-        (_C.a.strokeStyle = e.edge),
-        _C.a.strokeRect(u - 19.5, h + 0.5, 39, 19),
-        _C.G("QTY " + _C.Ri, u, h + 6, 1.1, _C.tt, 1, "S"),
+        (_C.ctx2d.fillStyle = "#1c1628"),
+        _C.ctx2d.fillRect(u - 20, h, 40, 20),
+        (_C.ctx2d.strokeStyle = e.edge),
+        _C.ctx2d.strokeRect(u - 19.5, h + 0.5, 39, 19),
+        _C.drawPixelText("QTY " + _C.Ri, u, h + 6, 1.1, _C.tt, 1, "S"),
         _C.Ge(t, "qplus", u + 22, h, 26, 20, "+", { s: 1.5 }),
         (h += 27),
         _C.Ge(t, "add", f[0] + 8, h, f[2] - 16, 20, "ADD TO CART", { fill: "#ffe14d", labCol: "#1a0b33" }),
@@ -1002,15 +1002,15 @@ function q8(t) {
         (h += 26));
     else {
       if (t === "furn") {
-        ((h = f[1] + 3), _C.G(n.name, u, h, 1.2, _C.tt, 1, "S"), (h += 10), _C.q0(n.price, u, h, 1.3), (h += 11));
+        ((h = f[1] + 3), _C.drawPixelText(n.name, u, h, 1.2, _C.tt, 1, "S"), (h += 10), _C.q0(n.price, u, h, 1.3), (h += 11));
         for (const m of n.desc) {
           let k = 0.9;
           for (; k > 0.5 && _C.wt(m, k, "S") > f[2] - 16;) k -= 0.05;
-          (_C.G(m, u, h, k, "#e6dcc4", 1, "S"), (h += 8));
+          (_C.drawPixelText(m, u, h, k, "#e6dcc4", 1, "S"), (h += 8));
         }
         h += 1;
-      } else (_C.G(n.name, u, h, 1.3, t === "pet" ? "#5a3a28" : _C.tt, 1, "S"), (h += 13), _C.q0(n.price, u, h, 1.5), (h += 15));
-      if (o) _C.G("SOLD OUT - OWNED", u, h + 8, 1.3, t === "pet" ? "#5a3a28" : _C.tt, 1, "S");
+      } else (_C.drawPixelText(n.name, u, h, 1.3, t === "pet" ? "#5a3a28" : _C.tt, 1, "S"), (h += 13), _C.q0(n.price, u, h, 1.5), (h += 15));
+      if (o) _C.drawPixelText("SOLD OUT - OWNED", u, h + 8, 1.3, t === "pet" ? "#5a3a28" : _C.tt, 1, "S");
       else {
         const m = (f[2] - 24) / 2;
         (_C.Ge(t, "add", f[0] + 8, h, m, 22, "ADD TO CART", { fill: "#ffe14d", labCol: "#1a0b33", stroke: e.edge }),
@@ -1023,39 +1023,39 @@ function q8(t) {
     if (x > 0) {
       const m = y[0] + y[2] - 2,
         k = y[1] + 1;
-      ((_C.a.fillStyle = "#e0342c"),
-        _C.a.beginPath(),
-        _C.a.arc(m, k, 6, 0, 6.2832),
-        _C.a.fill(),
-        (_C.a.strokeStyle = "#ffffff"),
-        (_C.a.lineWidth = 0.8),
-        _C.a.stroke(),
-        _C.G(String(x), m, k - 3, 1, "#ffffff", 1, "S"));
+      ((_C.ctx2d.fillStyle = "#e0342c"),
+        _C.ctx2d.beginPath(),
+        _C.ctx2d.arc(m, k, 6, 0, 6.2832),
+        _C.ctx2d.fill(),
+        (_C.ctx2d.strokeStyle = "#ffffff"),
+        (_C.ctx2d.lineWidth = 0.8),
+        _C.ctx2d.stroke(),
+        _C.drawPixelText(String(x), m, k - 3, 1, "#ffffff", 1, "S"));
     }
-    if (((_C.w.webCartIcon = { x: y[0], y: y[1], w: y[2], h: y[3], n: x }), t === "pet")) {
+    if (((_C.uiHitboxes.webCartIcon = { x: y[0], y: y[1], w: y[2], h: y[3], n: x }), t === "pet")) {
       const m = i + 1211 * _C.ve;
-      (_C.w.webBtns.push({ x: 140 * _C.ve, y: m, w: 122 * _C.ve, h: 68 * _C.ve, act: "about", lab: "ABOUT US" }),
-        _C.w.webBtns.push({ x: 498 * _C.ve, y: m, w: 66 * _C.ve, h: 68 * _C.ve, act: "faq", lab: "FAQ" }));
+      (_C.uiHitboxes.webBtns.push({ x: 140 * _C.ve, y: m, w: 122 * _C.ve, h: 68 * _C.ve, act: "about", lab: "ABOUT US" }),
+        _C.uiHitboxes.webBtns.push({ x: 498 * _C.ve, y: m, w: 66 * _C.ve, h: 68 * _C.ve, act: "faq", lab: "FAQ" }));
     }
     const g = _C.$a();
     if (g > 0) {
       const m = ((_C.X - _C.Te) * (_C.X - _C.Te)) / _C.ns,
         k = _C.Te + ((_C.X - _C.Te - m) * _C._n[t]) / g;
-      ((_C.a.fillStyle = "rgba(255,255,255,0.35)"), _C.a.fillRect(_C.S - 3, k, 2, m));
+      ((_C.ctx2d.fillStyle = "rgba(255,255,255,0.35)"), _C.ctx2d.fillRect(_C.S - 3, k, 2, m));
     }
-    (_C.a.restore(),
-      (_C.a.fillStyle = "#0d0a14"),
-      _C.a.fillRect(0, 0, _C.S, 44),
+    (_C.ctx2d.restore(),
+      (_C.ctx2d.fillStyle = "#0d0a14"),
+      _C.ctx2d.fillRect(0, 0, _C.S, 44),
       _C.Ge(t, "back", 6, 6, 44, 18, "BACK", { fill: "#2a2436", labCol: _C.tt, s: 1.2 }),
-      (_C.a.fillStyle = "#2a2436"),
-      _C.a.fillRect(56, 6, 176, 18));
+      (_C.ctx2d.fillStyle = "#2a2436"),
+      _C.ctx2d.fillRect(56, 6, 176, 18));
     const b = _C.Tn(e.name, 168, 1.2, "S");
-    (_C.G(e.name, 144, 10, b, _C.tt, 1, "S"),
+    (_C.drawPixelText(e.name, 144, 10, b, _C.tt, 1, "S"),
       _C.Ge(t, "close", _C.S - 26, 6, 20, 18, "X", { fill: "#c8403a", labCol: "#ffffff", s: 1.2 }),
-      (_C.a.fillStyle = "#1c1628"),
-      _C.a.fillRect(6, 27, 232, 14),
-      (_C.a.strokeStyle = e.edge),
-      _C.a.strokeRect(6.5, 27.5, 231, 13),
+      (_C.ctx2d.fillStyle = "#1c1628"),
+      _C.ctx2d.fillRect(6, 27, 232, 14),
+      (_C.ctx2d.strokeStyle = e.edge),
+      _C.ctx2d.strokeRect(6.5, 27.5, 231, 13),
       _C.an(e.url, 11, 30, 1, _C.tt, 0.8, "S"),
       _C.Ge(t, "cart", 242, 27, 40, 14, "CART " + x, {
         fill: e.edge,
@@ -1077,16 +1077,16 @@ function wf() {
           i = 34,
           c = _C.S / 2 - o / 2,
           s = _C.X / 2 - i / 2;
-        (_C.a.save(),
-          (_C.a.globalAlpha = e),
-          (_C.a.fillStyle = "rgba(8,10,18,0.94)"),
-          _C.a.fillRect(c, s, o, i),
-          (_C.a.strokeStyle = _C.Yl.bad ? "#ff8a7a" : _C.tt),
-          (_C.a.lineWidth = 1.5),
-          _C.a.strokeRect(c + 0.5, s + 0.5, o - 1, i - 1),
-          _C.G(n, _C.S / 2, s + (i - 7 * l) / 2, l, _C.Yl.bad ? "#ff8a7a" : _C.tt, 1, "S"),
-          _C.a.restore(),
-          (_C.w.webMsg = { txt: n, x: c, y: s, w: o, h: i }));
+        (_C.ctx2d.save(),
+          (_C.ctx2d.globalAlpha = e),
+          (_C.ctx2d.fillStyle = "rgba(8,10,18,0.94)"),
+          _C.ctx2d.fillRect(c, s, o, i),
+          (_C.ctx2d.strokeStyle = _C.Yl.bad ? "#ff8a7a" : _C.tt),
+          (_C.ctx2d.lineWidth = 1.5),
+          _C.ctx2d.strokeRect(c + 0.5, s + 0.5, o - 1, i - 1),
+          _C.drawPixelText(n, _C.S / 2, s + (i - 7 * l) / 2, l, _C.Yl.bad ? "#ff8a7a" : _C.tt, 1, "S"),
+          _C.ctx2d.restore(),
+          (_C.uiHitboxes.webMsg = { txt: n, x: c, y: s, w: o, h: i }));
       }
     }
   }

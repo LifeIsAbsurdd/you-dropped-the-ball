@@ -8,33 +8,33 @@
 
 function v126ShadowText(txt, x, y, sz, col, al) {
     if (!txt) return;
-    _C.a.save();
-    _C.a.shadowColor = "rgba(0,0,0,0.85)";
-    _C.a.shadowBlur = 6;
-    _C.a.shadowOffsetY = 2;
+    _C.ctx2d.save();
+    _C.ctx2d.shadowColor = "rgba(0,0,0,0.85)";
+    _C.ctx2d.shadowBlur = 6;
+    _C.ctx2d.shadowOffsetY = 2;
     _C.Rh(txt, x + 1.5, y + 1.5, sz * 8, "#000", al * 0.55, false, _C.S - 24);
-    _C.a.restore();
+    _C.ctx2d.restore();
     _C.Rh(txt, x, y, sz * 8, col, al, true, _C.S - 24);
   }
 
 function v126BallFont(txt, x, y, col, maxw) {
-    _C.a.save();
+    _C.ctx2d.save();
     let px = 15;
-    _C.a.font = "700 " + px + "px Silkscreen, monospace";
-    _C.a.textAlign = "center";
-    _C.a.textBaseline = "middle";
-    let w = _C.a.measureText(txt).width;
+    _C.ctx2d.font = "700 " + px + "px Silkscreen, monospace";
+    _C.ctx2d.textAlign = "center";
+    _C.ctx2d.textBaseline = "middle";
+    let w = _C.ctx2d.measureText(txt).width;
     if (maxw && w > maxw) {
       px = Math.max(8, (px * maxw) / w);
-      _C.a.font = "700 " + px + "px Silkscreen, monospace";
+      _C.ctx2d.font = "700 " + px + "px Silkscreen, monospace";
     }
-    _C.a.lineJoin = "round";
-    _C.a.lineWidth = 3;
-    _C.a.strokeStyle = "rgba(4,8,14,0.95)";
-    _C.a.strokeText(txt, x, y + 0.5);
-    _C.a.fillStyle = col;
-    _C.a.fillText(txt, x, y + 0.5);
-    _C.a.restore();
+    _C.ctx2d.lineJoin = "round";
+    _C.ctx2d.lineWidth = 3;
+    _C.ctx2d.strokeStyle = "rgba(4,8,14,0.95)";
+    _C.ctx2d.strokeText(txt, x, y + 0.5);
+    _C.ctx2d.fillStyle = col;
+    _C.ctx2d.fillText(txt, x, y + 0.5);
+    _C.ctx2d.restore();
   }
 
 (function () {
@@ -112,7 +112,7 @@ function v126BallFont(txt, x, y, col, maxw) {
     }
     const _s6 = _C.s6;
     _C.s6 = function () {
-      const lv = (typeof _C.lt === "number" ? _C.lt : 0) + 1;
+      const lv = (typeof _C.levelIndex === "number" ? _C.levelIndex : 0) + 1;
       const has = !!TRACKS[lv];
       if (has && _C.ut) trLoad(lv);
       const useExt = has && !!TR.bufs[lv] && !TR.failed[lv];
@@ -153,7 +153,7 @@ function v126BallFont(txt, x, y, col, maxw) {
       "pointerdown",
       (ev) => {
         try {
-          if (_C.L || !revealActive()) return;
+          if (_C.currentScreen || !revealActive()) return;
           if (ev.target && ev.target.closest && ev.target.closest("#gear,#tune")) return;
           if (RC.kt !== _C.kt) {
             RC.kt = _C.kt;
@@ -179,10 +179,10 @@ function v126BallFont(txt, x, y, col, maxw) {
         if (_C.R && _C.R.drops && _C.R.drops.length) return true;
         if (_C.Fe && _C.Fe.some((s) => s.damage > 0)) return true;
         if (_C.Jo && _C.Jo.some((g) => g.eaten > 0)) return true;
-        if (_C.Nt && _C.Nt.some((c) => c.dead || c.gone || (c.hitsTaken || 0) > 0 || (c.damage || 0) > 0)) return true;
-        if (_C.B && _C.Kt < _C.B.balls + (_C.ci || 0)) return true;
-        if (_C.Ce && _C.Ce[_C.lt] && _C.Ce[_C.lt].earned > 0) return true;
-        if (_C.Wt && _C.Wt.length) return true;
+        if (_C.boardCups && _C.boardCups.some((c) => c.dead || c.gone || (c.hitsTaken || 0) > 0 || (c.damage || 0) > 0)) return true;
+        if (_C.B && _C.ballsLeft < _C.B.balls + (_C.ci || 0)) return true;
+        if (_C.Ce && _C.Ce[_C.levelIndex] && _C.Ce[_C.levelIndex].earned > 0) return true;
+        if (_C.activeBalls && _C.activeBalls.length) return true;
         return false;
       } catch (_) {
         return false;
@@ -191,21 +191,21 @@ function v126BallFont(txt, x, y, col, maxw) {
     function snapshot() {
       const cp = (arr) => Array.from(arr);
       return {
-        level: _C.lt,
-        Kt: _C.Kt,
-        Q: _C.Q,
-        Ca: _C.Ca,
+        level: _C.levelIndex,
+        Kt: _C.ballsLeft,
+        Q: _C.runBank,
+        Ca: _C.levelEarned,
         vt: _C.vt,
         ci: _C.ci,
         ae: _C.ae,
         Me: [..._C.Me],
-        yt: _C.yt,
-        earnedLevel: _C.Ce[_C.lt] ? _C.Ce[_C.lt].earned : 0,
+        yt: _C.dropState,
+        earnedLevel: _C.Ce[_C.levelIndex] ? _C.Ce[_C.levelIndex].earned : 0,
         panes: _C.$t.map((p) => ({ h: p.h, vh: p.vh, bossPaid: !!p.bossPaid })),
         jo: _C.Jo.map((g) => ({ cols: g.cols, rows: g.rows, d: cp(g.d), eaten: g.eaten || 0 })),
         fe: _C.Fe.filter((s) => s.alive).map((s) => ({ pane: s.pane, x0: s.x0, x1: s.x1, damage: s.damage || 0 })),
         ql: _C.Ql.map((g) => (g && g.d ? { cols: g.cols, rows: g.rows, d: cp(g.d) } : null)),
-        cups: _C.Nt.map((c) => ({
+        cups: _C.boardCups.map((c) => ({
           HP: c.HP,
           damage: c.damage,
           dead: !!c.dead,
@@ -215,13 +215,13 @@ function v126BallFont(txt, x, y, col, maxw) {
           wallsOK: c.wallsOK,
           hitT: c.hitT ? { ...c.hitT } : {},
         })),
-        objs: _C.Tt.map((o) => ({ gone: !!o.gone, dmg: o.dmg || 0, cr: Array.isArray(o.cr) ? o.cr.slice() : [] })),
+        objs: _C.boardObjects.map((o) => ({ gone: !!o.gone, dmg: o.dmg || 0, cr: Array.isArray(o.cr) ? o.cr.slice() : [] })),
         Rhits: _C.R && _C.R.hits ? [..._C.R.hits] : null,
         drops: _C.R && _C.R.drops ? _C.R.drops.length : 0,
       };
     }
     function restore(sn) {
-      if (!sn || sn.level !== _C.lt) return false;
+      if (!sn || sn.level !== _C.levelIndex) return false;
       for (let p = 0; p < _C.Jo.length; p++) {
         const g = _C.Jo[p],
           sg = sn.jo[p];
@@ -263,7 +263,7 @@ function v126BallFont(txt, x, y, col, maxw) {
           if (best) s.damage = best.d;
         }
       }
-      _C.Nt.forEach((c, i) => {
+      _C.boardCups.forEach((c, i) => {
         const sc = sn.cups[i];
         if (!sc) return;
         const q = _C.Ql[i],
@@ -281,8 +281,8 @@ function v126BallFont(txt, x, y, col, maxw) {
         try {
           if (q) {
             q.dirty = false;
-            if (typeof _C.Vh === "function") {
-              _C.Vh(i);
+            if (typeof _C.rebuildCupBody === "function") {
+              _C.rebuildCupBody(i);
               if (typeof _C.Kh === "function") _C.Kh(i);
             }
           }
@@ -290,7 +290,7 @@ function v126BallFont(txt, x, y, col, maxw) {
         if (sc.dead) c.dead = true;
         if (sc.wallsOK != null) c.wallsOK = sc.wallsOK;
       });
-      _C.Tt.forEach((o, i) => {
+      _C.boardObjects.forEach((o, i) => {
         const so = sn.objs[i];
         if (!so) return;
         if (so.gone && !o.gone) {
@@ -302,9 +302,9 @@ function v126BallFont(txt, x, y, col, maxw) {
         o.dmg = so.dmg;
         if (so.cr) o.cr = so.cr.slice();
       });
-      _C.Kt = sn.Kt;
-      _C.Q = sn.Q;
-      _C.Ca = sn.Ca;
+      _C.ballsLeft = sn.Kt;
+      _C.runBank = sn.Q;
+      _C.levelEarned = sn.Ca;
       _C.ci = sn.ci;
       if (Array.isArray(sn.Me)) _C.Me = [...sn.Me];
       if (sn.ae) _C.ae = sn.ae;
@@ -325,7 +325,7 @@ function v126BallFont(txt, x, y, col, maxw) {
     const _lh = _C.lh;
     _C.lh = function () {
       safe(() => {
-        if (!_C.L && !_C.Se && started() && _C.yt !== "over" && _C.yt !== "ending") {
+        if (!_C.currentScreen && !_C.Se && started() && _C.dropState !== "over" && _C.dropState !== "ending") {
           MS.snap = snapshot();
           MS.saves++;
           try {
@@ -347,7 +347,7 @@ function v126BallFont(txt, x, y, col, maxw) {
       }
       const r = _G5.apply(this, arguments);
       safe(() => {
-        if (sn && sn.level === _C.lt) {
+        if (sn && sn.level === _C.levelIndex) {
           restore(sn);
           MS.snap = sn;
         }
@@ -364,8 +364,8 @@ function v126BallFont(txt, x, y, col, maxw) {
     for (const name of ["nn", "Cv", "r1", "IA", "N4"]) {
       try {
         if (name === "nn") {
-          const f = _C.nn;
-          _C.nn = function () {
+          const f = _C.startLevel;
+          _C.startLevel = function () {
             clearMid();
             return f.apply(this, arguments);
           };
@@ -404,8 +404,8 @@ function v126BallFont(txt, x, y, col, maxw) {
     V126.state = () => ({
       music: _C.Ot.music,
       mute: _C.Ot.musicMute,
-      level: (_C.lt | 0) + 1,
-      L: _C.L,
+      level: (_C.levelIndex | 0) + 1,
+      L: _C.currentScreen,
       track: {
         lv: TR.lv,
         playing: !!TR.src,
@@ -415,7 +415,7 @@ function v126BallFont(txt, x, y, col, maxw) {
       },
       mid: { saved: !!MS.snap, saves: MS.saves, restores: MS.restores },
       reveal: { lock: RC.lock, clicks: RC.clicks, active: revealActive(), cam: _C.vt },
-      skyBan: (_C.w && _C.w.skyBan) || null,
+      skyBan: (_C.uiHitboxes && _C.uiHitboxes.skyBan) || null,
       log: V126.log.slice(-10),
     });
   })();
@@ -426,10 +426,10 @@ try {
 
 window.__ydtbDrawAlbumMatched = function (alpha) {
     if (!(alpha > 0.002)) return;
-    _C.a.save();
-    _C.a.globalAlpha = Math.min(1, alpha);
+    _C.ctx2d.save();
+    _C.ctx2d.globalAlpha = Math.min(1, alpha);
     _C.T1();
-    _C.a.restore();
+    _C.ctx2d.restore();
   };
 
 window.__ydtbDrawAlbumRoomScreen = function (t) {
@@ -451,7 +451,7 @@ window.__ydtbDrawAlbumRoomScreen = function (t) {
     if (fo) {
       window.__ydtbInAlbumRoomScreen = true;
       try {
-        if (window.REAL_APT && REAL_APT.draw) REAL_APT.draw(_C.a, t, !_C.pr(), !!(_C.so && _C.ml), !!_C.Ae, !!_C.so);
+        if (window.REAL_APT && REAL_APT.draw) REAL_APT.draw(_C.ctx2d, t, !_C.isDaytimeHours(), !!(_C.so && _C.ml), !!_C.Ae, !!_C.so);
       } catch (err) {
         console.error("album room backdrop", err);
       }
@@ -481,7 +481,7 @@ window.__ydtbOpenAlbumScreen = function () {
       window.__ydtbAlbumFadeOut = null;
       window.__ydtbAlbumFadeInT0 = 0;
       window.__ydtbAlbumRoomMatch = true;
-      _C.Wl("iris", "albums", { focus: null });
+      _C.startScreenTransition("iris", "albums", { focus: null });
     } catch (e) {
       console.warn("album open bridge", e);
     }

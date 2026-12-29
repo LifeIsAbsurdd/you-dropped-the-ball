@@ -127,7 +127,7 @@ function T1() {
     const t = _C.R2();
     ((_C.Nn == null || _C.Nn < 0) && (_C.Nn = 0), _C.Nn >= t.length && (_C.Nn = t.length - 1));
     const e = _C.AVpage(_C.Nn);
-    ((_C.Il = e.sec.id), (_C.w.cards = e.cards), _C.AVhump(_C.Nn, _C.j.album_flip), _C.AVbtns());
+    ((_C.Il = e.sec.id), (_C.uiHitboxes.cards = e.cards), _C.AVhump(_C.Nn, _C.j.album_flip), _C.AVbtns());
     if (window.__ydtbAlbumFadeInT0) {
       window.__ydtbAlbumFadeInT0 = 0;
     }
@@ -141,7 +141,7 @@ function Hk(t) {
       l = 210;
     if (
       ((e && (e.phase === "clip" || e.phase === "wait")) ||
-        _C.G(
+        _C.drawPixelText(
           e && e.lab
             ? "TEST PACK"
             : e && (e.phase === "sealed" || e.phase === "crack")
@@ -155,7 +155,7 @@ function Hk(t) {
         ),
       !e)
     ) {
-      _C.Ye(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0);
+      _C.drawUiButton(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0);
       return;
     }
     ((e.phase === "burst" || e.phase === "deal") &&
@@ -164,7 +164,7 @@ function Hk(t) {
       e.phase !== "deal" &&
       e.phase !== "pick" &&
       e.phase !== "done" &&
-      ((e.phase = "deal"), (e.dealAt = n), _C._0(), _C._g(), _C.U("coin")),
+      ((e.phase = "deal"), (e.dealAt = n), _C._0(), _C._g(), _C.playSfxCue("coin")),
       e.phase === "deal" && e.dealAt != null && n - e.dealAt > 650 && (e.phase = "pick"));
     const o = Math.max(0, Math.min(4, (performance.now() - (e.fxT || performance.now())) / 16.667));
     e.fxT = performance.now();
@@ -173,10 +173,10 @@ function Hk(t) {
         (i.y += i.vy * o),
         (i.vy += 0.07 * o),
         (i.life -= o),
-        (_C.a.fillStyle = i.c),
-        (_C.a.globalAlpha = Math.max(0, i.life / i.max)),
-        _C.a.fillRect(i.x - 1, i.y - 1, 3, 3),
-        (_C.a.globalAlpha = 1));
+        (_C.ctx2d.fillStyle = i.c),
+        (_C.ctx2d.globalAlpha = Math.max(0, i.life / i.max)),
+        _C.ctx2d.fillRect(i.x - 1, i.y - 1, 3, 3),
+        (_C.ctx2d.globalAlpha = 1));
     if ((e.fx && (e.fx = e.fx.filter((i) => i.life > 0)), e.phase === "wait")) {
       const i = _C.yo;
       if (i && _C.Ll !== "failed" && !i.error && i.readyState >= 2) {
@@ -184,14 +184,14 @@ function Hk(t) {
           (i.paused || i.pause(), i.currentTime > 0.01 && (i.currentTime = 0));
         } catch {}
         _C.cp(1);
-      } else if (((_C.a.fillStyle = "rgb(23,23,18)"), _C.a.fillRect(0, 0, _C.S, _C.X), _C.j.packArt && _C.j.packArt.width)) {
+      } else if (((_C.ctx2d.fillStyle = "rgb(23,23,18)"), _C.ctx2d.fillRect(0, 0, _C.S, _C.X), _C.j.packArt && _C.j.packArt.width)) {
         const f = _C.X,
           u = (f * 576) / 864,
           d = (_C.S - u) / 2;
         _C.M2(_C.j.packArt, d + (67 / 576) * u, (29 / 864) * f, (442 / 576) * u, (787 / 864) * f);
       }
       const s = 0.55 + 0.45 * Math.sin(performance.now() / 260);
-      (_C.G("TAP TO OPEN", _C.S / 2, 474, 2, _C.tt, s, "T"), (_C.w.packBox = { x: 0, y: 0, w: _C.S, h: _C.X }));
+      (_C.drawPixelText("TAP TO OPEN", _C.S / 2, 474, 2, _C.tt, s, "T"), (_C.uiHitboxes.packBox = { x: 0, y: 0, w: _C.S, h: _C.X }));
     } else if (e.phase === "clip") {
       const i = _C.yo,
         c = i ? i.currentTime : 0,
@@ -199,43 +199,43 @@ function Hk(t) {
       if (_C.Ll === "failed" || !i || i.error || (s > 1800 && c < 0.05)) _C.Ig();
       else if (
         (_C.cp(1),
-        !e.snd3 && c >= 3 && ((e.snd3 = !0), (_C.dt += 1), _C.U("thunk", 0.5)),
-        !e.snd35 && c >= 3.5 && ((e.snd35 = !0), (_C.dt += 1), _C.U("crack", 0.6)),
+        !e.snd3 && c >= 3 && ((e.snd3 = !0), (_C.dt += 1), _C.playSfxCue("thunk", 0.5)),
+        !e.snd35 && c >= 3.5 && ((e.snd35 = !0), (_C.dt += 1), _C.playSfxCue("crack", 0.6)),
         c >= _C.sk || i.ended)
       )
         _C.Lg(!1);
       else {
         const f = 0.55 + 0.45 * Math.sin(performance.now() / 260);
-        (_C.G("TAP TO SKIP", _C.S / 2, 474, 2, _C.tt, f, "T"), (_C.w.skipClip = { x: 0, y: 0, w: _C.S, h: _C.X }));
+        (_C.drawPixelText("TAP TO SKIP", _C.S / 2, 474, 2, _C.tt, f, "T"), (_C.uiHitboxes.skipClip = { x: 0, y: 0, w: _C.S, h: _C.X }));
       }
     } else if (e.phase === "sealed" || e.phase === "crack") {
       const i = (n / 45) * (0.5 + e.taps * 0.55),
         c = 0.55 + 0.35 * Math.sin(n / 160) + e.taps * 0.22;
       (_C.$g(_C.S / 2, l, i, e.taps, c),
-        (_C.w.packBox = { x: _C.S / 2 - _C.Y0.w / 2 - 6, y: l - _C.Y0.h / 2 - 6, w: _C.Y0.w + 12, h: _C.Y0.h + 12 }),
-        _C.G(e.need - e.taps + " TAPS TO OPEN", _C.S / 2, l + _C.Y0.h / 2 + 16, 1.5, _C.tt, 1),
-        _C.Ye(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0));
+        (_C.uiHitboxes.packBox = { x: _C.S / 2 - _C.Y0.w / 2 - 6, y: l - _C.Y0.h / 2 - 6, w: _C.Y0.w + 12, h: _C.Y0.h + 12 }),
+        _C.drawPixelText(e.need - e.taps + " TAPS TO OPEN", _C.S / 2, l + _C.Y0.h / 2 + 16, 1.5, _C.tt, 1),
+        _C.drawUiButton(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0));
     } else if (e.phase === "burst" && e.clip && !e.skipped) {
       const i = performance.now() - 0,
         c = Math.min(1, (n - e.burstAt) / (e.burstMs || 600));
       _C.cp(c < 0.5 ? 1 : Math.max(0, 1 - (c - 0.5) * 2));
     } else if (e.phase === "burst") {
       const i = Math.min(1, (n - e.burstAt) / 700);
-      (_C.a.save(),
-        _C.a.translate(_C.S / 2, l),
-        (_C.a.globalAlpha = 0.85 * (1 - i)),
-        (_C.a.fillStyle = "rgb(255,245,210)"),
-        _C.a.fillRect(-70, -90, 140, 180),
-        _C.a.restore(),
-        _C.a.save(),
-        (_C.a.globalAlpha = 1 - i),
-        _C.a.translate(_C.S / 2, l),
-        _C.a.rotate((i - 0.5) * 0.4),
+      (_C.ctx2d.save(),
+        _C.ctx2d.translate(_C.S / 2, l),
+        (_C.ctx2d.globalAlpha = 0.85 * (1 - i)),
+        (_C.ctx2d.fillStyle = "rgb(255,245,210)"),
+        _C.ctx2d.fillRect(-70, -90, 140, 180),
+        _C.ctx2d.restore(),
+        _C.ctx2d.save(),
+        (_C.ctx2d.globalAlpha = 1 - i),
+        _C.ctx2d.translate(_C.S / 2, l),
+        _C.ctx2d.rotate((i - 0.5) * 0.4),
         _C.$g(0, 0, 0, e.need, 1 - i),
-        _C.a.restore());
+        _C.ctx2d.restore());
     } else {
       const i = _C.Jg();
-      ((_C.w.slots = []),
+      ((_C.uiHitboxes.slots = []),
         e.cards.forEach((c, s) => {
           let f = -1;
           if (
@@ -251,132 +251,132 @@ function Hk(t) {
           }
           const u = s === 1 && c.face && (c.r >= 2 || c.holo);
           (_C.T2(i[s].x, i[s].y, i[s].w, i[s].h, c, f, u),
-            _C.w.slots.push({ x: i[s].x - i[s].w / 2, y: i[s].y - i[s].h / 2, w: i[s].w, h: i[s].h, i: s }));
+            _C.uiHitboxes.slots.push({ x: i[s].x - i[s].w / 2, y: i[s].y - i[s].h / 2, w: i[s].w, h: i[s].h, i: s }));
         }),
         e.phase === "done"
-          ? _C.G("TAP A CARD TO ZOOM", _C.S / 2, 400, 1.5, _C.tt, 1)
-          : e.phase === "pick" && _C.G("TAP A CARD TO FLIP IT", _C.S / 2, 400, 1.5, _C.tt, 1),
-        e.msg && n - e.msg.f < 900 && _C.G(e.msg.txt, _C.S / 2, 418, 1.5, "rgb(230,130,110)", 1),
-        (e.phase === "pick" || e.phase === "done") && _C.Ye(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0));
+          ? _C.drawPixelText("TAP A CARD TO ZOOM", _C.S / 2, 400, 1.5, _C.tt, 1)
+          : e.phase === "pick" && _C.drawPixelText("TAP A CARD TO FLIP IT", _C.S / 2, 400, 1.5, _C.tt, 1),
+        e.msg && n - e.msg.f < 900 && _C.drawPixelText(e.msg.txt, _C.S / 2, 418, 1.5, "rgb(230,130,110)", 1),
+        (e.phase === "pick" || e.phase === "done") && _C.drawUiButton(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0));
     }
   }
 
 function Bk(t) {
     if (_C.ee || _C.Ae) return;
     const e = (n, l) => n && t.x >= n.x - l && t.x <= n.x + n.w + l && t.y >= n.y - l && t.y <= n.y + n.h + l;
-    if (_C.L === "hvView") {
+    if (_C.currentScreen === "hvView") {
       _C.hvTap(t, e);
       return;
     }
-    if (_C.L === "ciView") {
+    if (_C.currentScreen === "ciView") {
       _C.ciTap(t, e);
       return;
     }
-    if (_C.L === "devPO") {
+    if (_C.currentScreen === "devPO") {
       _C.v122DPOTap(t, e);
       return;
     }
-    if (_C.L === "devL20") {
+    if (_C.currentScreen === "devL20") {
       _C.v123L20Tap(t, e);
       return;
     }
-    if (_C.L === "packLab") {
+    if (_C.currentScreen === "packLab") {
       if (_C.Ut)
-        return e(_C.w.labPick, 0) ? (_C.Gg(_C.Ut.card), (_C.Ut = null), _C.U("tink", 0.45), !0) : ((_C.Ut = null), _C.U("tink", 0.4), !0);
-      if (e(_C.w.back, 0)) return (_C.Ug(), (_C.en = "btn"), _C.U("tink", 0.5), (_C.en = null), !0);
-      if (e(_C.w.labOpen, 0)) return (_C.Kg(), !0);
-      if (e(_C.w.labClear, 0)) return ((_C.Ie.picks = []), _C.U("tink", 0.4), !0);
-      if (e(_C.w.labPrev, 0)) {
+        return e(_C.uiHitboxes.labPick, 0) ? (_C.Gg(_C.Ut.card), (_C.Ut = null), _C.playSfxCue("tink", 0.45), !0) : ((_C.Ut = null), _C.playSfxCue("tink", 0.4), !0);
+      if (e(_C.uiHitboxes.back, 0)) return (_C.Ug(), (_C.en = "btn"), _C.playSfxCue("tink", 0.5), (_C.en = null), !0);
+      if (e(_C.uiHitboxes.labOpen, 0)) return (_C.Kg(), !0);
+      if (e(_C.uiHitboxes.labClear, 0)) return ((_C.Ie.picks = []), _C.playSfxCue("tink", 0.4), !0);
+      if (e(_C.uiHitboxes.labPrev, 0)) {
         const n = Math.max(1, Math.ceil(_C.qc().length / (_C.Ie.per || 15)));
-        return ((_C.Ie.page = (_C.Ie.page + n - 1) % n), _C.U("tink", 0.35), !0);
+        return ((_C.Ie.page = (_C.Ie.page + n - 1) % n), _C.playSfxCue("tink", 0.35), !0);
       }
-      if (e(_C.w.labNext, 0)) {
+      if (e(_C.uiHitboxes.labNext, 0)) {
         const n = Math.max(1, Math.ceil(_C.qc().length / (_C.Ie.per || 15)));
-        return ((_C.Ie.page = (_C.Ie.page + 1) % n), _C.U("tink", 0.35), !0);
+        return ((_C.Ie.page = (_C.Ie.page + 1) % n), _C.playSfxCue("tink", 0.35), !0);
       }
-      for (const n of _C.w.labTray || []) if (e(n, 0)) return (_C.Ie.picks.splice(n.i, 1), _C.U("tink", 0.4), !0);
-      for (const n of _C.w.cards || [])
+      for (const n of _C.uiHitboxes.labTray || []) if (e(n, 0)) return (_C.Ie.picks.splice(n.i, 1), _C.playSfxCue("tink", 0.4), !0);
+      for (const n of _C.uiHitboxes.cards || [])
         if (e(n, 0)) return (_C.S1({ ...(n.src || _C.Kr(n.id) || {}), id: n.id, holo: !!n.holo, face: 1, r: n.r }), !0);
       return !0;
     }
-    if (_C.L === "pack") {
-      if (e(_C.w.buy, 0)) return (_C.Ng(), !0);
-      if (e(_C.w.open, 0)) return (_C.Hy("pack"), !0);
-      if (e(_C.w.albums, 0))
+    if (_C.currentScreen === "pack") {
+      if (e(_C.uiHitboxes.buy, 0)) return (_C.Ng(), !0);
+      if (e(_C.uiHitboxes.open, 0)) return (_C.Hy("pack"), !0);
+      if (e(_C.uiHitboxes.albums, 0))
         return (
           (_C.l0 = !1),
-          (_C.L = "albums"),
+          (_C.currentScreen = "albums"),
           (_C.Il = null),
           (_C.Nn = 0),
           (_C.Ut = null),
           (_C.avCoverShut = !0),
           (_C.Ur = null),
-          _C.U("clink", 0.6),
+          _C.playSfxCue("clink", 0.6),
           !0
         );
-      if (e(_C.w.back, 0)) {
+      if (e(_C.uiHitboxes.back, 0)) {
         const n = _C.Le || "main";
         return (
           (_C.Le = null),
           (_C.ga = null),
-          _C.gl(n),
+          _C.transitionToScreen(n),
           n === "cardshop" && _C.V2 && ((_C.Le = _C.V2), (_C.V2 = null)),
-          _C.o6.has(n) ? _C.Xn() : ((_C.en = "btn"), _C.U("tink", 0.5), (_C.en = null)),
+          _C.o6.has(n) ? _C.Xn() : ((_C.en = "btn"), _C.playSfxCue("tink", 0.5), (_C.en = null)),
           !0
         );
       }
       return !0;
     }
-    if (_C.L === "albums" || _C.L === "albumView") {
-      if (_C.Ut) return ((_C.Ut = null), _C.U("tink", 0.4), !0);
-      if (e(_C.w.albumPacks, 0)) return (_C.Hy("albums"), !0);
-      if (e(_C.w.back, 0)) {
+    if (_C.currentScreen === "albums" || _C.currentScreen === "albumView") {
+      if (_C.Ut) return ((_C.Ut = null), _C.playSfxCue("tink", 0.4), !0);
+      if (e(_C.uiHitboxes.albumPacks, 0)) return (_C.Hy("albums"), !0);
+      if (e(_C.uiHitboxes.back, 0)) {
         const c1aPc = _C.Le === "pc";
         return (
           (_C.Nn = 0),
           c1aPc
-            ? ((_C.Le = null), (_C.l0 = !1), _C.gl("pc"))
+            ? ((_C.Le = null), (_C.l0 = !1), _C.transitionToScreen("pc"))
             : _C.l0
               ? window.__ydtbAlbumFadeOut
                 ? 0
                 : (window.__ydtbAlbumFadeOut = {
                     t0: performance.now(),
                     done: () => {
-                      ((_C.l0 = !1), (window.__ydtbAlbumRoomMatch = false), _C.gl("main"));
+                      ((_C.l0 = !1), (window.__ydtbAlbumRoomMatch = false), _C.transitionToScreen("main"));
                     },
                   })
-              : _C.gl("pack"),
-          c1aPc ? _C.Xn() : ((_C.en = "btn"), _C.U("tink", 0.5), (_C.en = null)),
+              : _C.transitionToScreen("pack"),
+          c1aPc ? _C.Xn() : ((_C.en = "btn"), _C.playSfxCue("tink", 0.5), (_C.en = null)),
           !0
         );
       }
-      for (const n of _C.w.cards || [])
+      for (const n of _C.uiHitboxes.cards || [])
         if (e(n, 0) && n.has) return (_C.ciOpenCard(n.id, !!n.holo, { from: "albums", page: _C.Nn }), !0);
       if (_C.avCoverShut) return (_C.tf(1), !0);
-      return e(_C.w.prev, 0) ? (_C.tf(-1), !0) : (e(_C.w.next, 0) && _C.tf(1), !0);
+      return e(_C.uiHitboxes.prev, 0) ? (_C.tf(-1), !0) : (e(_C.uiHitboxes.next, 0) && _C.tf(1), !0);
     }
-    if (_C.L === "packOpen") {
-      if (_C.Ut) return ((_C.Ut = null), _C.U("tink", 0.4), !0);
+    if (_C.currentScreen === "packOpen") {
+      if (_C.Ut) return ((_C.Ut = null), _C.playSfxCue("tink", 0.4), !0);
       const n = _C.ye;
       if (n && n.phase === "clip") return (_C.Lg(!0), !0);
       if (n && n.phase === "wait") return (_C.dk(), !0);
-      if (n && (n.phase === "sealed" || n.phase === "crack") && e(_C.w.packBox, 6))
+      if (n && (n.phase === "sealed" || n.phase === "crack") && e(_C.uiHitboxes.packBox, 6))
         return (
           n.taps++,
           (n.phase = "crack"),
           (_C.dt += 1),
-          _C.U(n.taps >= n.need ? "crack" : "thunk", 0.4 + 0.15 * n.taps),
+          _C.playSfxCue(n.taps >= n.need ? "crack" : "thunk", 0.4 + 0.15 * n.taps),
           n.taps >= n.need && _C.hp(),
           !0
         );
       if (n && (n.phase === "pick" || n.phase === "done")) {
-        for (const l of _C.w.slots || [])
+        for (const l of _C.uiHitboxes.slots || [])
           if (e(l, 2)) {
             const o = n.cards[l.i];
             return (o.face ? _C.S1(o) : _C.Qg(l.i), !0);
           }
       }
-      return (e(_C.w.back, 0) && (_C.Yg(), (_C.en = "btn"), _C.U("tink", 0.5), (_C.en = null)), !0);
+      return (e(_C.uiHitboxes.back, 0) && (_C.Yg(), (_C.en = "btn"), _C.playSfxCue("tink", 0.5), (_C.en = null)), !0);
     }
     return !1;
   }
@@ -445,7 +445,7 @@ function zs() {
   }
 
 function Wk(t) {
-    mp = _C.cl(t >>> 0 || 1);
+    mp = _C.createSeededRng(t >>> 0 || 1);
   }
 
 function XT() {
@@ -453,7 +453,7 @@ function XT() {
   }
 
 function am() {
-    return _C.L === "row" || _C.L === "slot" || _C.L === "plinko" || _C.L === "roulette" || _C.L === "gambleLab";
+    return _C.currentScreen === "row" || _C.currentScreen === "slot" || _C.currentScreen === "plinko" || _C.currentScreen === "roulette" || _C.currentScreen === "gambleLab";
   }
 
 const bp = 1e4;
@@ -468,15 +468,15 @@ function Xr() {
   }
 
 function G0(t) {
-    return "NEED " + _C.vn(t - Xr());
+    return "NEED " + _C.formatWorth(t - Xr());
   }
 
 function ba() {
-    return _C.L === "slot" || _C.L === "plinko" || _C.L === "roulette";
+    return _C.currentScreen === "slot" || _C.currentScreen === "plinko" || _C.currentScreen === "roulette";
   }
 
 function E2() {
-    return (_C.L === "slot" || _C.L === "plinko") && _C.P && _C.P.phase === "aim";
+    return (_C.currentScreen === "slot" || _C.currentScreen === "plinko") && _C.P && _C.P.phase === "aim";
   }
 
 function R1(t) {
@@ -487,8 +487,8 @@ function im(t) {
     return !_C.P || (_C.P.phase !== "aim" && _C.P.phase !== "bet")
       ? !1
       : R1(t)
-        ? ((_C.P.bet = t), _C.U("tink", 0.5), !0)
-        : (_C.Hl(G0(t)), _C.U("thunk", 0.5), !1);
+        ? ((_C.P.bet = t), _C.playSfxCue("tink", 0.5), !0)
+        : (_C.Hl(G0(t)), _C.playSfxCue("thunk", 0.5), !1);
   }
 
 function Hl(t, e) {
@@ -496,11 +496,11 @@ function Hl(t, e) {
   }
 
 function wp(t) {
-    return t <= 0 ? !0 : Xr() < t ? !1 : _C.mn ? ((_C.Dl -= t), !0) : ((_C.ht -= t), _C.Ee(), !0);
+    return t <= 0 ? !0 : Xr() < t ? !1 : _C.mn ? ((_C.Dl -= t), !0) : ((_C.ht -= t), _C.scheduleEconomySave(), !0);
   }
 
 function vp(t) {
-    return (t > 0 && (_C.mn ? (_C.Dl += t) : ((_C.ht += t), _C.Ee())), Xr());
+    return (t > 0 && (_C.mn ? (_C.Dl += t) : ((_C.ht += t), _C.scheduleEconomySave())), Xr());
   }
 
 function mi() {
@@ -517,25 +517,25 @@ function mi() {
   }
 
 function P2() {
-    (_C.P && _C.P.escrow > 0 && !_C.P.paid && (_C.mn ? (_C.Dl += _C.P.escrow) : ((_C.ht += _C.P.escrow), _C.Ee()), (_C.P.escrow = 0)),
-      _C.L === "roulette" && typeof _C.sr == "function" && _C.sr(),
+    (_C.P && _C.P.escrow > 0 && !_C.P.paid && (_C.mn ? (_C.Dl += _C.P.escrow) : ((_C.ht += _C.P.escrow), _C.scheduleEconomySave()), (_C.P.escrow = 0)),
+      _C.currentScreen === "roulette" && typeof _C.sr == "function" && _C.sr(),
       (_C.Jt = null),
       (_C.ir = null),
       typeof _C.$s == "function" && _C.$s(),
       _C.mi(),
       (_C.P = null),
-      (_C.L = _C.mn ? "gambleLab" : _C.D1 === "rowsite" ? "rowsite" : _C.D1 ? "casino" : "row"),
+      (_C.currentScreen = _C.mn ? "gambleLab" : _C.D1 === "rowsite" ? "rowsite" : _C.D1 ? "casino" : "row"),
       (_C.D1 = !1),
       (_C.Co = null),
       (_C.R.menu = _C.R.menu || []).push(_C.mn ? "lab game>lab" : "row game>row"));
   }
 
 function rm() {
-    if ((_C.mi(), (_C.P = null), _C.mn || _C.L === "gambleLab")) {
+    if ((_C.mi(), (_C.P = null), _C.mn || _C.currentScreen === "gambleLab")) {
       _C.Dp();
       return;
     }
-    ((_C.L = _C.Le || "main"), (_C.Le = null), (_C.Co = null), (_C.R.menu = _C.R.menu || []).push("row>main"));
+    ((_C.currentScreen = _C.Le || "main"), (_C.Le = null), (_C.Co = null), (_C.R.menu = _C.R.menu || []).push("row>main"));
   }
 
 function sm() {
@@ -587,7 +587,7 @@ function _k(t) {
         const n = e.bodyA,
           l = e.bodyB,
           o = n.label + "," + l.label;
-        if (_C.L === "slot" && _C.P.phase === "falling" && o.indexOf("lever") >= 0) {
+        if (_C.currentScreen === "slot" && _C.P.phase === "falling" && o.indexOf("lever") >= 0) {
           um();
           return;
         }
@@ -607,7 +607,7 @@ function E1() {
       ((_C.et.vx = e - _C.et.x), (_C.et.x = e));
     }
     (An && _C.P && (_C.P.phase === "falling" || _C.P.phase === "lever") && _C.cu.update(An, 1e3 / 60),
-      _C.L === "slot" ? Uk() : _C.L === "plinko" ? jk() : _C.L === "roulette" && qk());
+      _C.currentScreen === "slot" ? Uk() : _C.currentScreen === "plinko" ? jk() : _C.currentScreen === "roulette" && qk());
   }
 
 function kp() {
@@ -655,8 +655,8 @@ function Gk(t) {
   }
 
 function Sp() {
-    ((_C.L = "slot"),
-      _C.le(),
+    ((_C.currentScreen = "slot"),
+      _C.ensureAudioContext(),
       _C.mi(),
       (_C.P = {
         game: "slot",
@@ -686,13 +686,13 @@ function Sp() {
   }
 
 function P1() {
-    return _C.L === "slot" ? Vk() : _C.L === "plinko" ? Ap() : !1;
+    return _C.currentScreen === "slot" ? Vk() : _C.currentScreen === "plinko" ? Ap() : !1;
   }
 
 function Vk() {
     if (!_C.P || _C.P.game !== "slot" || _C.P.phase !== "aim") return !1;
-    if (!_C.P.bet) return (_C.Hl("PICK A BET"), _C.U("thunk", 0.5), !1);
-    if (!R1(_C.P.bet)) return (_C.Hl(G0(_C.P.bet)), _C.U("thunk", 0.5), !1);
+    if (!_C.P.bet) return (_C.Hl("PICK A BET"), _C.playSfxCue("thunk", 0.5), !1);
+    if (!R1(_C.P.bet)) return (_C.Hl(G0(_C.P.bet)), _C.playSfxCue("thunk", 0.5), !1);
     _C.Bt && (_C.jt.remove(An.world, _C.Bt), (_C.Bt = null));
     const t = _C.at(_C.et.x, _C.P.xmin, _C.P.xmax);
     return (
@@ -702,7 +702,7 @@ function Vk() {
       (_C.P.leverHit = !1),
       (_C.P.paid = !0),
       (_C.P.escrow = 0),
-      _C.U("tink", 0.6),
+      _C.playSfxCue("tink", 0.6),
       !0
     );
   }
@@ -719,7 +719,7 @@ function um() {
     const t = _C.O2();
     ((_C.P.pending = t),
       (_C.P.spin = { t: 0, from: [0, 1, 2].map(() => zs() * 20), to: t.map((e) => Kk(e)), done: !1 }),
-      _C.U("clink", 0.8));
+      _C.playSfxCue("clink", 0.8));
   }
 
 function Kk(t) {
@@ -752,14 +752,14 @@ function Mp() {
     const t = _C.C2(_C.P.pending, _C.P.bet);
     ((_C.P.reels = _C.P.pending),
       (_C.P.spin.done = !0),
-      t.pay > 0 ? (vp(t.pay), _C.U("coin")) : _C.U("thunk", 0.6),
+      t.pay > 0 ? (vp(t.pay), _C.playSfxCue("coin")) : _C.playSfxCue("thunk", 0.6),
       (_C.P.paid = !0),
       (_C.P.escrow = 0),
       (_C.P.result = t),
       (_C.P.phase = "result"),
       (_C.P.resultF = _C.Xa),
       _C.Hl(t.txt, 2200),
-      (_C.R.slot = _C.R.slot || []).push({ bet: _C.P.bet, sym: _C.P.pending.slice(), pay: t.pay, worth: _C.ht, bank: _C.Q }));
+      (_C.R.slot = _C.R.slot || []).push({ bet: _C.P.bet, sym: _C.P.pending.slice(), pay: t.pay, worth: _C.ht, bank: _C.runBank }));
   }
 
 function Xk(t) {
@@ -815,7 +815,7 @@ function $T(t) {
   }
 
 function nf() {
-    ((_C.L = "plinko"), _C.le(), _C.mi());
+    ((_C.currentScreen = "plinko"), _C.ensureAudioContext(), _C.mi());
     const t = ef(),
       e = t - _C.St.gap / 2,
       n = t + (_C.St.n - 1) * _C.St.gap + _C.St.gap / 2,
@@ -878,8 +878,8 @@ function nf() {
 
 function Ap() {
     if (!_C.P || _C.P.game !== "plinko" || _C.P.phase !== "aim") return !1;
-    if (!_C.P.bet) return (_C.Hl("PICK A BET"), _C.U("thunk", 0.5), !1);
-    if (!R1(_C.P.bet)) return (_C.Hl(G0(_C.P.bet)), _C.U("thunk", 0.5), !1);
+    if (!_C.P.bet) return (_C.Hl("PICK A BET"), _C.playSfxCue("thunk", 0.5), !1);
+    if (!R1(_C.P.bet)) return (_C.Hl(G0(_C.P.bet)), _C.playSfxCue("thunk", 0.5), !1);
     if (!wp(_C.P.bet)) return (_C.Hl(G0(_C.P.bet)), !1);
     ((_C.P.escrow = _C.P.bet), (_C.P.paid = !1), _C.Bt && (_C.jt.remove(An.world, _C.Bt), (_C.Bt = null)));
     const t = _C.at(_C.et.x, _C.P.xmin, _C.P.xmax);
@@ -892,7 +892,7 @@ function Ap() {
       (_C.P.phase = "falling"),
       (_C.P.land = null),
       (_C.P.dropX = +t.toFixed(2)),
-      _C.U("tink", 0.6),
+      _C.playSfxCue("tink", 0.6),
       !0
     );
   }
@@ -938,8 +938,8 @@ function Tp(t) {
     (l > 0 && vp(l), (_C.P.paid = !0), (_C.P.escrow = 0), (_C.P.land = t), (_C.P.phase = "result"), (_C.P.resultF = _C.Xa));
     const o = (e >= 1, e + "X " + _C.De + of(l));
     (_C.Hl((e >= 1, "SLOT " + (t + 1) + " " + e + "X " + _C.De + of(l)), 2200),
-      l > _C.P.bet ? _C.U("coin") : l > 0 ? _C.U("clink", 0.7) : _C.U("thunk", 0.6),
-      (_C.R.plinko = _C.R.plinko || []).push({ bet: _C.P.bet, x: _C.P.dropX, slot: t, mul: e, pay: l, worth: _C.ht, bank: _C.Q }));
+      l > _C.P.bet ? _C.playSfxCue("coin") : l > 0 ? _C.playSfxCue("clink", 0.7) : _C.playSfxCue("thunk", 0.6),
+      (_C.R.plinko = _C.R.plinko || []).push({ bet: _C.P.bet, x: _C.P.dropX, slot: t, mul: e, pay: l, worth: _C.ht, bank: _C.runBank }));
   }
 
 function of(t) {
@@ -949,14 +949,14 @@ function of(t) {
 function dm(t, e) {
     const n = Array(_C.St.n).fill(0);
     e = e || 200;
-    const l = _C.L,
+    const l = _C.currentScreen,
       o = _C.P,
       i = _C.et && { x: _C.et.x, tx: _C.et.tx };
-    (_C.L !== "plinko" || !An) && _C.nf();
+    (_C.currentScreen !== "plinko" || !An) && _C.nf();
     const c = _C.P.bet;
     _C.P.bet = 5;
     const s = _C.ht;
-    ((_C.ht = 1e6), _C.Ee());
+    ((_C.ht = 1e6), _C.scheduleEconomySave());
     for (let d = 0; d < e; d++) {
       if (
         (_C.Bt && An && (_C.jt.remove(An.world, _C.Bt), (_C.Bt = null)),
@@ -976,14 +976,14 @@ function dm(t, e) {
         (_C.P.paid = !0),
         (_C.P.escrow = 0));
     }
-    ((_C.ht = s), _C.Ee(), (_C.P.bet = c));
+    ((_C.ht = s), _C.scheduleEconomySave(), (_C.P.bet = c));
     const f = n.reduce((d, h) => d + h, 0) || 1,
       u = n.reduce((d, h, y) => d + h * _C.St.muls[y], 0) / f;
     return { x: t, n: f, counts: n, p: n.map((d) => d / f), ev: u };
   }
 
 function $k(t) {
-    (_C.L !== "plinko" || !An) && _C.nf();
+    (_C.currentScreen !== "plinko" || !An) && _C.nf();
     const e = _C.P.xmin,
       n = _C.P.xmax,
       l = [];
@@ -1007,8 +1007,8 @@ function JT(t) {
   }
 
 function lf() {
-    ((_C.L = "roulette"),
-      _C.le(),
+    ((_C.currentScreen = "roulette"),
+      _C.ensureAudioContext(),
       _C.mi(),
       (_C.P = {
         game: "roulette",
@@ -1047,7 +1047,7 @@ function zr(t) {
       n = t.y;
     let l = null,
       o = 1e15;
-    for (const i of _C.w.spots || []) {
+    for (const i of _C.uiHitboxes.spots || []) {
       let c;
       if (
         (i.poly && i.poly.length
@@ -1079,7 +1079,7 @@ function hm(t) {
     if (!_C.P || !_C.P.chips || !t) return null;
     let e = null,
       n = _C.Hm;
-    for (const l of _C.w.spots || []) {
+    for (const l of _C.uiHitboxes.spots || []) {
       if (!_C.P.chips[l.key]) continue;
       const i = _C.Ep(l),
         c = _C.Rp(i.x, i.y),
@@ -1100,7 +1100,7 @@ function Pp(t, e, n, l) {
       delete _C.P.chips[t],
       (_C.Jt = { key: t, amt: o, x: e, y: n, id: l || null, hover: null, origin: t }),
       _C.nt && (_C.nt.skipTap = !0),
-      _C.U("tink", 0.4),
+      _C.playSfxCue("tink", 0.4),
       !0
     );
   }
@@ -1147,7 +1147,7 @@ function ym(t, e) {
 function Op(t) {
     if ((_C.jr(), !_C.Jt)) return !1;
     const e = _C.zr(t);
-    return (e ? ((_C.P.chips[e.key] = (_C.P.chips[e.key] || 0) + _C.Jt.amt), _C.U("tink", 0.45)) : _C.U("tink", 0.3), (_C.Jt = null), !0);
+    return (e ? ((_C.P.chips[e.key] = (_C.P.chips[e.key] || 0) + _C.Jt.amt), _C.playSfxCue("tink", 0.45)) : _C.playSfxCue("tink", 0.3), (_C.Jt = null), !0);
   }
 
 function af() {
@@ -1160,24 +1160,24 @@ function xm(t) {
     return !_C.P || _C.P.game !== "roulette" || _C.P.phase !== "bet"
       ? !1
       : R1(F2() + 5)
-        ? ((_C.P.chips[t] = (_C.P.chips[t] || 0) + 5), _C.U("tink", 0.45), !0)
-        : (_C.Hl(G0(F2() + 5)), _C.U("thunk", 0.5), !1);
+        ? ((_C.P.chips[t] = (_C.P.chips[t] || 0) + 5), _C.playSfxCue("tink", 0.45), !0)
+        : (_C.Hl(G0(F2() + 5)), _C.playSfxCue("thunk", 0.5), !1);
   }
 
 function gm() {
     !_C.P ||
       _C.P.phase !== "bet" ||
-      (_C.Jt && ((_C.P.chips[_C.Jt.key] = (_C.P.chips[_C.Jt.key] || 0) + _C.Jt.amt), (_C.Jt = null)), (_C.P.chips = {}), _C.U("tink", 0.4));
+      (_C.Jt && ((_C.P.chips[_C.Jt.key] = (_C.P.chips[_C.Jt.key] || 0) + _C.Jt.amt), (_C.Jt = null)), (_C.P.chips = {}), _C.playSfxCue("tink", 0.4));
   }
 
 function mm() {
     if (!_C.P || _C.P.phase !== "bet") return !1;
     const t = F2();
-    if (t <= 0) return (_C.Hl("PLACE A BET"), _C.U("thunk", 0.5), !1);
+    if (t <= 0) return (_C.Hl("PLACE A BET"), _C.playSfxCue("thunk", 0.5), !1);
     if (!wp(t)) return (_C.Hl(G0(t)), !1);
     ((_C.P.escrow = t), (_C.P.paid = !1), (_C.P.phase = "spin"));
     const e = _C.Fp();
-    return ((_C.P.spin = _C.Ip(e)), _C.U("clink", 0.8), !0);
+    return ((_C.P.spin = _C.Ip(e)), _C.playSfxCue("clink", 0.8), !0);
   }
 
 function V0(t) {
@@ -1486,7 +1486,7 @@ function ar(t, e) {
 function Lp() {
     if (!_C.P || _C.P.paid || !_C.P.spin) return;
     const t = _C.ar(_C.P.spin.land, _C.P.chips);
-    (t.pay > 0 ? (vp(t.pay), _C.U("coin")) : _C.U("thunk", 0.6),
+    (t.pay > 0 ? (vp(t.pay), _C.playSfxCue("coin")) : _C.playSfxCue("thunk", 0.6),
       (_C.P.paid = !0),
       (_C.P.escrow = 0),
       (_C.P.result = t),
@@ -1500,7 +1500,7 @@ function Lp() {
         stake: t.stake,
         pay: t.pay,
         worth: _C.ht,
-        bank: _C.Q,
+        bank: _C.runBank,
         chips: { ..._C.P.chips },
       }));
   }
@@ -1557,8 +1557,8 @@ function tS(t) {
   }
 
 function C1(t) {
-    for (const n in _C.w) {
-      const l = _C.w[n];
+    for (const n in _C.uiHitboxes) {
+      const l = _C.uiHitboxes[n];
       if (!(!l || l.x == null) && t.x >= l.x - 1 && t.x <= l.x + l.w + 1 && t.y >= l.y - 1 && t.y <= l.y + l.h + 1)
         return l;
     }
@@ -1567,110 +1567,110 @@ function C1(t) {
 
 function eS(t) {
     const e = (n, l) => n && t.x >= n.x - l && t.x <= n.x + n.w + l && t.y >= n.y - l && t.y <= n.y + n.h + l;
-    if (_C.L === "gambleLab") {
-      if (e(_C.w.back, 0)) {
-        (_C.Dp(), (_C.en = "btn"), _C.U("tink", 0.5), (_C.en = null));
+    if (_C.currentScreen === "gambleLab") {
+      if (e(_C.uiHitboxes.back, 0)) {
+        (_C.Dp(), (_C.en = "btn"), _C.playSfxCue("tink", 0.5), (_C.en = null));
         return;
       }
-      if (e(_C.w.labReset, 0)) {
-        (_C.Am(), _C.U("tink", 0.5));
+      if (e(_C.uiHitboxes.labReset, 0)) {
+        (_C.Am(), _C.playSfxCue("tink", 0.5));
         return;
       }
-      if (e(_C.w.slot, 0)) {
-        (_C.Sp(), _C.U("clink", 0.8));
+      if (e(_C.uiHitboxes.slot, 0)) {
+        (_C.Sp(), _C.playSfxCue("clink", 0.8));
         return;
       }
-      if (e(_C.w.plinko, 0)) {
-        (_C.nf(), _C.U("clink", 0.8));
+      if (e(_C.uiHitboxes.plinko, 0)) {
+        (_C.nf(), _C.playSfxCue("clink", 0.8));
         return;
       }
-      if (e(_C.w.roulette, 0)) {
-        (_C.lf(), _C.U("clink", 0.8));
+      if (e(_C.uiHitboxes.roulette, 0)) {
+        (_C.lf(), _C.playSfxCue("clink", 0.8));
         return;
       }
       for (let n = 0; n < 3; n++)
-        if (e(_C.w["labSlot" + n], 0)) {
-          (_C.Tm(n), _C.U("tink", 0.35));
+        if (e(_C.uiHitboxes["labSlot" + n], 0)) {
+          (_C.Tm(n), _C.playSfxCue("tink", 0.35));
           return;
         }
-      if (e(_C.w.labPkL, 0)) {
-        (_C.Hp(-1), _C.U("tink", 0.35));
+      if (e(_C.uiHitboxes.labPkL, 0)) {
+        (_C.Hp(-1), _C.playSfxCue("tink", 0.35));
         return;
       }
-      if (e(_C.w.labPkR, 0) || e(_C.w.labPkC, 0)) {
-        (_C.Hp(1), _C.U("tink", 0.35));
+      if (e(_C.uiHitboxes.labPkR, 0) || e(_C.uiHitboxes.labPkC, 0)) {
+        (_C.Hp(1), _C.playSfxCue("tink", 0.35));
         return;
       }
-      if (e(_C.w.labPnL, 0)) {
-        (_C.Bp(-1), _C.U("tink", 0.35));
+      if (e(_C.uiHitboxes.labPnL, 0)) {
+        (_C.Bp(-1), _C.playSfxCue("tink", 0.35));
         return;
       }
-      if (e(_C.w.labPnR, 0) || e(_C.w.labPnC, 0)) {
-        (_C.Bp(1), _C.U("tink", 0.35));
+      if (e(_C.uiHitboxes.labPnR, 0) || e(_C.uiHitboxes.labPnC, 0)) {
+        (_C.Bp(1), _C.playSfxCue("tink", 0.35));
         return;
       }
-      if (e(_C.w.labForceClear, 0)) {
-        (_C.Rm(), _C.U("tink", 0.4));
+      if (e(_C.uiHitboxes.labForceClear, 0)) {
+        (_C.Rm(), _C.playSfxCue("tink", 0.4));
         return;
       }
-      if (e(_C.w.labAutoS, 0)) {
-        (_C.Em(100), _C.U("clink", 0.6));
+      if (e(_C.uiHitboxes.labAutoS, 0)) {
+        (_C.Em(100), _C.playSfxCue("clink", 0.6));
         return;
       }
-      if (e(_C.w.labAutoP, 0)) {
-        (_C.Om(100), _C.U("clink", 0.6));
+      if (e(_C.uiHitboxes.labAutoP, 0)) {
+        (_C.Om(100), _C.playSfxCue("clink", 0.6));
         return;
       }
-      if (e(_C.w.labAutoR, 0)) {
-        (_C.Pm(100), _C.U("clink", 0.6));
+      if (e(_C.uiHitboxes.labAutoR, 0)) {
+        (_C.Pm(100), _C.playSfxCue("clink", 0.6));
         return;
       }
       return;
     }
-    if (e(_C.w.zoomReset, 0)) {
-      (_C.$s(), _C.U("tink", 0.4));
+    if (e(_C.uiHitboxes.zoomReset, 0)) {
+      (_C.$s(), _C.playSfxCue("tink", 0.4));
       return;
     }
-    if (_C.L === "row") {
-      if (e(_C.w.back, 0)) {
-        (_C.rm(), (_C.en = "btn"), _C.U("tink", 0.5), (_C.en = null));
+    if (_C.currentScreen === "row") {
+      if (e(_C.uiHitboxes.back, 0)) {
+        (_C.rm(), (_C.en = "btn"), _C.playSfxCue("tink", 0.5), (_C.en = null));
         return;
       }
-      if (e(_C.w.slot, 0) || e(_C.w.plinko, 0)) {
+      if (e(_C.uiHitboxes.slot, 0) || e(_C.uiHitboxes.plinko, 0)) {
         _C.pk();
         return;
       }
-      if (e(_C.w.roulette, 0)) {
-        (_C.lf(), _C.U("clink", 0.8));
+      if (e(_C.uiHitboxes.roulette, 0)) {
+        (_C.lf(), _C.playSfxCue("clink", 0.8));
         return;
       }
       return;
     }
-    if (e(_C.w.back, 0)) {
+    if (e(_C.uiHitboxes.back, 0)) {
       (_C.P &&
         (_C.P.phase === "spin" || _C.P.phase === "falling" || _C.P.phase === "lever") &&
         _C.P.escrow > 0 &&
         !_C.P.paid &&
-        (_C.L === "slot" && _C.P.pending
+        (_C.currentScreen === "slot" && _C.P.pending
           ? _C.Mp()
-          : _C.L === "plinko" && _C.Bt
+          : _C.currentScreen === "plinko" && _C.Bt
             ? Tp(O1(_C.Bt.position.x))
-            : _C.L === "roulette" && _C.P.spin && _C.Lp()),
+            : _C.currentScreen === "roulette" && _C.P.spin && _C.Lp()),
         _C.P2(),
-        _C.U("tink", 0.5));
+        _C.playSfxCue("tink", 0.5));
       return;
     }
-    if (_C.L === "roulette" && _C.P) {
+    if (_C.currentScreen === "roulette" && _C.P) {
       if (_C.P.phase === "result") {
         vm(_C.Xa - (_C.P.resultF || 0) > 150);
         return;
       }
       if (_C.P.phase === "bet") {
-        if (e(_C.w.spin, 0)) {
+        if (e(_C.uiHitboxes.spin, 0)) {
           _C.mm();
           return;
         }
-        if (e(_C.w.clear, 0)) {
+        if (e(_C.uiHitboxes.clear, 0)) {
           _C.gm();
           return;
         }
@@ -1682,12 +1682,12 @@ function eS(t) {
       }
       return;
     }
-    if ((_C.L === "slot" || _C.L === "plinko") && _C.P) {
+    if ((_C.currentScreen === "slot" || _C.currentScreen === "plinko") && _C.P) {
       _C.P.phase === "result" &&
         _C.Xa - (_C.P.resultF || 0) > 40 &&
         (_C.Bt && An && (_C.jt.remove(An.world, _C.Bt), (_C.Bt = null)), (_C.P.phase = "aim"));
       for (const n of _C.Us) {
-        const l = _C.w["b" + n];
+        const l = _C.uiHitboxes["b" + n];
         if (e(l, 0)) {
           _C.im(n);
           return;
@@ -1705,27 +1705,27 @@ function km(t, e, n, l, o, i) {
       const s = o[c];
       if (s === "." || s === " ") continue;
       const f = t[s];
-      f && ((_C.a.fillStyle = f), _C.a.fillRect(e + (c % i) * l, n + ((c / i) | 0) * l, l, l));
+      f && ((_C.ctx2d.fillStyle = f), _C.ctx2d.fillRect(e + (c % i) * l, n + ((c / i) | 0) * l, l, l));
     }
   }
 
 function nS(t, e, n, l) {
-    (_C.a.save(),
-      _C.a.translate(Math.round(e * 2) / 2, Math.round(n * 2) / 2),
+    (_C.ctx2d.save(),
+      _C.ctx2d.translate(Math.round(e * 2) / 2, Math.round(n * 2) / 2),
       t === "cup"
-        ? ((_C.a.fillStyle = "rgb(196,120,48)"),
-          _C.a.fillRect(-5 * l, -3 * l, 10 * l, 9 * l),
-          (_C.a.fillStyle = "rgb(232,170,80)"),
-          _C.a.fillRect(-4 * l, -2 * l, 8 * l, 7 * l),
-          (_C.a.fillStyle = "rgb(40,24,10)"),
-          _C.a.fillRect(-3 * l, -1 * l, 6 * l, 3 * l),
-          (_C.a.fillStyle = "rgb(196,120,48)"),
-          _C.a.fillRect(5 * l, -1 * l, 3 * l, 5 * l),
-          _C.a.fillRect(6 * l, 0, 2 * l, 3 * l))
+        ? ((_C.ctx2d.fillStyle = "rgb(196,120,48)"),
+          _C.ctx2d.fillRect(-5 * l, -3 * l, 10 * l, 9 * l),
+          (_C.ctx2d.fillStyle = "rgb(232,170,80)"),
+          _C.ctx2d.fillRect(-4 * l, -2 * l, 8 * l, 7 * l),
+          (_C.ctx2d.fillStyle = "rgb(40,24,10)"),
+          _C.ctx2d.fillRect(-3 * l, -1 * l, 6 * l, 3 * l),
+          (_C.ctx2d.fillStyle = "rgb(196,120,48)"),
+          _C.ctx2d.fillRect(5 * l, -1 * l, 3 * l, 5 * l),
+          _C.ctx2d.fillRect(6 * l, 0, 2 * l, 3 * l))
         : t === "ball"
           ? _C.j.ball
-            ? ((_C.a.imageSmoothingEnabled = !1), _C.a.drawImage(_C.j.ball, -6 * l, -6 * l, 12 * l, 12 * l))
-            : ((_C.a.fillStyle = "rgb(180,190,200)"), _C.a.beginPath(), _C.a.arc(0, 0, 6 * l, 0, 6.28), _C.a.fill())
+            ? ((_C.ctx2d.imageSmoothingEnabled = !1), _C.ctx2d.drawImage(_C.j.ball, -6 * l, -6 * l, 12 * l, 12 * l))
+            : ((_C.ctx2d.fillStyle = "rgb(180,190,200)"), _C.ctx2d.beginPath(), _C.ctx2d.arc(0, 0, 6 * l, 0, 6.28), _C.ctx2d.fill())
           : t === "santa"
             ? km(
                 {
@@ -1743,13 +1743,13 @@ function nS(t, e, n, l) {
                 13,
               )
             : t === "bag"
-              ? ((_C.a.fillStyle = "rgb(196,150,48)"),
-                _C.a.fillRect(-5 * l, -2 * l, 10 * l, 9 * l),
-                (_C.a.fillStyle = "rgb(246,214,120)"),
-                _C.a.fillRect(-3 * l, -5 * l, 6 * l, 4 * l),
-                _C.a.fillRect(-2 * l, -6 * l, 4 * l, 2 * l),
-                (_C.a.fillStyle = "rgb(80,48,12)"),
-                _C.G("$", 0, -1, Math.max(1.5, l * 1.2), "rgb(80,48,12)", 1))
+              ? ((_C.ctx2d.fillStyle = "rgb(196,150,48)"),
+                _C.ctx2d.fillRect(-5 * l, -2 * l, 10 * l, 9 * l),
+                (_C.ctx2d.fillStyle = "rgb(246,214,120)"),
+                _C.ctx2d.fillRect(-3 * l, -5 * l, 6 * l, 4 * l),
+                _C.ctx2d.fillRect(-2 * l, -6 * l, 4 * l, 2 * l),
+                (_C.ctx2d.fillStyle = "rgb(80,48,12)"),
+                _C.drawPixelText("$", 0, -1, Math.max(1.5, l * 1.2), "rgb(80,48,12)", 1))
               : t === "hand" &&
                 km(
                   { W: "rgb(230,230,224)", G: "rgb(160,160,150)", K: "rgb(40,40,36)" },
@@ -1759,12 +1759,12 @@ function nS(t, e, n, l) {
                   "..W.W.W.W....W.W.W.W...WWWWWWWWW..WGGGGGGGW..WGGGGGGGW..WGGGGGGGW...WWWWWWW....WWWWWWW.....WWWWW......WWWWW.......WWW....",
                   11,
                 ),
-      _C.a.restore());
+      _C.ctx2d.restore());
   }
 
 function L2(t) {
     const e = _C.mn ? "TEST BANK" : "YOUR WORTH",
-      n = " " + _C.vn(Xr()),
+      n = " " + _C.formatWorth(Xr()),
       l = _C.wt(e, 1.5, "S") + _C.wt(n, 2, "T"),
       o = _C.S / 2 - l / 2;
     (_C.an(e, o, t + 3, 1.5, _C.tt, 1, "S"), _C.an(n, o + _C.wt(e, 1.5, "S"), t, 2, _C.Bn, 1, "T"));
@@ -1778,14 +1778,14 @@ function rf() {
       return;
     }
     const e = t < _C.Co.ms ? 1 : Math.max(0, 1 - (t - _C.Co.ms) / 400);
-    _C.G(_C.Co.txt, _C.S / 2, _C.X - 36, 2, _C.jn, e);
+    _C.drawPixelText(_C.Co.txt, _C.S / 2, _C.X - 36, 2, _C.jn, e);
   }
 
 function Sm(t) {
     if (!_C.et) return;
     const e = Math.round((_C.et.x - _C.Ms) * 2) / 2,
       n = t ? _C.j.hand_open : _C.j.hand_held;
-    n && _C.a.drawImage(n, 168 / 2 + e, 0, n.width / 2, n.height / 2);
+    n && _C.ctx2d.drawImage(n, 168 / 2 + e, 0, n.width / 2, n.height / 2);
   }
 
 function Mm(t) {
@@ -1794,24 +1794,24 @@ function Mm(t) {
       const f = i + s * 78,
         u = R1(c) && _C.P && (_C.P.phase === "aim" || _C.P.phase === "bet" || _C.P.phase === "result"),
         d = _C.P && _C.P.bet === c;
-      ((_C.a.fillStyle = "rgba(0,0,0,0.55)"),
-        _C.a.fillRect(f + 2, t + 3, 70, 26),
-        (_C.a.fillStyle = u ? (d ? "rgba(60,42,10,0.96)" : "rgba(28,22,10,0.95)") : "rgba(16,18,24,0.92)"),
-        _C.a.fillRect(f, t, 70, 26),
-        (_C.a.fillStyle = u ? "rgb(236,190,90)" : "rgba(160,170,180,0.45)"),
-        _C.a.fillRect(f, t, 70, 1),
-        _C.a.fillRect(f, t + 26 - 1, 70, 1),
-        _C.a.fillRect(f, t, 1, 26),
-        _C.a.fillRect(f + 70 - 1, t, 1, 26),
-        _C.G(
-          _C.vn(c),
+      ((_C.ctx2d.fillStyle = "rgba(0,0,0,0.55)"),
+        _C.ctx2d.fillRect(f + 2, t + 3, 70, 26),
+        (_C.ctx2d.fillStyle = u ? (d ? "rgba(60,42,10,0.96)" : "rgba(28,22,10,0.95)") : "rgba(16,18,24,0.92)"),
+        _C.ctx2d.fillRect(f, t, 70, 26),
+        (_C.ctx2d.fillStyle = u ? "rgb(236,190,90)" : "rgba(160,170,180,0.45)"),
+        _C.ctx2d.fillRect(f, t, 70, 1),
+        _C.ctx2d.fillRect(f, t + 26 - 1, 70, 1),
+        _C.ctx2d.fillRect(f, t, 1, 26),
+        _C.ctx2d.fillRect(f + 70 - 1, t, 1, 26),
+        _C.drawPixelText(
+          _C.formatWorth(c),
           f + 70 / 2,
           t + 26 / 2 - 6,
           2,
           u ? (d ? "rgb(255,230,140)" : "rgb(246,214,120)") : "rgb(140,148,156)",
           1,
         ),
-        (_C.w["b" + c] = { x: f, y: t, w: 70, h: 26 }));
+        (_C.uiHitboxes["b" + c] = { x: f, y: t, w: 70, h: 26 }));
     });
   }
 
@@ -1823,17 +1823,17 @@ function D2() {
       (_C.Co = null),
       (_C.mn = !0),
       isFinite(_C.Dl) || (_C.Dl = bp),
-      (_C.L = "gambleLab"),
+      (_C.currentScreen = "gambleLab"),
       (_C.zo = _C.zo || null),
       (_C.R.menu = _C.R.menu || []).push("dev gamble lab"));
   }
 
 function Dp() {
-    if (_C.L === "slot" || _C.L === "plinko" || _C.L === "roulette") {
+    if (_C.currentScreen === "slot" || _C.currentScreen === "plinko" || _C.currentScreen === "roulette") {
       const t = _C.mn;
       ((_C.mn = !0), _C.P2(), (_C.mn = t));
     }
-    (_C.mi(), (_C.P = null), (_C.Co = null), (_C.mn = !1), typeof _C.sr == "function" && _C.sr(), (_C.L = "main"));
+    (_C.mi(), (_C.P = null), (_C.Co = null), (_C.mn = !1), typeof _C.sr == "function" && _C.sr(), (_C.currentScreen = "main"));
   }
 
 function Am() {
@@ -1916,10 +1916,10 @@ function Om(t) {
         h = Math.round(5 * u * t * 100) / 100;
       return ((_C.zo = { game: "plinko", n: t, spent: d, paid: h, rtp: h / d, forced: !0, slot: _C.Vt.plinko }), _C.zo);
     }
-    const e = _C.L === "plinko",
+    const e = _C.currentScreen === "plinko",
       n = _C.Dl,
       l = _C.mn,
-      o = _C.L;
+      o = _C.currentScreen;
     ((_C.mn = !0), (_C.Dl = 1e9), e || _C.nf(), (_C.P.bet = 5));
     let i = 0,
       c = 0,
@@ -1950,7 +1950,7 @@ function Om(t) {
     return (
       (_C.Dl = n),
       (_C.mn = l),
-      e || (_C.mi(), (_C.P = null), (_C.L = o || "gambleLab")),
+      e || (_C.mi(), (_C.P = null), (_C.currentScreen = o || "gambleLab")),
       (_C.zo = { game: "plinko", n: t, spent: i, paid: c, rtp: i ? c / i : 0, counts: s }),
       _C.zo
     );
@@ -1972,43 +1972,43 @@ function iS() {
   }
 
 function Cm() {
-    (_C.G("GAMBLE LAB", _C.S / 2, 8, 2.5, _C.We, 1), _C.G("TEST ONLY - DOES NOT SAVE", _C.S / 2, 26, 1.5, _C.jn, 1));
-    const t = "TEST BANK " + _C.vn(_C.Dl);
-    (_C.G(t, _C.S / 2 - 36, 46, 1.5, _C.Bn, 1),
-      _C.Ye(198, 42, 74, 20, "RESET", "labReset", !0),
-      _C.Ye(_C.S / 2 - 100, 70, 200, 30, "SLOT MACHINE", "slot", !0),
-      _C.Ye(_C.S / 2 - 100, 104, 200, 30, "PLINKO", "plinko", !0),
-      _C.Ye(_C.S / 2 - 100, 138, 200, 30, "ROULETTE", "roulette", !0),
-      _C.G("FORCE SLOTS", _C.S / 2, 176, 1.5, _C.he, 1));
+    (_C.drawPixelText("GAMBLE LAB", _C.S / 2, 8, 2.5, _C.We, 1), _C.drawPixelText("TEST ONLY - DOES NOT SAVE", _C.S / 2, 26, 1.5, _C.jn, 1));
+    const t = "TEST BANK " + _C.formatWorth(_C.Dl);
+    (_C.drawPixelText(t, _C.S / 2 - 36, 46, 1.5, _C.Bn, 1),
+      _C.drawUiButton(198, 42, 74, 20, "RESET", "labReset", !0),
+      _C.drawUiButton(_C.S / 2 - 100, 70, 200, 30, "SLOT MACHINE", "slot", !0),
+      _C.drawUiButton(_C.S / 2 - 100, 104, 200, 30, "PLINKO", "plinko", !0),
+      _C.drawUiButton(_C.S / 2 - 100, 138, 200, 30, "ROULETTE", "roulette", !0),
+      _C.drawPixelText("FORCE SLOTS", _C.S / 2, 176, 1.5, _C.he, 1));
     const e = ["ANY"].concat(gp.map((i) => i.toUpperCase())),
       n = 84;
     for (let i = 0; i < 3; i++) {
       const c = 18 + i * (n + 8),
         s = _C.Vt.slot[i],
         f = s ? s.toUpperCase() : "ANY";
-      _C.Ye(c, 190, n, 24, f, "labSlot" + i, !0);
+      _C.drawUiButton(c, 190, n, 24, f, "labSlot" + i, !0);
     }
     const l = _C.Vt.pocket == null ? "ANY" : String(_C.Vt.pocket) + " " + (_C.js(_C.Vt.pocket) || "").toUpperCase();
-    (_C.G("FORCE WHEEL", 74, 228, 1.5, _C.he, 1),
-      _C.G(l, _C.S / 2, 228, 1.5, _C.jn, 1),
-      _C.Ye(16, 242, 50, 22, "<", "labPkL", !0),
-      _C.Ye(222, 242, 50, 22, ">", "labPkR", !0),
-      _C.Ye(80, 242, 128, 22, l, "labPkC", !0));
+    (_C.drawPixelText("FORCE WHEEL", 74, 228, 1.5, _C.he, 1),
+      _C.drawPixelText(l, _C.S / 2, 228, 1.5, _C.jn, 1),
+      _C.drawUiButton(16, 242, 50, 22, "<", "labPkL", !0),
+      _C.drawUiButton(222, 242, 50, 22, ">", "labPkR", !0),
+      _C.drawUiButton(80, 242, 128, 22, l, "labPkC", !0));
     const o = _C.Vt.plinko == null ? "ANY" : "SLOT " + (_C.Vt.plinko + 1) + " " + _C.St.muls[_C.Vt.plinko] + "X";
     if (
-      (_C.G("FORCE PLINKO", _C.S / 2, 272, 1.5, _C.he, 1),
-      _C.Ye(16, 286, 50, 22, "<", "labPnL", !0),
-      _C.Ye(222, 286, 50, 22, ">", "labPnR", !0),
-      _C.Ye(80, 286, 128, 22, o, "labPnC", !0),
-      _C.Ye(16, 318, 80, 22, "CLEAR", "labForceClear", !0),
-      _C.Ye(104, 318, 168, 22, "AUTO SLOTS x100", "labAutoS", !0),
-      _C.Ye(16, 346, 124, 22, "AUTO PLINKO x100", "labAutoP", !0),
-      _C.Ye(148, 346, 124, 22, "AUTO WHEEL x100", "labAutoR", !0),
+      (_C.drawPixelText("FORCE PLINKO", _C.S / 2, 272, 1.5, _C.he, 1),
+      _C.drawUiButton(16, 286, 50, 22, "<", "labPnL", !0),
+      _C.drawUiButton(222, 286, 50, 22, ">", "labPnR", !0),
+      _C.drawUiButton(80, 286, 128, 22, o, "labPnC", !0),
+      _C.drawUiButton(16, 318, 80, 22, "CLEAR", "labForceClear", !0),
+      _C.drawUiButton(104, 318, 168, 22, "AUTO SLOTS x100", "labAutoS", !0),
+      _C.drawUiButton(16, 346, 124, 22, "AUTO PLINKO x100", "labAutoP", !0),
+      _C.drawUiButton(148, 346, 124, 22, "AUTO WHEEL x100", "labAutoR", !0),
       _C.zo)
     ) {
       const i = _C.zo,
         c = Math.round((i.rtp || 0) * 1e3) / 10;
-      _C.G(
+      _C.drawPixelText(
         (i.game || "").toUpperCase() + " x" + i.n + "  RTP " + c + "%" + (i.forced ? "  FORCED" : ""),
         _C.S / 2,
         376,
@@ -2017,42 +2017,42 @@ function Cm() {
         1,
       );
     }
-    _C.Ye(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0);
+    _C.drawUiButton(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0);
   }
 
 function Np() {
-    (_C.G("GAMBLERS ROW", _C.S / 2, 36, 3, _C.We, 1),
+    (_C.drawPixelText("GAMBLERS ROW", _C.S / 2, 36, 3, _C.We, 1),
       L2(70),
-      _C.G("BETS USE YOUR WORTH ONLY", _C.S / 2, 94, 1.5, _C.he, 1),
+      _C.drawPixelText("BETS USE YOUR WORTH ONLY", _C.S / 2, 94, 1.5, _C.he, 1),
       _C.zg(_C.S / 2 - 100, 140, 200, 44, "SLOT MACHINE", "slot"),
       _C.zg(_C.S / 2 - 100, 200, 200, 44, "PLINKO", "plinko"),
-      _C.Ye(_C.S / 2 - 100, 260, 200, 44, "ROULETTE", "roulette", !0),
-      _C.Ye(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0),
+      _C.drawUiButton(_C.S / 2 - 100, 260, 200, 44, "ROULETTE", "roulette", !0),
+      _C.drawUiButton(_C.S / 2 - 70, 430, 140, 36, "BACK", "back", !0),
       rf());
   }
 
 function rS() {
-    (_C.G("SLOT MACHINE", _C.S / 2, 22, 2.5, _C.We, 1), L2(42), Mm(62));
+    (_C.drawPixelText("SLOT MACHINE", _C.S / 2, 22, 2.5, _C.We, 1), L2(42), Mm(62));
     const t = 70,
       e = 198,
       n = 148,
       l = 230;
-    ((_C.a.fillStyle = "rgba(0,0,0,0.55)"),
-      _C.a.fillRect(t + 3, e + 4, n, l),
-      (_C.a.fillStyle = "rgb(36,22,16)"),
-      _C.a.fillRect(t, e, n, l),
-      (_C.a.fillStyle = "rgb(196,140,48)"),
-      _C.a.fillRect(t, e, n, 3),
-      _C.a.fillRect(t, e + l - 3, n, 3),
-      _C.a.fillRect(t, e, 3, l),
-      _C.a.fillRect(t + n - 3, e, 3, l),
-      (_C.a.fillStyle = "rgb(28,30,34)"),
-      _C.a.fillRect(100, 148, 88, 52),
-      (_C.a.fillStyle = "rgb(80,86,92)"),
-      _C.a.fillRect(100, 148, 88, 3),
-      _C.a.fillRect(100, 148, 3, 52),
-      _C.a.fillRect(185, 148, 3, 52),
-      _C.G("CHUTE", _C.S / 2, 154, 1.5, _C.he, 1));
+    ((_C.ctx2d.fillStyle = "rgba(0,0,0,0.55)"),
+      _C.ctx2d.fillRect(t + 3, e + 4, n, l),
+      (_C.ctx2d.fillStyle = "rgb(36,22,16)"),
+      _C.ctx2d.fillRect(t, e, n, l),
+      (_C.ctx2d.fillStyle = "rgb(196,140,48)"),
+      _C.ctx2d.fillRect(t, e, n, 3),
+      _C.ctx2d.fillRect(t, e + l - 3, n, 3),
+      _C.ctx2d.fillRect(t, e, 3, l),
+      _C.ctx2d.fillRect(t + n - 3, e, 3, l),
+      (_C.ctx2d.fillStyle = "rgb(28,30,34)"),
+      _C.ctx2d.fillRect(100, 148, 88, 52),
+      (_C.ctx2d.fillStyle = "rgb(80,86,92)"),
+      _C.ctx2d.fillRect(100, 148, 88, 3),
+      _C.ctx2d.fillRect(100, 148, 3, 52),
+      _C.ctx2d.fillRect(185, 148, 3, 52),
+      _C.drawPixelText("CHUTE", _C.S / 2, 154, 1.5, _C.he, 1));
     const o = 36,
       i = 52,
       c = 86,
@@ -2060,12 +2060,12 @@ function rS() {
       f = 8;
     for (let d = 0; d < 3; d++) {
       const h = c + d * (o + f);
-      ((_C.a.fillStyle = "rgb(10,10,12)"),
-        _C.a.fillRect(h, s, o, i),
-        _C.a.save(),
-        _C.a.beginPath(),
-        _C.a.rect(h + 2, s + 2, o - 4, i - 4),
-        _C.a.clip());
+      ((_C.ctx2d.fillStyle = "rgb(10,10,12)"),
+        _C.ctx2d.fillRect(h, s, o, i),
+        _C.ctx2d.save(),
+        _C.ctx2d.beginPath(),
+        _C.ctx2d.rect(h + 2, s + 2, o - 4, i - 4),
+        _C.ctx2d.clip());
       const y = Xk(d),
         x = _C.gi.length,
         g = ((y % x) + x) % x;
@@ -2074,78 +2074,78 @@ function rS() {
           k = s + i / 2 + (b - (g - Math.floor(g))) * 28;
         nS(_C.gi[m], h + o / 2, k, 1.1);
       }
-      (_C.a.restore(),
-        (_C.a.fillStyle = "rgb(236,190,90)"),
-        _C.a.fillRect(h, s, o, 1),
-        _C.a.fillRect(h, s + i - 1, o, 1),
-        _C.a.fillRect(h, s, 1, i),
-        _C.a.fillRect(h + o - 1, s, 1, i));
+      (_C.ctx2d.restore(),
+        (_C.ctx2d.fillStyle = "rgb(236,190,90)"),
+        _C.ctx2d.fillRect(h, s, o, 1),
+        _C.ctx2d.fillRect(h, s + i - 1, o, 1),
+        _C.ctx2d.fillRect(h, s, 1, i),
+        _C.ctx2d.fillRect(h + o - 1, s, 1, i));
     }
     const u = (_C.P && _C.P.leverA) || 0;
     if (
-      (_C.a.save(),
-      _C.a.translate(200, 362),
-      _C.a.rotate(-0.12 + u * 0.7),
-      (_C.a.fillStyle = "rgb(160,50,50)"),
-      _C.a.fillRect(0, -5, 42, 10),
-      (_C.a.fillStyle = "rgb(200,60,60)"),
-      _C.a.beginPath(),
-      _C.a.arc(44, 0, 8, 0, 6.28),
-      _C.a.fill(),
-      _C.a.restore(),
+      (_C.ctx2d.save(),
+      _C.ctx2d.translate(200, 362),
+      _C.ctx2d.rotate(-0.12 + u * 0.7),
+      (_C.ctx2d.fillStyle = "rgb(160,50,50)"),
+      _C.ctx2d.fillRect(0, -5, 42, 10),
+      (_C.ctx2d.fillStyle = "rgb(200,60,60)"),
+      _C.ctx2d.beginPath(),
+      _C.ctx2d.arc(44, 0, 8, 0, 6.28),
+      _C.ctx2d.fill(),
+      _C.ctx2d.restore(),
       _C.Bt)
     ) {
       const d = _C.Bt.position;
       _C.j.ball
-        ? ((_C.a.imageSmoothingEnabled = !1), _C.a.drawImage(_C.j.ball, d.x - _C.Et, d.y - _C.Et, _C.Et * 2, _C.Et * 2))
-        : ((_C.a.fillStyle = "rgb(180,190,200)"), _C.a.beginPath(), _C.a.arc(d.x, d.y, _C.Et, 0, 6.28), _C.a.fill());
+        ? ((_C.ctx2d.imageSmoothingEnabled = !1), _C.ctx2d.drawImage(_C.j.ball, d.x - _C.Et, d.y - _C.Et, _C.Et * 2, _C.Et * 2))
+        : ((_C.ctx2d.fillStyle = "rgb(180,190,200)"), _C.ctx2d.beginPath(), _C.ctx2d.arc(d.x, d.y, _C.Et, 0, 6.28), _C.ctx2d.fill());
     }
     (Sm(_C.P && _C.P.phase !== "aim"),
-      _C.P && _C.P.phase === "aim" && _C.G(_C.P.bet ? "AIM AND DROP INTO THE CHUTE" : "PICK A BET FIRST", _C.S / 2, 448, 1.5, _C.he, 1),
-      _C.Ye(_C.S / 2 - 70, 470, 140, 28, "BACK", "back", !0),
+      _C.P && _C.P.phase === "aim" && _C.drawPixelText(_C.P.bet ? "AIM AND DROP INTO THE CHUTE" : "PICK A BET FIRST", _C.S / 2, 448, 1.5, _C.he, 1),
+      _C.drawUiButton(_C.S / 2 - 70, 470, 140, 28, "BACK", "back", !0),
       rf());
   }
 
 function sS() {
-    (_C.G("PLINKO", _C.S / 2, 22, 2.5, _C.We, 1), L2(42), Mm(62));
+    (_C.drawPixelText("PLINKO", _C.S / 2, 22, 2.5, _C.We, 1), L2(42), Mm(62));
     const t = ef() - _C.St.gap / 2,
       e = ef() + (_C.St.n - 1) * _C.St.gap + _C.St.gap / 2;
     if (
-      ((_C.a.fillStyle = "rgb(24,20,18)"),
-      _C.a.fillRect(t - 12, _C.St.topY - 16, e - t + 24, _C.St.slotY + _C.St.slotH - (_C.St.topY - 16) + 12),
-      (_C.a.fillStyle = "rgb(196,140,48)"),
-      _C.a.fillRect(t - 12, _C.St.topY - 16, e - t + 24, 2),
-      (_C.a.fillStyle = "rgb(220,200,140)"),
+      ((_C.ctx2d.fillStyle = "rgb(24,20,18)"),
+      _C.ctx2d.fillRect(t - 12, _C.St.topY - 16, e - t + 24, _C.St.slotY + _C.St.slotH - (_C.St.topY - 16) + 12),
+      (_C.ctx2d.fillStyle = "rgb(196,140,48)"),
+      _C.ctx2d.fillRect(t - 12, _C.St.topY - 16, e - t + 24, 2),
+      (_C.ctx2d.fillStyle = "rgb(220,200,140)"),
       _C.P && _C.P.pegs)
     )
-      for (const n of _C.P.pegs) (_C.a.beginPath(), _C.a.arc(n.x, n.y, _C.St.pegR, 0, 6.28), _C.a.fill());
+      for (const n of _C.P.pegs) (_C.ctx2d.beginPath(), _C.ctx2d.arc(n.x, n.y, _C.St.pegR, 0, 6.28), _C.ctx2d.fill());
     for (let n = 0; n < _C.St.n; n++) {
       const l = t + n * _C.St.gap,
         o = _C.P && _C.P.land === n;
-      ((_C.a.fillStyle = o ? "rgb(70,50,16)" : "rgb(16,14,12)"),
-        _C.a.fillRect(l + 1, _C.St.slotY, _C.St.gap - 2, _C.St.slotH),
-        (_C.a.fillStyle = "rgb(236,190,90)"),
-        _C.a.fillRect(l, _C.St.slotY, 1, _C.St.slotH));
+      ((_C.ctx2d.fillStyle = o ? "rgb(70,50,16)" : "rgb(16,14,12)"),
+        _C.ctx2d.fillRect(l + 1, _C.St.slotY, _C.St.gap - 2, _C.St.slotH),
+        (_C.ctx2d.fillStyle = "rgb(236,190,90)"),
+        _C.ctx2d.fillRect(l, _C.St.slotY, 1, _C.St.slotH));
       const i = _C.St.muls[n],
         c = (i >= 1, i + "X");
-      _C.G(c, l + _C.St.gap / 2, _C.St.slotY + (n % 2 ? 17 : 5), 1.5, o ? "#C9F6FF" : _C.tt, 1, "S", 2 * _C.St.gap - 6);
+      _C.drawPixelText(c, l + _C.St.gap / 2, _C.St.slotY + (n % 2 ? 17 : 5), 1.5, o ? "#C9F6FF" : _C.tt, 1, "S", 2 * _C.St.gap - 6);
     }
-    ((_C.a.fillStyle = "rgb(236,190,90)"),
-      _C.a.fillRect(e, _C.St.slotY, 1, _C.St.slotH),
+    ((_C.ctx2d.fillStyle = "rgb(236,190,90)"),
+      _C.ctx2d.fillRect(e, _C.St.slotY, 1, _C.St.slotH),
       _C.Bt &&
-        ((_C.a.fillStyle = "rgb(200,208,216)"),
-        _C.a.beginPath(),
-        _C.a.arc(_C.Bt.position.x, _C.Bt.position.y, _C.St.ballR, 0, 6.28),
-        _C.a.fill(),
-        (_C.a.fillStyle = "rgb(255,255,255)"),
-        _C.a.beginPath(),
-        _C.a.arc(_C.Bt.position.x - 2, _C.Bt.position.y - 2, 2, 0, 6.28),
-        _C.a.fill()),
+        ((_C.ctx2d.fillStyle = "rgb(200,208,216)"),
+        _C.ctx2d.beginPath(),
+        _C.ctx2d.arc(_C.Bt.position.x, _C.Bt.position.y, _C.St.ballR, 0, 6.28),
+        _C.ctx2d.fill(),
+        (_C.ctx2d.fillStyle = "rgb(255,255,255)"),
+        _C.ctx2d.beginPath(),
+        _C.ctx2d.arc(_C.Bt.position.x - 2, _C.Bt.position.y - 2, 2, 0, 6.28),
+        _C.ctx2d.fill()),
       Sm(_C.P && _C.P.phase !== "aim"),
       _C.P &&
         _C.P.phase === "aim" &&
-        _C.G(_C.P.bet ? "AIM AND DROP" : "PICK A BET FIRST", _C.S / 2, _C.St.slotY + _C.St.slotH + 14, 1.5, _C.he, 1),
-      _C.Ye(_C.S / 2 - 70, 470, 140, 28, "BACK", "back", !0),
+        _C.drawPixelText(_C.P.bet ? "AIM AND DROP" : "PICK A BET FIRST", _C.S / 2, _C.St.slotY + _C.St.slotH + 14, 1.5, _C.he, 1),
+      _C.drawUiButton(_C.S / 2 - 70, 470, 140, 28, "BACK", "back", !0),
       rf());
   }
 
@@ -2200,7 +2200,7 @@ function $s() {
   }
 
 function qT() {
-    return _C.L === "roulette" && _C.P && _C.P.phase === "bet" && !_C.rr() && typeof _C.ja == "function" && _C.ja();
+    return _C.currentScreen === "roulette" && _C.P && _C.P.phase === "bet" && !_C.rr() && typeof _C.ja == "function" && _C.ja();
   }
 
 function B2(t, e) {
@@ -2260,7 +2260,7 @@ function pS(t, e) {
   }
 
 function yS() {
-    _C.a.imageSmoothingEnabled = !1;
+    _C.ctx2d.imageSmoothingEnabled = !1;
   }
 
 function xS() {
@@ -2273,7 +2273,7 @@ function Vp(t, e) {
     const _lk = window.__aptBackLock;
     let _bw = _lk ? _lk.w : t * 2,
       _bh = _lk ? _lk.h : e * 2;
-    if (!_lk && typeof _C.L !== "undefined" && (_C.L === "albums" || _C.L === "albumView") && t === _C.fu && e === _C.uu) {
+    if (!_lk && typeof _C.currentScreen !== "undefined" && (_C.currentScreen === "albums" || _C.currentScreen === "albumView") && t === _C.fu && e === _C.uu) {
       const _cv = document.getElementById("c");
       let _cssH = 0;
       try {
@@ -2293,15 +2293,15 @@ function Vp(t, e) {
   }
 
 function ja() {
-    return _C.L === "roulette" && innerWidth > innerHeight;
+    return _C.currentScreen === "roulette" && innerWidth > innerHeight;
   }
 
 function rr() {
-    return _C.L === "roulette" && _C.P && (_C.P.phase === "spin" || _C.P.phase === "result");
+    return _C.currentScreen === "roulette" && _C.P && (_C.P.phase === "spin" || _C.P.phase === "result");
   }
 
 function U0() {
-    _C.L === "roulette" && (_C.ja() || (_C.rr() && innerWidth > innerHeight)) ? Vp(cS, fS) : Vp(_C.fu, _C.uu);
+    _C.currentScreen === "roulette" && (_C.ja() || (_C.rr() && innerWidth > innerHeight)) ? Vp(cS, fS) : Vp(_C.fu, _C.uu);
   }
 
 function Wm() {
@@ -2383,8 +2383,8 @@ function bi(t, e) {
   }
 
 function mS(t, e, n, l, o) {
-    if (((_C.a.imageSmoothingEnabled = !1), (_C.cf || 1) >= 0.999)) {
-      _C.a.drawImage(t, e, n, l, o);
+    if (((_C.ctx2d.imageSmoothingEnabled = !1), (_C.cf || 1) >= 0.999)) {
+      _C.ctx2d.drawImage(t, e, n, l, o);
       return;
     }
     const i = Math.max(28, Math.min(72, o | 0)),
@@ -2395,7 +2395,7 @@ function mS(t, e, n, l, o) {
         d = N2(u + s * 0.5),
         h = l * d,
         y = e + (l - h) / 2;
-      _C.a.drawImage(t, 0, f * c, t.width, c + 0.7, y, u, h, s + 0.6);
+      _C.ctx2d.drawImage(t, 0, f * c, t.width, c + 0.7, y, u, h, s + 0.6);
     }
   }
 

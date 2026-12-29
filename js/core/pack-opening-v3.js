@@ -1269,21 +1269,21 @@ window.V126JOM = (() => {
     const POR_ENV = new Image();
     POR_ENV.src = POR_ENV_SRC;
     function envBackdrop() {
-      _C.a.save();
-      _C.a.setTransform(1, 0, 0, 1, 0, 0);
-      const W = _C.a.canvas.width,
-        H = _C.a.canvas.height;
-      _C.a.fillStyle = "#020406";
-      _C.a.fillRect(0, 0, W, H);
+      _C.ctx2d.save();
+      _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+      const W = _C.ctx2d.canvas.width,
+        H = _C.ctx2d.canvas.height;
+      _C.ctx2d.fillStyle = "#020406";
+      _C.ctx2d.fillRect(0, 0, W, H);
       if (POR_ENV.complete && POR_ENV.naturalWidth) {
         const sc = Math.max(W / POR_ENV.naturalWidth, H / POR_ENV.naturalHeight);
         const dw = POR_ENV.naturalWidth * sc,
           dh = POR_ENV.naturalHeight * sc;
-        _C.a.imageSmoothingEnabled = true;
-        _C.a.imageSmoothingQuality = "high";
-        _C.a.drawImage(POR_ENV, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        _C.ctx2d.imageSmoothingEnabled = true;
+        _C.ctx2d.imageSmoothingQuality = "high";
+        _C.ctx2d.drawImage(POR_ENV, (W - dw) / 2, (H - dh) / 2, dw, dh);
       }
-      _C.a.restore();
+      _C.ctx2d.restore();
     }
     // Stage placement (logical coords): animation scaled to fit between the header and the card area.
     POR.stageRect = function () {
@@ -1321,12 +1321,12 @@ window.V126JOM = (() => {
         if (alpha <= 0) return;
       }
       const oc = V126JOM.render(el, idle, n / 1000);
-      _C.a.save();
-      _C.a.globalAlpha = alpha;
-      _C.a.imageSmoothingEnabled = true;
-      _C.a.imageSmoothingQuality = "high";
-      _C.a.drawImage(oc, R.dx, R.dy + slide, R.dw, R.dh);
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha = alpha;
+      _C.ctx2d.imageSmoothingEnabled = true;
+      _C.ctx2d.imageSmoothingQuality = "high";
+      _C.ctx2d.drawImage(oc, R.dx, R.dy + slide, R.dw, R.dh);
+      _C.ctx2d.restore();
       POR.last = { clip, el: +el.toFixed(2), idle, dx: +R.dx.toFixed(1), dy: +R.dy.toFixed(1), dw: +R.dw.toFixed(1) };
     };
 
@@ -1367,42 +1367,42 @@ window.V126JOM = (() => {
     // ---------- floating cards (no tray box) ----------
     POR.card = function (x, y, w, h, o, flip, glow) {
       const fw = Math.max(0.06, Math.abs(flip));
-      _C.a.save();
+      _C.ctx2d.save();
       // soft grounded drop shadow
-      _C.a.save();
-      _C.a.translate(x + w * 0.04, y + h / 2 + h * 0.035);
-      _C.a.scale(1, 0.16);
-      let sg = _C.a.createRadialGradient(0, 0, w * 0.1, 0, 0, w * 0.72);
+      _C.ctx2d.save();
+      _C.ctx2d.translate(x + w * 0.04, y + h / 2 + h * 0.035);
+      _C.ctx2d.scale(1, 0.16);
+      let sg = _C.ctx2d.createRadialGradient(0, 0, w * 0.1, 0, 0, w * 0.72);
       sg.addColorStop(0, "rgba(0,0,0,0.55)");
       sg.addColorStop(0.6, "rgba(0,0,0,0.28)");
       sg.addColorStop(1, "rgba(0,0,0,0)");
-      _C.a.fillStyle = sg;
-      _C.a.beginPath();
-      _C.a.arc(0, 0, w * 0.72, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.restore();
+      _C.ctx2d.fillStyle = sg;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(0, 0, w * 0.72, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.restore();
       // subtle rarity / holo aura
       if (glow && flip > 0) {
         const col = o.r === 3 ? "255,205,90" : o.holo ? "255,230,150" : "170,130,255";
-        _C.a.save();
-        _C.a.globalCompositeOperation = "lighter";
-        let ag = _C.a.createRadialGradient(x, y, w * 0.35, x, y, w * 1.05);
+        _C.ctx2d.save();
+        _C.ctx2d.globalCompositeOperation = "lighter";
+        let ag = _C.ctx2d.createRadialGradient(x, y, w * 0.35, x, y, w * 1.05);
         ag.addColorStop(0, "rgba(" + col + ",0.26)");
         ag.addColorStop(0.55, "rgba(" + col + ",0.10)");
         ag.addColorStop(1, "rgba(" + col + ",0)");
-        _C.a.fillStyle = ag;
-        _C.a.beginPath();
-        _C.a.arc(x, y, w * 1.05, 0, Math.PI * 2);
-        _C.a.fill();
-        _C.a.restore();
+        _C.ctx2d.fillStyle = ag;
+        _C.ctx2d.beginPath();
+        _C.ctx2d.arc(x, y, w * 1.05, 0, Math.PI * 2);
+        _C.ctx2d.fill();
+        _C.ctx2d.restore();
       }
-      _C.a.translate(x, y);
-      _C.a.scale(fw, 1);
+      _C.ctx2d.translate(x, y);
+      _C.ctx2d.scale(fw, 1);
       if (flip < 0) _C.xk(w, h, null);
       else {
         _C.A2(-w / 2, -h / 2, w, h, o.id, o.holo);
       }
-      _C.a.restore();
+      _C.ctx2d.restore();
     };
 
     // ---------- v2 generated button plates ----------
@@ -1431,10 +1431,10 @@ window.V126JOM = (() => {
         dr = sr * kx,
         dt = st * ky,
         db = sb * ky;
-      _C.a.save();
-      _C.a.globalAlpha *= alpha == null ? 1 : alpha;
-      _C.a.imageSmoothingEnabled = true;
-      _C.a.imageSmoothingQuality = "high";
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha *= alpha == null ? 1 : alpha;
+      _C.ctx2d.imageSmoothingEnabled = true;
+      _C.ctx2d.imageSmoothingQuality = "high";
       const xs = [0, sl, iw - sr, iw],
         xd = [x, x + dl, x + w - dr, x + w];
       const ys = [0, st, ih - sb, ih],
@@ -1445,9 +1445,9 @@ window.V126JOM = (() => {
             sh = ys[r + 1] - ys[r],
             dw = xd[c + 1] - xd[c],
             dh = yd[r + 1] - yd[r];
-          if (sw > 0 && sh > 0 && dw > 0 && dh > 0) _C.a.drawImage(im, xs[c], ys[r], sw, sh, xd[c], yd[r], dw, dh);
+          if (sw > 0 && sh > 0 && dw > 0 && dh > 0) _C.ctx2d.drawImage(im, xs[c], ys[r], sw, sh, xd[c], yd[r], dw, dh);
         }
-      _C.a.restore();
+      _C.ctx2d.restore();
       return true;
     }
     function drawAspect(im, x, y, w, h, alpha) {
@@ -1459,62 +1459,62 @@ window.V126JOM = (() => {
         dh = h * 1.18;
         dw = dh * ar;
       }
-      _C.a.save();
-      _C.a.globalAlpha *= alpha == null ? 1 : alpha;
-      _C.a.imageSmoothingEnabled = true;
-      _C.a.imageSmoothingQuality = "high";
-      _C.a.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha *= alpha == null ? 1 : alpha;
+      _C.ctx2d.imageSmoothingEnabled = true;
+      _C.ctx2d.imageSmoothingQuality = "high";
+      _C.ctx2d.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+      _C.ctx2d.restore();
       return true;
     }
     function drawFit(im, x, y, w, h, alpha) {
       if (!btnReady(im)) return false;
-      _C.a.save();
-      _C.a.globalAlpha *= alpha == null ? 1 : alpha;
-      _C.a.imageSmoothingEnabled = true;
-      _C.a.imageSmoothingQuality = "high";
-      _C.a.drawImage(im, x, y, w, h);
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha *= alpha == null ? 1 : alpha;
+      _C.ctx2d.imageSmoothingEnabled = true;
+      _C.ctx2d.imageSmoothingQuality = "high";
+      _C.ctx2d.drawImage(im, x, y, w, h);
+      _C.ctx2d.restore();
       return true;
     }
     // ---------- UI drawn on top ----------
     function rr(x, y, w, h, r) {
-      _C.a.beginPath();
-      if (_C.a.roundRect) _C.a.roundRect(x, y, w, h, r);
-      else _C.a.rect(x, y, w, h);
+      _C.ctx2d.beginPath();
+      if (_C.ctx2d.roundRect) _C.ctx2d.roundRect(x, y, w, h, r);
+      else _C.ctx2d.rect(x, y, w, h);
     }
     function glassPanel(x, y, w, h, r, edge, fillTop, fillBot) {
-      _C.a.save();
-      _C.a.fillStyle = "rgba(0,0,0,0.45)";
+      _C.ctx2d.save();
+      _C.ctx2d.fillStyle = "rgba(0,0,0,0.45)";
       rr(x + 1, y + 2, w, h, r);
-      _C.a.fill();
-      const g = _C.a.createLinearGradient(0, y, 0, y + h);
+      _C.ctx2d.fill();
+      const g = _C.ctx2d.createLinearGradient(0, y, 0, y + h);
       g.addColorStop(0, fillTop);
       g.addColorStop(1, fillBot);
-      _C.a.fillStyle = g;
+      _C.ctx2d.fillStyle = g;
       rr(x, y, w, h, r);
-      _C.a.fill();
-      _C.a.strokeStyle = edge;
-      _C.a.lineWidth = 1;
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = edge;
+      _C.ctx2d.lineWidth = 1;
       rr(x + 0.5, y + 0.5, w - 1, h - 1, r);
-      _C.a.stroke();
-      _C.a.restore();
+      _C.ctx2d.stroke();
+      _C.ctx2d.restore();
     }
     POR.ui = function (t) {
       const e = _C.p4();
-      const ps = _C.w.ps || {};
+      const ps = _C.uiHitboxes.ps || {};
       const sn = (v) => Math.round(v * 2) / 2;
       // header: PACK OPENING centred, with a soft halo
       const ty = sn(_C.bl(e, [0, 50, 0, 0]).y - 5.5);
-      _C.a.save();
-      const gr = _C.a.createRadialGradient(_C.S / 2, ty + 8, 4, _C.S / 2, ty + 8, 90);
+      _C.ctx2d.save();
+      const gr = _C.ctx2d.createRadialGradient(_C.S / 2, ty + 8, 4, _C.S / 2, ty + 8, 90);
       gr.addColorStop(0, "rgba(0,0,0,0.45)");
       gr.addColorStop(1, "rgba(0,0,0,0)");
-      _C.a.fillStyle = gr;
-      _C.a.fillRect(_C.S / 2 - 100, ty - 16, 200, 48);
-      _C.a.restore();
-      _C.G("PACK OPENING", _C.S / 2 + 1, ty + 1, 2, "rgba(0,0,0,0.75)", 1);
-      _C.G("PACK OPENING", _C.S / 2, ty, 2, _C.tt, 1);
+      _C.ctx2d.fillStyle = gr;
+      _C.ctx2d.fillRect(_C.S / 2 - 100, ty - 16, 200, 48);
+      _C.ctx2d.restore();
+      _C.drawPixelText("PACK OPENING", _C.S / 2 + 1, ty + 1, 2, "rgba(0,0,0,0.75)", 1);
+      _C.drawPixelText("PACK OPENING", _C.S / 2, ty, 2, _C.tt, 1);
       // back button (top-left), same hitbox GM
       const b = _C.bl(e, _C.GM),
         x = sn(b.x + 2),
@@ -1525,14 +1525,14 @@ window.V126JOM = (() => {
         cy = sn(y + bh / 2);
       if (!drawFit(POR_BTN.idle, x, y, bw, bh))
         glassPanel(x, y, bw, bh, 5, "rgba(150,215,228,0.75)", "rgba(16,34,42,0.82)", "rgba(6,14,18,0.88)");
-      _C.a.save();
-      _C.a.fillStyle = _C.tt;
-      _C.a.fillRect(cx - 6, cy - 1, 13, 2);
+      _C.ctx2d.save();
+      _C.ctx2d.fillStyle = _C.tt;
+      _C.ctx2d.fillRect(cx - 6, cy - 1, 13, 2);
       for (let k = 1; k <= 5; k++) {
-        _C.a.fillRect(cx - 6 + k, cy - 1 - k, 2, 2);
-        _C.a.fillRect(cx - 6 + k, cy - 1 + k, 2, 2);
+        _C.ctx2d.fillRect(cx - 6 + k, cy - 1 - k, 2, 2);
+        _C.ctx2d.fillRect(cx - 6 + k, cy - 1 + k, 2, 2);
       }
-      _C.a.restore();
+      _C.ctx2d.restore();
       // HOLO selector (test mode only): its own row, centred under the title
       if (t.devTest) {
         const hw = 104,
@@ -1543,7 +1543,7 @@ window.V126JOM = (() => {
           glassPanel(hx, hy, hw, hh, hh / 2, "rgba(255,220,120,0.8)", "rgba(20,30,34,0.9)", "rgba(8,14,18,0.92)");
         const htxt = "HOLO: " + _C.V122HM[_C.v122hm],
           hsz = _C.Tn(htxt, hw - 10, 1.0, "S");
-        _C.G(htxt, _C.S / 2, hy + (hh - 7 * hsz) / 2, hsz, "rgb(255,230,140)", 1, "S");
+        _C.drawPixelText(htxt, _C.S / 2, hy + (hh - 7 * hsz) / 2, hsz, "rgb(255,230,140)", 1, "S");
         ps.holo = { x: hx, y: hy, w: hw, h: hh };
       }
       // packs count
@@ -1551,7 +1551,7 @@ window.V126JOM = (() => {
       if (cnt) {
         const h = t.devTest ? "TEST MODE  \u00b7  PACKS: \u221e" : "PACKS: " + _C._e;
         const cy0 = cnt.y + (cnt.h - 7 * 1.1) / 2 - 0.75 + 3;
-        /* v2 spacing */ /* typography polish: bold T face, slightly larger, subtle drop shadow */ _C.G(
+        /* v2 spacing */ /* typography polish: bold T face, slightly larger, subtle drop shadow */ _C.drawPixelText(
           h,
           _C.S / 2 + 1,
           cy0 + 1.5,
@@ -1560,7 +1560,7 @@ window.V126JOM = (() => {
           0.9,
           "T",
         );
-        _C.G(h, _C.S / 2, cy0, 1.5, "rgb(196,228,236)", 1, "T");
+        _C.drawPixelText(h, _C.S / 2, cy0, 1.5, "rgb(196,228,236)", 1, "T");
       }
       // 1-10 selector: obsidian glass tiles with icy edge
       for (const nb of ps.nums || []) {
@@ -1595,7 +1595,7 @@ window.V126JOM = (() => {
             );
         }
         const it = _C.Tn(String(nb.n), nb.w - 4, 1.2, "S");
-        _C.G(
+        _C.drawPixelText(
           String(nb.n),
           nb.x + nb.w / 2,
           nb.y + (nb.h - 7 * it) / 2,
@@ -1621,8 +1621,8 @@ window.V126JOM = (() => {
             on ? "rgba(6,16,21,0.97)" : "rgba(6,10,12,0.92)",
           );
         const os = 2.2;
-        _C.G("OPEN", v.x + v.w / 2 + 1, v.y + (v.h - 7 * os) / 2 + 1, os, "rgba(0,0,0,0.7)", 1);
-        _C.G("OPEN", v.x + v.w / 2, v.y + (v.h - 7 * os) / 2, os, on ? "rgb(255,232,176)" : "rgba(150,150,150,0.8)", 1);
+        _C.drawPixelText("OPEN", v.x + v.w / 2 + 1, v.y + (v.h - 7 * os) / 2 + 1, os, "rgba(0,0,0,0.7)", 1);
+        _C.drawPixelText("OPEN", v.x + v.w / 2, v.y + (v.h - 7 * os) / 2, os, on ? "rgb(255,232,176)" : "rgba(150,150,150,0.8)", 1);
       }
     };
 
@@ -1630,7 +1630,7 @@ window.V126JOM = (() => {
     const _QM2 = _C.QM;
     _C.QM = function () {
       const r = _QM2.apply(this, arguments);
-      if (_C.L === "packSec" && _C.Vl && _C.w.ps) safe(() => POR.ui(_C.Vl));
+      if (_C.currentScreen === "packSec" && _C.Vl && _C.uiHitboxes.ps) safe(() => POR.ui(_C.Vl));
       return r;
     };
   })();

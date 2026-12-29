@@ -42,25 +42,25 @@ function setsData() {
       const fill = done ? _OS.DTB.fill_green : _OS.DTB.fill_orange;
       if (!_OS.ok(fill)) return;
       const inset = 1.5;
-      _C.a.save();
-      _C.a.beginPath();
-      _C.a.rect(x, y, inset + (w_ - 2 * inset) * frac + (frac >= 1 ? inset : 0), h_);
-      _C.a.clip();
+      _C.ctx2d.save();
+      _C.ctx2d.beginPath();
+      _C.ctx2d.rect(x, y, inset + (w_ - 2 * inset) * frac + (frac >= 1 ? inset : 0), h_);
+      _C.ctx2d.clip();
       _C.M2(fill, x, y, w_, h_);
-      _C.a.restore();
+      _C.ctx2d.restore();
     }
     /* shared card pool: A2() draws the card front from Ag (same source as binder, trader, inspection) */
     function poolCard(id, holo, x, y, w_, h_, al) {
-      _C.a.save();
-      if (al != null && al < 1) _C.a.globalAlpha = al;
+      _C.ctx2d.save();
+      if (al != null && al < 1) _C.ctx2d.globalAlpha = al;
       _C.A2(x, y, w_, h_, id, !!holo);
       if (holo) {
-        _C.a.save();
-        _C.a.translate(x + w_ / 2, y + h_ / 2);
-        _C.k1(w_, h_);
-        _C.a.restore();
+        _C.ctx2d.save();
+        _C.ctx2d.translate(x + w_ / 2, y + h_ / 2);
+        _C.drawCardHoloOverlay(w_, h_);
+        _C.ctx2d.restore();
       }
-      _C.a.restore();
+      _C.ctx2d.restore();
     }
     function fitText(txt, maxW, size, font) {
       let s = size;
@@ -89,33 +89,33 @@ function setsData() {
       font = font || "T";
       const w0 = _C.wt(txt, size, font);
       const sc = maxW && w0 > maxW ? maxW / w0 : 1;
-      _C.a.save();
-      _C.a.translate(x, y);
-      _C.a.scale(sc, sc);
+      _C.ctx2d.save();
+      _C.ctx2d.translate(x, y);
+      _C.ctx2d.scale(sc, sc);
       if (align === "L") _C.an(txt, 0, 0, size, color, 1, font);
-      else _C.G(txt, 0, 0, size, color, 1, font);
-      _C.a.restore();
+      else _C.drawPixelText(txt, 0, 0, size, color, 1, font);
+      _C.ctx2d.restore();
       return w0 * sc;
     }
     function popupPanel(px, py, pw, ph) {
-      _C.a.fillStyle = "rgba(0,0,0,0.62)";
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+      _C.ctx2d.fillStyle = "rgba(0,0,0,0.62)";
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
       _OS.dImg(_OS.DTB.popup, px, py, pw, ph);
       const cb = { x: px + pw - 22, y: py - 6, w: 24, h: 24, lab: "X", act: "closePopup" };
       _OS.dImg(_OS.DTB.x, cb.x, cb.y, 20, 20);
       return cb;
     }
     function star(cx, cy, r) {
-      _C.a.beginPath();
+      _C.ctx2d.beginPath();
       for (let i = 0; i < 10; i++) {
         const rr = i % 2 ? r * 0.45 : r,
           ang = -Math.PI / 2 + (i * Math.PI) / 5;
         const x = cx + Math.cos(ang) * rr,
           y = cy + Math.sin(ang) * rr;
-        i ? _C.a.lineTo(x, y) : _C.a.moveTo(x, y);
+        i ? _C.ctx2d.lineTo(x, y) : _C.ctx2d.moveTo(x, y);
       }
-      _C.a.closePath();
-      _C.a.fill();
+      _C.ctx2d.closePath();
+      _C.ctx2d.fill();
     }
     /* ---------- Card Sets restyled to the OG v2 mockup: VISION CRT bezel + smooth rounded navy UI ---------- */
     const CSM = { x: 6, y: 13.2, w: 276, h: 485.5 };
@@ -129,102 +129,102 @@ function setsData() {
     _OS.F_SK = "'Silkscreen', monospace";
     function rr(x, y, w_, h_, r) {
       r = Math.min(r, w_ / 2, h_ / 2);
-      _C.a.beginPath();
-      if (_C.a.roundRect) _C.a.roundRect(x, y, w_, h_, r);
+      _C.ctx2d.beginPath();
+      if (_C.ctx2d.roundRect) _C.ctx2d.roundRect(x, y, w_, h_, r);
       else {
-        _C.a.moveTo(x + r, y);
-        _C.a.arcTo(x + w_, y, x + w_, y + h_, r);
-        _C.a.arcTo(x + w_, y + h_, x, y + h_, r);
-        _C.a.arcTo(x, y + h_, x, y, r);
-        _C.a.arcTo(x, y, x + w_, y, r);
-        _C.a.closePath();
+        _C.ctx2d.moveTo(x + r, y);
+        _C.ctx2d.arcTo(x + w_, y, x + w_, y + h_, r);
+        _C.ctx2d.arcTo(x + w_, y + h_, x, y + h_, r);
+        _C.ctx2d.arcTo(x, y + h_, x, y, r);
+        _C.ctx2d.arcTo(x, y, x + w_, y, r);
+        _C.ctx2d.closePath();
       }
     }
     function rrFill(x, y, w_, h_, r, style) {
       rr(x, y, w_, h_, r);
-      _C.a.fillStyle = style;
-      _C.a.fill();
+      _C.ctx2d.fillStyle = style;
+      _C.ctx2d.fill();
     }
     function rrStroke(x, y, w_, h_, r, style, lw) {
       rr(x + lw / 2, y + lw / 2, w_ - lw, h_ - lw, Math.max(0.5, r - lw / 2));
-      _C.a.strokeStyle = style;
-      _C.a.lineWidth = lw;
-      _C.a.stroke();
+      _C.ctx2d.strokeStyle = style;
+      _C.ctx2d.lineWidth = lw;
+      _C.ctx2d.stroke();
     }
     function vGrad(x, y, h_, stops) {
-      const g = _C.a.createLinearGradient(0, y, 0, y + h_);
+      const g = _C.ctx2d.createLinearGradient(0, y, 0, y + h_);
       for (const [o, c] of stops) g.addColorStop(o, c);
       return g;
     }
     function csFont(px, fam, bold) {
-      _C.a.font = (bold ? "700 " : "") + px.toFixed(2) + "px " + (fam || _OS.F_SK);
+      _C.ctx2d.font = (bold ? "700 " : "") + px.toFixed(2) + "px " + (fam || _OS.F_SK);
     }
     function csW(txt, px, fam, bold) {
-      _C.a.save();
+      _C.ctx2d.save();
       csFont(px, fam, bold);
-      const w_ = _C.a.measureText(String(txt)).width;
-      _C.a.restore();
+      const w_ = _C.ctx2d.measureText(String(txt)).width;
+      _C.ctx2d.restore();
       return w_;
     }
     function csT(txt, x, y, px, color, align, fam, bold, shadow, maxW) {
       txt = String(txt);
       fam = fam || _OS.F_SK;
-      _C.a.save();
+      _C.ctx2d.save();
       if (maxW) {
         let w_ = csW(txt, px, fam, bold);
         if (w_ > maxW) px = (px * maxW) / w_;
       }
       csFont(px, fam, bold);
-      _C.a.textAlign = align || "left";
-      _C.a.textBaseline = "middle";
+      _C.ctx2d.textAlign = align || "left";
+      _C.ctx2d.textBaseline = "middle";
       if (shadow) {
-        _C.a.fillStyle = "rgba(0,0,0,0.85)";
-        _C.a.fillText(txt, x + shadow, y + shadow);
+        _C.ctx2d.fillStyle = "rgba(0,0,0,0.85)";
+        _C.ctx2d.fillText(txt, x + shadow, y + shadow);
       }
-      _C.a.fillStyle = color;
-      _C.a.fillText(txt, x, y);
-      _C.a.restore();
+      _C.ctx2d.fillStyle = color;
+      _C.ctx2d.fillText(txt, x, y);
+      _C.ctx2d.restore();
       return csW(txt, px, fam, bold);
     }
     function csImg(im, sx, sy, sw, sh, x, y, w_, h_) {
       if (!_OS.ok(im)) return;
-      const s = _C.a.imageSmoothingEnabled;
-      _C.a.imageSmoothingEnabled = true;
-      _C.a.imageSmoothingQuality = "high";
-      _C.a.drawImage(im, sx, sy, sw, sh, x, y, w_, h_);
-      _C.a.imageSmoothingEnabled = s;
+      const s = _C.ctx2d.imageSmoothingEnabled;
+      _C.ctx2d.imageSmoothingEnabled = true;
+      _C.ctx2d.imageSmoothingQuality = "high";
+      _C.ctx2d.drawImage(im, sx, sy, sw, sh, x, y, w_, h_);
+      _C.ctx2d.imageSmoothingEnabled = s;
     }
     function csScreenPath() {
       const { x, y, w, h } = { x: _OS.CSS_.x, y: _OS.CSS_.y, w: _OS.CSS_.w, h: _OS.CSS_.h };
       const rt = 7,
         rb = 11;
-      _C.a.beginPath();
-      _C.a.moveTo(x + rt, y);
-      _C.a.lineTo(x + w - rt, y);
-      _C.a.quadraticCurveTo(x + w, y, x + w, y + rt);
-      _C.a.lineTo(x + w, y + h - rb);
-      _C.a.quadraticCurveTo(x + w, y + h, x + w - rb, y + h);
-      _C.a.lineTo(x + rb, y + h);
-      _C.a.quadraticCurveTo(x, y + h, x, y + h - rb);
-      _C.a.lineTo(x, y + rt);
-      _C.a.quadraticCurveTo(x, y, x + rt, y);
-      _C.a.closePath();
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(x + rt, y);
+      _C.ctx2d.lineTo(x + w - rt, y);
+      _C.ctx2d.quadraticCurveTo(x + w, y, x + w, y + rt);
+      _C.ctx2d.lineTo(x + w, y + h - rb);
+      _C.ctx2d.quadraticCurveTo(x + w, y + h, x + w - rb, y + h);
+      _C.ctx2d.lineTo(x + rb, y + h);
+      _C.ctx2d.quadraticCurveTo(x, y + h, x, y + h - rb);
+      _C.ctx2d.lineTo(x, y + rt);
+      _C.ctx2d.quadraticCurveTo(x, y, x + rt, y);
+      _C.ctx2d.closePath();
     }
     function csMonitor(appTitle) {
       /* stage */
-      const bg = _C.a.createRadialGradient(_C.S / 2, 0, 10, _C.S / 2, _C.X * 0.55, _C.X * 0.8);
+      const bg = _C.ctx2d.createRadialGradient(_C.S / 2, 0, 10, _C.S / 2, _C.X * 0.55, _C.X * 0.8);
       bg.addColorStop(0, "#3a2a1e");
       bg.addColorStop(0.6, "#221710");
       bg.addColorStop(1, "#150e09");
-      _C.a.fillStyle = bg;
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+      _C.ctx2d.fillStyle = bg;
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
       /* bezel */
-      _C.a.save();
-      _C.a.shadowColor = "rgba(0,0,0,0.6)";
-      _C.a.shadowBlur = 8;
-      _C.a.shadowOffsetY = 5;
+      _C.ctx2d.save();
+      _C.ctx2d.shadowColor = "rgba(0,0,0,0.6)";
+      _C.ctx2d.shadowBlur = 8;
+      _C.ctx2d.shadowOffsetY = 5;
       rrFill(CSM.x, CSM.y, CSM.w, CSM.h, 12.5, "#6d644e");
-      _C.a.restore();
+      _C.ctx2d.restore();
       rrFill(
         CSM.x,
         CSM.y,
@@ -237,19 +237,19 @@ function setsData() {
           [1, "#9a8f74"],
         ]),
       );
-      _C.a.save();
+      _C.ctx2d.save();
       rr(CSM.x + 1, CSM.y + 0.8, CSM.w - 2, 3, 2);
-      _C.a.clip();
-      _C.a.fillStyle = "rgba(239,230,207,0.7)";
-      _C.a.fillRect(CSM.x, CSM.y, CSM.w, 1.4);
-      _C.a.restore();
+      _C.ctx2d.clip();
+      _C.ctx2d.fillStyle = "rgba(239,230,207,0.7)";
+      _C.ctx2d.fillRect(CSM.x, CSM.y, CSM.w, 1.4);
+      _C.ctx2d.restore();
       /* screen with dark rim */
-      _C.a.save();
+      _C.ctx2d.save();
       csScreenPath();
-      _C.a.fillStyle = "#0d1230";
-      _C.a.fill();
-      _C.a.clip();
-      const sg = _C.a.createRadialGradient(
+      _C.ctx2d.fillStyle = "#0d1230";
+      _C.ctx2d.fill();
+      _C.ctx2d.clip();
+      const sg = _C.ctx2d.createRadialGradient(
         _OS.CSS_.x + _OS.CSS_.w / 2,
         _OS.CSS_.y + _OS.CS_TB + _OS.CSS_.h * 0.15,
         10,
@@ -260,17 +260,17 @@ function setsData() {
       sg.addColorStop(0, "#1b245c");
       sg.addColorStop(0.55, "#111742");
       sg.addColorStop(1, "#0b0f2c");
-      _C.a.fillStyle = sg;
-      _C.a.fillRect(_OS.CSS_.x, _OS.CSS_.y, _OS.CSS_.w, _OS.CSS_.h);
+      _C.ctx2d.fillStyle = sg;
+      _C.ctx2d.fillRect(_OS.CSS_.x, _OS.CSS_.y, _OS.CSS_.w, _OS.CSS_.h);
       /* title bar */
-      _C.a.fillStyle = vGrad(0, _OS.CSS_.y, _OS.CS_TB, [
+      _C.ctx2d.fillStyle = vGrad(0, _OS.CSS_.y, _OS.CS_TB, [
         [0, "#4b5fd0"],
         [0.6, "#2d3a9a"],
         [1, "#232e80"],
       ]);
-      _C.a.fillRect(_OS.CSS_.x, _OS.CSS_.y, _OS.CSS_.w, _OS.CS_TB);
-      _C.a.fillStyle = "#0a0d24";
-      _C.a.fillRect(_OS.CSS_.x, _OS.CSS_.y + _OS.CS_TB - 1.4, _OS.CSS_.w, 1.4);
+      _C.ctx2d.fillRect(_OS.CSS_.x, _OS.CSS_.y, _OS.CSS_.w, _OS.CS_TB);
+      _C.ctx2d.fillStyle = "#0a0d24";
+      _C.ctx2d.fillRect(_OS.CSS_.x, _OS.CSS_.y + _OS.CS_TB - 1.4, _OS.CSS_.w, 1.4);
       csImg(_OS.DTB.window, 30, 25, 40, 44, _OS.CSS_.x + 6, _OS.CSS_.y + 3.6, 9.6, 10.6);
       csT("DTB OS", _OS.CSS_.x + 19, _OS.CSS_.y + _OS.CS_TB / 2 - 0.4, 5.8, "#8ff0ff", "left", _OS.F_PX, false, 1);
       const vw = csW("v1.0", 3.9, _OS.F_PX) + 4.5;
@@ -282,8 +282,8 @@ function setsData() {
         xx = _OS.CSS_.r - 6 - xw,
         xy = _OS.CSS_.y + (_OS.CS_TB - 1.4 - xh) / 2;
       csImg(_OS.DTB.window, 655, 22, 43, 40, xx, xy, xw, xh);
-      _C.w.back = _C.w.playBack = { x: xx - 3, y: _OS.CSS_.y, w: xw + 8, h: _OS.CS_TB + 2, lab: "X" };
-      _C.w.pcClose = { x: xx - 3, y: _OS.CSS_.y, w: xw + 8, h: _OS.CS_TB + 2, lab: "X" };
+      _C.uiHitboxes.back = _C.uiHitboxes.playBack = { x: xx - 3, y: _OS.CSS_.y, w: xw + 8, h: _OS.CS_TB + 2, lab: "X" };
+      _C.uiHitboxes.pcClose = { x: xx - 3, y: _OS.CSS_.y, w: xw + 8, h: _OS.CS_TB + 2, lab: "X" };
       if (appTitle)
         csT(
           appTitle,
@@ -297,24 +297,24 @@ function setsData() {
           0,
           xx - 6 - (vpx + vw + 6),
         );
-      _C.a.restore();
-      _C.a.save();
+      _C.ctx2d.restore();
+      _C.ctx2d.save();
       csScreenPath();
-      _C.a.strokeStyle = "#2a2620";
-      _C.a.lineWidth = 3;
-      _C.a.stroke();
-      _C.a.restore();
+      _C.ctx2d.strokeStyle = "#2a2620";
+      _C.ctx2d.lineWidth = 3;
+      _C.ctx2d.stroke();
+      _C.ctx2d.restore();
       /* chin */
       const cy = _OS.CSS_.b + 3 + (CSM.y + CSM.h - 3.5 - _OS.CSS_.b - 3) / 2 + 0.5;
       csT("VISION", CSM.x + 13, cy, 3.8, "#5d5646", "left", _OS.F_PX);
-      _C.a.save();
-      _C.a.shadowColor = "#5fdc7a";
-      _C.a.shadowBlur = 3;
-      _C.a.fillStyle = "#5fdc7a";
-      _C.a.beginPath();
-      _C.a.arc(CSM.x + CSM.w - 15, cy, 2, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.shadowColor = "#5fdc7a";
+      _C.ctx2d.shadowBlur = 3;
+      _C.ctx2d.fillStyle = "#5fdc7a";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(CSM.x + CSM.w - 15, cy, 2, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.restore();
     }
     function csScanlines() {
       perfLayer("csScan|" + [_OS.CSS_.x, _OS.CSS_.y, _OS.CSS_.w, _OS.CSS_.h, _OS.CSS_.b].join(","), (g) => {
@@ -363,37 +363,37 @@ function setsData() {
       rrFill(x + ins, y + ins, fw, h_ - 2 * ins, (h_ - 2 * ins) / 2, g);
     }
     function csInfoBtn(x, y, d, act, hits) {
-      _C.a.save();
-      _C.a.fillStyle = "#070a1c";
-      _C.a.beginPath();
-      _C.a.arc(x + d / 2, y + d / 2 + 1, d / 2, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.restore();
-      _C.a.fillStyle = "#1a2160";
-      _C.a.beginPath();
-      _C.a.arc(x + d / 2, y + d / 2, d / 2, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.strokeStyle = "#4a5bb5";
-      _C.a.lineWidth = 1;
-      _C.a.beginPath();
-      _C.a.arc(x + d / 2, y + d / 2, d / 2 - 0.5, 0, Math.PI * 2);
-      _C.a.stroke();
+      _C.ctx2d.save();
+      _C.ctx2d.fillStyle = "#070a1c";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(x + d / 2, y + d / 2 + 1, d / 2, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.restore();
+      _C.ctx2d.fillStyle = "#1a2160";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(x + d / 2, y + d / 2, d / 2, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = "#4a5bb5";
+      _C.ctx2d.lineWidth = 1;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(x + d / 2, y + d / 2, d / 2 - 0.5, 0, Math.PI * 2);
+      _C.ctx2d.stroke();
       csT("i", x + d / 2, y + d / 2 + 0.3, d * 0.42, "#c9d2ff", "center", _OS.F_PX);
       hits.push({ x: x - 3, y: y - 3, w: d + 6, h: d + 6, lab: "i", act });
     }
     function csCard(id, holo, x, y, w_, h_, r, missing) {
-      _C.a.save();
+      _C.ctx2d.save();
       rr(x, y, w_, h_, r);
-      _C.a.clip();
-      if (missing) _C.a.filter = "grayscale(1) brightness(0.30)";
+      _C.ctx2d.clip();
+      if (missing) _C.ctx2d.filter = "grayscale(1) brightness(0.30)";
       poolCard(id, holo && !missing, x, y, w_, h_);
-      _C.a.filter = "none";
-      _C.a.restore();
+      _C.ctx2d.filter = "none";
+      _C.ctx2d.restore();
       if (missing) {
-        _C.a.save();
-        _C.a.setLineDash([2.2, 1.8]);
+        _C.ctx2d.save();
+        _C.ctx2d.setLineDash([2.2, 1.8]);
         rrStroke(x, y, w_, h_, r, "#5d69a8", 1.4);
-        _C.a.restore();
+        _C.ctx2d.restore();
         csT("?", x + w_ / 2, y + h_ / 2, Math.max(8, w_ * 0.24), "#7f8ac8", "center", _OS.F_PX, false, 1);
       } else rrStroke(x, y, w_, h_, r, "#efe6c8", Math.max(1, w_ * 0.035));
     }
@@ -415,14 +415,14 @@ function setsData() {
       return lines.slice(0, 2);
     }
     function csModal(px, py, pw, ph, hits) {
-      _C.a.fillStyle = "rgba(4,6,18,0.78)";
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
-      _C.a.save();
-      _C.a.shadowColor = "rgba(0,0,0,0.55)";
-      _C.a.shadowBlur = 12;
-      _C.a.shadowOffsetY = 4;
+      _C.ctx2d.fillStyle = "rgba(4,6,18,0.78)";
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+      _C.ctx2d.save();
+      _C.ctx2d.shadowColor = "rgba(0,0,0,0.55)";
+      _C.ctx2d.shadowBlur = 12;
+      _C.ctx2d.shadowOffsetY = 4;
       rrFill(px, py, pw, ph, 7, "#070a1c");
-      _C.a.restore();
+      _C.ctx2d.restore();
       rrFill(
         px,
         py,
@@ -454,7 +454,7 @@ function setsData() {
       return { x: cx - 3, y: cy - 3, w: cw + 6, h: cw + 6, lab: "X", act: "closePopup" };
     }
     function dtbPopup(sets) {
-      const hits = _C.w.dtbHits;
+      const hits = _C.uiHitboxes.dtbHits;
       if (_OS.DTBSET.popup === "card") {
         const c = _C.Kr(_OS.DTBSET.card) || {},
           cc = _C.v122CardCounts(_OS.DTBSET.card);
@@ -492,7 +492,7 @@ function setsData() {
         const rn = _C.Gs[c.r | 0] || "",
           rc = _C.v2[rn] || _OS.CREAM;
         const rw = csT(rn, tx, y, 5.4, rc, "left", _OS.F_PX);
-        _C.a.fillStyle = rc;
+        _C.ctx2d.fillStyle = rc;
         for (let k = 0; k < (c.r | 0) + 1; k++) star(tx + rw + 6 + k * 7.5, y, 3.2);
         y += 14;
         const kv = (k, v, col) => {
@@ -595,8 +595,8 @@ function setsData() {
     addEventListener(
       "pointerdown",
       (ev) => {
-        if (_C.L === "pcsets" && _C.ee) _OS.perfSkip();
-        if (_C.L !== "pcsets" || _C.ee) return;
+        if (_C.currentScreen === "pcsets" && _C.ee) _OS.perfSkip();
+        if (_C.currentScreen !== "pcsets" || _C.ee) return;
         dtbDown = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
         ev.stopImmediatePropagation();
         ev.preventDefault();
@@ -606,7 +606,7 @@ function setsData() {
     addEventListener(
       "pointerup",
       (ev) => {
-        if (_C.L !== "pcsets") {
+        if (_C.currentScreen !== "pcsets") {
           dtbDown = null;
           return;
         }
@@ -625,7 +625,7 @@ function setsData() {
         } catch (err) {
           console.error("dtb tap", err);
         }
-        typeof _C.ft === "function" && _C.ft();
+        typeof _C.renderMenuFrame === "function" && _C.renderMenuFrame();
       },
       true,
     );
@@ -637,10 +637,10 @@ function setsData() {
       true,
     );
     /* hook draw + tap dispatch */
-    const _ft = _C.ft;
-    _C.ft = function () {
+    const _ft = _C.renderMenuFrame;
+    _C.renderMenuFrame = function () {
       const r = _ft.apply(this, arguments);
-      if (_C.L === "pcsets") {
+      if (_C.currentScreen === "pcsets") {
         try {
           perfScreen("pcsets", dtbSetsDraw);
         } catch (err) {
@@ -655,12 +655,12 @@ function setsData() {
     /* ==== v127 WIP: full-screen 3-screen CARD SETS flow (approved refs 070719e6 / 96180425 / dc71f6e5) ==== */
     const FS = Object.assign(_OS.DTBSET, { inspect: null, flipT: 0, flipped: false, holo: false });
     function fsBg() {
-      const g = _C.a.createRadialGradient(_C.S / 2, _C.X * 0.38, 10, _C.S / 2, _C.X * 0.5, _C.X * 0.72);
+      const g = _C.ctx2d.createRadialGradient(_C.S / 2, _C.X * 0.38, 10, _C.S / 2, _C.X * 0.5, _C.X * 0.72);
       g.addColorStop(0, "#16204f");
       g.addColorStop(0.55, "#0e163c");
       g.addColorStop(1, "#070b24");
-      _C.a.fillStyle = g;
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+      _C.ctx2d.fillStyle = g;
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
     }
     try {
       window.__perfAg = _C.Ag;
@@ -706,7 +706,7 @@ function setsData() {
         const B6 = window.__DTB6.bank();
         parts.push(B6.view, B6.scroll);
         try {
-          parts.push(_C.vn(_C.ht));
+          parts.push(_C.formatWorth(_C.ht));
         } catch (_) {}
       } else if (name === "pcnet") {
         parts.push(Math.floor(performance.now() / 600) % 2);
@@ -718,23 +718,23 @@ function setsData() {
       const key = perfScreenKey(name);
       const ent = PERF_SCREEN.map.get(key);
       if (ent && !window.__perfNoScreenCache && ent.bmp && ent.wpx === _C.It.width && ent.hpx === _C.It.height) {
-        _C.a.save();
-        _C.a.setTransform(1, 0, 0, 1, 0, 0);
-        _C.a.drawImage(ent.bmp, 0, 0);
-        _C.a.restore();
-        Object.assign(_C.w, ent.w);
+        _C.ctx2d.save();
+        _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+        _C.ctx2d.drawImage(ent.bmp, 0, 0);
+        _C.ctx2d.restore();
+        Object.assign(_C.uiHitboxes, ent.w);
         PERF_SCREEN.hits++;
         return;
       }
-      _C.a.save();
-      _C.a.setTransform(_C.It.width / _C.S, 0, 0, _C.It.width / _C.S, 0, 0);
+      _C.ctx2d.save();
+      _C.ctx2d.setTransform(_C.It.width / _C.S, 0, 0, _C.It.width / _C.S, 0, 0);
       draw();
-      _C.a.restore();
+      _C.ctx2d.restore();
       PERF_SCREEN.builds++;
       if (window.__perfNoScreenCache || ent || PERF_SCREEN.pending.has(key) || typeof createImageBitmap !== "function")
         return;
       /* capture asynchronously so the GPU readback never blocks the frame that opened the screen */
-      const wsnap = Object.assign({}, _C.w);
+      const wsnap = Object.assign({}, _C.uiHitboxes);
       const wpx = _C.It.width,
         hpx = _C.It.height;
       PERF_SCREEN.pending.add(key);
@@ -795,10 +795,10 @@ function setsData() {
         if (PERF_CACHE.size > 240) PERF_CACHE.clear();
         PERF_CACHE.set(key, c);
       }
-      _C.a.save();
-      _C.a.setTransform(1, 0, 0, 1, 0, 0);
-      _C.a.drawImage(c, c._ox, c._oy);
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+      _C.ctx2d.drawImage(c, c._ox, c._oy);
+      _C.ctx2d.restore();
     }
     function bkChamOn(g, x, y, w_, h_, c) {
       c = Math.min(c, w_ / 2, h_ / 2);
@@ -814,9 +814,9 @@ function setsData() {
       g.closePath();
     }
     function perfShadow(kind, x, y, w_, h_, r, blur, offY, color) {
-      const m = _C.a.getTransform(),
+      const m = _C.ctx2d.getTransform(),
         k = perfK(),
-        ga = _C.a.globalAlpha;
+        ga = _C.ctx2d.globalAlpha;
       const key = ["sh", kind, x, y, w_, h_, r, blur, offY, color, ga, m.a, m.b, m.c, m.d, m.e, m.f]
         .map((v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v))
         .join(",");
@@ -865,12 +865,12 @@ function setsData() {
     function perfGlowText(txt, x, y, px, color, blur, glow) {
       txt = String(txt);
       const w_ = csW(txt, px, _OS.F_PX);
-      const key = ["glow", txt, x, y, px, color, blur, glow, _C.a.globalAlpha].join(",");
+      const key = ["glow", txt, x, y, px, color, blur, glow, _C.ctx2d.globalAlpha].join(",");
       const half = w_ / 2 + blur * 2 + 6;
       perfLayer(
         key,
         (g) => {
-          g.globalAlpha = _C.a.globalAlpha;
+          g.globalAlpha = _C.ctx2d.globalAlpha;
           g.font = px.toFixed(2) + "px " + _OS.F_PX;
           g.textAlign = "center";
           g.textBaseline = "middle";
@@ -889,14 +889,14 @@ function setsData() {
     function perfBlitMissing(id, x, y, w_, h_) {
       const c = PERF_MISS.get(perfMissKey(id, w_, h_));
       if (!c) return false;
-      _C.a.drawImage(c, x, y, w_, h_);
+      _C.ctx2d.drawImage(c, x, y, w_, h_);
       return true;
     }
     function perfCaptureMissing(id, x, y, w_, h_) {
       try {
         const img = _C.S2(id, false);
         if (!img) return;
-        const m = _C.a.getTransform();
+        const m = _C.ctx2d.getTransform();
         if (m.b || m.c || Math.abs(m.a - m.d) > 1e-6) return; /* only axis-aligned, uniformly scaled */
         const x0 = m.a * x + m.e,
           y0 = m.d * y + m.f,
@@ -938,13 +938,13 @@ function setsData() {
         PERF_MISS.set(key, c);
       }
       if (c) {
-        const s = _C.a.imageSmoothingEnabled,
-          q = _C.a.imageSmoothingQuality;
-        _C.a.imageSmoothingEnabled = true;
-        _C.a.imageSmoothingQuality = "high";
-        _C.a.drawImage(c, x, y, w_, h_);
-        _C.a.imageSmoothingEnabled = s;
-        _C.a.imageSmoothingQuality = q;
+        const s = _C.ctx2d.imageSmoothingEnabled,
+          q = _C.ctx2d.imageSmoothingQuality;
+        _C.ctx2d.imageSmoothingEnabled = true;
+        _C.ctx2d.imageSmoothingQuality = "high";
+        _C.ctx2d.drawImage(c, x, y, w_, h_);
+        _C.ctx2d.imageSmoothingEnabled = s;
+        _C.ctx2d.imageSmoothingQuality = q;
         return true;
       }
       return false;
@@ -958,10 +958,10 @@ function setsData() {
       });
     }
     function fsHeaderBar() {
-      _C.a.fillStyle = "rgba(3,6,22,0.55)";
-      _C.a.fillRect(0, 0, _C.S, 31);
-      _C.a.fillStyle = "#02040f";
-      _C.a.fillRect(0, 31, _C.S, 1.4);
+      _C.ctx2d.fillStyle = "rgba(3,6,22,0.55)";
+      _C.ctx2d.fillRect(0, 0, _C.S, 31);
+      _C.ctx2d.fillStyle = "#02040f";
+      _C.ctx2d.fillRect(0, 31, _C.S, 1.4);
     }
     function fsSetClose() {
       /* red [X] top-right, returns to the DTB OS desktop */
@@ -988,22 +988,22 @@ function setsData() {
             ]),
       );
       rrStroke(xx, xy, xw, xh, 3, "#5a120e", 1);
-      _C.a.save();
-      _C.a.strokeStyle = "#ffffff";
-      _C.a.lineWidth = 2;
-      _C.a.lineCap = "round";
+      _C.ctx2d.save();
+      _C.ctx2d.strokeStyle = "#ffffff";
+      _C.ctx2d.lineWidth = 2;
+      _C.ctx2d.lineCap = "round";
       const cx = xx + xw / 2,
         cy = xy + xh / 2,
         r = 3.8;
-      _C.a.beginPath();
-      _C.a.moveTo(cx - r, cy - r);
-      _C.a.lineTo(cx + r, cy + r);
-      _C.a.moveTo(cx + r, cy - r);
-      _C.a.lineTo(cx - r, cy + r);
-      _C.a.stroke();
-      _C.a.restore();
-      _C.w.back = _C.w.playBack = { x: xx - 3, y: xy - 4, w: xw + 7, h: xh + 8, lab: "X" };
-      _C.w.pcClose = { x: xx - 3, y: xy - 4, w: xw + 7, h: xh + 8, lab: "X" };
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(cx - r, cy - r);
+      _C.ctx2d.lineTo(cx + r, cy + r);
+      _C.ctx2d.moveTo(cx + r, cy - r);
+      _C.ctx2d.lineTo(cx - r, cy + r);
+      _C.ctx2d.stroke();
+      _C.ctx2d.restore();
+      _C.uiHitboxes.back = _C.uiHitboxes.playBack = { x: xx - 3, y: xy - 4, w: xw + 7, h: xh + 8, lab: "X" };
+      _C.uiHitboxes.pcClose = { x: xx - 3, y: xy - 4, w: xw + 7, h: xh + 8, lab: "X" };
       return xx;
     }
     function fsBack(hits, act) {
@@ -1011,36 +1011,36 @@ function setsData() {
       hits.push({ x: 3, y: 4, w: 50, h: 25, lab: "BACK", act });
     }
     function fsCheck(cx, cy, r) {
-      _C.a.save();
-      _C.a.shadowColor = "rgba(0,0,0,0.5)";
-      _C.a.shadowBlur = 2;
-      _C.a.shadowOffsetY = 1;
-      _C.a.fillStyle = "#2fbf55";
-      _C.a.beginPath();
-      _C.a.arc(cx, cy, r, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.restore();
-      const g = _C.a.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r);
+      _C.ctx2d.save();
+      _C.ctx2d.shadowColor = "rgba(0,0,0,0.5)";
+      _C.ctx2d.shadowBlur = 2;
+      _C.ctx2d.shadowOffsetY = 1;
+      _C.ctx2d.fillStyle = "#2fbf55";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(cx, cy, r, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.restore();
+      const g = _C.ctx2d.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r);
       g.addColorStop(0, "#6fe084");
       g.addColorStop(1, "#2aa84c");
-      _C.a.fillStyle = g;
-      _C.a.beginPath();
-      _C.a.arc(cx, cy, r, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.strokeStyle = "#d9f7df";
-      _C.a.lineWidth = Math.max(0.6, r * 0.1);
-      _C.a.beginPath();
-      _C.a.arc(cx, cy, r - 0.4, 0, Math.PI * 2);
-      _C.a.stroke();
-      _C.a.strokeStyle = "#ffffff";
-      _C.a.lineWidth = Math.max(1.2, r * 0.24);
-      _C.a.lineCap = "round";
-      _C.a.lineJoin = "round";
-      _C.a.beginPath();
-      _C.a.moveTo(cx - r * 0.45, cy + r * 0.02);
-      _C.a.lineTo(cx - r * 0.12, cy + r * 0.36);
-      _C.a.lineTo(cx + r * 0.48, cy - r * 0.34);
-      _C.a.stroke();
+      _C.ctx2d.fillStyle = g;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(cx, cy, r, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = "#d9f7df";
+      _C.ctx2d.lineWidth = Math.max(0.6, r * 0.1);
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(cx, cy, r - 0.4, 0, Math.PI * 2);
+      _C.ctx2d.stroke();
+      _C.ctx2d.strokeStyle = "#ffffff";
+      _C.ctx2d.lineWidth = Math.max(1.2, r * 0.24);
+      _C.ctx2d.lineCap = "round";
+      _C.ctx2d.lineJoin = "round";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(cx - r * 0.45, cy + r * 0.02);
+      _C.ctx2d.lineTo(cx - r * 0.12, cy + r * 0.36);
+      _C.ctx2d.lineTo(cx + r * 0.48, cy - r * 0.34);
+      _C.ctx2d.stroke();
     }
     function fsBar(x, y, w_, h_, frac, done) {
       rrFill(x, y, w_, h_, h_ / 2, "#05081a");
@@ -1061,12 +1061,12 @@ function setsData() {
             [1, "#e08a16"],
           ]);
       rrFill(x + ins, y + ins, fw, h_ - 2 * ins, (h_ - 2 * ins) / 2, g);
-      _C.a.save();
+      _C.ctx2d.save();
       rr(x + ins, y + ins, fw, (h_ - 2 * ins) * 0.45, (h_ - 2 * ins) / 2);
-      _C.a.clip();
-      _C.a.fillStyle = "rgba(255,255,255,0.28)";
-      _C.a.fillRect(x, y, w_, h_);
-      _C.a.restore();
+      _C.ctx2d.clip();
+      _C.ctx2d.fillStyle = "rgba(255,255,255,0.28)";
+      _C.ctx2d.fillRect(x, y, w_, h_);
+      _C.ctx2d.restore();
     }
     /* ==== v127 WIP: Card Sets crisp thumbnails (cached stepped-halving downscale + subtle unsharp mask) ==== */
     const CS_THUMB_CACHE = new Map();
@@ -1144,19 +1144,19 @@ function setsData() {
       try {
         const im = _C.S2(id, false);
         if (!im) return false;
-        const m = _C.a.getTransform(),
+        const m = _C.ctx2d.getTransform(),
           k = perfK();
         const sc = Math.hypot(m.a, m.b) / k; /* extra scale from any local transform (normally 1) */
         const tw = Math.max(1, Math.round(w_ * k * sc)),
           th = Math.max(1, Math.round(h_ * k * sc));
         const c = csCrispThumb(id, im, tw, th);
-        const s = _C.a.imageSmoothingEnabled,
-          q = _C.a.imageSmoothingQuality;
-        _C.a.imageSmoothingEnabled = true;
-        _C.a.imageSmoothingQuality = "high";
-        _C.a.drawImage(c, x, y, w_, h_);
-        _C.a.imageSmoothingEnabled = s;
-        _C.a.imageSmoothingQuality = q;
+        const s = _C.ctx2d.imageSmoothingEnabled,
+          q = _C.ctx2d.imageSmoothingQuality;
+        _C.ctx2d.imageSmoothingEnabled = true;
+        _C.ctx2d.imageSmoothingQuality = "high";
+        _C.ctx2d.drawImage(c, x, y, w_, h_);
+        _C.ctx2d.imageSmoothingEnabled = s;
+        _C.ctx2d.imageSmoothingQuality = q;
         if (holo && typeof _C.V122HB !== "undefined" && _C.V122HB.complete && _C.V122HB.naturalWidth) _C.M2(_C.V122HB, x, y, w_, h_);
         return true;
       } catch (_) {
@@ -1165,17 +1165,17 @@ function setsData() {
     }
     /* card from the shared pool with cream frame; missing = darkened + desaturated art with MISSING pill */
     function fsCard(id, holo, x, y, w_, h_, r, missing, crisp) {
-      _C.a.save();
+      _C.ctx2d.save();
       rr(x, y, w_, h_, r);
-      _C.a.clip();
-      if (missing) _C.a.filter = "brightness(0.62) saturate(0.55)";
+      _C.ctx2d.clip();
+      if (missing) _C.ctx2d.filter = "brightness(0.62) saturate(0.55)";
       if (!(crisp && csDrawCrisp(id, holo && !missing, x, y, w_, h_))) poolCard(id, holo && !missing, x, y, w_, h_);
-      _C.a.filter = "none";
+      _C.ctx2d.filter = "none";
       if (missing) {
-        _C.a.fillStyle = "rgba(6,10,34,0.18)";
-        _C.a.fillRect(x, y, w_, h_);
+        _C.ctx2d.fillStyle = "rgba(6,10,34,0.18)";
+        _C.ctx2d.fillRect(x, y, w_, h_);
       }
-      _C.a.restore();
+      _C.ctx2d.restore();
       rrStroke(x, y, w_, h_, r, missing ? "#b9b29a" : "#efe6c8", Math.max(1.2, w_ * 0.04));
       if (missing) {
         const pw = w_ * 0.86,
@@ -1190,7 +1190,7 @@ function setsData() {
     }
     function fsOverview(sets) {
       fsBg();
-      const hits = (_C.w.dtbHits = []);
+      const hits = (_C.uiHitboxes.dtbHits = []);
       fsHeaderBar();
       csT("CARD SETS", 12, 16.5, 8.4, "#f6c453", "left", _OS.F_PX, false, 1.2);
       const xx = fsSetClose();
@@ -1221,22 +1221,22 @@ function setsData() {
         const cy = y0 + 4 + cht / 2;
         const cA = s.cards[1] || s.cards[0],
           cB = s.cards[0];
-        _C.a.save();
-        _C.a.translate(ccx - cwd * 0.13, cy + 1.5);
-        _C.a.rotate(-0.13);
-        _C.a.shadowColor = "rgba(0,0,0,0.55)";
-        _C.a.shadowBlur = 4;
-        _C.a.shadowOffsetY = 2;
+        _C.ctx2d.save();
+        _C.ctx2d.translate(ccx - cwd * 0.13, cy + 1.5);
+        _C.ctx2d.rotate(-0.13);
+        _C.ctx2d.shadowColor = "rgba(0,0,0,0.55)";
+        _C.ctx2d.shadowBlur = 4;
+        _C.ctx2d.shadowOffsetY = 2;
         fsCard(cA.id, false, -cwd / 2, -cht / 2, cwd, cht, 3, false, true);
-        _C.a.restore();
-        _C.a.save();
-        _C.a.translate(ccx + cwd * 0.13, cy);
-        _C.a.rotate(0.09);
-        _C.a.shadowColor = "rgba(0,0,0,0.55)";
-        _C.a.shadowBlur = 4;
-        _C.a.shadowOffsetY = 2;
+        _C.ctx2d.restore();
+        _C.ctx2d.save();
+        _C.ctx2d.translate(ccx + cwd * 0.13, cy);
+        _C.ctx2d.rotate(0.09);
+        _C.ctx2d.shadowColor = "rgba(0,0,0,0.55)";
+        _C.ctx2d.shadowBlur = 4;
+        _C.ctx2d.shadowOffsetY = 2;
         fsCard(cB.id, false, -cwd / 2, -cht / 2, cwd, cht, 3, false, true);
-        _C.a.restore();
+        _C.ctx2d.restore();
         if (s.done) fsCheck(ccx + cwd * 0.13 + cwd * 0.47, cy - cht / 2 + 1.5, 6.6);
         csT(s.name.toUpperCase(), ccx, y0 + zone * 0.8, 6.2, "#ffffff", "center", _OS.F_PX, false, 1, _C.S / 2 - 16);
         const c2 = s.owned + "/" + s.total,
@@ -1253,7 +1253,7 @@ function setsData() {
     function fsDetail(sets) {
       const s = sets[FS.set] || sets[0];
       fsBg();
-      const hits = (_C.w.dtbHits = []);
+      const hits = (_C.uiHitboxes.dtbHits = []);
       fsHeaderBar();
       fsBack(hits, "backOverview");
       const xx = fsSetClose();
@@ -1291,12 +1291,12 @@ function setsData() {
         const rowW = inRow * cwd + (inRow - 1) * gapx;
         const x = (_C.S - rowW) / 2 + col * (cwd + gapx),
           y = y0 + row * rowh;
-        _C.a.save();
-        _C.a.shadowColor = "rgba(0,0,0,0.55)";
-        _C.a.shadowBlur = 4;
-        _C.a.shadowOffsetY = 2;
+        _C.ctx2d.save();
+        _C.ctx2d.shadowColor = "rgba(0,0,0,0.55)";
+        _C.ctx2d.shadowBlur = 4;
+        _C.ctx2d.shadowOffsetY = 2;
         fsCard(c.id, c.h > 0 && c.n === 0, x, y, cwd, cht, 3.4, !c.owned, true);
-        _C.a.restore();
+        _C.ctx2d.restore();
         if (c.owned) {
           fsCheck(x + cwd - 1, y + 1, 6.2);
           if (c.h > 0) {
@@ -1304,7 +1304,7 @@ function setsData() {
               ph = 9,
               px = x - 4,
               py = y - 4;
-            const g = _C.a.createLinearGradient(px, 0, px + pw, 0);
+            const g = _C.ctx2d.createLinearGradient(px, 0, px + pw, 0);
             g.addColorStop(0, "#ffd1f3");
             g.addColorStop(0.5, "#c8f7ff");
             g.addColorStop(1, "#fff3b0");
@@ -1328,35 +1328,35 @@ function setsData() {
         );
       });
       /* bottom status strip */
-      _C.a.fillStyle = "#02040f";
-      _C.a.fillRect(0, footTop, _C.S, 1.2);
+      _C.ctx2d.fillStyle = "#02040f";
+      _C.ctx2d.fillRect(0, footTop, _C.S, 1.2);
       const left = s.total - s.owned;
       const msg =
         left > 0 ? left + (left === 1 ? " CARD LEFT TO COMPLETE SET" : " CARDS LEFT TO COMPLETE SET") : "SET COMPLETE!";
       const mw = csW(msg, 6.2, _OS.F_PX);
       const tx = _C.S / 2 - (mw + 18) / 2;
       /* trophy */
-      _C.a.save();
-      _C.a.translate(tx + 6, footTop + 21);
-      _C.a.fillStyle = left > 0 ? "#f0b93a" : "#5fdc7a";
-      _C.a.beginPath();
-      _C.a.moveTo(-4.5, -6);
-      _C.a.lineTo(4.5, -6);
-      _C.a.lineTo(3.6, 0.5);
-      _C.a.quadraticCurveTo(0, 3.5, -3.6, 0.5);
-      _C.a.closePath();
-      _C.a.fill();
-      _C.a.lineWidth = 1.1;
-      _C.a.strokeStyle = _C.a.fillStyle;
-      _C.a.beginPath();
-      _C.a.arc(-5, -3.2, 2.2, Math.PI * 0.5, Math.PI * 1.5);
-      _C.a.stroke();
-      _C.a.beginPath();
-      _C.a.arc(5, -3.2, 2.2, -Math.PI * 0.5, Math.PI * 0.5);
-      _C.a.stroke();
-      _C.a.fillRect(-1, 2, 2, 3);
-      _C.a.fillRect(-3.6, 5, 7.2, 1.8);
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.translate(tx + 6, footTop + 21);
+      _C.ctx2d.fillStyle = left > 0 ? "#f0b93a" : "#5fdc7a";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(-4.5, -6);
+      _C.ctx2d.lineTo(4.5, -6);
+      _C.ctx2d.lineTo(3.6, 0.5);
+      _C.ctx2d.quadraticCurveTo(0, 3.5, -3.6, 0.5);
+      _C.ctx2d.closePath();
+      _C.ctx2d.fill();
+      _C.ctx2d.lineWidth = 1.1;
+      _C.ctx2d.strokeStyle = _C.ctx2d.fillStyle;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(-5, -3.2, 2.2, Math.PI * 0.5, Math.PI * 1.5);
+      _C.ctx2d.stroke();
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(5, -3.2, 2.2, -Math.PI * 0.5, Math.PI * 0.5);
+      _C.ctx2d.stroke();
+      _C.ctx2d.fillRect(-1, 2, 2, 3);
+      _C.ctx2d.fillRect(-3.6, 5, 7.2, 1.8);
+      _C.ctx2d.restore();
       csT(msg, tx + 18, footTop + 21.5, 6.2, left > 0 ? "#f6c453" : "#5fdc7a", "left", _OS.F_PX, false, 1);
       fsScan();
     }
@@ -1374,7 +1374,7 @@ function setsData() {
       const c = owned[k];
       const def = _C.Kr(c.id) || {};
       fsBg();
-      const hits = (_C.w.dtbHits = []);
+      const hits = (_C.uiHitboxes.dtbHits = []);
       fsHeaderBar();
       fsBack(hits, "backDetail");
       fsSetClose();
@@ -1384,21 +1384,21 @@ function setsData() {
         cwd = (cht * 2) / 3,
         cx = _C.S / 2,
         cy = 48 + cht / 2;
-      const spot = _C.a.createRadialGradient(cx, cy, 10, cx, cy, 160);
+      const spot = _C.ctx2d.createRadialGradient(cx, cy, 10, cx, cy, 160);
       spot.addColorStop(0, "rgba(255,214,140,0.30)");
       spot.addColorStop(0.45, "rgba(255,190,110,0.10)");
       spot.addColorStop(1, "rgba(255,190,110,0)");
-      _C.a.fillStyle = spot;
-      _C.a.fillRect(cx - 170, cy - 170, 340, 340);
+      _C.ctx2d.fillStyle = spot;
+      _C.ctx2d.fillRect(cx - 170, cy - 170, 340, 340);
       const x = cx - cwd / 2,
         y = cy - cht / 2;
-      _C.a.save();
-      _C.a.translate(cx, cy);
-      _C.a.shadowColor = "rgba(0,0,0,0.6)";
-      _C.a.shadowBlur = 8;
-      _C.a.shadowOffsetY = 3;
+      _C.ctx2d.save();
+      _C.ctx2d.translate(cx, cy);
+      _C.ctx2d.shadowColor = "rgba(0,0,0,0.6)";
+      _C.ctx2d.shadowBlur = 8;
+      _C.ctx2d.shadowOffsetY = 3;
       fsCard(c.id, c.h > 0 && c.n === 0, -cwd / 2, -cht / 2, cwd, cht, 5, false);
-      _C.a.restore();
+      _C.ctx2d.restore();
       fsCheck(x + cwd - 2, y + 2, 10.5);
       /* arrows cycle owned cards */
       if (owned.length > 1) {
@@ -1412,12 +1412,12 @@ function setsData() {
         py = 326,
         pw = _C.S - 24,
         ph = _C.X - py - 14;
-      _C.a.save();
-      _C.a.shadowColor = "rgba(0,0,0,0.5)";
-      _C.a.shadowBlur = 6;
-      _C.a.shadowOffsetY = 2;
+      _C.ctx2d.save();
+      _C.ctx2d.shadowColor = "rgba(0,0,0,0.5)";
+      _C.ctx2d.shadowBlur = 6;
+      _C.ctx2d.shadowOffsetY = 2;
       rrFill(px, py, pw, ph, 7, "#060a22");
-      _C.a.restore();
+      _C.ctx2d.restore();
       rrFill(
         px,
         py,
@@ -1447,19 +1447,19 @@ function setsData() {
         1,
         pw - 40 - nw,
       );
-      _C.a.strokeStyle = "rgba(70,84,160,0.55)";
-      _C.a.lineWidth = 0.8;
-      _C.a.beginPath();
-      _C.a.moveTo(px + 10, py + 44);
-      _C.a.lineTo(px + pw - 10, py + 44);
-      _C.a.stroke();
+      _C.ctx2d.strokeStyle = "rgba(70,84,160,0.55)";
+      _C.ctx2d.lineWidth = 0.8;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(px + 10, py + 44);
+      _C.ctx2d.lineTo(px + pw - 10, py + 44);
+      _C.ctx2d.stroke();
       const flavTop = py + ph - 40;
-      _C.a.strokeStyle = "rgba(70,84,160,0.55)";
-      _C.a.lineWidth = 0.8;
-      _C.a.beginPath();
-      _C.a.moveTo(px + 10, flavTop);
-      _C.a.lineTo(px + pw - 10, flavTop);
-      _C.a.stroke();
+      _C.ctx2d.strokeStyle = "rgba(70,84,160,0.55)";
+      _C.ctx2d.lineWidth = 0.8;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(px + 10, flavTop);
+      _C.ctx2d.lineTo(px + pw - 10, flavTop);
+      _C.ctx2d.stroke();
       const rn = _C.Gs[def.r | 0] || "";
       /* QUALITY: card state quality if present, else PERFECT (best of Perfect / Worn / Damaged) */
       let qual = c.quality || def.quality || "";
@@ -1482,11 +1482,11 @@ function setsData() {
       const gridTop = py + 44,
         gridBot = flavTop;
       const rowH = (gridBot - gridTop) / 2;
-      _C.a.strokeStyle = "rgba(70,84,160,0.35)";
-      _C.a.beginPath();
-      _C.a.moveTo(px + pw / 2, gridTop + 10);
-      _C.a.lineTo(px + pw / 2, gridBot - 10);
-      _C.a.stroke();
+      _C.ctx2d.strokeStyle = "rgba(70,84,160,0.35)";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(px + pw / 2, gridTop + 10);
+      _C.ctx2d.lineTo(px + pw / 2, gridBot - 10);
+      _C.ctx2d.stroke();
       for (let q = 0; q < 4; q++) {
         const qx = px + (pw * ((q % 2) + 0.5)) / 2;
         const ry = gridTop + rowH * Math.floor(q / 2);
@@ -1519,16 +1519,16 @@ function setsData() {
         inspect: FS.inspect,
         flipped: FS.flipped,
         holo: FS.holo,
-        hits: (_C.w.dtbHits || []).map((h) => ({ ...h })),
-        close: _C.w.pcClose,
+        hits: (_C.uiHitboxes.dtbHits || []).map((h) => ({ ...h })),
+        close: _C.uiHitboxes.pcClose,
       };
     }
     function dtbSetsTap(t, e) {
-      const hits = _C.w.dtbHits || [];
-      if (!FS.popup && _OS.hit(_C.w.pcClose, t, e)) {
+      const hits = _C.uiHitboxes.dtbHits || [];
+      if (!FS.popup && _OS.hit(_C.uiHitboxes.pcClose, t, e)) {
         _C.Zr = { key: "pcClose", t: performance.now() };
         _C.Le = null;
-        _C.gl("pc");
+        _C.transitionToScreen("pc");
         _C.Xn();
         (_C.R.menu = _C.R.menu || []).push("pcsets>pc");
         return;
@@ -1539,7 +1539,7 @@ function setsData() {
         if (h.act === "closePopup") {
           FS.popup = null;
           _C.dt += 1;
-          _C.Cr("mouse", 0.9);
+          _C.playSampledSfx("mouse", 0.9);
           (_C.R.v121snd = _C.R.v121snd || []).push("mouse:pc-inside");
           return;
         }
@@ -1548,14 +1548,14 @@ function setsData() {
           FS.view = "detail";
           FS.set = h.i;
           _C.dt += 1;
-          _C.Cr("mouse", 0.9);
+          _C.playSampledSfx("mouse", 0.9);
           (_C.R.v121snd = _C.R.v121snd || []).push("mouse:pc-inside");
           return;
         }
         if (h.act === "backOverview") {
           FS.view = "overview";
           _C.dt += 1;
-          _C.Cr("mouse", 0.9);
+          _C.playSampledSfx("mouse", 0.9);
           (_C.R.v121snd = _C.R.v121snd || []).push("mouse:pc-inside");
           return;
         }
@@ -1563,21 +1563,21 @@ function setsData() {
           FS.view = "detail";
           FS.flipT = 0;
           _C.dt += 1;
-          _C.Cr("mouse", 0.9);
+          _C.playSampledSfx("mouse", 0.9);
           (_C.R.v121snd = _C.R.v121snd || []).push("mouse:pc-inside");
           return;
         }
         if (h.act === "albumInfo") {
           FS.popup = "albumInfo";
           _C.dt += 1;
-          _C.Cr("mouse", 0.9);
+          _C.playSampledSfx("mouse", 0.9);
           (_C.R.v121snd = _C.R.v121snd || []).push("mouse:pc-inside");
           return;
         }
         if (h.act === "setInfo") {
           FS.popup = "setInfo";
           _C.dt += 1;
-          _C.Cr("mouse", 0.9);
+          _C.playSampledSfx("mouse", 0.9);
           (_C.R.v121snd = _C.R.v121snd || []).push("mouse:pc-inside");
           return;
         }
@@ -1592,7 +1592,7 @@ function setsData() {
           FS.flipT = 0;
           FS.holo = false;
           _C.dt += 1;
-          _C.Cr("mouse", 0.9);
+          _C.playSampledSfx("mouse", 0.9);
           (_C.R.v121snd = _C.R.v121snd || []).push("mouse:pc-inside");
           return;
         }
@@ -1608,7 +1608,7 @@ function setsData() {
             FS.flipped = false;
             FS.flipT = 0;
             _C.dt += 1;
-            _C.Cr("mouse", 0.9);
+            _C.playSampledSfx("mouse", 0.9);
             (_C.R.v121snd = _C.R.v121snd || []).push("mouse:pc-inside");
           }
           return;

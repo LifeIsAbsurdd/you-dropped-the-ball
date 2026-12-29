@@ -29,7 +29,7 @@ let v123L20Snap = null;
 
 function v123L20Open() {
     _C.K = null;
-    _C.L = "devL20";
+    _C.currentScreen = "devL20";
     _C.Ut = null;
     _C.ye = null;
     _C.Vl = null;
@@ -39,7 +39,7 @@ function v123L20Open() {
 function v123L20Play(idx) {
     idx = ((idx % _C.V123_L20.length) + _C.V123_L20.length) % _C.V123_L20.length;
     if (_C.v123L20Idx < 0) {
-      v123L20Snap = { run: _C.nh(), packBank: _C.ht, runHold: _C.b0, homePaused: _C.Oa };
+      v123L20Snap = { run: _C.buildSaveSnapshot(), packBank: _C.ht, runHold: _C.b0, homePaused: _C.Oa };
     }
     const raw = _C.V123_L20[idx];
     const cfg = _C.Rf(_C.is(_C.eu + JSON.stringify(raw)));
@@ -52,12 +52,12 @@ function v123L20Play(idx) {
     _C.Ue = !1;
     _C.te = null;
     _C.Xe = null;
-    _C.L = null;
+    _C.currentScreen = null;
     _C.K = null;
     _C.Kl();
-    _C.Q = 0;
-    _C.nn(raw.lv - 1);
-    _C.kn = { txt: "TEST LV " + raw.lv + ": " + raw.name, f: _C.O, t: performance.now() };
+    _C.runBank = 0;
+    _C.startLevel(raw.lv - 1);
+    _C.kn = { txt: "TEST LV " + raw.lv + ": " + raw.name, f: _C.simFrame, t: performance.now() };
     (_C.R.menu = _C.R.menu || []).push("dev test level " + raw.lv);
   }
 
@@ -75,26 +75,26 @@ function v123L20Exit() {
     if (s) {
       _C.B5(s.run);
       _C.ht = s.packBank;
-      _C.Ee();
+      _C.scheduleEconomySave();
       _C.b0 = s.runHold;
       _C.Oa = s.homePaused;
     }
     try {
-      _C.B = _C.Ro(_C.lt, !1);
-      _C.da();
+      _C.B = _C.getLevelConfig(_C.levelIndex, !1);
+      _C.rebuildLevelPhysics();
     } catch {}
-    _C.L = "devL20";
-    _C.U("tink", 0.5);
+    _C.currentScreen = "devL20";
+    _C.playSfxCue("tink", 0.5);
     (_C.R.menu = _C.R.menu || []).push("dev test level exit");
     return !0;
   }
 
 function v123L20Draw() {
-    _C.a.fillStyle = "rgb(6,8,12)";
-    _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
-    _C.G("TEST LEVELS 21-42", _C.S / 2, 12, 2, _C.We, 1);
-    _C.G("DEV ONLY - DOES NOT SAVE", _C.S / 2, 32, 1.3, _C.jn, 1);
-    _C.w.dl20Btns = [];
+    _C.ctx2d.fillStyle = "rgb(6,8,12)";
+    _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+    _C.drawPixelText("TEST LEVELS 21-42", _C.S / 2, 12, 2, _C.We, 1);
+    _C.drawPixelText("DEV ONLY - DOES NOT SAVE", _C.S / 2, 32, 1.3, _C.jn, 1);
+    _C.uiHitboxes.dl20Btns = [];
     const bw = 132,
       bh = 34,
       gx = 8,
@@ -108,34 +108,34 @@ function v123L20Draw() {
         y = y0 + row * (bh + gy);
       const lv = _C.V123_L20[i];
       const hasGamble = (lv.objs || []).some((o) => o.k === "slot" || o.k === "wheel");
-      _C.a.fillStyle = "rgba(0,0,0,0.55)";
-      _C.a.fillRect(x + 2, y + 3, bw, bh);
-      _C.a.fillStyle = hasGamble ? "rgba(28,22,10,0.95)" : "rgba(16,18,24,0.92)";
-      _C.a.fillRect(x, y, bw, bh);
-      _C.a.fillStyle = hasGamble ? "rgb(236,190,90)" : "rgba(160,170,180,0.45)";
-      _C.a.fillRect(x, y, bw, 1);
-      _C.a.fillRect(x, y + bh - 1, bw, 1);
-      _C.a.fillRect(x, y, 1, bh);
-      _C.a.fillRect(x + bw - 1, y, 1, bh);
-      _C.G("LV " + lv.lv + "  $" + lv.debt, x + bw / 2, y + 7.5, 1.25, _C.We, 1, "S", bw - 10);
-      _C.G(lv.name, x + bw / 2, y + 21.5, 1.0, "rgb(200,208,216)", 1, "S", bw - 10);
-      _C.w.dl20Btns.push({ x, y, w: bw, h: bh, i, lv: lv.lv });
+      _C.ctx2d.fillStyle = "rgba(0,0,0,0.55)";
+      _C.ctx2d.fillRect(x + 2, y + 3, bw, bh);
+      _C.ctx2d.fillStyle = hasGamble ? "rgba(28,22,10,0.95)" : "rgba(16,18,24,0.92)";
+      _C.ctx2d.fillRect(x, y, bw, bh);
+      _C.ctx2d.fillStyle = hasGamble ? "rgb(236,190,90)" : "rgba(160,170,180,0.45)";
+      _C.ctx2d.fillRect(x, y, bw, 1);
+      _C.ctx2d.fillRect(x, y + bh - 1, bw, 1);
+      _C.ctx2d.fillRect(x, y, 1, bh);
+      _C.ctx2d.fillRect(x + bw - 1, y, 1, bh);
+      _C.drawPixelText("LV " + lv.lv + "  $" + lv.debt, x + bw / 2, y + 7.5, 1.25, _C.We, 1, "S", bw - 10);
+      _C.drawPixelText(lv.name, x + bw / 2, y + 21.5, 1.0, "rgb(200,208,216)", 1, "S", bw - 10);
+      _C.uiHitboxes.dl20Btns.push({ x, y, w: bw, h: bh, i, lv: lv.lv });
     }
-    _C.Ye(_C.S / 2 - 70, 464, 140, 30, "BACK", "dl20Back", !0);
+    _C.drawUiButton(_C.S / 2 - 70, 464, 140, 30, "BACK", "dl20Back", !0);
   }
 
 function v123L20Tap(t, e) {
-    for (const b of _C.w.dl20Btns || []) {
+    for (const b of _C.uiHitboxes.dl20Btns || []) {
       if (e(b, 1)) {
-        _C.U("tink", 0.55);
+        _C.playSfxCue("tink", 0.55);
         _C.v123L20Play(b.i);
         return !0;
       }
     }
-    if (e(_C.w.dl20Back, 2)) {
-      _C.L = "main";
-      _C.K = { kind: "devmenu", f: _C.O };
-      _C.U("tink", 0.5);
+    if (e(_C.uiHitboxes.dl20Back, 2)) {
+      _C.currentScreen = "main";
+      _C.K = { kind: "devmenu", f: _C.simFrame };
+      _C.playSfxCue("tink", 0.5);
       (_C.R.menu = _C.R.menu || []).push("dev test levels 21-42 back");
       return !0;
     }
@@ -165,7 +165,7 @@ function v122DPOMk() {
 
 function v122DPO() {
     ((_C.K = null),
-      (_C.L = "devPO"),
+      (_C.currentScreen = "devPO"),
       (_C.Ut = null),
       (_C.ye = null),
       (_C.Vl = null),
@@ -176,17 +176,17 @@ function v122DPO() {
 function v122DPODraw() {
     const n = performance.now();
     v122DPOC || (v122DPOC = v122DPOMk());
-    ((_C.a.fillStyle = "rgb(6,8,12)"), _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8));
-    (_C.G("PACK OPENING TEST", _C.S / 2, 14, 2, _C.We, 1),
-      _C.G("TEST ONLY - DOES NOT SAVE", _C.S / 2, 34, 1.5, _C.jn, 1),
-      _C.G("TAP A CARD TO HEAR ITS FLIP SOUND", _C.S / 2, 56, 1.2, _C.he, 1, "S"));
+    ((_C.ctx2d.fillStyle = "rgb(6,8,12)"), _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8));
+    (_C.drawPixelText("PACK OPENING TEST", _C.S / 2, 14, 2, _C.We, 1),
+      _C.drawPixelText("TEST ONLY - DOES NOT SAVE", _C.S / 2, 34, 1.5, _C.jn, 1),
+      _C.drawPixelText("TAP A CARD TO HEAR ITS FLIP SOUND", _C.S / 2, 56, 1.2, _C.he, 1, "S"));
     _C.Vl = { groups: [v122DPOC] };
     const cw = 48,
       ch = 72,
       g = 6,
       x0 = _C.S / 2 - (5 * cw + 4 * g) / 2,
       y0 = 76;
-    _C.w.dpoCards = [];
+    _C.uiHitboxes.dpoCards = [];
     v122DPOC.forEach((z, q) => {
       _C.v122RevealCue(z, n);
       let rt = -1;
@@ -194,28 +194,28 @@ function v122DPODraw() {
         ((rt = (z.flipAt != null ? Math.min(1, (n - z.flipAt) / 280) : 1) * 2 - 1), rt < 0 && (rt = rt || -0.06));
       const cx = x0 + q * (cw + g) + cw / 2;
       _C.T2(cx, y0 + ch / 2, cw, ch, z, rt, z.face && (z.r >= 2 || z.holo));
-      _C.G(z.lab, cx, y0 + ch + 8, 1, z.holo ? "rgb(255,230,140)" : _C.v2[_C.Gs[z.r]], 1, "S", cw + g - 2);
-      _C.w.dpoCards.push({ x: cx - cw / 2, y: y0, w: cw, h: ch, i: q });
+      _C.drawPixelText(z.lab, cx, y0 + ch + 8, 1, z.holo ? "rgb(255,230,140)" : _C.v2[_C.Gs[z.r]], 1, "S", cw + g - 2);
+      _C.uiHitboxes.dpoCards.push({ x: cx - cw / 2, y: y0, w: cw, h: ch, i: q });
     });
     _C.Vl = null;
-    _C.G("TAP AGAIN TO FLIP IT BACK OVER", _C.S / 2, y0 + ch + 24, 1.2, _C.he, 1, "S");
-    _C.Ye(24, 214, 240, 30, "RESET CARDS", "dpoReset", !1);
-    (_C.G("PACK OPENING SOUND", _C.S / 2, 270, 1.5, _C.We, 1),
-      _C.Ye(24, 288, 240, 32, "TEST PACK OPEN", "dpoOpen1", !0),
-      _C.Ye(24, 330, 240, 32, "TEST 2-PACK", "dpoOpen2", !0),
-      _C.G("RUNS THE REAL PACK OPENING", _C.S / 2, 372, 1.2, _C.he, 1, "S"),
-      _C.G("NO PACKS OR COINS ARE USED", _C.S / 2, 386, 1.2, _C.he, 1, "S"),
-      _C.Ye(24, 402, 240, 28, "HOLO: " + _C.V122HM[_C.v122hm], "dpoHolo", !1),
-      _C.Ye(_C.S / 2 - 70, 444, 140, 28, "BACK", "dpoBack", !0));
+    _C.drawPixelText("TAP AGAIN TO FLIP IT BACK OVER", _C.S / 2, y0 + ch + 24, 1.2, _C.he, 1, "S");
+    _C.drawUiButton(24, 214, 240, 30, "RESET CARDS", "dpoReset", !1);
+    (_C.drawPixelText("PACK OPENING SOUND", _C.S / 2, 270, 1.5, _C.We, 1),
+      _C.drawUiButton(24, 288, 240, 32, "TEST PACK OPEN", "dpoOpen1", !0),
+      _C.drawUiButton(24, 330, 240, 32, "TEST 2-PACK", "dpoOpen2", !0),
+      _C.drawPixelText("RUNS THE REAL PACK OPENING", _C.S / 2, 372, 1.2, _C.he, 1, "S"),
+      _C.drawPixelText("NO PACKS OR COINS ARE USED", _C.S / 2, 386, 1.2, _C.he, 1, "S"),
+      _C.drawUiButton(24, 402, 240, 28, "HOLO: " + _C.V122HM[_C.v122hm], "dpoHolo", !1),
+      _C.drawUiButton(_C.S / 2 - 70, 444, 140, 28, "BACK", "dpoBack", !0));
   }
 
 function v122DPOTap(t, e) {
     if (_C.Ut) {
-      ((_C.Ut = null), _C.U("tink", 0.4));
+      ((_C.Ut = null), _C.playSfxCue("tink", 0.4));
       return;
     }
     v122DPOC || (v122DPOC = v122DPOMk());
-    for (const c of _C.w.dpoCards || [])
+    for (const c of _C.uiHitboxes.dpoCards || [])
       if (e(c, 2)) {
         const z = v122DPOC[c.i];
         if (z.face) {
@@ -230,24 +230,24 @@ function v122DPOTap(t, e) {
         }
         return;
       }
-    if (e(_C.w.dpoReset, 0)) {
-      ((v122DPOC = v122DPOMk()), _C.U("tink", 0.4));
+    if (e(_C.uiHitboxes.dpoReset, 0)) {
+      ((v122DPOC = v122DPOMk()), _C.playSfxCue("tink", 0.4));
       return;
     }
-    if (e(_C.w.dpoOpen1, 0)) {
+    if (e(_C.uiHitboxes.dpoOpen1, 0)) {
       v122DPORun(1);
       return;
     }
-    if (e(_C.w.dpoOpen2, 0)) {
+    if (e(_C.uiHitboxes.dpoOpen2, 0)) {
       v122DPORun(2);
       return;
     }
-    if (e(_C.w.dpoHolo, 0)) {
-      ((_C.v122hm = (_C.v122hm + 1) % _C.V122HM.length), _C.U("tink", 0.4));
+    if (e(_C.uiHitboxes.dpoHolo, 0)) {
+      ((_C.v122hm = (_C.v122hm + 1) % _C.V122HM.length), _C.playSfxCue("tink", 0.4));
       return;
     }
-    if (e(_C.w.dpoBack, 0)) {
-      ((_C.Vl = null), (_C.Ut = null), (_C.L = "main"), (_C.en = "btn"), _C.s0(), (_C.en = null));
+    if (e(_C.uiHitboxes.dpoBack, 0)) {
+      ((_C.Vl = null), (_C.Ut = null), (_C.currentScreen = "main"), (_C.en = "btn"), _C.s0(), (_C.en = null));
       return;
     }
   }
@@ -268,7 +268,7 @@ let hvNoHolo = false;
 
 function hvOpen() {
     ((_C.K = null),
-      (_C.L = "hvView"),
+      (_C.currentScreen = "hvView"),
       (_C.Ut = null),
       (_C.ye = null),
       (_C.Vl = null),
@@ -279,8 +279,8 @@ function hvOpen() {
   }
 
 function hvDraw() {
-    ((_C.a.fillStyle = "rgb(6,8,12)"), _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8));
-    _C.G("HOLO VIEWER", _C.S / 2, 12, 2, _C.We, 1);
+    ((_C.ctx2d.fillStyle = "rgb(6,8,12)"), _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8));
+    _C.drawPixelText("HOLO VIEWER", _C.S / 2, 12, 2, _C.We, 1);
     const c = _C.Ka.find((o) => o.id === 47) || _C.Ka[0];
     hvCard = { id: c.id, name: c.name, r: c.r, album: c.album, flavor: c.flavor, holo: !hvNoHolo, seed: 1, face: 1 };
     const cw = 248,
@@ -288,24 +288,24 @@ function hvDraw() {
       cx = _C.S / 2,
       cy = 36 + ch / 2;
     _C.T2(cx, cy, cw, ch, hvCard, 1, false);
-    _C.w.hvCardBox = { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch };
-    _C.G("#" + String(c.id).padStart(3, "0") + " " + c.name, _C.S / 2, 416, 1.2, _C.he, 1, "S");
-    _C.G("HOLO: " + HV_NAMES[hvIdx], _C.S / 2, 428, 1.5, "rgb(255,230,140)", 1, "S");
+    _C.uiHitboxes.hvCardBox = { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch };
+    _C.drawPixelText("#" + String(c.id).padStart(3, "0") + " " + c.name, _C.S / 2, 416, 1.2, _C.he, 1, "S");
+    _C.drawPixelText("HOLO: " + HV_NAMES[hvIdx], _C.S / 2, 428, 1.5, "rgb(255,230,140)", 1, "S");
     hvBtn(24, 442, 240, 30, "NEXT HOLO EFFECT", "hvNext", !0, 0, 2.4);
     hvBtn(_C.S / 2 - 70, 478, 140, 28, "BACK", "hvBack", !1, 0.8, 1);
   }
 
 function hvBtn(t, e, n, l, o, i, c, dx, dy) {
-    ((_C.a.fillStyle = "rgba(0,0,0,0.55)"),
-      _C.a.fillRect(t + 2, e + 3, n, l),
-      (_C.a.fillStyle = c ? "rgba(28,22,10,0.95)" : "rgba(16,18,24,0.92)"),
-      _C.a.fillRect(t, e, n, l),
-      (_C.a.fillStyle = c ? "rgb(236,190,90)" : "rgba(160,170,180,0.45)"),
-      _C.a.fillRect(t, e, n, 1),
-      _C.a.fillRect(t, e + l - 1, n, 1),
-      _C.a.fillRect(t, e, 1, l),
-      _C.a.fillRect(t + n - 1, e, 1, l),
-      _C.G(
+    ((_C.ctx2d.fillStyle = "rgba(0,0,0,0.55)"),
+      _C.ctx2d.fillRect(t + 2, e + 3, n, l),
+      (_C.ctx2d.fillStyle = c ? "rgba(28,22,10,0.95)" : "rgba(16,18,24,0.92)"),
+      _C.ctx2d.fillRect(t, e, n, l),
+      (_C.ctx2d.fillStyle = c ? "rgb(236,190,90)" : "rgba(160,170,180,0.45)"),
+      _C.ctx2d.fillRect(t, e, n, 1),
+      _C.ctx2d.fillRect(t, e + l - 1, n, 1),
+      _C.ctx2d.fillRect(t, e, 1, l),
+      _C.ctx2d.fillRect(t + n - 1, e, 1, l),
+      _C.drawPixelText(
         o,
         t + n / 2 + dx,
         e + l / 2 - 6 + dy,
@@ -315,19 +315,19 @@ function hvBtn(t, e, n, l, o, i, c, dx, dy) {
         o.length > 12 ? "S" : "T",
         n - 8,
       ),
-      (_C.w[i] = { x: t, y: e, w: n, h: l, lab: o }));
+      (_C.uiHitboxes[i] = { x: t, y: e, w: n, h: l, lab: o }));
   }
 
 function hvTap(t, e) {
-    if (e(_C.w.hvNext, 0)) {
+    if (e(_C.uiHitboxes.hvNext, 0)) {
       hvIdx = (hvIdx + 1) % HV_LIST.length;
       _C.hvMode = HV_LIST[hvIdx];
       hvNoHolo = false;
-      _C.U("tink", 0.4);
+      _C.playSfxCue("tink", 0.4);
       return;
     }
-    if (e(_C.w.hvBack, 0)) {
-      ((_C.L = "main"), (_C.K = { kind: "devmenu", f: _C.O }), (_C.Ut = null), (_C.en = "btn"), _C.s0(), (_C.en = null));
+    if (e(_C.uiHitboxes.hvBack, 0)) {
+      ((_C.currentScreen = "main"), (_C.K = { kind: "devmenu", f: _C.simFrame }), (_C.Ut = null), (_C.en = "btn"), _C.s0(), (_C.en = null));
       return;
     }
   }
@@ -380,9 +380,9 @@ function ciOpenCard(id, holo, ret) {
     ciCardId = id != null ? id : 47;
     ciCardHolo = holo == null ? null : !!holo;
     ciReturn = ret || null;
-    ((_C.K = null), (_C.L = "ciView"), (_C.Ut = null), (_C.ye = null), (_C.Vl = null), (_C.ciYaw = 0), (_C.ciPitch = 0), (_C.ciDrag = null));
+    ((_C.K = null), (_C.currentScreen = "ciView"), (_C.Ut = null), (_C.ye = null), (_C.Vl = null), (_C.ciYaw = 0), (_C.ciPitch = 0), (_C.ciDrag = null));
     try {
-      _C.U("tink", 0.45);
+      _C.playSfxCue("tink", 0.45);
     } catch (_) {}
     (_C.R.menu = _C.R.menu || []).push("card inspect:" + ciCardId);
   }
@@ -393,8 +393,8 @@ function ciOpen() {
   }
 
 function ciDraw() {
-    ((_C.a.fillStyle = "rgb(6,8,12)"), _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8));
-    _C.G("CARD INSPECT", _C.S / 2, 12, 2, _C.We, 1);
+    ((_C.ctx2d.fillStyle = "rgb(6,8,12)"), _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8));
+    _C.drawPixelText("CARD INSPECT", _C.S / 2, 12, 2, _C.We, 1);
     const c = _C.Ka.find((o) => o.id === ciCardId) || _C.Ka[0];
     const isHolo = ciCardHolo != null ? !!ciCardHolo : ((_C.v122CardCounts(c.id) || {}).h || 0) > 0;
     const cw = 220,
@@ -436,7 +436,7 @@ function ciDraw() {
       } else {
         ((o.fillStyle = "rgb(8,13,27)"), o.fillRect(-OW / 2, -OH / 2, OW, OH));
       }
-      _C.k1(OW, OH, o); /* v125shared: fronts are cleaned once in the shared pool Ag */
+      _C.drawCardHoloOverlay(OW, OH, o); /* v125shared: fronts are cleaned once in the shared pool Ag */
     } else {
       if (!front) {
         o.scale(-1, 1);
@@ -491,18 +491,18 @@ function ciDraw() {
       const e0 = ex(d0),
         e1 = ex(d1),
         e2 = ex(d2);
-      _C.a.save();
-      _C.a.beginPath();
-      _C.a.moveTo(e0.x, e0.y);
-      _C.a.lineTo(e1.x, e1.y);
-      _C.a.lineTo(e2.x, e2.y);
-      _C.a.closePath();
-      _C.a.clip();
-      _C.a.transform(A, B, Cc, D, E, Ff);
-      _C.a.imageSmoothingEnabled = true;
-      _C.a.imageSmoothingQuality = "high";
-      _C.a.drawImage(_C.ciOff, 0, 0);
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(e0.x, e0.y);
+      _C.ctx2d.lineTo(e1.x, e1.y);
+      _C.ctx2d.lineTo(e2.x, e2.y);
+      _C.ctx2d.closePath();
+      _C.ctx2d.clip();
+      _C.ctx2d.transform(A, B, Cc, D, E, Ff);
+      _C.ctx2d.imageSmoothingEnabled = true;
+      _C.ctx2d.imageSmoothingQuality = "high";
+      _C.ctx2d.drawImage(_C.ciOff, 0, 0);
+      _C.ctx2d.restore();
     };
     const N = 10;
     for (let gy = 0; gy < N; gy++)
@@ -522,9 +522,9 @@ function ciDraw() {
         tri(a0, a1, a2, b0, b1, b2);
         tri(a0, a2, a3, b0, b2, b3);
       }
-    _C.w.ciCardBox = { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch };
+    _C.uiHitboxes.ciCardBox = { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch };
     const deg = (r) => Math.round(((((r * 180) / Math.PI) % 360) + 360) % 360);
-    _C.G(
+    _C.drawPixelText(
       "#" + String(c.id).padStart(3, "0") + " " + String(c.name || "").toUpperCase() + (front ? "  FRONT" : "  BACK"),
       _C.S / 2,
       412,
@@ -536,36 +536,36 @@ function ciDraw() {
     const _rar = (c.r || c.rarity || "").toString().toUpperCase();
     const _val = typeof c.val === "number" ? c.val : typeof c.worth === "number" ? c.worth : null;
     const _metaTxt = (isHolo ? "HOLO  " : "") + (_rar ? _rar : "CARD") + (_val != null ? "  WORTH " + _val : "");
-    _C.G(_metaTxt, _C.S / 2, 428, 1.35, "rgb(245,204,96)", 1, "S");
-    _C.G("DRAG THE CARD TO TURN IT", _C.S / 2, 446, 1.2, _C.he, 1, "S");
+    _C.drawPixelText(_metaTxt, _C.S / 2, 428, 1.35, "rgb(245,204,96)", 1, "S");
+    _C.drawPixelText("DRAG THE CARD TO TURN IT", _C.S / 2, 446, 1.2, _C.he, 1, "S");
     hvBtn(_C.S / 2 - 70, 474, 140, 28, "BACK", "ciBack", !1, 0.8, 1);
-    _C.w.ciBack = _C.w.ciBack || null;
+    _C.uiHitboxes.ciBack = _C.uiHitboxes.ciBack || null;
   }
 
 function ciTap(t, e) {
-    if (e(_C.w.ciBack, 0)) {
+    if (e(_C.uiHitboxes.ciBack, 0)) {
       if (ciReturn && ciReturn.from === "albums") {
         _C.Nn = ciReturn.page | 0;
-        ((_C.L = "albums"), (_C.K = null), (_C.Ut = null), (ciReturn = null), (_C.en = "btn"), _C.U("tink", 0.45), (_C.en = null));
+        ((_C.currentScreen = "albums"), (_C.K = null), (_C.Ut = null), (ciReturn = null), (_C.en = "btn"), _C.playSfxCue("tink", 0.45), (_C.en = null));
         return;
       }
-      ((_C.L = "main"), (_C.K = { kind: "devmenu", f: _C.O }), (_C.Ut = null), (_C.en = "btn"), _C.s0(), (_C.en = null));
+      ((_C.currentScreen = "main"), (_C.K = { kind: "devmenu", f: _C.simFrame }), (_C.Ut = null), (_C.en = "btn"), _C.s0(), (_C.en = null));
       return;
     }
   }
 
 (function () {
     const dn = (ev) => {
-      if (_C.L !== "ciView" && !(_C.L === "pctrader" && _C.v124WPInspectOn())) return;
-      if (_C.L === "pctrader") {
+      if (_C.currentScreen !== "ciView" && !(_C.currentScreen === "pctrader" && _C.v124WPInspectOn())) return;
+      if (_C.currentScreen === "pctrader") {
         const q = _C.lc(ev);
-        if ((_C.w.wpThis && q.y >= _C.w.wpThis.y - 2) || (_C.w.wpRepick && q.y >= _C.w.wpRepick.y - 2)) return;
+        if ((_C.uiHitboxes.wpThis && q.y >= _C.uiHitboxes.wpThis.y - 2) || (_C.uiHitboxes.wpRepick && q.y >= _C.uiHitboxes.wpRepick.y - 2)) return;
       }
       const p = _C.lc(ev);
       _C.ciDrag = { id: ev.pointerId, x: p.x, y: p.y };
     };
     const mv = (ev) => {
-      if (!_C.ciDrag || _C.ciDrag.id !== ev.pointerId || (_C.L !== "ciView" && !(_C.L === "pctrader" && _C.v124WPInspectOn()))) return;
+      if (!_C.ciDrag || _C.ciDrag.id !== ev.pointerId || (_C.currentScreen !== "ciView" && !(_C.currentScreen === "pctrader" && _C.v124WPInspectOn()))) return;
       const p = _C.lc(ev);
       _C.ciYaw += (p.x - _C.ciDrag.x) * 0.012;
       _C.ciPitch = Math.max(-1.15, Math.min(1.15, _C.ciPitch + (p.y - _C.ciDrag.y) * 0.009));
@@ -588,7 +588,7 @@ try {
         try {
           window.GAME.cardInspect = {
             state: () => ({
-              L: _C.L,
+              L: _C.currentScreen,
               cardId: ciCardId,
               holo: ciCardHolo,
               returnTo: ciReturn,
@@ -596,8 +596,8 @@ try {
               pitch: _C.ciPitch,
               front: Math.cos(_C.ciYaw) * Math.cos(_C.ciPitch) >= 0,
               phase: _C.ciHoloPhase(),
-              box: _C.w.ciCardBox,
-              back: _C.w.ciBack,
+              box: _C.uiHitboxes.ciCardBox,
+              back: _C.uiHitboxes.ciBack,
             }),
             open: _C.ciOpen,
             openCard: _C.ciOpenCard,
@@ -708,9 +708,9 @@ for (const f of _C.TF.F) {
     f.flops = 0;
   }
 
-const TF_U = _C.U;
+const TF_U = _C.playSfxCue;
 
-_C.U = function (n, v) {
+_C.playSfxCue = function (n, v) {
     try {
       if (tfActive()) _C.TF.snd.push({ cue: n, v: v, t: +performance.now().toFixed(1) });
     } catch (e) {}
@@ -719,7 +719,7 @@ _C.U = function (n, v) {
 
 function tfActive() {
     try {
-      return !!(_C.B && _C.B.tapFlipper && !_C.L);
+      return !!(_C.B && _C.B.tapFlipper && !_C.currentScreen);
     } catch (e) {
       return false;
     }
@@ -745,12 +745,12 @@ function tfTap(i, src) {
     if (e < _C.TF.CYCLE) {
       f.flops++;
       _C.TF.log.push({ ev: "flop", i: i + 1, since: +e.toFixed(3), src: src, t: +now.toFixed(1) });
-      _C.U("thunk", 0.25);
+      _C.playSfxCue("thunk", 0.25);
       return false;
     }
     f.t0 = now;
     _C.TF.log.push({ ev: "swing", i: i + 1, src: src, t: +now.toFixed(1) });
-    _C.U("thunk", 0.8);
+    _C.playSfxCue("thunk", 0.8);
     return true;
   }
 
@@ -796,9 +796,9 @@ function tfEnsureWorld() {
 
 function tfRaiseCup() {
     if (_C.TF.cupDone) return;
-    const c = _C.Nt.find((c) => c.bowl);
+    const c = _C.boardCups.find((c) => c.bowl);
     if (!c || !c.body) return;
-    const ci = _C.Nt.indexOf(c);
+    const ci = _C.boardCups.indexOf(c);
     const g = _C.Ql[ci];
     const R = _C.TF.RISE;
     if (g) {
@@ -806,7 +806,7 @@ function tfRaiseCup() {
     }
     for (const k of ["top", "lip", "mugy", "band"]) if (typeof c[k] === "number") c[k] -= R;
     try {
-      _C.Vh(ci);
+      _C.rebuildCupBody(ci);
     } catch (e) {
       _C.TF.log.push({ ev: "raise-fail", err: String(e) });
     }
@@ -841,7 +841,7 @@ function tfStep() {
       else if (!f.swTop) f.swTop = new Set();
     }
     const R0 = _C.Et;
-    for (const b of _C.Wt) {
+    for (const b of _C.activeBalls) {
       if (!b || b.dissolved || b.isStatic) continue;
       const r = R0 * (b.sc || 1);
       const prev = _C.TF.balls.get(b.no) || { x: b.position.x, y: b.position.y };
@@ -917,7 +917,7 @@ function tfStep() {
               tc: +hit.tc.toFixed(1),
               t: +now.toFixed(1),
             });
-            _C.U("clink", 0.9);
+            _C.playSfxCue("clink", 0.9);
           }
         } else if (vn < 0) {
           const e = 0.12;
@@ -933,7 +933,7 @@ function tfStep() {
           if (!up) b.tfRoll = { f: f, t: now };
           if (vn < -1.2) {
             _C.TF.log.push({ ev: "land", i: i + 1, vn: +vn.toFixed(2), t: +now.toFixed(1) });
-            _C.U("tink", 0.45);
+            _C.playSfxCue("tink", 0.45);
           }
         }
       }
@@ -969,9 +969,9 @@ function tfStep() {
             max: 30,
           });
         }
-        _C.de.push({ txt: "SPIKED!", x: bx, y: spTop - 22, f: _C.O });
+        _C.de.push({ txt: "SPIKED!", x: bx, y: spTop - 22, f: _C.simFrame });
         _C.TF.log.push({ ev: "spike", no: b.no, x: +bx.toFixed(1), y: +by.toFixed(1), t: +now.toFixed(1) });
-        _C.U("shatter", 0.85);
+        _C.playSfxCue("shatter", 0.85);
         _C.Hs(b, "SPIKED");
         continue;
       }
@@ -981,7 +981,7 @@ function tfStep() {
 
 function tfDraw() {
     if (!tfActive()) return;
-    _C.a.save();
+    _C.ctx2d.save();
     const fl = _C.xt - 7;
     const LT = fl - _C.TF.RISE;
     // raised ledge past the pit: generated glass pane texture (horizontal slab + solid support down to the floor)
@@ -992,23 +992,23 @@ function tfDraw() {
       {
         const sy = Math.round(T.height * 0.3),
           sh = Math.max(1, Math.round(T.height * 0.4));
-        _C.a.drawImage(T, 0, sy, T.width, sh, _C.TF.LEDGE_X0 - 4, LT + th, lw, _C.xt + 1 - (LT + th));
+        _C.ctx2d.drawImage(T, 0, sy, T.width, sh, _C.TF.LEDGE_X0 - 4, LT + th, lw, _C.xt + 1 - (LT + th));
       }
-      _C.a.drawImage(T, 0, 0, T.width, T.height, _C.TF.LEDGE_X0 - 4, LT, lw, th);
+      _C.ctx2d.drawImage(T, 0, 0, T.width, T.height, _C.TF.LEDGE_X0 - 4, LT, lw, th);
     }
     if (TF_IMG.ledge) {
       const wTop = fl - _C.TF.WALLH;
-      _C.a.save();
-      _C.a.translate(_C.TF.LEDGE_X0 - 4.5, _C.xt);
-      _C.a.rotate(-Math.PI / 2);
-      _C.a.drawImage(TF_IMG.ledge, 0, 0, TF_IMG.ledge.width, TF_IMG.ledge.height, 0, 0, _C.xt - wTop, 9);
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.translate(_C.TF.LEDGE_X0 - 4.5, _C.xt);
+      _C.ctx2d.rotate(-Math.PI / 2);
+      _C.ctx2d.drawImage(TF_IMG.ledge, 0, 0, TF_IMG.ledge.width, TF_IMG.ledge.height, 0, 0, _C.xt - wTop, 9);
+      _C.ctx2d.restore();
     }
     // spike pit strip (generated sprite), tiled to cover x 0..SPIKE_X1
     if (TF_IMG.spike) {
       const sw = _C.TF.SPIKE_X1 + 2;
       const sh = (sw * TF_IMG.spike.height) / TF_IMG.spike.width;
-      _C.a.drawImage(TF_IMG.spike, 0, _C.xt - sh + 1, sw, sh);
+      _C.ctx2d.drawImage(TF_IMG.spike, 0, _C.xt - sh + 1, sw, sh);
     }
     // flippers
     if (TF_IMG.flip) {
@@ -1016,14 +1016,14 @@ function tfDraw() {
       const w = (_C.TF.LEN / (1 - _C.TF.PVX)) * 1.0;
       const h = (w * img.height) / img.width;
       for (const f of _C.TF.F) {
-        _C.a.save();
-        _C.a.translate(f.px, f.py);
-        _C.a.rotate(f.ang);
-        _C.a.drawImage(img, -_C.TF.PVX * w, -h / 2, w, h);
-        _C.a.restore();
+        _C.ctx2d.save();
+        _C.ctx2d.translate(f.px, f.py);
+        _C.ctx2d.rotate(f.ang);
+        _C.ctx2d.drawImage(img, -_C.TF.PVX * w, -h / 2, w, h);
+        _C.ctx2d.restore();
       }
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 _C.It.addEventListener(
@@ -1060,16 +1060,16 @@ function tfOpen() {
       if (typeof _C.v123L20Idx !== "undefined" && _C.v123L20Idx >= 0) _C.v123L20Exit();
     } catch (e) {}
     const idx = _C.Hn.findIndex((h) => h.name === "TAP FLIPPER");
-    if (_C.TF.snap == null) _C.TF.snap = { run: _C.nh(), packBank: _C.ht, runHold: _C.b0, homePaused: _C.Oa };
+    if (_C.TF.snap == null) _C.TF.snap = { run: _C.buildSaveSnapshot(), packBank: _C.ht, runHold: _C.b0, homePaused: _C.Oa };
     _C.Se = !0;
     _C.Ue = !1;
     _C.Xe = null;
     _C.te = idx;
     _C.Kl();
     _C.K = null;
-    _C.L = null;
-    _C.Q = 0;
-    _C.nn(_C.Hn[idx].lvl);
+    _C.currentScreen = null;
+    _C.runBank = 0;
+    _C.startLevel(_C.Hn[idx].lvl);
     _C.kn = null;
     (_C.R.menu = _C.R.menu || []).push("tap flipper open");
     return true;
@@ -1083,9 +1083,9 @@ const TF_API = {
       active: tfActive(),
       name: _C.B && _C.B.name,
       now: +performance.now().toFixed(1),
-      bank: _C.Q,
-      ballsLeft: _C.Kt,
-      state: _C.yt,
+      bank: _C.runBank,
+      ballsLeft: _C.ballsLeft,
+      state: _C.dropState,
       flippers: _C.TF.F.map((f, i) => ({
         i: i + 1,
         px: f.px,
@@ -1096,14 +1096,14 @@ const TF_API = {
         flops: f.flops,
         swinging: (performance.now() - f.t0) / 1000 < _C.TF.CYCLE,
       })),
-      balls: _C.Wt.map((b) => ({
+      balls: _C.activeBalls.map((b) => ({
         no: b.no,
         x: +b.position.x.toFixed(1),
         y: +b.position.y.toFixed(1),
         vx: +b.velocity.x.toFixed(2),
         vy: +b.velocity.y.toFixed(2),
       })),
-      cups: _C.Nt.map((c) => ({ value: c.value, dead: !!c.dead })),
+      cups: _C.boardCups.map((c) => ({ value: c.value, dead: !!c.dead })),
       scores: _C.R.scores || [],
       payouts: _C.R.payouts || [],
       drops: _C.R.drops || [],

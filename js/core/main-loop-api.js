@@ -9,11 +9,11 @@ window.GAME = {
       ready: !0,
       v122Trader: {
         open() {
-          _C.ro();
-          _C.L = "pctrader";
+          _C.clearHoverState();
+          _C.currentScreen = "pctrader";
           _C.Ut = null;
-          _C.zt();
-          return _C.L;
+          _C.renderDtbFrame();
+          return _C.currentScreen;
         },
         state() {
           return {
@@ -93,19 +93,19 @@ window.GAME = {
         setCats(r) {
           return ((_C.Zn = r.map((p) => _C.pd(p))), _C.$1(), _C.Zn.length);
         },
-        ui: () => ({ cats: _C.w.cats || [], occ: _C.w.catOcc || [] }),
+        ui: () => ({ cats: _C.uiHitboxes.cats || [], occ: _C.uiHitboxes.catOcc || [] }),
         drop: (r, p) => _C.l4(_C.wr(), r, p, 0),
         meowN: () => _C.Ly.slice(),
         stats: () => (_C.R.v119j || []).slice(-40),
         scaleAt: (r) => _C.wr().s(r),
-        meow: (r, p) => (_C.le(), (_C.Sf = 0), _C.nc(r, p)),
+        meow: (r, p) => (_C.ensureAudioContext(), (_C.Sf = 0), _C.nc(r, p)),
         shade: () => _C.gd(),
         sq: () => _C.Zn.map((r) => r.sqT || 0),
         throwOpts: (r) => _C.jb(r),
       },
       v119h: {
         cupsI: () =>
-          _C.Nt.map((r) => ({
+          _C.boardCups.map((r) => ({
             k: r.k,
             bowl: !!r.bowl,
             jack: !!r.jackCup,
@@ -126,14 +126,14 @@ window.GAME = {
           _C.Ao = !r;
         },
         cam(r) {
-          return ((_C.vt = r), (_C.If = r), _C.zt(), _C.vt);
+          return ((_C.vt = r), (_C.If = r), _C.renderDtbFrame(), _C.vt);
         },
         camMax: () => _C.wn(),
         fy: () => _C.xt,
       },
       v119g: {
         devs: () =>
-          _C.Tt.filter((r) => r.k === "slot" || r.k === "wheel")
+          _C.boardObjects.filter((r) => r.k === "slot" || r.k === "wheel")
             .map((r) => ({
               k: r.k,
               x: r.x,
@@ -145,7 +145,7 @@ window.GAME = {
               q: r.q || 0,
             }))
             .concat(
-              _C.Nt.filter((r) => r.jackCup).map((r) => ({
+              _C.boardCups.filter((r) => r.jackCup).map((r) => ({
                 k: "jackcup",
                 uses: r.uses || 0,
                 broken: r.brokeT != null,
@@ -179,27 +179,27 @@ window.GAME = {
             waterDepth: _C.B.waterDepth,
             fall: _C.B.fall,
           },
-        cur: () => _C.lt,
-        payDebt: () => _C.er(),
+        cur: () => _C.levelIndex,
+        payDebt: () => _C.payLevelDebt(),
         setBank(r) {
-          return ((_C.Q = r), _C.Q);
+          return ((_C.runBank = r), _C.runBank);
         },
-        bank: () => _C.Q,
+        bank: () => _C.runBank,
         packBank: () => _C.ht,
         modal: () => _C.K && _C.K.kind,
-        act: (r) => _C.ta(r),
+        act: (r) => _C.handleModalAction(r),
         redo: () => _C.ma(),
-        state: () => _C.yt,
-        ballsLeft: () => _C.Kt,
+        state: () => _C.dropState,
+        ballsLeft: () => _C.ballsLeft,
         skipIntro: () => _C.sa(),
       },
       v119e: {
         toHome() {
-          return (_C.ro(), (_C.Ae = null), (_C.L = "main"), (_C.io = null), (_C.K = null), (_C.Le = null), (_C.Ut = null), _C.L);
+          return (_C.clearHoverState(), (_C.Ae = null), (_C.currentScreen = "main"), (_C.io = null), (_C.K = null), (_C.Le = null), (_C.Ut = null), _C.currentScreen);
         },
         payRentAll() {
           let r = 0;
-          for (const p of _C.N1().missed) _C.z2("rent", _C.we(p)) && r++;
+          for (const p of _C.N1().missed) _C.payBillByKind("rent", _C.we(p)) && r++;
           return r;
         },
         homes: () => JSON.parse(JSON.stringify(_C.zn)),
@@ -254,7 +254,7 @@ window.GAME = {
         floor: () => _C.rM(),
         box: () => _C.Ey(),
         ps: () => (_C.Vl ? { sel: _C.Vl.sel, phase: _C.Vl.phase, groups: _C.Vl.groups.length, queue: _C.Vl.queue } : null),
-        ui: () => _C.w,
+        ui: () => _C.uiHitboxes,
         stats: () => ({ v119e: _C.R.v119e || [], unstack: _C.R.unstack || 0 }),
         unstack: _C.Vf,
         eggPop: () => !!_C.mr,
@@ -268,7 +268,7 @@ window.GAME = {
           page: _C.ne,
           scroll: _C.Ei[_C.ne],
           max: _C.ne === "about" || _C.ne === "faq" ? _C.j1(_C.ne) : null,
-          lines: (_C.w.pawsInfo || []).map((r) => r.s),
+          lines: (_C.uiHitboxes.pawsInfo || []).map((r) => r.s),
         }),
         hum: () =>
           _C.Ki
@@ -281,23 +281,23 @@ window.GAME = {
               }
             : null,
         scroll: () => ({
-          s: _C._n[_C.Q0(_C.L)],
-          max: _C.bcMax(_C.Q0(_C.L), _C.ne),
-          pull: _C.w.webPull || null,
-          cartIcon: _C.w.webCartIcon || null,
+          s: _C._n[_C.Q0(_C.currentScreen)],
+          max: _C.bcMax(_C.Q0(_C.currentScreen), _C.ne),
+          pull: _C.uiHitboxes.webPull || null,
+          cartIcon: _C.uiHitboxes.webCartIcon || null,
           bannerX: _C.bonyBannerScrollX,
           bannerMax: _C.BC_BAN.max,
           bannerRect: _C.BC_BAN.rect,
           bannerTrack: _C.BC_BAN.track,
         }),
         web: () => ({
-          site: _C.Q0(_C.L),
+          site: _C.Q0(_C.currentScreen),
           page: _C.ne,
           cart: JSON.parse(JSON.stringify(_C.va)),
           qty: _C.Ri,
           own: { ..._C.ll },
           msg: _C.Yl && _C.Yl.txt,
-          btns: (_C.w.webBtns || []).map((r) => ({ ...r })),
+          btns: (_C.uiHitboxes.webBtns || []).map((r) => ({ ...r })),
         }),
         held: () => _C._e,
         worth: () => _C.ht,
@@ -306,9 +306,9 @@ window.GAME = {
         blog: (r) => ((_C.fl = r ? [] : null), 1),
         bdump: () => _C.fl,
         paid: (r, p) => {
-          _C.lo = { from: 1, debt: r, f: _C.O, t: performance.now(), carry: null };
+          _C.lo = { from: 1, debt: r, f: _C.simFrame, t: performance.now(), carry: null };
         },
-        side: () => _C.or().map((r) => ({ ...r })),
+        side: () => _C.getHudButtons().map((r) => ({ ...r })),
         tune: () => _C.vl,
       },
       v116: {
@@ -318,10 +318,10 @@ window.GAME = {
         paidOn: () => !!(_C.lo && performance.now() - _C.lo.t < _C.a2 + _C.$h),
         hudMsgOn: () => !!(_C.kn && _C.kn.t != null && performance.now() - _C.kn.t < _C.o2),
         setMsg: (r) => {
-          _C.kn = { txt: r, f: _C.O, t: performance.now() };
+          _C.kn = { txt: r, f: _C.simFrame, t: performance.now() };
         },
         bonus: (r) => {
-          _C.Je = { txt: r, v: null, f: _C.O, t: performance.now() };
+          _C.Je = { txt: r, v: null, f: _C.simFrame, t: performance.now() };
         },
         bonusOn: () => !!(_C.Je && performance.now() - _C.Je.t < _C.i2 + _C.r2),
         skyOn: () => !!_C.kt,
@@ -330,16 +330,16 @@ window.GAME = {
         enterDev: (r) => _C.Ci(r),
         devAct: (r, p) => _C.c0(r, p),
         debt: () => _C.Xt().debt,
-        bank: () => _C.Q,
-        payDebt: (r) => _C.er(r),
-        modalAct: (r) => _C.ta(r),
+        bank: () => _C.runBank,
+        payDebt: (r) => _C.payLevelDebt(r),
+        modalAct: (r) => _C.handleModalAction(r),
         setBank: (r) => {
-          _C.Q = r;
+          _C.runBank = r;
         },
         end: () => _C.jh(),
-        state: () => _C.yt,
+        state: () => _C.dropState,
         setCam: (r) => {
-          ((_C.vt = r), (_C.rn = !0), (_C.Ol = _C.O + 1e5), (_C.Vo = 0));
+          ((_C.vt = r), (_C.rn = !0), (_C.Ol = _C.simFrame + 1e5), (_C.Vo = 0));
         },
         cam: () => ({
           camY: _C.vt,
@@ -347,8 +347,8 @@ window.GAME = {
           mmMin: _C.Sa,
           camManual: _C.rn,
           ptr: _C.nt ? Object.keys(_C.nt).join() : null,
-          tr: _C.a.getTransform().toString(),
-          ga: _C.a.globalAlpha,
+          tr: _C.ctx2d.getTransform().toString(),
+          ga: _C.ctx2d.globalAlpha,
         }),
         mmBtn: () => ({ ..._C.kd(), min: _C.Sa }),
         setMM: (r) => {
@@ -360,43 +360,43 @@ window.GAME = {
         dev: () => ({ devMode: _C.Se, devMap: _C.Ue }),
         endUI: () => _C.Ba.map((r) => ({ act: r.act, x: r.x, y: r.y, w: r.w, h: r.h })),
         modalUI: () => _C.pl.map((r) => ({ act: r.act, x: r.x, y: r.y, w: r.w, h: r.h })),
-        level: () => _C.lt,
+        level: () => _C.levelIndex,
       },
-      v115: { hudfx: _C.ri, ui: () => _C.w, glowK: _C.ep },
+      v115: { hudfx: _C.ri, ui: () => _C.uiHitboxes, glowK: _C.ep },
       v114: {
-        payLabel: () => _C.w.payLabel || null,
+        payLabel: () => _C.uiHitboxes.payLabel || null,
         wall: () => ({ dy: _C.C4 }),
         red: _C.Rs,
         setDebt: (r) => ((_C.B.debt = r), _C.Xt().debt),
         debt: () => _C.Xt().debt,
-        bank: () => _C.Q,
-        dots: () => (_C.w._dots || []).map((r) => ({ ...r })),
-        casinoRou: () => _C.w.casinoRou || null,
+        bank: () => _C.runBank,
+        dots: () => (_C.uiHitboxes._dots || []).map((r) => ({ ...r })),
+        casinoRou: () => _C.uiHitboxes.casinoRou || null,
       },
       v113: {
         st: () => ({
           sel: _C.ae,
-          state: _C.yt,
-          bank: _C.Q,
-          ballsLeft: _C.Kt,
+          state: _C.dropState,
+          bank: _C.runBank,
+          ballsLeft: _C.ballsLeft,
           inv: [..._C.Me],
           pick: _C.En ? { ..._C.En } : null,
-          menu: _C.L,
+          menu: _C.currentScreen,
           shopOpen: _C.He,
           hudWake: _C.Af,
-          alpha: _C.w.moneyHud ? _C.w.moneyHud.alpha : null,
-          frame: _C.O,
-          balls: _C.Wt.length,
+          alpha: _C.uiHitboxes.moneyHud ? _C.uiHitboxes.moneyHud.alpha : null,
+          frame: _C.simFrame,
+          balls: _C.activeBalls.length,
           drops: (_C.R.drops || []).length,
           hudWakes: (_C.R.hudWake || []).length,
         }),
         ui: () => ({
-          money: _C.w.moneyHud,
-          redo: _C.w.redoHud,
-          slot: _C.w.hotSlot,
-          picker: _C.w.picker,
-          tiles: _C.w.pickTiles,
-          corgi: _C.w.corgi,
+          money: _C.uiHitboxes.moneyHud,
+          redo: _C.uiHitboxes.redoHud,
+          slot: _C.uiHitboxes.hotSlot,
+          picker: _C.uiHitboxes.picker,
+          tiles: _C.uiHitboxes.pickTiles,
+          corgi: _C.uiHitboxes.corgi,
         }),
         give: (r, p) => {
           for (let M = 0; M < (p || 1); M++) _C.Me.push(r);
@@ -405,12 +405,12 @@ window.GAME = {
         setInv: (r) => ((_C.Me.length = 0), r.forEach((p) => _C.Me.push(p)), _C.Me.length),
         setSel: (r) => ((_C.ae = r), _C.ae),
         fix: () => (_C.xa(), _C.ae),
-        setBank: (r) => ((_C.Q = r), _C.Q),
+        setBank: (r) => ((_C.runBank = r), _C.runBank),
         sleepHud: () => {
           _C.Af = performance.now() - 5e3;
         },
         light: (r) => (_C.Cb(!!r), _C.ml),
-        side: () => _C.or(),
+        side: () => _C.getHudButtons(),
         card: () => _C.io,
         closeCard: () => {
           _C.io = null;
@@ -552,11 +552,11 @@ window.GAME = {
         again: () => _C.IA(),
         restartLv: () => _C.Cv(),
         newGame: () => _C.r1(),
-        openShop: () => _C.Ws(),
+        openShop: () => _C.openItemShop(),
         shopUI: () => JSON.parse(JSON.stringify(_C.Lr)),
       },
       v33: {
-        set: () => ({ ..._C.Ot, cam: _C.No }),
+        set: () => ({ ..._C.Ot, cam: _C.cameraMode }),
         sfxN: () => _C.Xf,
         shake: () => _C.q5,
         setShake(r) {
@@ -581,10 +581,10 @@ window.GAME = {
       setSel: (r) => (_C.ya(r) > 0 && (_C.ae = r), _C.ae),
       carry: () => JSON.parse(JSON.stringify(_C.pa)),
       kick: (r, p, M, F) => {
-        const V = _C.Wt.find((J) => J.no === r);
-        return V ? (F && ((V.x2F = _C.O), (V.x2Rest = 0)), _C.ot.setVelocity(V, { x: p, y: M }), !0) : !1;
+        const V = _C.activeBalls.find((J) => J.no === r);
+        return V ? (F && ((V.x2F = _C.simFrame), (V.x2Rest = 0)), _C.ot.setVelocity(V, { x: p, y: M }), !0) : !1;
       },
-      setBalls: (r) => ((_C.Kt = r), _C.xa(), _C.Kt),
+      setBalls: (r) => ((_C.ballsLeft = r), _C.xa(), _C.ballsLeft),
       forceGoal: () => {
         _C.s2();
       },
@@ -620,9 +620,9 @@ window.GAME = {
       }),
       genL3: (r) => _C.i5(r),
       validateL3: (r) => _C.du(r),
-      setL3Seed: (r) => ((_C.Wi = r >>> 0 || 1), _C.Xt().random && ((_C.B = _C.Ro(_C.lt)), _C.da()), r >>> 0),
+      setL3Seed: (r) => ((_C.Wi = r >>> 0 || 1), _C.Xt().random && ((_C.B = _C.getLevelConfig(_C.levelIndex)), _C.rebuildLevelPhysics()), r >>> 0),
       bowlInfo: () =>
-        _C.Nt.map((r) => ({
+        _C.boardCups.map((r) => ({
           bowl: !!r.bowl,
           top: r.top,
           min0: r.min0,
@@ -639,31 +639,31 @@ window.GAME = {
         state: _C._a(),
         glow: _C._a() === "glow",
         debt: _C.jl() ? null : _C.Xt().debt,
-        bank: _C.Q,
+        bank: _C.runBank,
         banner: _C.c2(),
-        paidBanner: !!(_C.lo && _C.O - _C.lo.f < _C.Tv),
+        paidBanner: !!(_C.lo && _C.simFrame - _C.lo.f < _C.Tv),
         modal: _C.K && _C.K.kind,
-        level: _C.lt + 1,
-        frame: _C.O,
+        level: _C.levelIndex + 1,
+        frame: _C.simFrame,
       }),
       tapPay: () => _C.Xc(),
       goalUI: () => ({
         banner: _C.c2(),
-        bannerAge: _C.Wa ? _C.O - _C.Wa.f : null,
+        bannerAge: _C.Wa ? _C.simFrame - _C.Wa.f : null,
         glow: _C.Rv(),
         pay: _C._a(),
-        reached: !!_C.Ce[_C.lt].reached,
+        reached: !!_C.Ce[_C.levelIndex].reached,
         modal: _C.K && _C.K.kind,
-        state: _C.yt,
-        frame: _C.O,
+        state: _C.dropState,
+        frame: _C.simFrame,
       }),
       x2: () => ({ ..._C.g0 }),
       canKeep: () => _C.s1(),
       entryBank: () => _C.li,
-      restart: (r) => _C.ta(r || "restart"),
+      restart: (r) => _C.handleModalAction(r || "restart"),
       hudBtns: () => {
         const r = {};
-        for (const p of _C.or()) r[p.act] = { x: p.x, y: p.y, w: p.w, h: p.h };
+        for (const p of _C.getHudButtons()) r[p.act] = { x: p.x, y: p.y, w: p.w, h: p.h };
         return r;
       },
       layout: () => ({ layout: "tabs", tabL: _C.Do, tabR: _C.Ho, tabLK: +_C.Bo.toFixed(2), tabRK: +_C.Ea.toFixed(2), flash: _C.bg() }),
@@ -676,7 +676,7 @@ window.GAME = {
       ),
       setLayout: (r) => (_C.R5(r), _C.T5),
       charges: () =>
-        _C.Wt.map((r) => ({
+        _C.activeBalls.map((r) => ({
           no: r.no,
           charged: _C.Uc(r),
           x: +r.position.x.toFixed(1),
@@ -684,10 +684,10 @@ window.GAME = {
           v: +r.speed.toFixed(3),
         })),
       segInfo: () => _C.Fe.map((r) => ({ p: r.pane, x0: r.x0, x1: r.x1, d: +r.damage.toFixed(3), alive: r.alive })),
-      menu: () => _C.L,
-      menuUI: () => JSON.parse(JSON.stringify(_C.w)),
-      skin: () => _C.xl,
-      setSkin: (r) => (_C.B0(r), _C.xl),
+      menu: () => _C.currentScreen,
+      menuUI: () => JSON.parse(JSON.stringify(_C.uiHitboxes)),
+      skin: () => _C.activeSkin,
+      setSkin: (r) => (_C.setBallSkin(r), _C.activeSkin),
       skinPixels: () => {
         const r = document.createElement("canvas"),
           p = _C.j.hand_held;
@@ -697,14 +697,14 @@ window.GAME = {
         const F = M.getImageData(118, 200, 1, 1).data;
         return [F[0], F[1], F[2]];
       },
-      level: () => _C.lt + 1,
-      goLevel: (r) => (_C.nn(r - 1), _C.lt + 1),
+      level: () => _C.levelIndex + 1,
+      goLevel: (r) => (_C.startLevel(r - 1), _C.levelIndex + 1),
       progress: () => ({
-        level: _C.lt + 1,
+        level: _C.levelIndex + 1,
         goal: _C.Xt().goal,
         debt: _C.Xt().debt,
         prog: JSON.parse(JSON.stringify(_C.Ce)),
-        bank: _C.Q,
+        bank: _C.runBank,
         canPay: _C.Na(),
         nextShown: _C.Ev(),
         modal: _C.K && _C.K.kind,
@@ -713,9 +713,9 @@ window.GAME = {
         next: { ..._C.xA },
         stored: { bank: localStorage.getItem(_C.P5), level: localStorage.getItem(_C.O5), prog: localStorage.getItem(_C.C5) },
       }),
-      modalAct: _C.ta,
-      tapNext: _C.Pv,
-      payDebt: _C.er,
+      modalAct: _C.handleModalAction,
+      tapNext: _C.tapNextLevel,
+      payDebt: _C.payLevelDebt,
       resetProgress: _C.r1,
       levels: () =>
         _C.Tr.map((r) => ({
@@ -734,7 +734,7 @@ window.GAME = {
         gchips: _C.At.filter((x) => x.t === "gchip").length,
       }),
       cupTrack: () =>
-        _C.Nt.map((r) => ({
+        _C.boardCups.map((r) => ({
           x: r.body ? +r.body.position.x.toFixed(2) : null,
           vx: r.body ? +r.body.velocity.x.toFixed(3) : 0,
           a: r.body ? +_C.Wr(r).toFixed(3) : null,
@@ -747,7 +747,7 @@ window.GAME = {
           bowl: !!r.bowl,
         })),
       capInfo: () =>
-        _C.Nt.map((r) =>
+        _C.boardCups.map((r) =>
           r.body
             ? r.body.parts
                 .filter((p) => p.circleRadius)
@@ -756,14 +756,14 @@ window.GAME = {
         ),
       settle: () => _C.As,
       sim(r) {
-        for (let p = 0; p < r; p++) _C.qn();
-        return (_C.zt(), _C.O);
+        for (let p = 0; p < r; p++) _C.stepPhysicsFrame();
+        return (_C.renderDtbFrame(), _C.simFrame);
       },
       dropAt(r, p) {
-        ((_C.et.x = _C.et.tx = r), (_C.et.vx = p || 0), _C.Fn());
+        ((_C.et.x = _C.et.tx = r), (_C.et.vx = p || 0), _C.dropCurrentBall());
       },
       rimInfo() {
-        const r = _C.Wt[_C.Wt.length - 1];
+        const r = _C.activeBalls[_C.activeBalls.length - 1];
         return r
           ? {
               x: +r.position.x.toFixed(1),
@@ -772,10 +772,10 @@ window.GAME = {
               av: +r.angularVelocity.toFixed(4),
               restT: r.restT,
               settleT: r.settleT,
-              state: _C.yt,
-              dropT: _C.O - _C.$i,
-              caps: _C.Nt.map((p) => p.caps),
-              cups: _C.Nt.map((p) => {
+              state: _C.dropState,
+              dropT: _C.simFrame - _C.$i,
+              caps: _C.boardCups.map((p) => p.caps),
+              cups: _C.boardCups.map((p) => {
                 if (!p.body) return null;
                 const M = _C.Nr(p, r.position.x, r.position.y);
                 return {
@@ -796,7 +796,7 @@ window.GAME = {
         return (_C.jt.add(_C.xe, J), J.id);
       },
       handles: () =>
-        _C.Nt.map((r, p) => {
+        _C.boardCups.map((r, p) => {
           const M = _C.Ql[p];
           let F = 0;
           for (let J = 0; J < M.d.length; J++) M.d[J] && M.x0 + ((J % M.cols) + 0.5) * M.cw >= r.mx1 && F++;
@@ -814,7 +814,7 @@ window.GAME = {
             FY: _C.xt,
           };
         }),
-      geom: () => ({ H: _C.no, WY: _C.Ct, FY: _C.xt, VH: _C.X, cups: _C.Nt.map((r) => ({ top: r.top, mugy: r.mugy })) }),
+      geom: () => ({ H: _C.no, WY: _C.Ct, FY: _C.xt, VH: _C.X, cups: _C.boardCups.map((r) => ({ top: r.top, mugy: r.mugy })) }),
       cupRows: (r) => {
         const p = _C.Ql[r],
           M = [];
@@ -826,13 +826,13 @@ window.GAME = {
         return { x0: p.x0, y0: p.y0, cw: p.cw, ch: p.ch, rows: M };
       },
       setCamMode(r) {
-        ((_C.No = r), r === "never" && ((_C.Wo = null), (_C.Cl = !1)));
+        ((_C.cameraMode = r), r === "never" && ((_C.Wo = null), (_C.Cl = !1)));
       },
-      openShop: _C.Ws,
+      openShop: _C.openItemShop,
       closeShop: _C.u1,
-      buy: _C.yg,
+      buy: _C.buyShopItem,
       setBank(r) {
-        _C.Q = r;
+        _C.runBank = r;
       },
       spawnAcid(r, p, M, F) {
         for (let V = 0; V < M; V++)
@@ -856,7 +856,7 @@ window.GAME = {
             ce = (Ft / ct.cols) | 0,
             Ve = ct.x0 + (bt + 0.5) * ct.cw,
             Mo = ct.y0 + (ce + 0.5) * ct.ch;
-          ct.d[Ft] && Ve > M && Ve < V && Mo > F && Mo < J && (_C.f1(ct, Ft), mt++);
+          ct.d[Ft] && Ve > M && Ve < V && Mo > F && Mo < J && (_C.erodeGlassCell(ct, Ft), mt++);
         }
         return (ct.kind === "pane" ? _C.Sh(p) : _C.Wu(ct), mt);
       },
@@ -878,11 +878,11 @@ window.GAME = {
           a: +r.angle.toFixed(3),
           mass: +r.mass.toFixed(3),
           ballMass: r.ballMass,
-          f: _C.O - r.dropF,
+          f: _C.simFrame - r.dropF,
         })),
       gHold: () => ({ ..._C.h1, meta: !!_C.Zo }),
       heldSprite: () =>
-        _C.yt !== "aim"
+        _C.dropState !== "aim"
           ? "open-empty"
           : (_C.xa(),
             _C.ae === "grenade"
@@ -936,7 +936,7 @@ window.GAME = {
         ((_C.Ao = !r), (_C.oa.style.display = r ? "" : "none"));
       },
       setConfig(r) {
-        ((_C.B = JSON.parse(JSON.stringify(r))), _C.da());
+        ((_C.B = JSON.parse(JSON.stringify(r))), _C.rebuildLevelPhysics());
       },
       openPanel: _C.ac,
       closePanel: _C.ue,
@@ -946,16 +946,16 @@ window.GAME = {
       setHandX(r) {
         _C.et.x = _C.et.tx = r;
       },
-      drop: _C.Fn,
+      drop: _C.dropCurrentBall,
       retry: _C.N4,
       hideHint() {
         ((_C.Hu = !0), (_C.Lc = 0));
       },
       fuse: () => _C.A5,
-      explodeAt: (r, p) => _C.u2(r, p, null),
+      explodeAt: (r, p) => _C.detonateGrenade(r, p, null),
       blast: () => ({ ..._C._i }),
       movers: () => ({
-        balls: _C.Wt.map((r) => ({
+        balls: _C.activeBalls.map((r) => ({
           no: r.no,
           x: +r.position.x.toFixed(1),
           y: +r.position.y.toFixed(1),
@@ -973,11 +973,11 @@ window.GAME = {
         eaten: _C.R.acidMove || 0,
       }),
       testBalloon(r, p, M, F, V) {
-        return _C.yt !== "aim"
+        return _C.dropState !== "aim"
           ? !1
           : (_C.Me.push("acid"),
             (_C.ae = "acid"),
-            _C.Fn(),
+            _C.dropCurrentBall(),
             _C.ot.setPosition(_C.ge, { x: r, y: p }),
             _C.ot.setVelocity(_C.ge, { x: M, y: F }),
             (_C.ge.noWater = !!V),
@@ -988,11 +988,11 @@ window.GAME = {
           x: +r.position.x.toFixed(2),
           y: +r.position.y.toFixed(2),
           vy: +r.velocity.y.toFixed(3),
-          f: _C.O,
+          f: _C.simFrame,
         })),
-      brokenAlpha: () => _C.Nt.map((r) => +_C.Kx(r).toFixed(3)),
+      brokenAlpha: () => _C.boardCups.map((r) => +_C.Kx(r).toFixed(3)),
       cups: () =>
-        _C.Nt.map((r, p) => ({
+        _C.boardCups.map((r, p) => ({
           i: p,
           W: r.W,
           S: r.S,
@@ -1024,23 +1024,23 @@ window.GAME = {
         return {
           flying: _C.Pa(),
           camFollow: _C.Cl,
-          camMode: _C.No,
-          state: _C.yt,
+          camMode: _C.cameraMode,
+          state: _C.dropState,
           seed: _C.k0,
-          frame: _C.O,
+          frame: _C.simFrame,
           shards: _C.ul.length,
           segs: _C.Fe.map((r) => ({ p: r.pane, x0: Math.round(r.x0), x1: Math.round(r.x1), d: +r.damage.toFixed(2) })),
           ball: _C.ge ? { x: +_C.ge.position.x.toFixed(1), y: +_C.ge.position.y.toFixed(1), v: +_C.ge.speed.toFixed(2) } : null,
           shardYs: _C.ul.map((r) => Math.round(r.position.y)),
           stats: _C.R,
-          ballsLeft: _C.Kt,
-          balls: _C.Wt.map((r) => ({ x: +r.position.x.toFixed(1), y: +r.position.y.toFixed(1), inMug: !!r.inMug })),
+          ballsLeft: _C.ballsLeft,
+          balls: _C.activeBalls.map((r) => ({ x: +r.position.x.toFixed(1), y: +r.position.y.toFixed(1), inMug: !!r.inMug })),
           ballMass: _C.ge ? +_C.ge.mass.toFixed(3) : null,
           hand: { x: _C.et.x, tx: _C.et.tx },
           respawnF: _C.R0,
           camY: _C.vt,
           camManual: _C.rn,
-          camMode: _C.No,
+          camMode: _C.cameraMode,
           snapping: !!_C.Wo,
           shopOpen: _C.He,
           stock: { ..._C.si },
@@ -1057,13 +1057,13 @@ window.GAME = {
           WY: _C.Ct,
           FY: _C.xt,
           MTOP: _C.rh,
-          bank: _C.Q,
-          earned: _C.Ca,
+          bank: _C.runBank,
+          earned: _C.levelEarned,
           cupScores: _C.Cu,
-          cups: _C.Nt.map((r) => ({ x0: r.mx0, x1: r.mx1, in0: r.min0, in1: r.min1, top: r.top, value: r.value })),
+          cups: _C.boardCups.map((r) => ({ x0: r.mx0, x1: r.mx1, in0: r.min0, in1: r.min1, top: r.top, value: r.value })),
           scores: _C.R.scores || [],
           ccd: _C.R.ccd || 0,
-          handState: _C.yt === "aim" ? "holding" : "empty",
+          handState: _C.dropState === "aim" ? "holding" : "empty",
         };
       },
     };
@@ -1074,7 +1074,7 @@ window.GAME = {
   });
   try {
     setTimeout(function () {
-      try { _C.le(); _C.v122yLoad(); } catch (e) {}
+      try { _C.ensureAudioContext(); _C.v122yLoad(); } catch (e) {}
     }, 0);
   } catch (e) {}
 })();

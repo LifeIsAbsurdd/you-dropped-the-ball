@@ -360,7 +360,7 @@ function eT(t) {
       case "star":
       case "shark":
       case "megalodon":
-        return (t._t === "cup" && t.jack ? "JACK " : "") + _C.Rt(t.value | 0);
+        return (t._t === "cup" && t.jack ? "JACK " : "") + _C.formatDollars(t.value | 0);
       case "pup":
         return t.typ === "acid" ? "ACID" : t.typ === "heavy" ? "HEAVY" : "+1";
       case "worm":
@@ -1271,11 +1271,11 @@ function r0() {
 _C.Ff = null;
 
 function rc() {
-    (_C.Ff == null && (_C.Ff = _C.L),
+    (_C.Ff == null && (_C.Ff = _C.currentScreen),
       nT(),
       (_C.K = null),
       typeof _C.ue == "function" && _C.vl && _C.ue(),
-      (_C.L = "main"),
+      (_C.currentScreen = "main"),
       _C.$.doc || ((_C.$.doc = _C.JA()), (_C.$.camY = 60)),
       (_C.$.open = !0),
       (_C.Ne.style.display = "flex"),
@@ -1287,14 +1287,14 @@ function rc() {
 function sc() {
     (_C.Aa(!0), (_C.$.open = !1), (_C.$.sheet = null), _C.Ne && (_C.Ne.style.display = "none"));
     const t = _C.Ff || "main";
-    ((_C.Ff = null), (_C.L = t === "pc" ? "pc" : "main"), (_C.K = null), _C.L === "pc" && typeof _C.ft == "function" && _C.ft());
+    ((_C.Ff = null), (_C.currentScreen = t === "pc" ? "pc" : "main"), (_C.K = null), _C.currentScreen === "pc" && typeof _C.renderMenuFrame == "function" && _C.renderMenuFrame());
   }
 
 function hw() {
     _C.Aa(!0);
     const t = _C.Rf(_C.$.doc);
     return (
-      (_C.jy = { run: _C.nh(), packBank: _C.ht, runHold: _C.b0, homePaused: _C.Oa }),
+      (_C.jy = { run: _C.buildSaveSnapshot(), packBank: _C.ht, runHold: _C.b0, homePaused: _C.Oa }),
       (_C.kr = t),
       (_C.Ed = +_C.$.doc.bank > 0 ? +_C.$.doc.bank : 2e3),
       (_C.Se = !0),
@@ -1304,12 +1304,12 @@ function hw() {
       (_C.K = null),
       (_C.gn = null),
       _C.Kl(),
-      (_C.Q = _C.Ed),
+      (_C.runBank = _C.Ed),
       (_C.$.open = !1),
       (_C.Ne.style.display = "none"),
       (cs.style.display = "block"),
-      _C.nn(_C.at((_C.$.doc.lv | 0) - 1, 0, _C.dn - 1)),
-      (_C.kn = { txt: "PLAY TEST", f: _C.O, t: performance.now() }),
+      _C.startLevel(_C.at((_C.$.doc.lv | 0) - 1, 0, _C.dn - 1)),
+      (_C.kn = { txt: "PLAY TEST", f: _C.simFrame, t: performance.now() }),
       (_C.R.menu = _C.R.menu || []).push("designer play test"),
       t
     );
@@ -1327,22 +1327,22 @@ function n5() {
       (_C.K = null),
       (_C.gn = null),
       _C.Kl(),
-      t && (_C.B5(t.run), (_C.ht = t.packBank), _C.Ee(), (_C.b0 = t.runHold), (_C.Oa = t.homePaused)));
+      t && (_C.B5(t.run), (_C.ht = t.packBank), _C.scheduleEconomySave(), (_C.b0 = t.runHold), (_C.Oa = t.homePaused)));
     try {
-      ((_C.B = _C.Ro(_C.lt, !1)), _C.da());
+      ((_C.B = _C.getLevelConfig(_C.levelIndex, !1)), _C.rebuildLevelPhysics());
     } catch {}
-    return ((cs.style.display = "none"), (_C.L = "main"), (_C.$.open = !0), (_C.Ne.style.display = "flex"), _C.fn(), !0);
+    return ((cs.style.display = "none"), (_C.currentScreen = "main"), (_C.$.open = !0), (_C.Ne.style.display = "flex"), _C.fn(), !0);
   }
 
 function pw() {
-    ((_C.K = null), (_C.gn = null), _C.Kl(), (_C.Q = _C.Ed), _C.nn(_C.lt), (_C.kn = { txt: "PLAY TEST", f: _C.O, t: performance.now() }));
+    ((_C.K = null), (_C.gn = null), _C.Kl(), (_C.runBank = _C.Ed), _C.startLevel(_C.levelIndex), (_C.kn = { txt: "PLAY TEST", f: _C.simFrame, t: performance.now() }));
   }
 
 function s0() {
-    (_C.L || (_C.L = "main"),
-      (_C.K = { kind: "devmenu", f: _C.O }),
-      typeof _C.ft == "function" && _C.L && _C.ft(),
-      typeof _C.qa == "function" && _C.K && _C.qa(),
+    (_C.currentScreen || (_C.currentScreen = "main"),
+      (_C.K = { kind: "devmenu", f: _C.simFrame }),
+      typeof _C.renderMenuFrame == "function" && _C.currentScreen && _C.renderMenuFrame(),
+      typeof _C.drawModalDialog == "function" && _C.K && _C.drawModalDialog(),
       (_C.R.menu = _C.R.menu || []).push("dev menu"));
   }
 
@@ -1353,8 +1353,8 @@ function $o(t) {
       (_C.te = ((t % _C.Hn.length) + _C.Hn.length) % _C.Hn.length),
       _C.Kl(),
       (_C.K = null),
-      _C.nn(_C.Hn[_C.te].lvl),
-      (_C.kn = { txt: "TEST " + (_C.te + 1) + "/" + _C.Hn.length + ": " + _C.Hn[_C.te].name, f: _C.O, t: performance.now() }));
+      _C.startLevel(_C.Hn[_C.te].lvl),
+      (_C.kn = { txt: "TEST " + (_C.te + 1) + "/" + _C.Hn.length + ": " + _C.Hn[_C.te].name, f: _C.simFrame, t: performance.now() }));
   }
 
 function Ii(t) {
@@ -1365,21 +1365,21 @@ function Ii(t) {
       (_C.Xe = ((t % e.length) + e.length) % e.length),
       _C.Kl(),
       (_C.K = null),
-      _C.nn(e[_C.Xe].lvl),
-      (_C.kn = { txt: "BOSS " + (_C.Xe + 1) + "/" + e.length + ": " + e[_C.Xe].name, f: _C.O, t: performance.now() }));
+      _C.startLevel(e[_C.Xe].lvl),
+      (_C.kn = { txt: "BOSS " + (_C.Xe + 1) + "/" + e.length + ": " + e[_C.Xe].name, f: _C.simFrame, t: performance.now() }));
   }
 
 function c0(t, e) {
     _C.Se &&
       ((t === "map" || t === "reseed" || t === "go") && _C.Kl(),
       t === "map"
-        ? ((_C.Ue = !0), (_C.te = null), (_C.Xe = null), _C.Gf++, _C.nn(9))
+        ? ((_C.Ue = !0), (_C.te = null), (_C.Xe = null), _C.Gf++, _C.startLevel(9))
         : t === "reseed"
-          ? (_C.Ue && _C.Gf++, _C.nn(_C.lt))
+          ? (_C.Ue && _C.Gf++, _C.startLevel(_C.levelIndex))
           : t === "go"
-            ? ((_C.Ue = !1), (_C.te = null), (_C.Xe = null), _C.nn(_C.at((e | 0) - 1, 0, _C.dn - 1)))
+            ? ((_C.Ue = !1), (_C.te = null), (_C.Xe = null), _C.startLevel(_C.at((e | 0) - 1, 0, _C.dn - 1)))
             : t === "play"
-              ? (_C.Kl(), (_C.Ue = !1), (_C.te = null), (_C.Xe = null), _C.nn(0))
+              ? (_C.Kl(), (_C.Ue = !1), (_C.te = null), (_C.Xe = null), _C.startLevel(0))
               : t === "req"
                 ? _C.$o(0)
                 : t === "rnext"
@@ -1394,19 +1394,19 @@ function c0(t, e) {
                           ? _C.Ii((_C.Xe || 0) - 1)
                           : t === "next"
                             ? _C.Ue
-                              ? (_C.Kl(), (_C.Ue = !1), _C.nn(0))
+                              ? (_C.Kl(), (_C.Ue = !1), _C.startLevel(0))
                               : _C.Xe != null
                                 ? _C.Ii(_C.Xe + 1)
                                 : _C.te != null
                                   ? _C.$o(_C.te + 1)
-                                  : _C.er(!0)
+                                  : _C.payLevelDebt(!0)
                             : t === "cash"
-                              ? (_C.Q += 1e3)
+                              ? (_C.runBank += 1e3)
                               : t === "balls"
-                                ? ((_C.Kt += 10), _C.yt !== "aim" && ((_C.yt = "aim"), (_C.gn = null), _C._r()))
+                                ? ((_C.ballsLeft += 10), _C.dropState !== "aim" && ((_C.dropState = "aim"), (_C.gn = null), _C._r()))
                                 : t === "items"
                                   ? (_C.Me.push("heavy", "feather", "grenade", "acid"),
-                                    _C.yt !== "aim" && ((_C.yt = "aim"), (_C.gn = null), _C._r()))
+                                    _C.dropState !== "aim" && ((_C.dropState = "aim"), (_C.gn = null), _C._r()))
                                   : t === "exit" && (location.href = location.pathname));
   }
 })();

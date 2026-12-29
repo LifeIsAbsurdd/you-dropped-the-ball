@@ -1,4 +1,4 @@
-// Ball items (Extra/Heavy/Feather), RNG/helpers, WebAudio SFX, music worker bridge & core text draw (G)
+// Save/load snapshots (buildSaveSnapshot, loadSavedRun, restoreSaveSnapshot, flushAllSaves), ball items, WebAudio SFX (playSfxCue, playSampledSfx) & pixel text draw (drawPixelText)
 (function () {
   "use strict";
   const _C = (window._YDTB_CORE = window._YDTB_CORE || {});
@@ -7,36 +7,36 @@
   _C.Ss = Ss;
   _C.Gi = Gi;
   _C.I5 = I5;
-  _C.wc = wc;
-  _C.vc = vc;
-  _C.kc = kc;
+  _C.getCurrentBossTier = getCurrentBossTier;
+  _C.saveCheckpoint = saveCheckpoint;
+  _C.isHomePaused = isHomePaused;
   _C.H5 = H5;
-  _C.nh = nh;
+  _C.buildSaveSnapshot = buildSaveSnapshot;
   _C.oi = oi;
   _C.B5 = B5;
-  _C.N5 = N5;
-  _C.$w = $w;
-  _C.W5 = W5;
+  _C.restoreSaveSnapshot = restoreSaveSnapshot;
+  _C.loadSavedRun = loadSavedRun;
+  _C.flushAllSaves = flushAllSaves;
   _C._5 = _5;
   _C.oh = oh;
   _C.Y5 = Y5;
   _C.lh = lh;
   _C.G5 = G5;
-  _C.Ro = Ro;
+  _C.getLevelConfig = getLevelConfig;
   _C.Zw = Zw;
   _C.e6 = e6;
-  _C.le = le;
-  _C._o = _o;
-  _C.tn = tn;
+  _C.ensureAudioContext = ensureAudioContext;
+  _C.playNoiseBurst = playNoiseBurst;
+  _C.playToneOsc = playToneOsc;
   _C.Kf = Kf;
-  _C.Cr = Cr;
+  _C.playSampledSfx = playSampledSfx;
   _C.n6 = n6;
   _C.Uf = Uf;
   _C.r6 = r6;
   _C.s6 = s6;
   _C.c6 = c6;
-  _C.U = U;
-  _C.S0 = S0;
+  _C.playSfxCue = playSfxCue;
+  _C.stopAmbientLoop = stopAmbientLoop;
   _C.u6 = u6;
   _C.hh = hh;
   _C.h6 = h6;
@@ -49,7 +49,7 @@
   _C.ex = ex;
   _C.an = an;
   _C.nx = nx;
-  _C.G = G;
+  _C.drawPixelText = drawPixelText;
 
 _C.ks = null;
 var wu = null;
@@ -158,16 +158,16 @@ function Ss(t, e) {
 const ST = 44;
 const MT = 752;
 const AT = 4;
-_C.th = _C.Oe + "v33.settings";
+_C.SAVE_KEY_SETTINGS = _C.Oe + "v33.settings";
 _C.Ot = { sound: !0, vol: 0.8, shake: !0, vib: !0 };
 
 try {
-    Object.assign(_C.Ot, JSON.parse(localStorage.getItem(_C.th) || "{}"));
+    Object.assign(_C.Ot, JSON.parse(localStorage.getItem(_C.SAVE_KEY_SETTINGS) || "{}"));
   } catch {}
 
 function Gi() {
     try {
-      localStorage.setItem(_C.th, JSON.stringify(_C.Ot));
+      localStorage.setItem(_C.SAVE_KEY_SETTINGS, JSON.stringify(_C.Ot));
     } catch {}
     E5();
   }
@@ -178,11 +178,11 @@ function E5() {
 
 _C.eh = _C.Oe + "camMode";
 
-_C.No = "always";
+_C.cameraMode = "always";
 _C.Wo = null;
 
 try {
-    _C.No = localStorage.getItem(_C.eh) === "never" ? "never" : "always";
+    _C.cameraMode = localStorage.getItem(_C.eh) === "never" ? "never" : "always";
   } catch {}
 
 _C.Su = _C.Oe + "v22.cfg.L";
@@ -192,7 +192,7 @@ _C.C5 = _C.Oe + "v22.prog";
 _C.F5 = _C.Oe + "v22.skin";
 _C.Mu = 0;
 
-_C.Q = _C.Mu;
+_C.runBank = _C.Mu;
 let TT = !1;
 
 try {
@@ -201,8 +201,8 @@ try {
 
 function I5() {}
 
-_C.Yf = _C.Oe + "v82.check";
-_C.m0 = _C.Oe + "v82.run";
+_C.SAVE_KEY_CHECKPOINT = _C.Oe + "v82.check";
+_C.SAVE_KEY_RUN = _C.Oe + "v82.run";
 _C.Pl = 3;
 _C.Au = 15;
 const L5 = [
@@ -225,19 +225,19 @@ _C.Ke = 0;
 _C.Vn = 0;
 _C.Pn = _C.Pl;
 
-function wc() {
+function getCurrentBossTier() {
     return L5[Math.min(Math.max(0, _C.Vn | 0), L5.length - 1)];
   }
 
-function vc() {
+function saveCheckpoint() {
     try {
-      localStorage.setItem(_C.Yf, JSON.stringify({ level: _C.Ke, bosses: _C.Vn }));
+      localStorage.setItem(_C.SAVE_KEY_CHECKPOINT, JSON.stringify({ level: _C.Ke, bosses: _C.Vn }));
     } catch {}
   }
 
 function D5() {
     try {
-      const t = JSON.parse(localStorage.getItem(_C.Yf) || "null");
+      const t = JSON.parse(localStorage.getItem(_C.SAVE_KEY_CHECKPOINT) || "null");
       t &&
         typeof t == "object" &&
         (isFinite(+t.level) && (_C.Ke = _C.at(+t.level | 0, 0, _C.dn - 1)),
@@ -252,26 +252,26 @@ function zw() {
     return !_C.Se;
   }
 
-function kc() {
+function isHomePaused() {
     return !!_C.Oa;
   }
 
 function H5() {
     if (!zw()) return;
-    const t = _C.at(_C.lt + 1, 0, _C.dn - 1);
-    (t > _C.Ke && (_C.Ke = t), _C.Vn++, _C.vc(), typeof _C.oi == "function" && _C.oi());
+    const t = _C.at(_C.levelIndex + 1, 0, _C.dn - 1);
+    (t > _C.Ke && (_C.Ke = t), _C.Vn++, _C.saveCheckpoint(), typeof _C.oi == "function" && _C.oi());
   }
 
-function nh() {
+function buildSaveSnapshot() {
     return {
       v: 82,
-      level: _C.lt,
-      bank: _C.Q,
+      level: _C.levelIndex,
+      bank: _C.runBank,
       entryBank: _C.li,
       entryLaser: _C.di,
       laserOwned: _C.Qn,
       carry: JSON.parse(JSON.stringify(_C.pa || { balls: 0, inv: [], boost: null })),
-      ballsLeft: _C.Kt,
+      ballsLeft: _C.ballsLeft,
       inv: [..._C.Me],
       extraBalls: _C.ci,
       nextBoost: _C.Ya,
@@ -282,10 +282,10 @@ function nh() {
       bossesBeaten: _C.Vn,
       gsd: _C.ks,
       l3s: _C.Wi,
-      earned: _C.Ca,
-      inPlay: !_C.L && !_C.Se && !_C.Oa,
+      earned: _C.levelEarned,
+      inPlay: !_C.currentScreen && !_C.Se && !_C.Oa,
       homePaused: !!_C.Oa,
-      state: _C.yt,
+      state: _C.dropState,
       modal: (_C.K && _C.K.kind) || null,
     };
   }
@@ -295,15 +295,15 @@ _C.Tu = !1;
 function oi() {
     if (!(_C.Se || _C.Tu))
       try {
-        (_C.vc(), localStorage.setItem(_C.m0, JSON.stringify(_C.nh())));
+        (_C.saveCheckpoint(), localStorage.setItem(_C.SAVE_KEY_RUN, JSON.stringify(_C.buildSaveSnapshot())));
       } catch {}
   }
 
 function B5(t, e) {
     if (((e = e || {}), !t || t.v !== 82)) return !1;
     if (
-      (isFinite(+t.level) && (_C.lt = _C.at(+t.level | 0, 0, _C.dn - 1)),
-      isFinite(+t.bank) && (_C.Q = +t.bank),
+      (isFinite(+t.level) && (_C.levelIndex = _C.at(+t.level | 0, 0, _C.dn - 1)),
+      isFinite(+t.bank) && (_C.runBank = +t.bank),
       isFinite(+t.entryBank) && (_C.li = +t.entryBank),
       t.entryLaser != null && (_C.di = !!t.entryLaser),
       t.laserOwned != null && (_C.Qn = !!t.laserOwned),
@@ -323,15 +323,15 @@ function B5(t, e) {
       isFinite(+t.bossesBeaten) && (_C.Vn = Math.max(0, +t.bossesBeaten | 0)),
       t.gsd != null && (_C.ks = t.gsd),
       t.l3s != null && (_C.Wi = t.l3s),
-      isFinite(+t.earned) && (_C.Ca = +t.earned),
+      isFinite(+t.earned) && (_C.levelEarned = +t.earned),
       "homePaused" in t && (_C.Oa = !!t.homePaused),
       !0
     );
   }
 
-function N5(t) {
+function restoreSaveSnapshot(t) {
     (Array.isArray(t.inv) && (_C.Me = [...t.inv]),
-      isFinite(+t.ballsLeft) && (_C.Kt = +t.ballsLeft),
+      isFinite(+t.ballsLeft) && (_C.ballsLeft = +t.ballsLeft),
       isFinite(+t.extraBalls) && (_C.ci = +t.extraBalls),
       "nextBoost" in t && (_C.Ya = t.nextBoost || null),
       t.sel && typeof _C.c1 == "function" && (_C.ya(t.sel) > 0 ? (_C.ae = t.sel) : _C.xa()));
@@ -341,17 +341,17 @@ function jw() {
     return !(Jw || _C.Ts.get("level") || _C.Ts.has("dev"));
   }
 
-function $w() {
+function loadSavedRun() {
     if ((D5(), !jw())) return null;
     try {
-      const t = JSON.parse(localStorage.getItem(_C.m0) || "null");
+      const t = JSON.parse(localStorage.getItem(_C.SAVE_KEY_RUN) || "null");
       return _C.B5(t) ? t : null;
     } catch {
       return null;
     }
   }
 
-function W5() {
+function flushAllSaves() {
     if (!_C.Tu) {
       try {
         typeof _C.oi == "function" && _C.oi();
@@ -373,24 +373,24 @@ function oh(t) {
 function RT() {
     const t = _C._5(),
       e = _C.nt && _C.nt.homeBtn;
-    (_C.a.setTransform(2, 0, 0, 2, 0, 0),
-      (_C.a.fillStyle = "rgba(0,0,0,0.7)"),
-      _C.a.fillRect(t.x + 1, t.y + 1, t.w, t.h),
-      (_C.a.fillStyle = e ? "rgba(40,32,16,0.96)" : "rgba(12,10,8,0.92)"),
-      _C.a.fillRect(t.x, t.y, t.w, t.h),
-      (_C.a.fillStyle = "rgb(236,190,90)"),
-      _C.a.fillRect(t.x, t.y, t.w, 1),
-      _C.a.fillRect(t.x, t.y + t.h - 1, t.w, 1),
-      _C.a.fillRect(t.x, t.y, 1, t.h),
-      _C.a.fillRect(t.x + t.w - 1, t.y, 1, t.h),
-      _C.G("MENU", t.x + t.w / 2, t.y + 4, 1.5, e ? "#C9F6FF" : _C.tt, 1, "T"),
-      (_C.w.homeBtn = t));
+    (_C.ctx2d.setTransform(2, 0, 0, 2, 0, 0),
+      (_C.ctx2d.fillStyle = "rgba(0,0,0,0.7)"),
+      _C.ctx2d.fillRect(t.x + 1, t.y + 1, t.w, t.h),
+      (_C.ctx2d.fillStyle = e ? "rgba(40,32,16,0.96)" : "rgba(12,10,8,0.92)"),
+      _C.ctx2d.fillRect(t.x, t.y, t.w, t.h),
+      (_C.ctx2d.fillStyle = "rgb(236,190,90)"),
+      _C.ctx2d.fillRect(t.x, t.y, t.w, 1),
+      _C.ctx2d.fillRect(t.x, t.y + t.h - 1, t.w, 1),
+      _C.ctx2d.fillRect(t.x, t.y, 1, t.h),
+      _C.ctx2d.fillRect(t.x + t.w - 1, t.y, 1, t.h),
+      _C.drawPixelText("MENU", t.x + t.w / 2, t.y + 4, 1.5, e ? "#C9F6FF" : _C.tt, 1, "T"),
+      (_C.uiHitboxes.homeBtn = t));
   }
 
 function Y5() {
-    _C.L ||
+    _C.currentScreen ||
       (_C.K && _C.K.kind === "homePause") ||
-      ((_C.K = { kind: "homePause", f: _C.O, prev: _C.K && _C.K.kind !== "homePause" ? _C.K : null }), _C.U("tink", 0.5));
+      ((_C.K = { kind: "homePause", f: _C.simFrame, prev: _C.K && _C.K.kind !== "homePause" ? _C.K : null }), _C.playSfxCue("tink", 0.5));
   }
 
 function lh() {
@@ -403,10 +403,10 @@ function lh() {
       (_C.He = !1),
       (_C.Ae = null),
       typeof _C.ue == "function" && _C.vl && _C.ue(),
-      (_C.b0 = _C.nh()),
+      (_C.b0 = _C.buildSaveSnapshot()),
       _C.oi(),
-      (_C.L = "main"),
-      _C.U("clink", 0.8),
+      (_C.currentScreen = "main"),
+      _C.playSfxCue("clink", 0.8),
       (_C.R.menu = _C.R.menu || []).push("play>home"));
   }
 
@@ -415,7 +415,7 @@ function G5() {
       _C.b0 ||
       (function () {
         try {
-          return JSON.parse(localStorage.getItem(_C.m0) || "null");
+          return JSON.parse(localStorage.getItem(_C.SAVE_KEY_RUN) || "null");
         } catch {
           return null;
         }
@@ -424,10 +424,10 @@ function G5() {
       (_C.K = null),
       (_C.He = !1),
       (_C.gn = _C.gn),
-      (_C.B = _C.Ro(_C.lt, !1)),
-      _C.da(),
-      t && _C.N5(t),
-      (_C.L = null),
+      (_C.B = _C.getLevelConfig(_C.levelIndex, !1)),
+      _C.rebuildLevelPhysics(),
+      t && _C.restoreSaveSnapshot(t),
+      (_C.currentScreen = null),
       _C.oi(),
       (_C.R.menu = _C.R.menu || []).push("home>play"));
   }
@@ -442,7 +442,7 @@ const Jw = new URLSearchParams(location.search).has("fresh");
 _C.dn = 200;
 _C.w0 = () => Array.from({ length: _C.dn }, () => ({ earned: 0, reached: !1, stayed: !1 }));
 
-_C.lt = 0;
+_C.levelIndex = 0;
 _C.Ce = _C.w0();
 
 try {
@@ -453,19 +453,19 @@ try {
     const t = new URLSearchParams(location.search).get("level");
     if (t) {
       const e = +t - 1;
-      e >= 0 && e < _C.dn && (_C.lt = e);
+      e >= 0 && e < _C.dn && (_C.levelIndex = e);
     }
   }
 
 const ET = _C.Oe + "v23.entry";
 
-_C.li = _C.Q;
+_C.li = _C.runBank;
 
 function PT() {}
 
 function OT() {}
 
-_C.K5 = () => (_C.B.complexity != null ? _C.B.complexity : _C.lt === 1 ? 1.1 : 1);
+_C.K5 = () => (_C.B.complexity != null ? _C.B.complexity : _C.levelIndex === 1 ? 1.1 : 1);
 
 _C.Se = !1;
 _C.Ue = !1;
@@ -493,7 +493,7 @@ function qw() {
     let t = null;
     for (let e = 0; e < 400; e++) {
       const n = (_C.Gf * 7919 + e * 104729) >>> 0 || 1;
-      t = _C.M5(10, _C.cl(n ^ 98484446), n, 1, Qw);
+      t = _C.generateBossArt(10, _C.createSeededRng(n ^ 98484446), n, 1, Qw);
       const l = _C.U5(t);
       if (
         ((t.devMiss = Object.keys(_C.sl).filter((o) => !["pane", "target", "hard"].includes(o) && !l.has(o))),
@@ -511,7 +511,7 @@ function qw() {
     );
   }
 
-function Ro(t, e) {
+function getLevelConfig(t, e) {
     if (_C.kr && _C.Se && !_C.Ue && _C.te == null && _C.Xe == null) return JSON.parse(JSON.stringify(_C.kr));
     if (_C.Ue) return qw();
     if (_C.Xe != null) return _C.Er()[_C.Xe].cfg();
@@ -545,15 +545,15 @@ function Ro(t, e) {
     return JSON.parse(JSON.stringify(_C.Tr[t]));
   }
 
-_C.B = _C.Ro(_C.lt);
+_C.B = _C.getLevelConfig(_C.levelIndex);
 
-_C.co = () => (_C.B && _C.B.debt != null ? _C.B.debt : (_C.Tr[Math.min(_C.lt, _C.Tr.length - 1)] || {}).debt);
+_C.co = () => (_C.B && _C.B.debt != null ? _C.B.debt : (_C.Tr[Math.min(_C.levelIndex, _C.Tr.length - 1)] || {}).debt);
 _C.ih = () => _C.co();
 _C.Xt = () => {
-      const t = _C.Tr[Math.min(_C.lt, _C.Tr.length - 1)] || _C.Tr[0];
-      return { ...t, name: (_C.B && _C.B.name) || t.name || "LEVEL " + (_C.lt + 1), goal: _C.co(), debt: _C.co(), gen: _C.lt >= 3 };
+      const t = _C.Tr[Math.min(_C.levelIndex, _C.Tr.length - 1)] || _C.Tr[0];
+      return { ...t, name: (_C.B && _C.B.name) || t.name || "LEVEL " + (_C.levelIndex + 1), goal: _C.co(), debt: _C.co(), gen: _C.levelIndex >= 3 };
     };
-_C.jl = () => _C.lt >= _C.dn - 1;
+_C.jl = () => _C.levelIndex >= _C.dn - 1;
 
 _C.$t = [];
 
@@ -561,7 +561,7 @@ _C.X5 = 52;
 _C.wn = () => _C.no - _C.X + _C.X5;
 
 _C.rh = 441;
-_C.Nt = [];
+_C.boardCups = [];
 _C.ca = [];
 _C.Ru = [];
 
@@ -576,11 +576,11 @@ _C.j5 = { friction: 0.05, frictionStatic: 0.05 };
 _C.Vf = { steps: 15, ang: 0.61, vmax: 0.35, push: 0.9 };
 
 function Zw() {
-    if (!(!_C.Wt || _C.Wt.length < 2))
-      for (const t of _C.Wt) {
+    if (!(!_C.activeBalls || _C.activeBalls.length < 2))
+      for (const t of _C.activeBalls) {
         if (!t || t.isStatic || t.isSensor) continue;
         let e = null;
-        for (const l of _C.Wt) {
+        for (const l of _C.activeBalls) {
           if (l === t || !l || l.isSensor) continue;
           const o = t.position.x - l.position.x,
             i = l.position.y - t.position.y,
@@ -618,7 +618,7 @@ _C.uo = {
       wAng: 0.03,
     };
 _C.It = document.getElementById("c");
-_C.a = _C.It.getContext("2d");
+_C.ctx2d = _C.It.getContext("2d");
 _C.Eu = document.createElement("canvas");
 
 ((_C.Eu.width = 576), (_C.Eu.height = 1024));
@@ -627,7 +627,7 @@ _C.$n = _C.Eu.getContext("2d");
 _C.sh = document.createElement("canvas");
 _C.t6 = _C.sh.getContext("2d");
 
-[_C.a, _C.$n].forEach((t) => (t.imageSmoothingEnabled = !1));
+[_C.ctx2d, _C.$n].forEach((t) => (t.imageSmoothingEnabled = !1));
 
 _C.v0 = document.getElementById("wrap");
 _C.Ts = new URLSearchParams(location.search);
@@ -635,7 +635,7 @@ _C.Ts = new URLSearchParams(location.search);
 
 
 _C.k0 = _C.Ts.has("seed") ? +_C.Ts.get("seed") : (Math.random() * 1e9) | 0;
-_C._ = _C.cl(_C.k0);
+_C._ = _C.createSeededRng(_C.k0);
 
 _C.at = (t, e, n) => (t < e ? e : t > n ? n : t);
 
@@ -646,10 +646,10 @@ function ch() {
   }
 
 (addEventListener("resize", () => {
-    (ch(), window.GAME && GAME.ready && _C.L && _C.ft());
+    (ch(), window.GAME && GAME.ready && _C.currentScreen && _C.renderMenuFrame());
   }),
     addEventListener("orientationchange", () => {
-      (ch(), window.GAME && GAME.ready && _C.L && _C.ft());
+      (ch(), window.GAME && GAME.ready && _C.currentScreen && _C.renderMenuFrame());
     }),
     ch());
 
@@ -675,7 +675,7 @@ _C.$l = null;
 let Sc = null;
 _C.dt = 0;
 
-function le() {
+function ensureAudioContext() {
     if (_C.ut) {
       _C.ut.state === "suspended" && _C.ut.resume().catch(() => {});
       return;
@@ -695,7 +695,7 @@ function le() {
     _C.ut && uh();
   }
 
-function _o(t, e, n, l, o, i = 0, c) {
+function playNoiseBurst(t, e, n, l, o, i = 0, c) {
     if (!_C.ut) return;
     const s = _C.ut.currentTime + i,
       f = _C.ut.createBufferSource();
@@ -715,7 +715,7 @@ function _o(t, e, n, l, o, i = 0, c) {
       f.stop(s + t + 0.05));
   }
 
-function tn(t, e, n, l = "sine", o = 0, i) {
+function playToneOsc(t, e, n, l = "sine", o = 0, i) {
     if (!_C.ut) return;
     const c = _C.ut.currentTime + o,
       s = _C.ut.createOscillator();
@@ -792,7 +792,7 @@ function uh() {
   }
 
 function Kf(t) {
-    (_C.le(), (_C.dt += 1), _C.Cr(t || "btnGeneric", 0.9), (_C.R.v121snd = _C.R.v121snd || []).push((t || "btnGeneric") + ":direct"));
+    (_C.ensureAudioContext(), (_C.dt += 1), _C.playSampledSfx(t || "btnGeneric", 0.9), (_C.R.v121snd = _C.R.v121snd || []).push((t || "btnGeneric") + ":direct"));
   }
 
 let s1Q = [];
@@ -802,12 +802,12 @@ function s1Flush() {
     s1Q = [];
     q.forEach((x) => {
       if (_C.ai[x[0]]) {
-        performance.now() - x[2] < 1500 && _C.Cr(x[0], x[1]);
+        performance.now() - x[2] < 1500 && _C.playSampledSfx(x[0], x[1]);
       } else if (_C.Ac[x[0]] === "load") s1Q.push(x);
     });
   }
 
-function Cr(t, e) {
+function playSampledSfx(t, e) {
     if (_C.ut && _C.Ot.sound && !_C.ai[t] && _C.Ac[t] === "load") {
       s1Q.push([t, e, performance.now()]);
       return !1;
@@ -944,12 +944,12 @@ function $5(t) {
   }
 
 function r6() {
-    return !_C.L && !_C.ee && typeof _C.lt == "number" && !!_C.B;
+    return !_C.currentScreen && !_C.ee && typeof _C.levelIndex == "number" && !!_C.B;
   }
 
 function s6() {
     if (!_C.ut || _C.ut.state !== "running") return;
-    const t = (_C.lt | 0) + 1,
+    const t = (_C.levelIndex | 0) + 1,
       e = _C.r6() && !document.hidden && _C.Uf() > 0;
     if (e && _C.Ht.lv !== t && !_C.Ht.pending) {
       const n = a6();
@@ -983,108 +983,108 @@ function s6() {
   }
 
 function c6(t, e, n) {
-    (_C.a.save(),
-      (_C.a.fillStyle = n || _C.tt),
-      _C.a.fillRect(t + 4, e - 7, 2, 10),
-      _C.a.fillRect(t + 10, e - 9, 2, 10),
-      _C.a.fillRect(t + 4, e - 9, 8, 2),
-      _C.a.fillRect(t + 4, e - 7, 8, 1),
-      _C.a.beginPath(),
-      _C.a.ellipse(t + 3, e + 3, 3, 2.2, -0.4, 0, 6.2832),
-      _C.a.fill(),
-      _C.a.beginPath(),
-      _C.a.ellipse(t + 9, e + 1, 3, 2.2, -0.4, 0, 6.2832),
-      _C.a.fill(),
-      _C.a.restore());
+    (_C.ctx2d.save(),
+      (_C.ctx2d.fillStyle = n || _C.tt),
+      _C.ctx2d.fillRect(t + 4, e - 7, 2, 10),
+      _C.ctx2d.fillRect(t + 10, e - 9, 2, 10),
+      _C.ctx2d.fillRect(t + 4, e - 9, 8, 2),
+      _C.ctx2d.fillRect(t + 4, e - 7, 8, 1),
+      _C.ctx2d.beginPath(),
+      _C.ctx2d.ellipse(t + 3, e + 3, 3, 2.2, -0.4, 0, 6.2832),
+      _C.ctx2d.fill(),
+      _C.ctx2d.beginPath(),
+      _C.ctx2d.ellipse(t + 9, e + 1, 3, 2.2, -0.4, 0, 6.2832),
+      _C.ctx2d.fill(),
+      _C.ctx2d.restore());
   }
 
 const f6 = {
       shatter(t) {
-        (_C._o(0.5, "highpass", 2600, 0.7, 0.45 * t), _C._o(0.15, "bandpass", 900, 1, 0.3 * t));
+        (_C.playNoiseBurst(0.5, "highpass", 2600, 0.7, 0.45 * t), _C.playNoiseBurst(0.15, "bandpass", 900, 1, 0.3 * t));
         for (let e = 0; e < 9; e++)
-          _C.tn(2400 + Math.random() * 5200, 0.08 + Math.random() * 0.35, 0.05 * t, "sine", Math.random() * 0.3);
+          _C.playToneOsc(2400 + Math.random() * 5200, 0.08 + Math.random() * 0.35, 0.05 * t, "sine", Math.random() * 0.3);
       },
       crack(t) {
-        (_C._o(0.05, "bandpass", 2800, 3, 0.35 * t), _C.tn(1500 + Math.random() * 1800, 0.06, 0.07 * t, "triangle"));
+        (_C.playNoiseBurst(0.05, "bandpass", 2800, 3, 0.35 * t), _C.playToneOsc(1500 + Math.random() * 1800, 0.06, 0.07 * t, "triangle"));
       },
       clink(t) {
-        (_C.tn(2900 + Math.random() * 700, 0.3, 0.12 * t),
-          _C.tn(5100 + Math.random() * 900, 0.18, 0.06 * t),
-          _C.tn(160, 0.1, 0.25 * t, "sine", 0, 70));
+        (_C.playToneOsc(2900 + Math.random() * 700, 0.3, 0.12 * t),
+          _C.playToneOsc(5100 + Math.random() * 900, 0.18, 0.06 * t),
+          _C.playToneOsc(160, 0.1, 0.25 * t, "sine", 0, 70));
       },
       thunk(t, e) {
-        (_C.tn(e ? 95 : 140, e ? 0.25 : 0.18, 0.45 * t, "sine", 0, 50), _C._o(0.09, "lowpass", e ? 300 : 700, 1, 0.25 * t));
+        (_C.playToneOsc(e ? 95 : 140, e ? 0.25 : 0.18, 0.45 * t, "sine", 0, 50), _C.playNoiseBurst(0.09, "lowpass", e ? 300 : 700, 1, 0.25 * t));
       },
       tink(t) {
-        _C.tn(1750 + Math.random() * 1750, 0.08 + Math.random() * 0.08, 0.028 * t);
+        _C.playToneOsc(1750 + Math.random() * 1750, 0.08 + Math.random() * 0.08, 0.028 * t);
       },
       splash(t) {
-        (_C._o(0.45, "bandpass", 1800, 0.8, 0.35 * t, 0, 350),
-          _C._o(0.2, "lowpass", 500, 1, 0.3 * t),
-          _C.tn(380, 0.12, 0.08 * t, "sine", 0.02, 900));
+        (_C.playNoiseBurst(0.45, "bandpass", 1800, 0.8, 0.35 * t, 0, 350),
+          _C.playNoiseBurst(0.2, "lowpass", 500, 1, 0.3 * t),
+          _C.playToneOsc(380, 0.12, 0.08 * t, "sine", 0.02, 900));
       },
       bubble() {
-        _C.tn(500 + Math.random() * 500, 0.05, 0.02, "sine", 0, 1500 + Math.random() * 800);
+        _C.playToneOsc(500 + Math.random() * 500, 0.05, 0.02, "sine", 0, 1500 + Math.random() * 800);
       },
       creak() {
-        (_C.tn(700 + Math.random() * 500, 0.07, 0.035, "square", 0, 400), _C._o(0.04, "bandpass", 3200, 4, 0.15));
+        (_C.playToneOsc(700 + Math.random() * 500, 0.07, 0.035, "square", 0, 400), _C.playNoiseBurst(0.04, "bandpass", 3200, 4, 0.15));
       },
       win() {
-        [523, 659, 784, 1047].forEach((t, e) => _C.tn(t, 0.35, 0.12, "triangle", e * 0.09));
+        [523, 659, 784, 1047].forEach((t, e) => _C.playToneOsc(t, 0.35, 0.12, "triangle", e * 0.09));
       },
       coin(t) {
-        ((t = t || 0), _C.tn(988, 0.08, 0.14, "square", t), _C.tn(1319, 0.22, 0.12, "square", 0.07 + t));
+        ((t = t || 0), _C.playToneOsc(988, 0.08, 0.14, "square", t), _C.playToneOsc(1319, 0.22, 0.12, "square", 0.07 + t));
       },
       boom() {
-        (_C._o(1.1, "lowpass", 420, 0.7, 0.9, 0, 50),
-          _C.tn(90, 0.7, 0.5, "sine", 0, 28),
-          _C._o(0.3, "bandpass", 1200, 0.6, 0.35));
+        (_C.playNoiseBurst(1.1, "lowpass", 420, 0.7, 0.9, 0, 50),
+          _C.playToneOsc(90, 0.7, 0.5, "sine", 0, 28),
+          _C.playNoiseBurst(0.3, "bandpass", 1200, 0.6, 0.35));
       },
       pop() {
-        (_C._o(0.12, "bandpass", 1400, 1.2, 0.5), _C._o(0.5, "lowpass", 900, 0.8, 0.3, 0.03, 200));
+        (_C.playNoiseBurst(0.12, "bandpass", 1400, 1.2, 0.5), _C.playNoiseBurst(0.5, "lowpass", 900, 0.8, 0.3, 0.03, 200));
       },
       fizz() {
-        _C._o(0.22, "highpass", 4200, 0.8, 0.06);
+        _C.playNoiseBurst(0.22, "highpass", 4200, 0.8, 0.06);
       },
       devBreak() {
-        (_C._o(0.16, "lowpass", 650, 0.9, 0.55),
-          _C._o(0.06, "bandpass", 2800, 3, 0.32, 0.05),
-          _C.tn(1500 + Math.random() * 900, 0.06, 0.06, "triangle", 0.06),
-          _C.tn(420, 0.5, 0.07, "square", 0.1, 55),
-          _C._o(0.55, "highpass", 4200, 0.8, 0.07, 0.22));
+        (_C.playNoiseBurst(0.16, "lowpass", 650, 0.9, 0.55),
+          _C.playNoiseBurst(0.06, "bandpass", 2800, 3, 0.32, 0.05),
+          _C.playToneOsc(1500 + Math.random() * 900, 0.06, 0.06, "triangle", 0.06),
+          _C.playToneOsc(420, 0.5, 0.07, "square", 0.1, 55),
+          _C.playNoiseBurst(0.55, "highpass", 4200, 0.8, 0.07, 0.22));
       },
       lose() {
-        [330, 262].forEach((t, e) => _C.tn(t, 0.3, 0.1, "triangle", e * 0.15));
+        [330, 262].forEach((t, e) => _C.playToneOsc(t, 0.3, 0.1, "triangle", e * 0.15));
       },
       bell(t) {
         ((t = t ?? 1),
-          _C.tn(2093, 0.22, 0.13 * t, "sine", 0, 1700),
-          _C.tn(4186, 0.12, 0.05 * t, "sine", 0),
-          _C.tn(1568, 0.28, 0.11 * t, "sine", 0.11, 1300),
-          _C.tn(3136, 0.14, 0.04 * t, "sine", 0.11));
+          _C.playToneOsc(2093, 0.22, 0.13 * t, "sine", 0, 1700),
+          _C.playToneOsc(4186, 0.12, 0.05 * t, "sine", 0),
+          _C.playToneOsc(1568, 0.28, 0.11 * t, "sine", 0.11, 1300),
+          _C.playToneOsc(3136, 0.14, 0.04 * t, "sine", 0.11));
       },
     },
     J5 = { shatter: 22, boom: 45, win: [30, 40, 30], coin: 10, lose: 70 };
 
 let Q5 = -99;
 
-function U(t, ...e) {
+function playSfxCue(t, ...e) {
     try {
       if (typeof _C.TF !== "undefined" && _C.TF.active) _C.TF.snd.push({ cue: t, g: e[0], t: +performance.now().toFixed(1) });
     } catch (_) {}
-    if (_C.fh && (t === "clink" || t === "tink") && !l6.has(_C.L) && _C.ut && _C.Ot.sound) {
-      const n = _C.en || (_C.L === "albums" || _C.L === "albumView" ? "album" : _C.o6.has(_C.L) ? "mouse" : "btn");
+    if (_C.fh && (t === "clink" || t === "tink") && !l6.has(_C.currentScreen) && _C.ut && _C.Ot.sound) {
+      const n = _C.en || (_C.currentScreen === "albums" || _C.currentScreen === "albumView" ? "album" : _C.o6.has(_C.currentScreen) ? "mouse" : "btn");
       if (_C.ai[n === "mouse" ? "mouse" : n === "album" ? "albumOpen" : "btnGeneric"]) {
         (_C.dt > 0 &&
           (_C.dt--,
           _C.Xf++,
-          _C.Cr(n === "mouse" ? "mouse" : n === "album" ? "albumOpen" : "btnGeneric", n === "album" ? 0.85 : 0.9)),
-          (_C.R.v121snd = _C.R.v121snd || []).push(n + ":" + _C.L));
+          _C.playSampledSfx(n === "mouse" ? "mouse" : n === "album" ? "albumOpen" : "btnGeneric", n === "album" ? 0.85 : 0.9)),
+          (_C.R.v121snd = _C.R.v121snd || []).push(n + ":" + _C.currentScreen));
         return;
       }
     }
-    if (_C.Ot.vib && J5[t] && _C.O - Q5 > 5 && navigator.vibrate) {
-      Q5 = _C.O;
+    if (_C.Ot.vib && J5[t] && _C.simFrame - Q5 > 5 && navigator.vibrate) {
+      Q5 = _C.simFrame;
       try {
         navigator.vibrate(J5[t]);
       } catch {}
@@ -1096,7 +1096,7 @@ _C.Xf = 0;
 _C.q5 = [0, 0, 0];
 _C.Ki = null;
 
-function S0() {
+function stopAmbientLoop() {
     if (!_C.Ki) return;
     const t = _C.Ki;
     _C.Ki = null;
@@ -1117,7 +1117,7 @@ function S0() {
   }
 
 function u6() {
-    if ((_C.S0(), !_C.ut || !_C.Ot.sound)) return;
+    if ((_C.stopAmbientLoop(), !_C.ut || !_C.Ot.sound)) return;
     const t = _C.ut.currentTime,
       e = _C.ol.flick / 1e3,
       n = _C.ol.total / 1e3,
@@ -1268,9 +1268,9 @@ function hh() {
 function h6() {
     !_C.ut ||
       !_C.Ot.sound ||
-      (_C._o(0.05, "lowpass", 900, 0.8, 0.18, 0),
-      _C.tn(160, 0.09, 0.28, "sine", 0.02, 80),
-      _C.tn(120, 0.07, 0.16, "sine", 0.03, 70));
+      (_C.playNoiseBurst(0.05, "lowpass", 900, 0.8, 0.18, 0),
+      _C.playToneOsc(160, 0.09, 0.28, "sine", 0.02, 80),
+      _C.playToneOsc(120, 0.07, 0.16, "sine", 0.03, 70));
   }
 
 _C.Yo = {
@@ -1405,7 +1405,7 @@ _C.ri = { k: null, was: !1, t: -1e9 };
 function x6(t, e, n, l, o, i, c, s) {
     const f = _C.nx(t, e, n, l, s);
     if (_C.fl && !_C.Ir.deep) {
-      const u = _C.a.getTransform();
+      const u = _C.ctx2d.getTransform();
       _C.fl.push({
         f: _C.M0,
         t: "txt",
@@ -1417,9 +1417,9 @@ function x6(t, e, n, l, o, i, c, s) {
         rot: Math.abs(u.b) > 1e-6,
       });
     }
-    ((_C.a.globalAlpha = o),
-      _C.a.drawImage(f.c, i - f.ox / s, c - f.oy / s, f.c.width / s, f.c.height / s),
-      (_C.a.globalAlpha = 1));
+    ((_C.ctx2d.globalAlpha = o),
+      _C.ctx2d.drawImage(f.c, i - f.ox / s, c - f.oy / s, f.c.width / s, f.c.height / s),
+      (_C.ctx2d.globalAlpha = 1));
   }
 
 function Ir(t, e, n, l, o, i, c, s) {
@@ -1441,7 +1441,7 @@ function Ir(t, e, n, l, o, i, c, s) {
       (x6(m, f, h, k || (_C.Ir.amtRed && b) ? _C.Rs : o, i, x, n, u), k && (b = !0), (x += Xi(m, f, h)));
     }
     if (((_C.Ir.deep = !1), _C.fl)) {
-      const m = _C.a.getTransform();
+      const m = _C.ctx2d.getTransform();
       _C.fl.push({
         f: _C.M0,
         t: "txt",
@@ -1480,14 +1480,14 @@ function ex(t, e, n, l, o, i, c) {
       h(s, f, u) || (h("DEBT " + n, f, u) ? (s = "DEBT " + n) : ((f = "S"), (u = 1), h(s, f, u) || (s = "DEBT " + n))),
       (_C.Ir.amtRed = !0));
     const y = _C.Ir(s, t, e, u, i, c, f, l);
-    return ((_C.Ir.amtRed = !1), (_C.w.payLabel = { lab: s, R: f, w: y, maxW: l }), s);
+    return ((_C.Ir.amtRed = !1), (_C.uiHitboxes.payLabel = { lab: s, R: f, w: y, maxW: l }), s);
   }
 
 function an(t, e, n, l, o, i, c) {
     ((t = String(t)), (l = $f(l, c)));
     const s = c || _C.jf(t, l),
       f = Xi(t, s, _C.ii(l, s));
-    _C.G(t, e + f / 2, n, l, o, i, s);
+    _C.drawPixelText(t, e + f / 2, n, l, o, i, s);
   }
 
 function nx(t, e, n, l, o) {
@@ -1583,13 +1583,13 @@ function mh(t, e, n) {
     Promise.race([e, new Promise((n) => setTimeout(n, 2500))]).then(t, t);
   })();
 
-function G(t, e, n, l, o, i, c, s) {
+function drawPixelText(t, e, n, l, o, i, c, s) {
     if (((t = String(t)), (l = $f(l, c)), i == null && (i = 1), /\bDEBT\b/i.test(t))) return _C.Ir(t, e, n, l, o, i, c, s);
     const f = c || _C.jf(t, l),
       u = _C.It.width / _C.S;
     let d = _C.ii(l, f),
       h = Xi(t, f, d);
-    const y = _C.a.getTransform();
+    const y = _C.ctx2d.getTransform();
     if (Math.abs(y.b) < 1e-6 && Math.abs(y.c) < 1e-6 && Math.abs(y.a - u) < 0.001) {
       const b = y.e / u,
         m = 2 * Math.min(e + b - 2, _C.S - 2 - (e + b));
@@ -1599,9 +1599,9 @@ function G(t, e, n, l, o, i, c, s) {
     n = Math.round(n * 2) / 2;
     const g = _C.nx(t, f, d, o, u);
     if (
-      ((_C.a.globalAlpha = i),
-      _C.a.drawImage(g.c, x - g.ox / u, n - g.oy / u, g.c.width / u, g.c.height / u),
-      (_C.a.globalAlpha = 1),
+      ((_C.ctx2d.globalAlpha = i),
+      _C.ctx2d.drawImage(g.c, x - g.ox / u, n - g.oy / u, g.c.width / u, g.c.height / u),
+      (_C.ctx2d.globalAlpha = 1),
       _C.Rc &&
         _C.Rc.push({
           xs: x,
@@ -1617,7 +1617,7 @@ function G(t, e, n, l, o, i, c, s) {
         }),
       _C.fl)
     ) {
-      const b = _C.a.getTransform(),
+      const b = _C.ctx2d.getTransform(),
         m = b.a / u;
       _C.fl.push({
         f: _C.M0,

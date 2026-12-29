@@ -5,17 +5,17 @@
   const _P = (_C._mlParts = _C._mlParts || []);
   _P.push(function (_M) {
 
-((_C.sh.width = 576), (_C.sh.height = _C.j.band_base.height), (_C.t6.imageSmoothingEnabled = !1), _C.Zv());
+((_C.sh.width = 576), (_C.sh.height = _C.j.band_base.height), (_C.t6.imageSmoothingEnabled = !1), _C.buildItemSprites());
     {
-      const r = _C.xl;
-      for (const p of _C.Oo) _C.B0(p.id);
-      _C.B0(r);
+      const r = _C.activeSkin;
+      for (const p of _C.Oo) _C.setBallSkin(p.id);
+      _C.setBallSkin(r);
     }
-    const t = _C.$w();
+    const t = _C.loadSavedRun();
     if (
       (t
-        ? ((_C.B = _C.Ro(_C.lt, !1)), _C.da(), _C.N5(t), (_C.b0 = t), t.homePaused ? ((_C.Oa = !0), (_C.L = "main")) : t.inPlay && (_C.L = null))
-        : _C.da(),
+        ? ((_C.B = _C.getLevelConfig(_C.levelIndex, !1)), _C.rebuildLevelPhysics(), _C.restoreSaveSnapshot(t), (_C.b0 = t), t.homePaused ? ((_C.Oa = !0), (_C.currentScreen = "main")) : t.inPlay && (_C.currentScreen = null))
+        : _C.rebuildLevelPhysics(),
       _C.Ts.has("dev"))
     ) {
       const r = _C.Ts.get("dev");
@@ -28,9 +28,9 @@
             : _C.s0();
     }
     (document.addEventListener("visibilitychange", () => {
-      document.visibilityState === "hidden" && _C.W5();
+      document.visibilityState === "hidden" && _C.flushAllSaves();
     }),
-      window.addEventListener("pagehide", _C.W5));
+      window.addEventListener("pagehide", _C.flushAllSaves));
     let e = performance.now(),
       n = 0;
     function l(r) {
@@ -44,12 +44,12 @@
       try {
         _C.s6();
       } catch {}
-      (_C.He || _C.K || _C.En || (_C.L && !(typeof _C.ba == "function" && _C.ba())) || _C.$x) && (n = 0);
+      (_C.He || _C.K || _C.En || (_C.currentScreen && !(typeof _C.ba == "function" && _C.ba())) || _C.$x) && (n = 0);
       const M = performance.now();
-      for (; n >= 1e3 / 60 && p < 4;) (typeof _C.ba == "function" && _C.ba() ? _C.E1() : _C.qn(), (n -= 1e3 / 60), p++);
+      for (; n >= 1e3 / 60 && p < 4;) (typeof _C.ba == "function" && _C.ba() ? _C.E1() : _C.stepPhysicsFrame(), (n -= 1e3 / 60), p++);
       p === 4 && (n = 0);
       const F = performance.now();
-      _C.zt();
+      _C.renderDtbFrame();
       const V = performance.now();
       (p && (_C.Fc.step = _C.Fc.step * 0.95 + ((F - M) / p) * 0.05),
         (_C.Fc.render = _C.Fc.render * 0.95 + (V - F) * 0.05),
@@ -59,7 +59,7 @@
     requestAnimationFrame(l);
     _M.o = {
         objs: () =>
-          _C.Tt.map((r) => ({
+          _C.boardObjects.map((r) => ({
             k: r.k,
             x: +r.x.toFixed(1),
             y: +r.y.toFixed(1),
@@ -89,23 +89,23 @@
         LENGTHS: _C.mu,
         GEN: _C.bn,
         L3_FIXED: _C.Qd,
-        levelCfg: (r, p) => _C.Ro(r, p),
+        levelCfg: (r, p) => _C.getLevelConfig(r, p),
         genSeed: () => _C.ks,
         info: () => ({
-          level: _C.lt + 1,
+          level: _C.levelIndex + 1,
           complexity: _C.K5(),
           goal: _C.Xt().goal,
           debt: _C.Xt().debt,
           seed: _C.B.genSeed,
           H: _C.no,
           FY: _C.xt,
-          bank: _C.Q,
-          earned: _C.Ca,
-          ballsLeft: _C.Kt,
+          bank: _C.runBank,
+          earned: _C.levelEarned,
+          ballsLeft: _C.ballsLeft,
           inv: [..._C.Me],
           sel: _C.ae,
-          state: _C.yt,
-          frame: _C.O,
+          state: _C.dropState,
+          frame: _C.simFrame,
           camY: _C.vt,
           stats: {
             broken: _C.R.broken || [],
@@ -118,7 +118,7 @@
           },
         }),
         balls: () =>
-          _C.Wt.map((r) => ({
+          _C.activeBalls.map((r) => ({
             no: r.no,
             x: +r.position.x.toFixed(2),
             y: +r.position.y.toFixed(2),
@@ -136,23 +136,23 @@
         flights: () => _C.El.map((r) => ({ why: r.why || null, done: r.done, item: r.item })),
         putBall(r, p, M, F, V) {
           ((V = V || {}),
-            (_C.yt = "aim"),
+            (_C.dropState = "aim"),
             V.heavy
               ? (_C.Me.push("heavy"), (_C.ae = "heavy"))
               : V.feather
                 ? (_C.Me.push("feather"), (_C.ae = "feather"))
-                : (_C.Kt++, (_C.ae = "ball")),
-            _C.Fn());
+                : (_C.ballsLeft++, (_C.ae = "ball")),
+            _C.dropCurrentBall());
           const J = _C.ge;
           return (
             _C.ot.setPosition(J, { x: r, y: p }),
             _C.ot.setVelocity(J, { x: M || 0, y: F || 0 }),
-            V.x2 && ((J.x2F = _C.O), (J.x2Rest = 0)),
+            V.x2 && ((J.x2F = _C.simFrame), (J.x2Rest = 0)),
             J.no
           );
         },
         hitObj(r, p) {
-          const M = _C.Tt[r];
+          const M = _C.boardObjects[r];
           return (_C.Ls(M, p, M.x, M.y, "test"), M.dmg);
         },
         grains(r, p, M, F) {
@@ -175,10 +175,10 @@
           return _C.Me.length;
         },
         setObjs(r, p) {
-          return ((_C.B.objs = r), p && (_C.B.bumpers = p), _C.Kl(), _C.da(), _C.Tt.length);
+          return ((_C.B.objs = r), p && (_C.B.bumpers = p), _C.Kl(), _C.rebuildLevelPhysics(), _C.boardObjects.length);
         },
         objR: (r) => {
-          const p = _C.Tt[r];
+          const p = _C.boardObjects[r];
           return p && p.body ? { min: p.body.bounds.min, max: p.body.bounds.max } : null;
         },
       };
@@ -193,13 +193,13 @@
           devSeed: _C.Gf,
           miss: _C.B.devMiss || null,
           kinds: [..._C.U5(_C.B)],
-          balls: _C.Kt,
-          bank: _C.Q,
+          balls: _C.ballsLeft,
+          bank: _C.runBank,
           stock: { ..._C.si },
         }),
         wheel: (r) => {
-          const p = _C.Tt.filter((M) => M.k === "wheel")[r || 0];
-          return p ? { x: p.x, y: p.y, busy: !!p.busy, res: p.res, q: p.q || 0, ang: +_C.Ix(p, _C.O).toFixed(3) } : null;
+          const p = _C.boardObjects.filter((M) => M.k === "wheel")[r || 0];
+          return p ? { x: p.x, y: p.y, busy: !!p.busy, res: p.res, q: p.q || 0, ang: +_C.Ix(p, _C.simFrame).toFixed(3) } : null;
         },
         canv: () => ({ bgT: _C.po ? [_C.po.width, _C.po.height] : null }),
         wheelLog: () => _C.R.wheel || [],
@@ -241,7 +241,7 @@
             sc: +(r.sc || 1).toFixed(3),
           })),
         moveBall: (r, p, M, F, V) => {
-          const J = _C.Wt[r];
+          const J = _C.activeBalls[r];
           return J ? (_C.ot.setPosition(J, { x: p, y: M }), _C.ot.setVelocity(J, { x: F || 0, y: V || 0 }), !0) : !1;
         },
         moveShard: (r, p, M) => {
@@ -249,12 +249,12 @@
           return F ? (_C.ot.setPosition(F, { x: p, y: M }), _C.ot.setVelocity(F, { x: 0, y: 0 }), !0) : !1;
         },
         balls: () =>
-          _C.Wt.map((r) => ({
+          _C.activeBalls.map((r) => ({
             x: +r.position.x.toFixed(1),
             y: +r.position.y.toFixed(1),
             vy: +r.velocity.y.toFixed(2),
             af: r.af == null ? 1 : +r.af.toFixed(3),
-            goo: r.gooF != null ? _C.O - r.gooF : null,
+            goo: r.gooF != null ? _C.simFrame - r.gooF : null,
           })),
         carry: () => ({ ..._C.pa, inv: [..._C.pa.inv] }),
         stats: () => ({
@@ -294,7 +294,7 @@
           const F = _C.$t[r],
             V = _C.Fe.find((J) => J.pane === r && J.alive && J.x0 <= p + 0.01 && J.x1 >= M - 0.01);
           return V
-            ? (_C.l1(
+            ? (_C.breakGlassPane(
                 V,
                 (p + M) / 2,
                 { label: "test", position: { x: (p + M) / 2, y: F.y }, velocity: { x: 0, y: 0 } },
@@ -325,7 +325,7 @@
         POOL: _C.qi,
         HOT: _C.pi,
         objs: () =>
-          _C.Tt.map((r) => ({
+          _C.boardObjects.map((r) => ({
             k: r.k,
             x: +r.x.toFixed(1),
             y: +r.y.toFixed(1),
@@ -336,7 +336,7 @@
             hp: r.hp || 0,
           })),
         balls: () =>
-          _C.Wt.map((r) => ({
+          _C.activeBalls.map((r) => ({
             no: r.no,
             x: +r.position.x.toFixed(2),
             y: +r.position.y.toFixed(2),
@@ -348,11 +348,11 @@
             mass: +r.mass.toFixed(4),
             air: r.frictionAir,
             rest: r.restitution,
-            stick: r.stick ? { k: r.stick.o.k, age: _C.O - r.stick.f } : null,
-            coat: r.gooCoat ? _C.O - r.gooCoat.f : null,
+            stick: r.stick ? { k: r.stick.o.k, age: _C.simFrame - r.stick.f } : null,
+            coat: r.gooCoat ? _C.simFrame - r.gooCoat.f : null,
             af: r.af == null ? 1 : +r.af.toFixed(3),
             sc: +(r.sc || 1).toFixed(3),
-            pool: r.poolF0 != null ? _C.O - r.poolF0 : null,
+            pool: r.poolF0 != null ? _C.simFrame - r.poolF0 : null,
             dissolved: !!r.dissolved,
           })),
         stats: () => ({
@@ -372,7 +372,7 @@
         hot: () => _C.pi.map((r, p) => ({ k: r, n: _C.ya(r), r: _C.F4(p) })),
         shopBox: _C.h2,
         mmMin: () => _C.Sa,
-        frame: () => _C.O,
+        frame: () => _C.simFrame,
       };
     _M.u = {
         WATERG: _C.Tl,
@@ -389,7 +389,7 @@
               .position.y,
           })),
         objs: () =>
-          _C.Tt.map((r) => ({
+          _C.boardObjects.map((r) => ({
             k: r.k,
             x: +r.x.toFixed(1),
             y: +r.y.toFixed(1),
@@ -404,7 +404,7 @@
         cfgWind: () => _C.B.wind || null,
         panes: () => _C.$t.map((r) => ({ boss: !!r.boss, jack: r.jack, paid: !!r.bossPaid, y: r.y, h: r.h })),
         objs: () =>
-          _C.Tt.map((r) => ({
+          _C.boardObjects.map((r) => ({
             k: r.k,
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
@@ -414,16 +414,16 @@
             len: r.len,
           })),
         cups: () =>
-          _C.Nt.map((r) => ({ x: r.body ? +r.body.position.x.toFixed(2) : null, mv: r.mv ? r.mv.A : 0, bowl: !!r.bowl })),
+          _C.boardCups.map((r) => ({ x: r.body ? +r.body.position.x.toFixed(2) : null, mv: r.mv ? r.mv.A : 0, bowl: !!r.bowl })),
         setFrame: (r) => {
-          _C.O = r;
+          _C.simFrame = r;
         },
         FL: _C.qo,
         floatPush: (r, p) => {
-          for (const M of _C.Tt) M.float && M.body && _C.ot.setVelocity(M.body, { x: r, y: p });
+          for (const M of _C.boardObjects) M.float && M.body && _C.ot.setVelocity(M.body, { x: r, y: p });
         },
         cupInfo: () =>
-          _C.Nt.map((r) => ({
+          _C.boardCups.map((r) => ({
             top: r.top,
             min0: r.min0,
             min1: r.min1,
@@ -432,7 +432,7 @@
             bx: r.body ? +r.body.position.x.toFixed(1) : null,
           })),
         ballCup: () =>
-          _C.Wt.map((r) => ({
+          _C.activeBalls.map((r) => ({
             x: +r.position.x.toFixed(1),
             y: +r.position.y.toFixed(1),
             cup: r.cup,
@@ -441,21 +441,21 @@
           })),
         floatOverlap: () => {
           const r = [];
-          for (const p of _C.Tt) {
+          for (const p of _C.boardObjects) {
             if (!p.float || !p.body || p.gone) continue;
             const M = p.body.parts.slice(1);
-            for (const F of _C.Nt)
+            for (const F of _C.boardCups)
               if (F.body)
                 for (const V of F.body.parts.slice(F.body.parts.length > 1 ? 1 : 0))
                   for (const J of M) {
                     const ct = Matter.Collision.collides(J, V);
-                    ct && ct.collided && r.push({ cup: _C.Nt.indexOf(F), depth: +ct.depth.toFixed(2) });
+                    ct && ct.collided && r.push({ cup: _C.boardCups.indexOf(F), depth: +ct.depth.toFixed(2) });
                   }
           }
           return r;
         },
         floatg: () =>
-          _C.Tt.filter((r) => r.float && !r.gone && r.body).map((r) => ({
+          _C.boardObjects.filter((r) => r.float && !r.gone && r.body).map((r) => ({
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
             ang: +r.ang.toFixed(3),
@@ -472,7 +472,7 @@
           })),
         breakPane: (r) => {
           const p = _C.Fe.find((M) => M.pane === r);
-          return p ? (_C.l1(p, (p.x0 + p.x1) / 2, { label: "test" }, { x: 0, y: 6 }, "test"), !0) : !1;
+          return p ? (_C.breakGlassPane(p, (p.x0 + p.x1) / 2, { label: "test" }, { x: 0, y: 6 }, "test"), !0) : !1;
         },
       };
     _M.h = {
@@ -481,7 +481,7 @@
         SHOTG: _C.ln,
         GEY: _C.Rl,
         geyser: () =>
-          _C.Tt.filter((r) => r.k === "geyser" && !r.gone).map((r) => ({
+          _C.boardObjects.filter((r) => r.k === "geyser" && !r.gone).map((r) => ({
             x: r.x,
             k: +_C.Nh(r).toFixed(2),
             ramp: +_C.Bh(r).toFixed(2),
@@ -492,7 +492,7 @@
             ).toFixed(2),
           })),
         canPay: () => _C.Na(),
-        cupAng: () => _C.Nt.map((r) => (r.body ? +_C.Wr(r).toFixed(3) : null)),
+        cupAng: () => _C.boardCups.map((r) => (r.body ? +_C.Wr(r).toFixed(3) : null)),
       };
     _M.y = {
         DEV_REQ: _C.Hn,
@@ -528,13 +528,13 @@
             : null,
         devReq: () => _C.te,
         designLv: _C.Ra,
-        fanOn: (r) => _C.Ih(_C.Tt[r]),
+        fanOn: (r) => _C.Ih(_C.boardObjects[r]),
         skipIntro: _C.sa,
         intro: () => _C.E && _C.E.intro,
         startIntro: _C.gc,
         acid: () => _C.Kn.filter((r) => r.up).map((r) => ({ x: r.x, y: r.y, vy: r.vy })),
-        splat: (r, p, M) => _C.y0({ x: r, y: p, r: _C.pe.gooR }, _C.Tt[M]),
-        objAng: () => _C.Tt.map((r) => +(r.ang || 0).toFixed(3)),
+        splat: (r, p, M) => _C.y0({ x: r, y: p, r: _C.pe.gooR }, _C.boardObjects[M]),
+        objAng: () => _C.boardObjects.map((r) => +(r.ang || 0).toFixed(3)),
         devMenu: _C.s0,
         devAct: _C.c0,
         enterDev: _C.Ci,
@@ -542,20 +542,20 @@
         monLose: _C.Nf,
         hand: () => _C.et,
         modal: () => _C.K && _C.K.kind,
-        modalAct: _C.ta,
+        modalAct: _C.handleModalAction,
         bossCfg: _C.pc,
         l1Design: _C.s5,
         FY: () => _C.xt,
         H: () => _C.no,
         hip: _C._h,
         setFrame: (r) => {
-          _C.O = r;
+          _C.simFrame = r;
         },
       };
     _M.x = {
-        menu: () => _C.L,
+        menu: () => _C.currentScreen,
         setMenu: (r) => {
-          _C.L = r;
+          _C.currentScreen = r;
         },
         picked: () => _C.Yr,
         note: () => _C.xi && _C.xi.txt,
@@ -582,21 +582,21 @@
             item: r.item,
           })),
         worms: () =>
-          _C.Tt.filter((r) => r.k === "worm").map((r) => ({
+          _C.boardObjects.filter((r) => r.k === "worm").map((r) => ({
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
             pair: r.pair,
             gone: !!r.gone,
           })),
         tick: (r) => {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return { frame: _C.O, ballsLeft: _C.Kt, state: _C.yt };
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return { frame: _C.simFrame, ballsLeft: _C.ballsLeft, state: _C.dropState };
         },
       };
     _M.b = {
         wzone: () => _C.Da,
         cfgWzone: () => (_C.B && _C.B.wzone) || null,
-        ballsLeft: () => _C.Kt,
+        ballsLeft: () => _C.ballsLeft,
         ballHudF: () => _C.zc,
         pops: () => _C.de.slice(-8).map((r) => ({ txt: r.txt, f: r.f, big: !!r.big })),
         gooDirect: () => _C.R.gooDirect || [],
@@ -606,7 +606,7 @@
             ct = [];
           for (
             let mt = 0;
-            mt < (V || 1) && (_C.m5(J, _C.O), ct.push({ x: +J.x.toFixed(2), y: +J.y.toFixed(2), dead: !!J.dead }), !J.dead);
+            mt < (V || 1) && (_C.m5(J, _C.simFrame), ct.push({ x: +J.x.toFixed(2), y: +J.y.toFixed(2), dead: !!J.dead }), !J.dead);
             mt++
           );
           return {
@@ -617,8 +617,8 @@
           };
         },
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return { frame: _C.O, ballsLeft: _C.Kt, state: _C.yt };
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return { frame: _C.simFrame, ballsLeft: _C.ballsLeft, state: _C.dropState };
         },
       };
     _M.m = {
@@ -630,20 +630,20 @@
           _C.Ya = r;
         },
         buyPack: _C.Ng,
-        startPackOpen: _C.Wg,
+        startPackOpen: _C.openOwnedPack,
         closePackOpen: _C.Yg,
         packBank: () => _C.ht,
         setPackBank: (r) => {
-          ((_C.ht = r), _C.Ee());
+          ((_C.ht = r), _C.scheduleEconomySave());
         },
         packHeld: () => _C._e,
         setPackHeld: (r) => {
-          ((_C._e = r), _C.Ee());
+          ((_C._e = r), _C.scheduleEconomySave());
         },
         packCol: () => _C.hn,
         packOpenedN: () => _C.lr,
         resetHoloFirst: () => {
-          ((_C.lr = 0), _C.Ee());
+          ((_C.lr = 0), _C.scheduleEconomySave());
         },
         rollPackCards: _C.fp,
         PACK_PRICE: _C.Gr,
@@ -651,15 +651,15 @@
         gooDirect: () => _C.R.gooDirect || [],
       };
     _M.k = {
-        drop: () => _C.Fn(),
-        dropItem: (r) => _C.f2(r),
+        drop: () => _C.dropCurrentBall(),
+        dropItem: (r) => _C.useSpecialItem(r),
         aim(r) {
           _C.et.tx = r;
         },
         hand: () => ({ x: +_C.et.x.toFixed(2), tx: +_C.et.tx.toFixed(2) }),
-        state: () => _C.yt,
+        state: () => _C.dropState,
         pups: () =>
-          _C.Tt.filter((r) => r.k === "pup" || r.k === "gold" || r.k === "splitter" || r.k === "star").map((r) => ({
+          _C.boardObjects.filter((r) => r.k === "pup" || r.k === "gold" || r.k === "splitter" || r.k === "star").map((r) => ({
             k: r.k,
             typ: r.typ || null,
             x: +r.x.toFixed(2),
@@ -675,7 +675,7 @@
             burstF: r.burstF || null,
           })),
         balls: () =>
-          _C.Wt.filter((r) => !r.dissolved && !r.acidGone).map((r) => ({
+          _C.activeBalls.filter((r) => !r.dissolved && !r.acidGone).map((r) => ({
             x: +r.position.x.toFixed(2),
             y: +r.position.y.toFixed(2),
             label: r.label,
@@ -692,63 +692,63 @@
           _C.ae = r;
         },
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return { frame: _C.O, ballsLeft: _C.Kt, state: _C.yt };
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return { frame: _C.simFrame, ballsLeft: _C.ballsLeft, state: _C.dropState };
         },
       };
     _M.v = {
         loadLive(r) {
-          ((_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
-        levelCfg: (r, p) => _C.Ro(r, p),
+        levelCfg: (r, p) => _C.getLevelConfig(r, p),
         designLv: _C.Ra,
         info: () => ({
-          level: _C.lt + 1,
+          level: _C.levelIndex + 1,
           name: _C.Xt().name,
           goal: _C.Xt().goal,
           debt: _C.Xt().debt,
           balls: _C.B.balls,
-          ballsLeft: _C.Kt,
+          ballsLeft: _C.ballsLeft,
           FY: _C.xt,
           H: _C.no,
           lengthK: _C.B.lengthK || null,
           wzone: _C.B.wzone || null,
           designN: _C.B.designN || null,
           noWater: !!_C.B.noWater,
-          state: _C.yt,
+          state: _C.dropState,
           camMax: _C.wn(),
         }),
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
         hand: () => ({ x: +_C.et.x.toFixed(2), tx: +_C.et.tx.toFixed(2) }),
-        state: () => _C.yt,
+        state: () => _C.dropState,
         balls: () =>
-          _C.Wt.filter((r) => !r.dissolved && !r.acidGone).map((r) => ({
+          _C.activeBalls.filter((r) => !r.dissolved && !r.acidGone).map((r) => ({
             x: +r.position.x.toFixed(2),
             y: +r.position.y.toFixed(2),
             vy: +r.velocity.y.toFixed(3),
           })),
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return { frame: _C.O, ballsLeft: _C.Kt, state: _C.yt };
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return { frame: _C.simFrame, ballsLeft: _C.ballsLeft, state: _C.dropState };
         },
       };
     _M.A = {
         loadLive(r) {
-          ((_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         liveLv: _C.p0,
         designLv: _C.Ra,
-        levelCfg: (r, p) => _C.Ro(r, p),
+        levelCfg: (r, p) => _C.getLevelConfig(r, p),
         info: () => ({
-          level: _C.lt + 1,
+          level: _C.levelIndex + 1,
           name: _C.Xt().name,
           goal: _C.Xt().goal,
           debt: _C.Xt().debt,
           balls: _C.B.balls,
-          ballsLeft: _C.Kt,
+          ballsLeft: _C.ballsLeft,
           FY: _C.xt,
           H: _C.no,
           lengthK: _C.B.lengthK || null,
@@ -756,19 +756,19 @@
           designN: _C.B.designN || null,
           liveFix: !!_C.B.liveFix,
           noWater: !!_C.B.noWater,
-          state: _C.yt,
+          state: _C.dropState,
         }),
         hud() {
-          const r = _C.Ce[_C.lt] || { earned: 0 },
+          const r = _C.Ce[_C.levelIndex] || { earned: 0 },
             p = r.earned || 0,
             M = _C.Xt().goal,
             F = !_C.B.boss && p >= M;
           return {
-            bank: _C.Q,
+            bank: _C.runBank,
             debt: _C.Xt().debt,
             have: p,
             goal: M,
-            str: _C.Rt(p) + "/" + _C.Rt(M),
+            str: _C.formatDollars(p) + "/" + _C.formatDollars(M),
             haveCol: F ? "green" : "red",
             met: F,
             sBig: 2,
@@ -777,76 +777,76 @@
           };
         },
         setEarned(r) {
-          (_C.Ce[_C.lt] || (_C.Ce[_C.lt] = {}), (_C.Ce[_C.lt].earned = r), r >= _C.Xt().goal && (_C.Ce[_C.lt].reached = !0));
+          (_C.Ce[_C.levelIndex] || (_C.Ce[_C.levelIndex] = {}), (_C.Ce[_C.levelIndex].earned = r), r >= _C.Xt().goal && (_C.Ce[_C.levelIndex].reached = !0));
         },
         starKind: () => _C.vh,
         resetStarKind() {
           _C.vh = null;
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
         hand: () => ({ x: +_C.et.x.toFixed(2), tx: +_C.et.tx.toFixed(2) }),
-        state: () => _C.yt,
+        state: () => _C.dropState,
         balls: () =>
-          _C.Wt.filter((r) => !r.dissolved && !r.acidGone).map((r) => ({
+          _C.activeBalls.filter((r) => !r.dissolved && !r.acidGone).map((r) => ({
             x: +r.position.x.toFixed(2),
             y: +r.position.y.toFixed(2),
             vy: +r.velocity.y.toFixed(3),
           })),
         objs: () =>
-          _C.Tt.filter((r) => !r.gone).map((r) => ({
+          _C.boardObjects.filter((r) => !r.gone).map((r) => ({
             k: r.k,
             typ: r.typ || null,
             x: +r.x.toFixed(2),
             y: +(+r.y || 0).toFixed(2),
           })),
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return { frame: _C.O, ballsLeft: _C.Kt, state: _C.yt };
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return { frame: _C.simFrame, ballsLeft: _C.ballsLeft, state: _C.dropState };
         },
       };
     _M.T = {
         loadLive(r) {
-          ((_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         designLv: _C.Ra,
         liveLv: _C.p0,
-        levelCfg: (r, p) => _C.Ro(r, p),
+        levelCfg: (r, p) => _C.getLevelConfig(r, p),
         info: () => ({
-          level: _C.lt + 1,
+          level: _C.levelIndex + 1,
           name: _C.Xt().name,
           goal: _C.Xt().goal,
           debt: _C.Xt().debt,
-          bank: _C.Q,
+          bank: _C.runBank,
           balls: _C.B.balls,
           FY: _C.xt,
           lengthK: _C.B.lengthK || null,
         }),
         hud() {
-          const r = !_C.B.boss && _C.Q >= _C.Xt().goal;
+          const r = !_C.B.boss && _C.runBank >= _C.Xt().goal;
           return {
-            bank: _C.Q,
+            bank: _C.runBank,
             debt: _C.Xt().debt,
             goal: _C.Xt().goal,
-            str: _C.Rt(_C.Q) + "/" + _C.Rt(_C.Xt().goal),
+            str: _C.formatDollars(_C.runBank) + "/" + _C.formatDollars(_C.Xt().goal),
             balCol: _C.B.boss ? null : r ? "green" : "red",
             goalCol: _C.B.boss ? null : "green",
             met: r,
-            gold: _C.Rt(_C.Q),
+            gold: _C.formatDollars(_C.runBank),
             sBig: 2,
             sGold: 1.5,
             sLv: 1.5,
-            lvTxt: (_C.B.dev ? "DEV" : "LV" + (_C.lt + 1)) + " C" + String(_C.K5().toFixed(1)).replace(".", "\xB7"),
+            lvTxt: (_C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1)) + " C" + String(_C.K5().toFixed(1)).replace(".", "\xB7"),
             boss: !!_C.B.boss,
           };
         },
         setBank(r) {
-          _C.Q = r;
+          _C.runBank = r;
         },
         setEarned(r) {
-          (_C.Ce[_C.lt] || (_C.Ce[_C.lt] = {}), (_C.Ce[_C.lt].earned = r));
+          (_C.Ce[_C.levelIndex] || (_C.Ce[_C.levelIndex] = {}), (_C.Ce[_C.levelIndex].earned = r));
         },
         l3Tune: _C.a5,
         movingBump: () => {
@@ -865,20 +865,20 @@
       };
     _M.C = {
         loadLive(r) {
-          ((_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         goReq: (r) => {
           _C.$o(r);
         },
         designLv: _C.Ra,
         liveLv: _C.p0,
-        levelCfg: (r, p) => _C.Ro(r, p),
+        levelCfg: (r, p) => _C.getLevelConfig(r, p),
         info: () => ({
-          level: _C.lt + 1,
+          level: _C.levelIndex + 1,
           name: _C.Xt().name,
           goal: _C.Xt().goal,
           debt: _C.Xt().debt,
-          bank: _C.Q,
+          bank: _C.runBank,
           payDebt: _C.Xt().debt,
           FY: _C.xt,
           WY: _C.Ct,
@@ -888,20 +888,20 @@
           boss: !!_C.B.boss,
         }),
         hud() {
-          const r = !_C.B.boss && _C.Q >= _C.ih(),
+          const r = !_C.B.boss && _C.runBank >= _C.ih(),
             p = _C.co(),
-            M = _C.B.dev ? "DEV" : "LV" + (_C.lt + 1),
-            F = !_C.jl() && p != null ? "DEBT " + _C.Rt(p) : "",
+            M = _C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1),
+            F = !_C.jl() && p != null ? "DEBT " + _C.formatDollars(p) : "",
             V = M + (F ? "  " + F : "");
           return {
-            bank: _C.Q,
+            bank: _C.runBank,
             debt: p,
             goal: _C.ih(),
-            str: _C.Rt(_C.Q) + "/" + _C.Rt(_C.ih()),
+            str: _C.formatDollars(_C.runBank) + "/" + _C.formatDollars(_C.ih()),
             balCol: _C.B.boss ? null : r ? "green" : "red",
             goalCol: _C.B.boss ? null : "green",
             met: r,
-            gold: _C.Rt(_C.Q),
+            gold: _C.formatDollars(_C.runBank),
             sBig: 2,
             sGold: 1.5,
             sLv: _C.wt(V, 2) <= 200 ? 2 : 1.5,
@@ -910,11 +910,11 @@
             mid: V,
             hasCplx: /C\d/.test(V),
             boss: !!_C.B.boss,
-            pay: _C.Rt(p),
+            pay: _C.formatDollars(p),
           };
         },
         setBank(r) {
-          _C.Q = r;
+          _C.runBank = r;
         },
         font: () => ({
           dot: _C.Yo["."],
@@ -931,7 +931,7 @@
         textW: _C.wt,
         textScale: _C.Tc,
         shots: () =>
-          _C.Tt.filter((r) => r.k === "shot").map((r) => ({
+          _C.boardObjects.filter((r) => r.k === "shot").map((r) => ({
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
             float: !!r.float,
@@ -947,7 +947,7 @@
               : null,
           })),
         cups: () =>
-          _C.Nt.map((r) => ({
+          _C.boardCups.map((r) => ({
             bowl: !!r.bowl,
             value: r.value,
             group: r.body && r.body.collisionFilter ? r.body.collisionFilter.group : 0,
@@ -961,27 +961,27 @@
               : null,
           })),
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return { frame: _C.O, state: _C.yt };
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return { frame: _C.simFrame, state: _C.dropState };
         },
       };
     _M.H = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         goReq: (r) => {
           _C.$o(r);
         },
         designLv: _C.Ra,
         liveLv: _C.p0,
-        levelCfg: (r, p) => _C.Ro(r, p),
+        levelCfg: (r, p) => _C.getLevelConfig(r, p),
         info: () => ({
-          level: _C.lt + 1,
+          level: _C.levelIndex + 1,
           name: _C.Xt().name,
           goal: _C.Xt().goal,
           debt: _C.Xt().debt,
           goalIsDebt: _C.Xt().goal === _C.Xt().debt,
-          bank: _C.Q,
+          bank: _C.runBank,
           FY: _C.xt,
           WY: _C.Ct,
           boss: !!_C.B.boss,
@@ -989,17 +989,17 @@
         }),
         hud() {
           const r = _C.co(),
-            p = !_C.B.boss && _C.Q >= r,
-            M = _C.B.dev ? "DEV" : "LV" + (_C.lt + 1);
+            p = !_C.B.boss && _C.runBank >= r,
+            M = _C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1);
           return {
-            bank: _C.Q,
+            bank: _C.runBank,
             debt: r,
             goal: r,
-            str: _C.Rt(_C.Q) + "/" + _C.Rt(r),
+            str: _C.formatDollars(_C.runBank) + "/" + _C.formatDollars(r),
             balCol: _C.B.boss ? null : p ? "green" : "red",
             debtCol: "red",
             met: p,
-            gold: _C.Rt(_C.Q),
+            gold: _C.formatDollars(_C.runBank),
             sBig: 2,
             sGold: 1.5,
             sLv: 2,
@@ -1007,19 +1007,19 @@
             mid: M,
             hasDebtLabel: !1,
             boss: !!_C.B.boss,
-            pay: _C.Rt(r),
+            pay: _C.formatDollars(r),
           };
         },
         setBank(r) {
-          ((_C.Q = r), _C.Ce[_C.lt] && _C.Q >= _C.co() && ((_C.Ce[_C.lt].reached = !0), (_C.Ce[_C.lt].stayed = !0)));
+          ((_C.runBank = r), _C.Ce[_C.levelIndex] && _C.runBank >= _C.co() && ((_C.Ce[_C.levelIndex].reached = !0), (_C.Ce[_C.levelIndex].stayed = !0)));
         },
         payState: _C._a,
-        payDebt: _C.er,
+        payDebt: _C.payLevelDebt,
         SHOT_BONUS: _C.hi,
         SHOTG: _C.ln,
         VES: _C.Hi,
         shots: () =>
-          _C.Tt.filter((r) => r.k === "shot").map((r) => ({
+          _C.boardObjects.filter((r) => r.k === "shot").map((r) => ({
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
             float: !!r.float,
@@ -1038,7 +1038,7 @@
               : null,
           })),
         cups: () =>
-          _C.Nt.map(
+          _C.boardCups.map(
             (r, p) => (
               _C.Gc(r),
               {
@@ -1055,7 +1055,7 @@
             ),
           ),
         vessels: () =>
-          _C.Tt.filter((r) => r.k === "vessel" && !r.gone).map((r) => ({
+          _C.boardObjects.filter((r) => r.k === "vessel" && !r.gone).map((r) => ({
             v: r.v,
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
@@ -1064,9 +1064,9 @@
         bonuses: () => (_C.R.shotBonus || []).slice(),
         pops: () => _C.de.slice(-12).map((r) => ({ txt: r.txt, f: r.f })),
         bonusMsg: () => _C.Je && { txt: _C.Je.txt, v: _C.Je.v, f: _C.Je.f },
-        bank: () => _C.Q,
-        earned: () => _C.Ca,
-        reached: () => !!(_C.Ce[_C.lt] && _C.Ce[_C.lt].reached),
+        bank: () => _C.runBank,
+        earned: () => _C.levelEarned,
+        reached: () => !!(_C.Ce[_C.levelIndex] && _C.Ce[_C.levelIndex].reached),
         spawnBall(r, p) {
           const M = _C.B.ball.weight,
             F = _C.on.polygon(r, p, _C.uo.sides, _C.Et, {
@@ -1085,16 +1085,16 @@
             (F.restT = 0),
             (F.settleT = 0),
             (F.no = ++_C.t1),
-            _C.Wt.push(F),
+            _C.activeBalls.push(F),
             _C.jt.add(_C.xe, F),
-            _C.El.push({ b: F, f: _C.O, item: null, done: !1 }),
-            (_C.yt = "falling"),
+            _C.El.push({ b: F, f: _C.simFrame, item: null, done: !1 }),
+            (_C.dropState = "falling"),
             { x: F.position.x, y: F.position.y, no: F.no }
           );
         },
         nestShotInBowl() {
-          const r = _C.Tt.find((Ve) => Ve.k === "shot" && !Ve.gone),
-            p = _C.Nt.find((Ve) => Ve.bowl && Ve.body) || _C.Nt.find((Ve) => Ve.body);
+          const r = _C.boardObjects.find((Ve) => Ve.k === "shot" && !Ve.gone),
+            p = _C.boardCups.find((Ve) => Ve.bowl && Ve.body) || _C.boardCups.find((Ve) => Ve.body);
           if (!r || !r.body || !p) return null;
           _C.Gc(p);
           const M = (p.min0 + p.min1) / 2,
@@ -1109,11 +1109,11 @@
             _C.ot.setVelocity(r.body, { x: 0, y: 0.2 }),
             (r.x = J),
             (r.y = ct));
-          let bt = _C.Wt.find((Ve) => !Ve.dissolved);
+          let bt = _C.activeBalls.find((Ve) => !Ve.dissolved);
           bt || (bt = null);
           const ce = bt ? null : this.spawnBall(J, ct);
           return (
-            (bt = _C.Wt.find((Ve) => !Ve.dissolved)),
+            (bt = _C.activeBalls.find((Ve) => !Ve.dissolved)),
             bt && (_C.ot.setPosition(bt, { x: J, y: ct }), _C.ot.setVelocity(bt, { x: 0, y: 0 })),
             {
               shot: { x: J, y: ct },
@@ -1124,25 +1124,25 @@
           );
         },
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return { frame: _C.O, state: _C.yt, bank: _C.Q, reached: !!(_C.Ce[_C.lt] && _C.Ce[_C.lt].reached) };
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return { frame: _C.simFrame, state: _C.dropState, bank: _C.runBank, reached: !!(_C.Ce[_C.levelIndex] && _C.Ce[_C.levelIndex].reached) };
         },
       };
     _M.I = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         goReq: (r) => {
           _C.$o(r);
         },
         liveLv: _C.p0,
         designLv: _C.Ra,
-        levelCfg: (r, p) => _C.Ro(r, p),
+        levelCfg: (r, p) => _C.getLevelConfig(r, p),
         info: () => ({
-          level: _C.lt + 1,
+          level: _C.levelIndex + 1,
           name: _C.Xt().name,
           debt: _C.Xt().debt,
-          bank: _C.Q,
+          bank: _C.runBank,
           FY: _C.xt,
           boss: !!_C.B.boss,
           BOSS_EVERY: _C.yu,
@@ -1151,20 +1151,20 @@
         }),
         hud() {
           const r = _C.co(),
-            p = !_C.B.boss && _C.Q >= r,
-            M = _C.B.dev ? "DEV" : "LV" + (_C.lt + 1),
-            F = _C.Rt(_C.Q) + "/" + _C.Rt(r) + " DEBT";
+            p = !_C.B.boss && _C.runBank >= r,
+            M = _C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1),
+            F = _C.formatDollars(_C.runBank) + "/" + _C.formatDollars(r) + " DEBT";
           let V = 2;
           return (
             _C.wt(F, V) > _C.S - 96 && (V = 1.5),
             {
-              bank: _C.Q,
+              bank: _C.runBank,
               debt: r,
               str: F,
               balCol: _C.B.boss ? null : p ? "green" : "red",
               debtCol: "red",
               met: p,
-              gold: _C.Rt(_C.Q),
+              gold: _C.formatDollars(_C.runBank),
               sBig: V,
               sGold: 1.5,
               sLv: 2,
@@ -1176,10 +1176,10 @@
           );
         },
         setBank(r) {
-          _C.Q = r;
+          _C.runBank = r;
         },
         plats: () =>
-          _C.Tt.filter((r) => r.k === "paddle" || r.k === "slab").map((r) => ({
+          _C.boardObjects.filter((r) => r.k === "paddle" || r.k === "slab").map((r) => ({
             k: r.k,
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
@@ -1198,7 +1198,7 @@
               : null,
           })),
         containers: () => {
-          const r = _C.Nt.filter((p) => p.body && !p.dead).map((p, M) => ({
+          const r = _C.boardCups.filter((p) => p.body && !p.dead).map((p, M) => ({
             kind: p.bowl ? "bowl" : "cup",
             i: M,
             value: p.value,
@@ -1210,7 +1210,7 @@
             FY: _C.xt,
             move: !!p.mv,
           }));
-          for (const p of _C.Tt)
+          for (const p of _C.boardObjects)
             if (!p.gone) {
               if (p.k === "vessel") {
                 const M = _C.Hi[p.v];
@@ -1246,7 +1246,7 @@
             M = r || 72,
             F = 3.5,
             V = this.containers(),
-            J = _C.Tt.filter((mt) => mt.k === "paddle" && mt.mv && !mt.gone);
+            J = _C.boardObjects.filter((mt) => mt.k === "paddle" && mt.mv && !mt.gone);
           for (const mt of J) {
             const Ft = mt.mv.A || 0,
               bt = mt.mv.ax || "x",
@@ -1305,19 +1305,19 @@
             platY: J.map((mt) => +mt.y0.toFixed(2)),
           };
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
         hand: () => ({ x: +_C.et.x.toFixed(2) }),
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return { frame: _C.O, state: _C.yt, camY: _C.vt };
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return { frame: _C.simFrame, state: _C.dropState, camY: _C.vt };
         },
       };
     _M.D = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         goReq: (r) => {
           _C.$o(r);
@@ -1325,15 +1325,15 @@
         liveLv: _C.p0,
         designLv: _C.Ra,
         bossCfg: _C.pc,
-        levelCfg: (r, p) => _C.Ro(r, p),
+        levelCfg: (r, p) => _C.getLevelConfig(r, p),
         info: () => ({
-          level: _C.lt + 1,
+          level: _C.levelIndex + 1,
           name: _C.Xt().name,
           cfgName: _C.B && _C.B.name,
           debt: _C.co(),
           cfgDebt: _C.B && _C.B.debt,
           goal: _C.Xt().goal,
-          bank: _C.Q,
+          bank: _C.runBank,
           FY: _C.xt,
           boss: !!_C.B.boss,
           BOSS_EVERY: _C.yu,
@@ -1342,24 +1342,24 @@
           lvl: _C.B && _C.B.lvl,
           genN: _C.B && _C.B.genSeed,
           modal: _C.K && _C.K.kind,
-          state: _C.yt,
+          state: _C.dropState,
         }),
         hud() {
           const r = _C.co(),
-            p = _C.Q >= r,
-            M = _C.B.dev ? "DEV" : "LV" + (_C.lt + 1),
-            F = _C.Rt(_C.Q) + "/" + _C.Rt(r) + " DEBT";
+            p = _C.runBank >= r,
+            M = _C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1),
+            F = _C.formatDollars(_C.runBank) + "/" + _C.formatDollars(r) + " DEBT";
           let V = 2;
           return (
             _C.wt(F, V) > _C.S - 96 && (V = 1.5),
             {
-              bank: _C.Q,
+              bank: _C.runBank,
               debt: r,
               str: F,
               balCol: _C.B.boss && _C.E && _C.E.intro ? null : p ? "green" : "red",
               debtCol: "red",
               met: p,
-              gold: _C.Rt(_C.Q),
+              gold: _C.formatDollars(_C.runBank),
               sBig: V,
               sGold: 1.5,
               sLv: 2,
@@ -1373,27 +1373,27 @@
           );
         },
         setBank(r) {
-          ((_C.Q = r), _C.Ce[_C.lt] && _C.Q >= _C.co() && ((_C.Ce[_C.lt].reached = !0), (_C.Ce[_C.lt].stayed = !0)));
+          ((_C.runBank = r), _C.Ce[_C.levelIndex] && _C.runBank >= _C.co() && ((_C.Ce[_C.levelIndex].reached = !0), (_C.Ce[_C.levelIndex].stayed = !0)));
         },
         skipIntro: _C.sa,
         monDie: (r) => _C.Bi(r || "test"),
-        modalAct: _C.ta,
-        payDebt: _C.er,
+        modalAct: _C.handleModalAction,
+        payDebt: _C.payLevelDebt,
         canPay: () => _C.Na(),
         payState: () => _C._a(),
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
         hand: () => ({ x: +_C.et.x.toFixed(2) }),
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
           return {
-            frame: _C.O,
-            state: _C.yt,
+            frame: _C.simFrame,
+            state: _C.dropState,
             camY: _C.vt,
             modal: _C.K && _C.K.kind,
-            level: _C.lt + 1,
+            level: _C.levelIndex + 1,
             boss: !!_C.B.boss,
             dead: !!(_C.E && _C.E.dead),
           };

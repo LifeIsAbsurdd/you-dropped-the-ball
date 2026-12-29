@@ -1,20 +1,20 @@
-// DTB physics tick, cup stages, ball/ring/cup collisions, shatter/acid/boss impacts & win/loss flow
+// DTB physics tick (stepPhysicsFrame, rebuildLevelPhysics, startLevel, dropCurrentBall), cup stages, ball/ring/cup collisions, glass shatter & win/loss flow
 (function () {
   "use strict";
   const _C = (window._YDTB_CORE = window._YDTB_CORE || {});
 
-  _C.da = da;
+  _C.rebuildLevelPhysics = rebuildLevelPhysics;
   _C.Yh = Yh;
   _C.Gc = Gc;
   _C.Nr = Nr;
   _C.Zu = Zu;
-  _C.Vh = Vh;
+  _C.rebuildCupBody = rebuildCupBody;
   _C.Kh = Kh;
   _C.Kx = Kx;
   _C.Wr = Wr;
   _C.Kc = Kc;
   _C.zx = zx;
-  _C.e1 = e1;
+  _C.damageCupAt = damageCupAt;
   _C.nv = nv;
   _C.Xh = Xh;
   _C.Ha = Ha;
@@ -22,8 +22,8 @@
   _C.o1 = o1;
   _C.hv = hv;
   _C.Qx = Qx;
-  _C.l1 = l1;
-  _C.qn = qn;
+  _C.breakGlassPane = breakGlassPane;
+  _C.stepPhysicsFrame = stepPhysicsFrame;
   _C._r = _r;
   _C.wv = wv;
   _C.vv = vv;
@@ -34,23 +34,23 @@
   _C.Sv = Sv;
   _C.a1 = a1;
   _C.jh = jh;
-  _C.er = er;
+  _C.payLevelDebt = payLevelDebt;
   _C.Av = Av;
   _C.s2 = s2;
   _C._a = _a;
   _C.Xc = Xc;
-  _C.nn = nn;
+  _C.startLevel = startLevel;
   _C.r1 = r1;
   _C.Ev = Ev;
-  _C.Pv = Pv;
+  _C.tapNextLevel = tapNextLevel;
   _C.Cv = Cv;
   _C.nr = nr;
-  _C.ta = ta;
+  _C.handleModalAction = handleModalAction;
   _C.ya = ya;
   _C.xa = xa;
   _C.c1 = c1;
   _C.ng = ng;
-  _C.Fn = Fn;
+  _C.dropCurrentBall = dropCurrentBall;
 
 let BT = 0;
 
@@ -65,9 +65,9 @@ function $3() {
       (_C.ha || []).forEach((t) => _C.Zl(t.spr)));
   }
 
-function da() {
+function rebuildLevelPhysics() {
     ($3(),
-      (_C._ = _C.cl(_C.k0)),
+      (_C._ = _C.createSeededRng(_C.k0)),
       _C.R6(),
       (_C.Hr = _C.cu.create()),
       (_C.Hr.gravity.y = 0),
@@ -99,9 +99,9 @@ function da() {
     }
     ((_C.Ru = []),
       (_C._c = []),
-      _C.j6(),
+      _C.resetBoardObjects(),
       _C.Ew(),
-      (_C.T0 = _C.Nt.map((l) => {
+      (_C.T0 = _C.boardCups.map((l) => {
         if (l.bowl) return Z3(l);
         const o = (i, k) => {
           const c =
@@ -125,7 +125,7 @@ function da() {
           backC: [o("back", "mug_back_c1"), o("back", "mug_back_c2"), o("back", "mug_back_c3")],
         };
       })),
-      (_C.Ql = _C.Nt.map((l, o) => {
+      (_C.Ql = _C.boardCups.map((l, o) => {
         if (l.bowl) return q3(l, o);
         const i = l.hx1 - l.mx0,
           c = _C.xt - l.top,
@@ -165,8 +165,8 @@ function da() {
           }
         return ((u.ci = o), (l.area0 = b * u.cw * u.ch), (l.hcells0 = m), u);
       })),
-      _C.Nt.forEach((l, o) => {
-        if ((_C.Vh(o), _C.Kh(o), l.mv)) {
+      _C.boardCups.forEach((l, o) => {
+        if ((_C.rebuildCupBody(o), _C.Kh(o), l.mv)) {
           l.bx0 = l.body.position.x;
           const i = l.mv;
           (_C.ot.setPosition(l.body, { x: l.bx0 + i.A * Math.sin(i.ph), y: l.body.position.y }), _C.Gc(l));
@@ -193,7 +193,7 @@ function da() {
       _C.$t.forEach((l, o) => {
         const i = _C.Nu(o, 0, _C.S, 0);
         ((l.ax0 = i ? i.x0 : 0), (l.ax1 = i ? i.x1 : _C.S), (l.freeEnd = !!i && (l.ax0 > 0.5 || l.ax1 < _C.S - 0.5)));
-        const c = ((_C.B.genSeed | 0) ^ ((_C.lt + 1) * 7919)) + o * 131;
+        const c = ((_C.B.genSeed | 0) ^ ((_C.levelIndex + 1) * 7919)) + o * 131;
         l.weakX = i && _C.o1(o) >= _C.Uo.weak.minHits ? Math.round((30 + _C.Yt(c) * (_C.S - 60)) * 2) / 2 : null;
       }),
       (_C.He = !1),
@@ -221,25 +221,25 @@ function da() {
         acidBursts: [],
         acidBubbles: 0,
       }),
-      (_C.Wt = []),
+      (_C.activeBalls = []),
       (_C.t1 = 0),
-      (_C.Gt = _C.cl((_C.k0 ^ 24301) >>> 0)),
-      (_C.Gh = _C.cl((_C.k0 ^ 47633) >>> 0)));
+      (_C.Gt = _C.createSeededRng((_C.k0 ^ 24301) >>> 0)),
+      (_C.Gh = _C.createSeededRng((_C.k0 ^ 47633) >>> 0)));
     const n = _C.pa || { balls: 0, inv: [], boost: null };
     ((_C.ci = n.balls),
       (_C.Me = [...n.inv]),
       (_C.Ya = n.boost || null),
-      (_C.Kt = _C.B.balls + n.balls),
+      (_C.ballsLeft = _C.B.balls + n.balls),
       (_C.ge = null),
-      (_C.yt = "aim"),
+      (_C.dropState = "aim"),
       (_C.me = 0),
-      (_C.O = 0),
+      (_C.simFrame = 0),
       (_C.$i = 0),
       (_C.k6 = 0),
       (_C.S6 = !1),
       (_C.gn = null),
-      (_C.Ca = 0),
-      (_C.Cu = _C.Nt.map(() => 0)),
+      (_C.levelEarned = 0),
+      (_C.Cu = _C.boardCups.map(() => 0)),
       (_C.de = []),
       (_C.Fu = 0),
       (_C.rn = !1),
@@ -255,14 +255,14 @@ function da() {
 const J3 = 0.04;
 
 function Q3() {
-    for (const t of _C.Nt) {
+    for (const t of _C.boardCups) {
       const e = t.mv,
         n = t.body;
       if (!e || !n || t.dead || t.gone) continue;
       if (e.jack) _C.ot.setAngularVelocity(n, n.angularVelocity * 0.5 - _C.Wr(t) * 0.2);
-      else if (Math.abs(_C.Wr(t)) > 0.3 || _C.O - (t.hitF || -999) < 90) continue;
+      else if (Math.abs(_C.Wr(t)) > 0.3 || _C.simFrame - (t.hitF || -999) < 90) continue;
       const l = (2 * Math.PI) / (e.P * 60),
-        o = l * _C.O + e.ph,
+        o = l * _C.simFrame + e.ph,
         i = t.bx0 + e.A * Math.sin(o),
         c = e.A * l * Math.cos(o);
       _C.ot.setVelocity(n, { x: c + _C.at((i - n.position.x) * 0.06, -0.4, 0.4), y: n.velocity.y });
@@ -274,8 +274,8 @@ const NT = (t) =>
     (t.mv ? Math.abs(t.body.angularVelocity) < 0.02 && Math.abs(t.body.velocity.y) < 0.3 : t.body.speed < 0.3);
 
 function Yh() {
-    const t = _C.ul.concat(_C.Wt, _C.On, _C.ha);
-    for (const e of _C.Nt) e.body && t.push(e.body);
+    const t = _C.ul.concat(_C.activeBalls, _C.On, _C.ha);
+    for (const e of _C.boardCups) e.body && t.push(e.body);
     return t;
   }
 
@@ -303,8 +303,8 @@ function Zu(t, e, n) {
     return { x: l * t.ca - o * t.sa + t.px0, y: l * t.sa + o * t.ca + t.py0 };
   }
 
-function Vh(t) {
-    const e = _C.Nt[t],
+function rebuildCupBody(t) {
+    const e = _C.boardCups[t],
       n = _C.Ql[t],
       l = e.body;
     l && _C.jt.remove(_C.xe, l);
@@ -448,7 +448,7 @@ function Z3(t) {
   }
 
 function Kh(t) {
-    const e = _C.Nt[t],
+    const e = _C.boardCups[t],
       n = _C.Ql[t];
     if (!e.body) {
       ((e.dead = !0), (e.wallsOK = !1));
@@ -499,7 +499,7 @@ const t2 = { hold: 120, total: 300 };
 
 function Kx(t) {
     if (!t.dead || t.deadF == null) return 0;
-    const e = _C.O - t.deadF;
+    const e = _C.simFrame - t.deadF;
     return e >= t2.total ? 0 : 0.95 * Math.min(1, (t2.total - e) / (t2.total - t2.hold));
   }
 
@@ -537,7 +537,7 @@ function Ux(t) {
   }
 
 function Xx(t, e, n, l) {
-    const o = _C.Nt[t],
+    const o = _C.boardCups[t],
       i = _C.Ql[t],
       c = _C.T0[t];
     if (!e.length || !o.body) return;
@@ -596,7 +596,7 @@ function Xx(t, e, n, l) {
   }
 
 function zx(t) {
-    const e = _C.Nt[t],
+    const e = _C.boardCups[t],
       n = _C.Ql[t];
     if (!e.body || e.gone) return 0;
     const l = n.d.length,
@@ -627,7 +627,7 @@ function zx(t) {
     for (let s = 0; s < l; s++) n.d[s] && !o[s] && c.push(s);
     if (c.length) {
       Xx(t, c, e.body.position, 0.5);
-      for (const s of c) _C.f1(n, s, "blast");
+      for (const s of c) _C.erodeGlassCell(n, s, "blast");
       _C.R.handleDrops = (_C.R.handleDrops || 0) + 1;
     }
     return c.length;
@@ -639,8 +639,8 @@ function cupStage(m) {
     return ht <= 0 ? 0 : mh - ht <= 1 ? 3 : ht >= Math.ceil(mh / 2) ? 2 : 1;
   }
 
-function e1(t, e, n, l, o, i, c, s) {
-    const f = _C.Nt[t],
+function damageCupAt(t, e, n, l, o, i, c, s) {
+    const f = _C.boardCups[t],
       u = _C.Ql[t];
     if (!f.body) return;
     if (s === "impact") {
@@ -679,7 +679,7 @@ function e1(t, e, n, l, o, i, c, s) {
         total: +f.damage.toFixed(2),
         cells: d.length,
         shattered: h,
-        f: _C.O,
+        f: _C.simFrame,
       }),
       h && ((f.dead = !0), (f.shattered = !0)),
       !h && s === "impact")
@@ -699,14 +699,14 @@ function e1(t, e, n, l, o, i, c, s) {
           life: 46 + ((_C._() * 14) | 0),
           max: 60,
         });
-      _C.U("clink", 0.85);
-      _C.U("crack", 0.75);
-      (_C.R.cupCues = _C.R.cupCues || []).push({ cup: t + 1, cue: "clink+crack", stage: f.crackStage, f: _C.O });
+      _C.playSfxCue("clink", 0.85);
+      _C.playSfxCue("crack", 0.75);
+      (_C.R.cupCues = _C.R.cupCues || []).push({ cup: t + 1, cue: "clink+crack", stage: f.crackStage, f: _C.simFrame });
     }
     if (d.length) {
       Xx(t, d, i, c);
-      for (const y of d) _C.f1(u, y, "blast");
-      if ((h ? (f.gone = !0) : _C.zx(t), _C.Vh(t), _C.Kh(t), h)) {
+      for (const y of d) _C.erodeGlassCell(u, y, "blast");
+      if ((h ? (f.gone = !0) : _C.zx(t), _C.rebuildCupBody(t), _C.Kh(t), h)) {
         for (let y = 0; y < 20; y++) {
           const x = _C._() * Math.PI * 2;
           _C.At.push({
@@ -719,10 +719,10 @@ function e1(t, e, n, l, o, i, c, s) {
             max: 40,
           });
         }
-        _C.U("shatter", 0.9);
-        (_C.R.cupCues = _C.R.cupCues || []).push({ cup: t + 1, cue: "shatter", f: _C.O });
+        _C.playSfxCue("shatter", 0.9);
+        (_C.R.cupCues = _C.R.cupCues || []).push({ cup: t + 1, cue: "shatter", f: _C.simFrame });
       }
-      _C.U("crack", 0.8);
+      _C.playSfxCue("crack", 0.8);
     }
     f.dead && Ux(t);
   }
@@ -756,26 +756,26 @@ function tv() {
       (h > _C.Al.vmax && ((u *= _C.Al.vmax / h), (d *= _C.Al.vmax / h)),
         _C.ot.setVelocity(n, { x: u, y: d }),
         (_C.cn(n) || n.isItem) &&
-          ((l.hitF = _C.O),
-          _C.O - l.boingF > 10 &&
-            ((l.boingF = _C.O),
+          ((l.hitF = _C.simFrame),
+          _C.simFrame - l.boingF > 10 &&
+            ((l.boingF = _C.simFrame),
             _C.de.push({
               txt: "BOING",
               x: l.x,
               y: l.y - (l.r || 6) - 6,
-              f: _C.O,
+              f: _C.simFrame,
               s: 1.25,
               col: "rgb(255,150,210)",
               life: 40,
             }),
             (_C.dt += 1),
-            _C.U("tink", 0.9)),
+            _C.playSfxCue("tink", 0.9)),
           (_C.R.bumps = _C.R.bumps || []).push({
             i: l.i,
             kind: l.kind,
             ball: n.no || null,
             item: n.item || null,
-            f: _C.O,
+            f: _C.simFrame,
             vin: +s.toFixed(2),
             vout: +Math.hypot(u, d).toFixed(2),
             outN: +(u * o.x + d * o.y).toFixed(2),
@@ -817,52 +817,52 @@ function ev(t, e) {
 function nv() {
     for (const t of _C.ca) {
       if (t.gone) continue;
-      const e = _C.O - t.hitF,
+      const e = _C.simFrame - t.hitF,
         n = e >= 0 && e < 12 ? 1 - e / 12 : 0,
         l = e >= 0 && e < 5;
-      if ((_C.a.save(), _C.a.translate(t.x, t.y), t.kind === "round")) {
+      if ((_C.ctx2d.save(), _C.ctx2d.translate(t.x, t.y), t.kind === "round")) {
         const o = t.r / (t.sc || 1),
           i = ev(o, l ? 1 : 0),
           c = 1 + 0.22 * n,
           s = t.sc || 1;
-        (_C.a.scale(c * s, (2 - c) * s), _C.a.drawImage(i, -i.width / 4, -i.height / 4, i.width / 2, i.height / 2));
+        (_C.ctx2d.scale(c * s, (2 - c) * s), _C.ctx2d.drawImage(i, -i.width / 4, -i.height / 4, i.width / 2, i.height / 2));
       } else {
-        _C.a.rotate(t.ang);
+        _C.ctx2d.rotate(t.ang);
         const o = 1 - 0.3 * n,
           i = t.sc || 1,
           c = t.len / i;
-        (_C.a.scale(i, o * i),
-          (_C.a.fillStyle = l ? "rgb(255,255,255)" : "rgb(80,30,12)"),
-          _C.a.fillRect(-c / 2, -3, c, 6),
-          (_C.a.fillStyle = l ? "rgb(255,240,200)" : "rgb(255,150,60)"),
-          _C.a.fillRect(-c / 2 + 1, -2, c - 2, 4),
-          (_C.a.fillStyle = l ? "rgb(255,255,255)" : "rgb(255,214,140)"),
-          _C.a.fillRect(-c / 2 + 1, -2, c - 2, 1),
-          (_C.a.fillStyle = "rgb(60,24,10)"),
-          _C.a.fillRect(-1, 1, 2, 2));
+        (_C.ctx2d.scale(i, o * i),
+          (_C.ctx2d.fillStyle = l ? "rgb(255,255,255)" : "rgb(80,30,12)"),
+          _C.ctx2d.fillRect(-c / 2, -3, c, 6),
+          (_C.ctx2d.fillStyle = l ? "rgb(255,240,200)" : "rgb(255,150,60)"),
+          _C.ctx2d.fillRect(-c / 2 + 1, -2, c - 2, 4),
+          (_C.ctx2d.fillStyle = l ? "rgb(255,255,255)" : "rgb(255,214,140)"),
+          _C.ctx2d.fillRect(-c / 2 + 1, -2, c - 2, 1),
+          (_C.ctx2d.fillStyle = "rgb(60,24,10)"),
+          _C.ctx2d.fillRect(-1, 1, 2, 2));
       }
       if (t.pits && t.pits.length) {
         const o = t.sc || 1;
-        _C.a.fillStyle = "rgba(40,90,20,0.85)";
-        for (const i of t.pits) _C.a.fillRect(i[0] - 0.5, i[1] - 0.5, 1, 1);
-        _C.a.fillStyle = "rgba(150,235,90,0.8)";
+        _C.ctx2d.fillStyle = "rgba(40,90,20,0.85)";
+        for (const i of t.pits) _C.ctx2d.fillRect(i[0] - 0.5, i[1] - 0.5, 1, 1);
+        _C.ctx2d.fillStyle = "rgba(150,235,90,0.8)";
         for (let i = 0; i < t.pits.length; i += 2) {
           const c = t.pits[i];
-          _C.a.fillRect(c[0], c[1] - 0.5, 0.5, 0.5);
+          _C.ctx2d.fillRect(c[0], c[1] - 0.5, 0.5, 0.5);
         }
       }
-      _C.a.restore();
+      _C.ctx2d.restore();
     }
   }
 
-_C.Uc = (t) => t.x2F != null && _C.O - t.x2F < _C.g0.dur;
+_C.Uc = (t) => t.x2F != null && _C.simFrame - t.x2F < _C.g0.dur;
 _C.Zi = (t) => (_C.Uc(t) ? 2 : 1);
 
 function ov(t, e, n, l) {
     const o = _C.Uc(t) && _C.Uc(e);
-    for (const i of [t, e]) ((i.x2F = _C.O), (i.x2Rest = 0));
-    ((_C.R.x2 = _C.R.x2 || []).push({ frame: _C.O, vn: +n.toFixed(2), a: t.no, b: e.no }),
-      o || (_C.de.push({ txt: "X2", x: l.x, y: l.y - 14, f: _C.O, big: 1.2, life: 60 }), (_C.dt += 1), _C.U("tink", 0.8)));
+    for (const i of [t, e]) ((i.x2F = _C.simFrame), (i.x2Rest = 0));
+    ((_C.R.x2 = _C.R.x2 || []).push({ frame: _C.simFrame, vn: +n.toFixed(2), a: t.no, b: e.no }),
+      o || (_C.de.push({ txt: "X2", x: l.x, y: l.y - 14, f: _C.simFrame, big: 1.2, life: 60 }), (_C.dt += 1), _C.playSfxCue("tink", 0.8)));
   }
 
 function e2(t, e = 2) {
@@ -902,7 +902,7 @@ _C.C0 = { max: 26, ccdMin: 6 };
 
 function av() {
     const t = [];
-    for (const e of _C.Tt) !e.gone && e.body && t.push(e.body);
+    for (const e of _C.boardObjects) !e.gone && e.body && t.push(e.body);
     for (const e of _C.ca) !e.gone && e.body && t.push(e.body);
     return t;
   }
@@ -940,8 +940,8 @@ function iv(t) {
   }
 
 function rv() {
-    for (const t of _C.Nt) _C.Gc(t);
-    for (const t of _C.Tt) t.float && !t.gone && t.body && _C.T3(t);
+    for (const t of _C.boardCups) _C.Gc(t);
+    for (const t of _C.boardObjects) t.float && !t.gone && t.body && _C.T3(t);
     _C.A3();
     for (const t of Yh()) {
       t.prevVel = { x: t.velocity.x, y: t.velocity.y };
@@ -949,7 +949,7 @@ function rv() {
         n = _C.cn(t);
       if (
         ((t.force.y += t.mass * _C.fo * (n ? (e > 0 ? 1 : e < 0 ? -0.5 * Math.abs(e) : 0) : 1)),
-        _C.Tt.length && _C.t3(t),
+        _C.boardObjects.length && _C.t3(t),
         n &&
           !t.heavy &&
           _C.Bs &&
@@ -998,12 +998,12 @@ function rv() {
         (_C.ot.setVelocity(t, { x: s.x * c, y: s.y * c }),
           _C.ot.setAngularVelocity(t, t.angularVelocity * c),
           (t.prevVel = { x: t.velocity.x, y: t.velocity.y }),
-          (t.entryF = _C.O),
+          (t.entryF = _C.simFrame),
           (t.entryV = Math.hypot(s.x, s.y)),
           _C.cn(t) &&
             (_C.R.entries = _C.R.entries || []).push({
-              ball: _C.Wt.indexOf(t) + 1,
-              frame: _C.O,
+              ball: _C.activeBalls.indexOf(t) + 1,
+              frame: _C.simFrame,
               res: _C.ah(),
               before: s,
               after: { x: t.velocity.x, y: t.velocity.y },
@@ -1014,7 +1014,7 @@ function rv() {
       if (o && !t.wet) {
         const c = t.entryV != null ? t.entryV : Math.hypot(t.prevVel.x, t.prevVel.y);
         (_C.Xh(t.position.x, c, _C.cn(t) ? 1 : 0.35),
-          _C.cn(t) ? _C.U("splash", Math.min(1, c / 7)) : _C._() < 0.3 && _C.U("splash", 0.15));
+          _C.cn(t) ? _C.playSfxCue("splash", Math.min(1, c / 7)) : _C._() < 0.3 && _C.playSfxCue("splash", 0.15));
       }
       t.wet = o;
       const i = t.inFloatG ? 0 : lv(t.vertices);
@@ -1028,18 +1028,18 @@ function rv() {
               t.position.y < _C.rh - 2 &&
               t.speed > 0.15 &&
               (t.glide === void 0 && (t.glide = (_C._() < 0.5 ? -1 : 1) * (0.35 + _C._() * 0.45)),
-              (t.force.x += t.mass * _C.fo * c * (t.glide + 0.35 * Math.sin(_C.O * 0.06 + t.id * 1.7)))));
+              (t.force.x += t.mass * _C.fo * c * (t.glide + 0.35 * Math.sin(_C.simFrame * 0.06 + t.id * 1.7)))));
         const s = _C.cn(t) || !!t.isItem,
           f = (t.isCup ? 0.08 : n ? _C.uo.wLin + _C.uo.wQuad * t.speed : s ? 0.055 : 0.22) * c,
           u = (t.isCup ? 0.12 : n ? _C.uo.wAng : s ? 0.06 : 0.2) * c;
-        (t.entryF !== _C.O && _C.ot.setVelocity(t, { x: t.velocity.x * (1 - f), y: t.velocity.y * (1 - f) }),
+        (t.entryF !== _C.simFrame && _C.ot.setVelocity(t, { x: t.velocity.x * (1 - f), y: t.velocity.y * (1 - f) }),
           _C.ot.setAngularVelocity(t, t.angularVelocity * (1 - u)));
       }
     }
   }
 
 function Xh(t, e, n) {
-    (_C.O0.push({ x: t, f: _C.O, s: n }), _C.O0.length > 12 && _C.O0.shift());
+    (_C.O0.push({ x: t, f: _C.simFrame, s: n }), _C.O0.length > 12 && _C.O0.shift());
     const l = Math.round((4 + e * 3) * n);
     for (let i = 0; i < l; i++)
       _C.At.push({
@@ -1066,16 +1066,16 @@ function jx(t, e, n, l) {
       o <= 0 ||
       !e ||
       !e.alive ||
-      _C.yt === "over" ||
-      _C.O - (t.lastHitF || -99) < 6 ||
+      _C.dropState === "over" ||
+      _C.simFrame - (t.lastHitF || -99) < 6 ||
       (!t.gold && (n < 0.6 || (t.prevVel || t.velocity).y < 0.6)) ||
       (t.gold && n < 0.15)
     )
       return;
     const i =
-      t.gooF != null && _C.O - t.gooF < 4 && t.gooO && t.gooO.pane === e.pane
+      t.gooF != null && _C.simFrame - t.gooF < 4 && t.gooO && t.gooO.pane === e.pane
         ? t.gooO
-        : _C.Tt.find(
+        : _C.boardObjects.find(
             (x) =>
               !x.gone &&
               x.k === "goo" &&
@@ -1084,7 +1084,7 @@ function jx(t, e, n, l) {
               t.position.y < x.y + 1,
           );
     if (i) {
-      ((t.gooF = _C.O), (t.gooO = i), (_C.R.gooBlocked = _C.R.gooBlocked || 0), _C.R.gooBlocked++);
+      ((t.gooF = _C.simFrame), (t.gooO = i), (_C.R.gooBlocked = _C.R.gooBlocked || 0), _C.R.gooBlocked++);
       return;
     }
     t.lh = t.lh || {};
@@ -1100,13 +1100,13 @@ function jx(t, e, n, l) {
     let h = (o * f + o * u) * (d ? _C.Uo.weak.mult : 1);
     (t.gold && (h = _C.$t[c].HP),
       (t.lh[c] = s + 1),
-      (t.lastHitF = _C.O),
+      (t.lastHitF = _C.simFrame),
       (e.damage += h),
       _C.R.hits[c]++,
       d &&
-        ((_C.R.weakHits = _C.R.weakHits || []).push({ pane: c, x: +l.toFixed(1), add: +h.toFixed(3), f: _C.O }), _C.Ha(l, e.y, 10)),
+        ((_C.R.weakHits = _C.R.weakHits || []).push({ pane: c, x: +l.toFixed(1), add: +h.toFixed(3), f: _C.simFrame }), _C.Ha(l, e.y, 10)),
       (_C.R.hitLog = _C.R.hitLog || []).push({
-        ball: _C.Wt.indexOf(t) + 1,
+        ball: _C.activeBalls.indexOf(t) + 1,
         no: t.no,
         layer: c + 1,
         n: s + 1,
@@ -1121,8 +1121,8 @@ function jx(t, e, n, l) {
       f > 1 && _C.Ha(l, e.y, 6));
     const y = _C.$t[c];
     (_C.Dc(e, l, 8 + 40 * Math.min(1, e.damage / y.HP)),
-      _C.U("clink", Math.min(1, n / 9)),
-      _C.U("crack", Math.min(1, n / 8)),
+      _C.playSfxCue("clink", Math.min(1, n / 9)),
+      _C.playSfxCue("crack", Math.min(1, n / 8)),
       (_C.me = Math.max(_C.me, Math.min(4, n * 0.3))),
       _C.Ha(l, e.y, 4),
       e.damage >= y.HP - 1e-9
@@ -1151,7 +1151,7 @@ function sv(t, e, n) {
         label: e.label,
         pane: e.label === "pane" ? e.seg.pane : null,
         y: +t.position.y.toFixed(1),
-        f: _C.O,
+        f: _C.simFrame,
       }));
   }
 
@@ -1191,10 +1191,10 @@ function cv(t) {
         if (y.label === "wall") continue;
         if (h.item === "grenade") {
           (h.firstHitF == null &&
-            ((h.firstHitF = _C.O),
+            ((h.firstHitF = _C.simFrame),
             (_C.R.grenadeLand = _C.R.grenadeLand || []).push({
-              frames: _C.O - h.dropF,
-              s: +((_C.O - h.dropF) / 60).toFixed(3),
+              frames: _C.simFrame - h.dropF,
+              s: +((_C.simFrame - h.dropF) / 60).toFixed(3),
               label: y.label,
             })),
             y.label === "pane" && (h.lastPane = y.seg.pane));
@@ -1209,13 +1209,13 @@ function cv(t) {
         if (!o.alive || i.isStatic) continue;
         const h = i.prevVel || i.velocity,
           y = Math.abs(h.x * c.x + h.y * c.y);
-        _C.cn(i) ? jx(i, o, y, i.position.x) : i.floater ? yv(i, o, y, i.position.x) : y > 1.2 && _C.U("tink", 0.5);
+        _C.cn(i) ? jx(i, o, y, i.position.x) : i.floater ? yv(i, o, y, i.position.x) : y > 1.2 && _C.playSfxCue("tink", 0.5);
         continue;
       }
       if ((n.isCup || l.isCup) && (_C.cn(n) || _C.cn(l))) {
         const h = n.isCup ? n : l,
           y = h === n ? l : n,
-          m = _C.Nt[h.cupI];
+          m = _C.boardCups[h.cupI];
         if (m && m.body && !m.dead && !m.gone) {
           m.hitT = m.hitT || {};
           const x = y.prevVel || y.velocity,
@@ -1226,8 +1226,8 @@ function cv(t) {
             spd = Math.hypot(rx, ry),
             onFloor = y.position.y >= _C.xt - _C.Et - 3 && Math.abs(x.y) < 1.2,
             fallingHit = !onFloor && ((x.y > 1.4 && b >= 2.4) || (x.y > 2.2 && spd >= 3.2 && b >= 1.6));
-          if (fallingHit && _C.O - (m.hitT[y.no] || -99) >= 60 && !qu.some((q) => q.ci === h.cupI && q.bn === y.no)) {
-            m.hitT[y.no] = _C.O;
+          if (fallingHit && _C.simFrame - (m.hitT[y.no] || -99) >= 60 && !qu.some((q) => q.ci === h.cupI && q.bn === y.no)) {
+            m.hitT[y.no] = _C.simFrame;
             const k = (e.collision.supports && e.collision.supports[0]) || y.position,
               v = _C.Nr(m, k.x, k.y);
             qu.push({ ci: h.cupI, dm: 1, x: v.x, y: v.y, rc: 0, from: { x: k.x, y: k.y }, v: b, bn: y.no });
@@ -1248,14 +1248,14 @@ function cv(t) {
         _C.cn(n) || _C.cn(l))
       ) {
         d > 0.8 &&
-          (_C.U("thunk", Math.min(1, d / 6), (_C.cn(n) ? n : l).position.y > _C.Ct), d > 3 && (_C.me = Math.max(_C.me, d * 0.25)));
+          (_C.playSfxCue("thunk", Math.min(1, d / 6), (_C.cn(n) ? n : l).position.y > _C.Ct), d > 3 && (_C.me = Math.max(_C.me, d * 0.25)));
         const h = _C.cn(n) && _C.cn(l) ? (n.position.y < l.position.y ? n : l) : _C.cn(n) ? n : l,
           y = h === n ? l : n;
         if (!y.isStatic && y.speed < 1 && y.position.y < _C.Ct && h.position.y < y.position.y) {
           const x = e2(y, _C.cn(y) ? _C.Et : 2);
           x && jx(h, x, d, _C.at(y.position.x, x.x0 + 1, x.x1 - 1));
         }
-      } else d > 1 && _C.U("tink", Math.min(1, d / 5) * (s.position.y > _C.Ct ? 0.4 : 1));
+      } else d > 1 && _C.playSfxCue("tink", Math.min(1, d / 5) * (s.position.y > _C.Ct ? 0.4 : 1));
     }
   }
 
@@ -1302,7 +1302,7 @@ function fv(t) {
           max: 40,
         });
     }
-    ((e.bonusF = _C.O), (e.bonusD = o - i), (_C.R.bonus = _C.R.bonus || []).push({ pane: t, from: o, to: i, segs: c, f: _C.O }));
+    ((e.bonusF = _C.simFrame), (e.bonusD = o - i), (_C.R.bonus = _C.R.bonus || []).push({ pane: t, from: o, to: i, segs: c, f: _C.simFrame }));
     const s = Math.max(6, Math.round((44 * Math.min(i, 16)) / 16));
     s < e.h * 2 - 0.25 && uv(t, s);
   }
@@ -1336,7 +1336,7 @@ function uv(t, e) {
       (_C.Jo[t] = f),
       _C.jt.remove(_C.xe, o.bodies || []),
       _C.Sh(t),
-      (_C.R.thinned = _C.R.thinned || []).push({ pane: t, px: e, f: _C.O }));
+      (_C.R.thinned = _C.R.thinned || []).push({ pane: t, px: e, f: _C.simFrame }));
   }
 
 _C.tr = { on: !0, touch: 0.6, pw: [13, 22], maxPieces: 48 };
@@ -1368,21 +1368,21 @@ function hv() {
       if (t.weakX == null || _C.o1(e) < _C.Uo.weak.minHits) return;
       const n = t.weakX;
       if (!_C.Fe.some((f) => f.pane === e && f.alive && f.x0 < n - 1 && f.x1 > n + 1)) return;
-      const l = _C.O * 0.07 + e,
+      const l = _C.simFrame * 0.07 + e,
         o = 0.16 + 0.1 * Math.sin(l),
         i = _C.Uo.weak.hw,
         c = t.y,
         s = t.h;
-      ((_C.a.fillStyle = `rgba(255,236,190,${o.toFixed(3)})`),
-        _C.a.fillRect(n - i - 1, c, 2 * i + 2, s),
-        (_C.a.fillStyle = `rgba(255,248,225,${(o + 0.22).toFixed(3)})`),
-        _C.a.fillRect(n - 0.5, c, 1, s));
+      ((_C.ctx2d.fillStyle = `rgba(255,236,190,${o.toFixed(3)})`),
+        _C.ctx2d.fillRect(n - i - 1, c, 2 * i + 2, s),
+        (_C.ctx2d.fillStyle = `rgba(255,248,225,${(o + 0.22).toFixed(3)})`),
+        _C.ctx2d.fillRect(n - 0.5, c, 1, s));
       for (let f = 0; f < 3; f++) {
         const u = c + s * (0.2 + 0.3 * f),
           d = (f % 2 ? 1 : -1) * (1 + 0.5 * Math.sin(l * 1.7 + f));
-        _C.a.fillRect(n + d - 0.5, u, 1, 1);
+        _C.ctx2d.fillRect(n + d - 0.5, u, 1, 1);
       }
-      Math.sin(l * 0.5) > 0.97 && _C.a.fillRect(n - i, c - 0.5, 2 * i, 0.5);
+      Math.sin(l * 0.5) > 0.97 && _C.ctx2d.fillRect(n - i, c - 0.5, 2 * i, 0.5);
     });
   }
 
@@ -1407,7 +1407,7 @@ function pv(t, e, n) {
           x1: +i.x1.toFixed(1),
           add: +u.toFixed(3),
           d: +i.damage.toFixed(3),
-          f: _C.O,
+          f: _C.simFrame,
         });
       }
   }
@@ -1424,7 +1424,7 @@ function yv(t, e, n, l) {
       c.left <= 1e-9 ||
       e.pane === t.pane ||
       n < _C.Uo.fall.v0 ||
-      _C.yt === "over"
+      _C.dropState === "over"
     )
       return;
     const s = Math.min(i * _C.Uo.fall.k * (t.mass / _C.Uo.fall.mRef) * (n - _C.Uo.fall.v0), i * _C.Uo.fall.perPiece, c.left);
@@ -1433,7 +1433,7 @@ function yv(t, e, n, l) {
       (t.fallDone = !0),
       (e.damage += s),
       _C.Dc(e, l, 8 + 40 * Math.min(1, e.damage / o.HP)),
-      _C.U("crack", Math.min(1, n / 8) * 0.7),
+      _C.playSfxCue("crack", Math.min(1, n / 8) * 0.7),
       _C.Ha(l, e.y, 3),
       (_C.R.fallHits = _C.R.fallHits || []).push({
         from: t.pane,
@@ -1442,7 +1442,7 @@ function yv(t, e, n, l) {
         d: +s.toFixed(3),
         dmg: +e.damage.toFixed(3),
         hp: o.HP,
-        f: _C.O,
+        f: _C.simFrame,
       }),
       e.damage >= o.HP - 1e-9 && _C.Ic.push({ seg: e, ix: l, hitter: t, pv: { ...t.velocity }, cause: "fall" }));
   }
@@ -1545,8 +1545,8 @@ function xv(t, e, n, l, o) {
         });
     }
     ((_C.dt += 2),
-      _C.U("crack", 0.8),
-      _C.U("shatter", 0.45),
+      _C.playSfxCue("crack", 0.8),
+      _C.playSfxCue("shatter", 0.45),
       (_C.me = Math.max(_C.me, 1.5)),
       (_C.R.floaters = _C.R.floaters || []).push({
         pane: t,
@@ -1556,17 +1556,17 @@ function xv(t, e, n, l, o) {
         pieces: k,
         segs: e.length,
         cause: o,
-        f: _C.O,
+        f: _C.simFrame,
       }));
   }
 
-function l1(t, e, n, l, o, i) {
+function breakGlassPane(t, e, n, l, o, i) {
     if (!t.alive) return;
     (_C.R.breaks.push({
       pane: t.pane,
       hits: _C.R.hits[t.pane],
       cause: o || "impact",
-      t: +((_C.O - _C.$i) / 60).toFixed(2),
+      t: +((_C.simFrame - _C.$i) / 60).toFixed(2),
       x0: i ? +i.a.toFixed(1) : void 0,
       x1: i ? +i.b.toFixed(1) : void 0,
     }),
@@ -1689,7 +1689,7 @@ function l1(t, e, n, l, o, i) {
     }
     _C.cn(n) && (_C.ot.setVelocity(n, { x: q.x * 0.6, y: Math.max(1, Math.abs(q.y) * 0.85) }), (n.lastHitF = -99));
     const it = Math.min(1, 0.45 + Math.abs(q.y) / 10);
-    ((_C.dt += 2), _C.U("shatter", it), (_C.me = Math.max(_C.me, 2.5 + Math.abs(q.y) * 0.5)), _C.Ha(e, t.y + t.h / 2, 16));
+    ((_C.dt += 2), _C.playSfxCue("shatter", it), (_C.me = Math.max(_C.me, 2.5 + Math.abs(q.y) * 0.5)), _C.Ha(e, t.y + t.h / 2, 16));
     for (let rt = 0; rt < 10; rt++)
       _C.At.push({
         t: "dust",
@@ -1702,42 +1702,42 @@ function l1(t, e, n, l, o, i) {
       });
   }
 
-function qn() {
-    _C.O++;
+function stepPhysicsFrame() {
+    _C.simFrame++;
     const t = (_C.al.left ? -1 : 0) + (_C.al.right ? 1 : 0);
     t && !(_C.E && _C.E.intro) && (_C.et.tx = _C.at(_C.et.tx + t * 2.4, 14, _C.S - 14));
     const e = _C.et.x + (_C.et.tx - _C.et.x) * 0.25;
     ((_C.et.vx = e - _C.et.x), (_C.et.x = e), _C.Hu && _C.Lc > 0 && (_C.Lc = Math.max(0, _C.Lc - 0.02)));
     {
       if (_C.Wo) {
-        const o = Math.min(1, (_C.O - _C.Wo.f) / _C.Wo.dur),
+        const o = Math.min(1, (_C.simFrame - _C.Wo.f) / _C.Wo.dur),
           i = o * o * (3 - 2 * o);
         ((_C.vt = _C.Wo.from * (1 - i)),
           o >= 1 &&
             ((_C.vt = 0),
-            (_C.rx = { from: +_C.Wo.from.toFixed(1), frames: _C.O - _C.Wo.f, ms: Math.round(performance.now() - _C.Wo.t0) }),
+            (_C.rx = { from: +_C.Wo.from.toFixed(1), frames: _C.simFrame - _C.Wo.f, ms: Math.round(performance.now() - _C.Wo.t0) }),
             (_C.Wo = null),
-            _C.yt === "aim" && _C.Fn()));
+            _C.dropState === "aim" && _C.dropCurrentBall()));
       } else {
-        (Math.abs(_C.Vo) > 0.05 ? ((_C.vt += _C.Vo), (_C.Vo *= 0.92), (_C.Ol = _C.O)) : (_C.Vo = 0),
-          (_C.al.up || _C.al.down) && ((_C.vt += (_C.al.down ? 1 : -1) * 6), (_C.rn = !0), (_C.Ol = _C.O)));
+        (Math.abs(_C.Vo) > 0.05 ? ((_C.vt += _C.Vo), (_C.Vo *= 0.92), (_C.Ol = _C.simFrame)) : (_C.Vo = 0),
+          (_C.al.up || _C.al.down) && ((_C.vt += (_C.al.down ? 1 : -1) * 6), (_C.rn = !0), (_C.Ol = _C.simFrame)));
         const o = _C.El.length ? _C.El[_C.El.length - 1] : null,
           i = o && !o.done ? o : null;
         if (_C.mo() && _C.E && !_C.E.intro && !_C.E.dead) {
           if (_C.E.turn === "drop" && i) ((_C.rn = !1), (_C.Cl = !0));
           else if (_C.E.turn === "boss") {
-            ((_C.Cl = !1), (_C.rn = !0), (_C.Ol = _C.O));
+            ((_C.Cl = !1), (_C.rn = !0), (_C.Ol = _C.simFrame));
             const c = _C.E.wave && _C.E.wave.cam === "down" ? _C.wn() : 0;
             _C.vt += (c - _C.vt) * 0.14;
           }
         }
         if (
-          (_C.rn && _C.No === "always" && i && !_C.nt && _C.O - _C.Ol > 90 && (_C.rn = !1),
+          (_C.rn && _C.cameraMode === "always" && i && !_C.nt && _C.simFrame - _C.Ol > 90 && (_C.rn = !1),
           _C.Cl && !i && (_C.Cl = !1),
-          (_C.No === "always" || _C.Cl) && !_C.rn)
+          (_C.cameraMode === "always" || _C.Cl) && !_C.rn)
         ) {
           const c =
-            _C.yt === "ending" || _C.yt === "over"
+            _C.dropState === "ending" || _C.dropState === "over"
               ? _C.vt
               : i
                 ? (i.b.focusY != null ? i.b.focusY : i.b.position.y) - _C.X * 0.42
@@ -1758,8 +1758,8 @@ function qn() {
     }
     (Q3(),
       _C.$t.some((o) => o.mv) && _C.$6(),
-      (_C.Tt.length || _C.ca.some((o) => o.mv)) && _C.Q6(),
-      _C.Tt.length && _C.n3(),
+      (_C.boardObjects.length || _C.ca.some((o) => o.mv)) && _C.Q6(),
+      _C.boardObjects.length && _C.updateBoardTriggers(),
       _C.d3(),
       _C.x3(),
       _C.s3(),
@@ -1769,7 +1769,7 @@ function qn() {
       _C.cu.update(_C.Hr, 1e3 / 60),
       _C.tfStep(),
       _C.Zw());
-    for (const o of _C.Wt)
+    for (const o of _C.activeBalls)
       if (o.feather && o.prevVel) {
         const i = o.velocity,
           c = o.prevVel;
@@ -1777,9 +1777,9 @@ function qn() {
           Math.hypot(i.x, i.y) > 0.3 &&
           _C.ot.setVelocity(o, { x: i.x * _C.Eo.bounce, y: i.y * _C.Eo.bounce });
       }
-    (tv(), _C.Tt.length && (_C.m3(), _C.Ox(), _C.F3(), _C.hg()));
+    (tv(), _C.boardObjects.length && (_C.m3(), _C.Ox(), _C.F3(), _C.hg()));
     for (const o of _C.On.slice()) {
-      const i = o.item === "grenade" && _C.O - o.dropF >= Math.round(_C.A5 * 60);
+      const i = o.item === "grenade" && _C.simFrame - o.dropF >= Math.round(_C.A5 * 60);
       if (o.item === "grenade" && i) {
         const c = e2(o, 2),
           s =
@@ -1791,21 +1791,21 @@ function qn() {
           s = o.velocity.y,
           f = s > 0.01 ? Math.min(1, c / s) : 0;
         (_C.ot.setPosition(o, { x: o.position.x - o.velocity.x * f, y: o.position.y - s * f }),
-          (o.hitInfo = { label: "water", pane: null, y: +o.position.y.toFixed(1), f: _C.O }));
+          (o.hitInfo = { label: "water", pane: null, y: +o.position.y.toFixed(1), f: _C.simFrame }));
       }
       (o.item === "grenade"
         ? i || o.position.y > _C.no + 40
         : o.hitInfo || (o.position.y + o.circleRadius > _C.Ct && !o.noWater) || o.position.y > _C.no + 40) &&
         (_C.On.splice(_C.On.indexOf(o), 1),
         _C.jt.remove(_C.xe, o),
-        (o.burstF = _C.O),
+        (o.burstF = _C.simFrame),
         (o.focusY = o.position.y),
         o.item === "grenade" ? _C.Fv(o) : _C.qh(o));
     }
     _C._v();
     const n = _C.Ic;
     _C.Ic = [];
-    for (const o of n) _C.l1(o.seg, o.ix, o.hitter, o.pv, o.cause || "hits");
+    for (const o of n) _C.breakGlassPane(o.seg, o.ix, o.hitter, o.pv, o.cause || "hits");
     if (n1.length) {
       const o = n1;
       n1 = [];
@@ -1814,10 +1814,10 @@ function qn() {
     {
       const o = qu;
       qu = [];
-      for (const i of o) _C.e1(i.ci, i.dm, i.x, i.y, i.rc, i.from, 1.5, "impact");
+      for (const i of o) _C.damageCupAt(i.ci, i.dm, i.x, i.y, i.rc, i.from, 1.5, "impact");
     }
-    for (const o of _C.Nt)
-      ((o.upright = o.body ? Math.abs(_C.Wr(o)) < 0.35 : !1), o.dead && o.deadF == null && (o.deadF = _C.O));
+    for (const o of _C.boardCups)
+      ((o.upright = o.body ? Math.abs(_C.Wr(o)) < 0.35 : !1), o.dead && o.deadF == null && (o.deadF = _C.simFrame));
     const l = new Set(n.map((o) => o.hitter));
     for (const o of _C.Du)
       if (!l.has(o.b)) {
@@ -1842,14 +1842,14 @@ function qn() {
         (_C.ot.setVelocity(o, { x: i - Math.sign(i) * c, y: o.velocity.y }),
           _C.ot.setAngularVelocity(o, o.angularVelocity * (_C.Zo ? _C.D0.spinKeep : 0.9)));
       }
-    for (const o of _C.Wt)
+    for (const o of _C.activeBalls)
       o.x2F != null &&
         (_C.Uc(o)
-          ? _C.O - o.x2F > _C.g0.restF && o.speed < _C.g0.rest
+          ? _C.simFrame - o.x2F > _C.g0.restF && o.speed < _C.g0.rest
             ? ++o.x2Rest >= _C.g0.restF && (o.x2F = null)
             : (o.x2Rest = 0)
           : (o.x2F = null));
-    for (const o of _C.Wt)
+    for (const o of _C.activeBalls)
       if (((o.stress = !1), o.position.y < _C.Ct && o.speed < 2.5)) {
         const i = e2(o);
         if (i && i.y - o.position.y < _C.Et * (o.sc || 1) + 5) {
@@ -1867,7 +1867,7 @@ function qn() {
         _C.fi[i] += (c + s - 2 * _C.ql[i]) * 0.12;
       }
     for (let o = 0; o < _C.ho; o++) _C.ql[o] += _C.fi[o];
-    for (const o of _C.Wt)
+    for (const o of _C.activeBalls)
       o.position.y > _C.Ct + 4 &&
         o.speed > 0.35 &&
         _C._() < 0.25 + o.speed * 0.15 &&
@@ -1878,7 +1878,7 @@ function qn() {
           ph: _C._() * 6,
           life: 900,
         }),
-        _C._() < 0.15 && _C.U("bubble"));
+        _C._() < 0.15 && _C.playSfxCue("bubble"));
     for (const o of _C.ul)
       o.position.y > _C.Ct + 4 &&
         o.speed > 0.6 &&
@@ -1919,21 +1919,21 @@ function qn() {
                       ? ((o.vy += 0.16), (o.vx *= 0.99), (o.ang = (o.ang || 0) + (o.va || 0.2)))
                       : o.t === "snap" || o.t === "wdust" || ((o.vx *= 0.9), (o.vy *= 0.9)));
     (_C.dA(), (_C.At = _C.At.filter((o) => o.life > 0)), bv(), (_C.me *= 0.86), _C.me < 0.2 && (_C.me = 0));
-    for (const o of _C.Wt) {
+    for (const o of _C.activeBalls) {
       const i = o.position;
-      o.cup = _C.Nt.findIndex((f) => {
+      o.cup = _C.boardCups.findIndex((f) => {
         if (!f.body) return !1;
         const u = _C.Nr(f, i.x, i.y);
         return u.x > f.min0 - 1 && u.x < f.min1 + 1 && u.y > f.top && u.y < _C.xt;
       });
-      const c = o.cup >= 0 ? _C.Nt[o.cup].body : null,
+      const c = o.cup >= 0 ? _C.boardCups[o.cup].body : null,
         s = c ? Math.hypot(o.velocity.x - c.velocity.x, o.velocity.y - c.velocity.y) : o.speed;
       (s < 0.12 && Math.abs(o.angularVelocity) < 0.03 && !o.stress ? (o.restT = (o.restT || 0) + 1) : (o.restT = 0),
         s >= _C.As.vKeep
           ? (o.settleT = 0)
           : (o.settleT > 0 || (s < _C.As.v0 && Math.abs(o.angularVelocity) < _C.As.w0)) && (o.settleT = (o.settleT || 0) + 1),
-        (o.inMug = o.cup >= 0 && _C.Kc(_C.Nt[o.cup])),
-        o.inMug && !o.scored && !o.dissolved && _C.yt !== "over" && Mv(o));
+        (o.inMug = o.cup >= 0 && _C.Kc(_C.boardCups[o.cup])),
+        o.inMug && !o.scored && !o.dissolved && _C.dropState !== "over" && Mv(o));
     }
     _C.xa();
     for (const o of _C.Es) o.t++;
@@ -1944,13 +1944,13 @@ function qn() {
       const i = o.b;
       let c = null;
       if (o.item) {
-        const s = i.burstF != null ? _C.O - i.burstF : -1;
+        const s = i.burstF != null ? _C.simFrame - i.burstF : -1;
         (s >= 0
           ? (o.item === "grenade" ? s > 75 : s > 60 && (_C.Kn.length === 0 || s > 360)) &&
             (c = o.item === "grenade" ? (i.fizzled ? "FIZZLED" : "GRENADE") : "ACID")
           : (i.position.y > _C.no + 40 || i.position.x < -30 || i.position.x > _C.S + 30) && (c = "LEFT THE LEVEL"),
-          !c && _C.O - o.f > 1500 && (c = "OUT OF TIME"),
-          c && ((o.done = !0), (o.why = c), (o.endF = _C.O), _C.R.drops.push({ item: o.item, why: c })));
+          !c && _C.simFrame - o.f > 1500 && (c = "OUT OF TIME"),
+          c && ((o.done = !0), (o.why = c), (o.endF = _C.simFrame), _C.R.drops.push({ item: o.item, why: c })));
       } else {
         const s = i.position;
         (i.dissolved
@@ -1965,11 +1965,11 @@ function qn() {
                   ? (c = "CUP")
                   : i.settleT >= _C.As.hold && !i.inMug
                     ? (c = i.cup >= 0 ? "BROKEN CUP" : "STOPPED OUTSIDE THE CUPS")
-                    : _C.O - o.f > 60 * _C.As.cap && (c = "OUT OF TIME"),
+                    : _C.simFrame - o.f > 60 * _C.As.cap && (c = "OUT OF TIME"),
           c &&
             ((o.done = !0),
             (o.why = c),
-            (o.endF = _C.O),
+            (o.endF = _C.simFrame),
             _C.R.drops.push({
               ball: i.no,
               why: c,
@@ -1977,39 +1977,39 @@ function qn() {
               cup: i.scored ? i.scoredCup + 1 : 0,
               x: +s.x.toFixed(1),
               y: +s.y.toFixed(1),
-              t: +((_C.O - o.f) / 60).toFixed(2),
+              t: +((_C.simFrame - o.f) / 60).toFixed(2),
             })));
       }
     }
     (_C.mo() && _C.E && !_C.E.dead && !_C.E.lost
       ? _C.E.turn === "drop" && _C.E.awaitBoss && !_C.Pa() && _C.Lw()
-      : (_C.yt === "falling" &&
-          _C.O - _C.$i >= _C.Xw &&
+      : (_C.dropState === "falling" &&
+          _C.simFrame - _C.$i >= _C.Xw &&
           (_C.xa(),
-          _C.Kt > 0 || _C.Me.length
-            ? ((_C.yt = "aim"), _C._r(), (_C.R.refills = _C.R.refills || []).push({ f: _C.O, dt: _C.O - _C.$i, sel: _C.ae }))
-            : (_C.yt = "wait")),
-        _C.yt === "wait" &&
-          (_C.Kt > 0 || _C.Me.length
-            ? ((_C.yt = "aim"), _C._r())
-            : _C.Pa() || (_C.B.boss ? _C.E && _C.E.outF == null && (_C.E.outF = _C.O) : ((_C.yt = "ending"), (_C.Fu = _C.O))))),
+          _C.ballsLeft > 0 || _C.Me.length
+            ? ((_C.dropState = "aim"), _C._r(), (_C.R.refills = _C.R.refills || []).push({ f: _C.simFrame, dt: _C.simFrame - _C.$i, sel: _C.ae }))
+            : (_C.dropState = "wait")),
+        _C.dropState === "wait" &&
+          (_C.ballsLeft > 0 || _C.Me.length
+            ? ((_C.dropState = "aim"), _C._r())
+            : _C.Pa() || (_C.B.boss ? _C.E && _C.E.outF == null && (_C.E.outF = _C.simFrame) : ((_C.dropState = "ending"), (_C.Fu = _C.simFrame))))),
       _C.mo() &&
         _C.E &&
         _C.E.turn === "drop" &&
         !_C.E.awaitBoss &&
         !_C.Pa() &&
-        _C.yt === "wait" &&
-        _C.Kt <= 0 &&
+        _C.dropState === "wait" &&
+        _C.ballsLeft <= 0 &&
         !_C.Me.length &&
         _C.E.outF == null &&
-        (_C.E.outF = _C.O),
-      _C.yt === "ending" && _C.O - _C.Fu > gv && _C.jh());
+        (_C.E.outF = _C.simFrame),
+      _C.dropState === "ending" && _C.simFrame - _C.Fu > gv && _C.jh());
   }
 
 const gv = 30;
 
 function _r() {
-    ((_C.R0 = _C.O), mv());
+    ((_C.R0 = _C.simFrame), mv());
   }
 
 function mv() {
@@ -2052,10 +2052,10 @@ function wv() {
         n = Math.round(t.s * 2) / 2,
         l = Math.round(t.x * 2) / 2,
         o = Math.round(t.y * 2) / 2;
-      ((_C.a.fillStyle = `rgba(255,255,255,${(0.95 * e).toFixed(2)})`),
-        _C.a.fillRect(l - n / 2, o - n / 2, n, n),
-        (_C.a.fillStyle = `rgba(236,236,240,${(0.7 * e).toFixed(2)})`),
-        _C.a.fillRect(l - n / 3, o - n / 3, Math.max(1, n * 0.6), Math.max(1, n * 0.6)));
+      ((_C.ctx2d.fillStyle = `rgba(255,255,255,${(0.95 * e).toFixed(2)})`),
+        _C.ctx2d.fillRect(l - n / 2, o - n / 2, n, n),
+        (_C.ctx2d.fillStyle = `rgba(236,236,240,${(0.7 * e).toFixed(2)})`),
+        _C.ctx2d.fillRect(l - n / 3, o - n / 3, Math.max(1, n * 0.6), Math.max(1, n * 0.6)));
     }
   }
 
@@ -2079,7 +2079,7 @@ function qx() {
 
 function n2() {
     const t = _C.qx();
-    (_C.G("BACK", t.x + t.w / 2, t.y + 3, 1.5, "rgb(200,208,216)", 1, "T"), (_C.w.back = t), (_C.w.playBack = t));
+    (_C.drawPixelText("BACK", t.x + t.w / 2, t.y + 3, 1.5, "rgb(200,208,216)", 1, "T"), (_C.uiHitboxes.back = t), (_C.uiHitboxes.playBack = t));
   }
 
 function kv() {
@@ -2091,15 +2091,15 @@ function Zx(t) {
   }
 
 function Sv() {
-    if (_C.L) {
-      _C.L = "main";
+    if (_C.currentScreen) {
+      _C.currentScreen = "main";
       return;
     }
     _C.nr("backmenu");
   }
 
 function a1() {
-    (_C.ro(),
+    (_C.clearHoverState(),
       (_C.l0 = !1),
       (_C.Le = null),
       (_C.io = null),
@@ -2107,17 +2107,17 @@ function a1() {
       typeof _C.ue == "function" && _C.vl && _C.ue(),
       (_C.He = !1),
       (_C.Ae = null),
-      (_C.L = "main"),
-      typeof _C.S0 == "function" && _C.S0(),
+      (_C.currentScreen = "main"),
+      typeof _C.stopAmbientLoop == "function" && _C.stopAmbientLoop(),
       (_C.R.menu = _C.R.menu || []).push("play>main"));
   }
 
 function WT() {
-    _C.Kt > 0 || _C.Me.length ? ((_C.yt = "aim"), (_C.ge = null), _C._r(), (_C.rn = !1)) : ((_C.yt = "ending"), (_C.Fu = _C.O), (_C.ge = null));
+    _C.ballsLeft > 0 || _C.Me.length ? ((_C.dropState = "aim"), (_C.ge = null), _C._r(), (_C.rn = !1)) : ((_C.dropState = "ending"), (_C.Fu = _C.simFrame), (_C.ge = null));
   }
 
 function Mv(t) {
-    const e = _C.Nt[t.cup];
+    const e = _C.boardCups[t.cup];
     if (e.jackCup && _C.ju(e)) {
       ((t.scored = !0),
         (t.scoredCup = t.cup),
@@ -2125,32 +2125,32 @@ function Mv(t) {
           txt: "BROKEN",
           x: (e.body.bounds.min.x + e.body.bounds.max.x) / 2,
           y: e.body.bounds.min.y - 10,
-          f: _C.O,
+          f: _C.simFrame,
         }),
         (_C.R.devDead = _C.R.devDead || []).push({ k: "jackcup", ball: t.no }));
       return;
     }
-    (e.jackCup && _C.Hh(e), (t.scored = !0), (t.scoredCup = t.cup), _C.Cu[t.cup]++, (_C.Ca += e.value), (_C.Q += e.value));
-    const n = _C.Ce[_C.lt];
+    (e.jackCup && _C.Hh(e), (t.scored = !0), (t.scoredCup = t.cup), _C.Cu[t.cup]++, (_C.levelEarned += e.value), (_C.runBank += e.value));
+    const n = _C.Ce[_C.levelIndex];
     ((n.earned += e.value),
-      !n.reached && _C.Q >= _C.co() && _C.s2(),
-      (_C.R.scores = _C.R.scores || []).push({ ball: t.no, cup: t.cup + 1, value: e.value, f: _C.O, bank: _C.Q }),
+      !n.reached && _C.runBank >= _C.co() && _C.s2(),
+      (_C.R.scores = _C.R.scores || []).push({ ball: t.no, cup: t.cup + 1, value: e.value, f: _C.simFrame, bank: _C.runBank }),
       _C.de.push({
         txt: "+" + _C.zi(e.value),
         x: (e.body.bounds.min.x + e.body.bounds.max.x) / 2,
         y: e.body.bounds.min.y - 10,
-        f: _C.O,
+        f: _C.simFrame,
       }),
       (_C.dt += 2),
-      _C.U("coin"));
+      _C.playSfxCue("coin"));
   }
 
 function jh() {
-    ((_C.yt = "over"),
+    ((_C.dropState = "over"),
       (_C.ge = null),
-      (_C.gn = { win: _C.Ca > 0, earned: _C.Ca, f: _C.O, t: performance.now() }),
+      (_C.gn = { win: _C.levelEarned > 0, earned: _C.levelEarned, f: _C.simFrame, t: performance.now() }),
       (_C.dt += 2),
-      _C.U(_C.Ca > 0 || _C.Ce[_C.lt].reached ? "win" : "lose"),
+      _C.playSfxCue(_C.levelEarned > 0 || _C.Ce[_C.levelIndex].reached ? "win" : "lose"),
       typeof _C.Jr == "function" && _C.Jr(!1));
   }
 
@@ -2161,34 +2161,34 @@ _C.kn = null;
 _C.i1 = {};
 
 _C.tg = () => _C.Se && !_C.Ue;
-_C.Na = () => !_C.jl() && _C.Q >= _C.Xt().debt;
+_C.Na = () => !_C.jl() && _C.runBank >= _C.Xt().debt;
 
-function er(t) {
+function payLevelDebt(t) {
     if (t) {
       if (_C.jl()) return !1;
     } else if (!_C.Na()) return !1;
     if (_C.v123L20Idx >= 0 && _C.Se)
       return (
-        t || ((_C.Q -= _C.Xt().debt), void 0),
-        _C.U("coin"),
+        t || ((_C.runBank -= _C.Xt().debt), void 0),
+        _C.playSfxCue("coin"),
         typeof _C.Jr == "function" && _C.Jr(!0),
         _C.v123L20Play((_C.v123L20Idx + 1) % _C.V123_L20.length),
         !0
       );
-    if (_C.Xe != null && _C.Se) return (t || ((_C.Q -= _C.Xt().debt), void 0), _C.Ii(_C.Xe + 1), !0);
-    if (_C.te != null && _C.Se) return (t || ((_C.Q -= _C.Xt().debt), void 0), _C.$o(_C.te + 1), !0);
-    delete _C.i1[_C.lt];
+    if (_C.Xe != null && _C.Se) return (t || ((_C.runBank -= _C.Xt().debt), void 0), _C.Ii(_C.Xe + 1), !0);
+    if (_C.te != null && _C.Se) return (t || ((_C.runBank -= _C.Xt().debt), void 0), _C.$o(_C.te + 1), !0);
+    delete _C.i1[_C.levelIndex];
     const e = _C.Xt().debt;
-    t || (_C.Q -= e);
-    const n = Math.max(0, _C.Kt),
+    t || (_C.runBank -= e);
+    const n = Math.max(0, _C.ballsLeft),
       l = { balls: n, inv: [..._C.Me], boost: _C.Ya };
-    (_C.R.paid = _C.R.paid || []).push({ level: _C.lt + 1, debt: e, bank: _C.Q, carry: { balls: n, inv: [..._C.Me] } });
-    const o = _C.lt;
+    (_C.R.paid = _C.R.paid || []).push({ level: _C.levelIndex + 1, debt: e, bank: _C.runBank, carry: { balls: n, inv: [..._C.Me] } });
+    const o = _C.levelIndex;
     return (
-      _C.nn(_C.lt + 1, l),
-      (_C.lo = { from: o + 1, debt: e, f: _C.O, t: performance.now(), carry: l }),
+      _C.startLevel(_C.levelIndex + 1, l),
+      (_C.lo = { from: o + 1, debt: e, f: _C.simFrame, t: performance.now(), carry: l }),
       (_C.dt += 2),
-      _C.U("coin"),
+      _C.playSfxCue("coin"),
       typeof _C.Jr == "function" && _C.Jr(!0),
       !0
     );
@@ -2226,13 +2226,13 @@ _C.Wa = null;
 const YT = 120;
 
 function s2() {
-    const t = _C.Ce[_C.lt];
+    const t = _C.Ce[_C.levelIndex];
     ((t.reached = !0),
       (t.stayed = !0),
-      (_C.Wa = { f: _C.O, t: performance.now() }),
-      (_C.R.goal = _C.R.goal || []).push({ frame: _C.O, earned: t.earned, bank: _C.Q, popup: !1 }),
+      (_C.Wa = { f: _C.simFrame, t: performance.now() }),
+      (_C.R.goal = _C.R.goal || []).push({ frame: _C.simFrame, earned: t.earned, bank: _C.runBank, popup: !1 }),
       (_C.dt += 1),
-      _C.U("coin"));
+      _C.playSfxCue("coin"));
   }
 
 function _a() {
@@ -2243,7 +2243,7 @@ _C.Rv = () => _C._a() === "glow";
 
 function Xc() {
     const t = _C._a();
-    return ((_C.R.payTaps = _C.R.payTaps || []).push({ frame: _C.O, st: t, bank: _C.Q }), t !== "on" && t !== "glow" ? !1 : _C.er());
+    return ((_C.R.payTaps = _C.R.payTaps || []).push({ frame: _C.simFrame, st: t, bank: _C.runBank }), t !== "on" && t !== "glow" ? !1 : _C.payLevelDebt());
   }
 
 _C.c2 = () => !!(_C.Wa && performance.now() - _C.Wa.t < _C.l2 + _C.eg);
@@ -2259,12 +2259,12 @@ _C.c2 = () => !!(_C.Wa && performance.now() - _C.Wa.t < _C.l2 + _C.eg);
       tune: typeof _C.vl < "u" && _C.vl,
       modal: _C.K && _C.K.kind,
       pick: !!_C.En,
-      lv: _C.lt + 1,
-      state: _C.yt,
+      lv: _C.levelIndex + 1,
+      state: _C.dropState,
     })));
 
-function nn(t, e) {
-    ((_C.L = null),
+function startLevel(t, e) {
+    ((_C.currentScreen = null),
       (_C.Do = !1),
       (_C.Ho = !1),
       (_C.En = null),
@@ -2274,72 +2274,72 @@ function nn(t, e) {
         : { balls: 0, inv: [], boost: null }),
       (_C.Wa = null),
       (_C.kn = null),
-      (_C.lt = _C.at(t, 0, _C.dn - 1)),
-      (_C.li = _C.Q),
+      (_C.levelIndex = _C.at(t, 0, _C.dn - 1)),
+      (_C.li = _C.runBank),
       (_C.di = _C.Qn),
       _C.Is(),
-      (_C.B = _C.Ro(_C.lt, !0)),
+      (_C.B = _C.getLevelConfig(_C.levelIndex, !0)),
       (_C.Wo = null),
       (_C.He = !1),
       (_C.K = null),
       (_C.vt = 0),
       (_C.rn = !1),
       (_C.Cl = !1),
-      _C.da(),
+      _C.rebuildLevelPhysics(),
       _C.oi());
   }
 
 function r1() {
-    ((_C.Oa = !1), (_C.b0 = null), (_C.Pn = _C.Pl), (_C.i1 = {}), (_C.Qn = !1), (_C.di = !1), (_C.Q = _C.Mu), (_C.Ce = _C.w0()));
+    ((_C.Oa = !1), (_C.b0 = null), (_C.Pn = _C.Pl), (_C.i1 = {}), (_C.Qn = !1), (_C.di = !1), (_C.runBank = _C.Mu), (_C.Ce = _C.w0()));
     try {
       for (let t = 1; t <= 3; t++) localStorage.removeItem(_C.Su + t);
     } catch {}
-    _C.nn(_C.Ke);
+    _C.startLevel(_C.Ke);
   }
 
 function Ev() {
-    return !_C.jl() && (_C.Na() || (_C.Ce[_C.lt].reached && _C.Ce[_C.lt].stayed));
+    return !_C.jl() && (_C.Na() || (_C.Ce[_C.levelIndex].reached && _C.Ce[_C.levelIndex].stayed));
   }
 
-function Pv() {
+function tapNextLevel() {
     return _C.Xc();
   }
 
 const Ov = _C.Pr.find((t) => t.id === "ball");
-_C.s1 = () => _C.Kt > 0 || (_C.Q >= Ov.price && (_C.si.ball || 0) > 0);
+_C.s1 = () => _C.ballsLeft > 0 || (_C.runBank >= Ov.price && (_C.si.ball || 0) > 0);
 
 function Cv() {
-    ((_C.Wa = null), _C.lt >= 2 && (_C.B = _C.Ro(_C.lt, !1)));
-    const t = _C.Q;
-    ((_C.Q = _C.li),
+    ((_C.Wa = null), _C.levelIndex >= 2 && (_C.B = _C.getLevelConfig(_C.levelIndex, !1)));
+    const t = _C.runBank;
+    ((_C.runBank = _C.li),
       (_C.Qn = _C.di),
       _C.Is(),
-      (_C.Ce[_C.lt] = _C.w0()[_C.lt]),
+      (_C.Ce[_C.levelIndex] = _C.w0()[_C.levelIndex]),
       _C.Kl(),
-      _C.da(),
-      (_C.R.restarts = _C.R.restarts || []).push({ level: _C.lt + 1, from: t, to: _C.Q }),
-      (_C.kn = { txt: "PLAYING AGAIN", f: _C.O, t: performance.now() }));
+      _C.rebuildLevelPhysics(),
+      (_C.R.restarts = _C.R.restarts || []).push({ level: _C.levelIndex + 1, from: t, to: _C.runBank }),
+      (_C.kn = { txt: "PLAYING AGAIN", f: _C.simFrame, t: performance.now() }));
   }
 
 function nr(t) {
-    _C.L ||
+    _C.currentScreen ||
       ((t = t || "restart"),
-      (_C.K = { kind: t, f: _C.O, prev: _C.K && _C.K.kind !== "restart" && _C.K.kind !== "newgame" ? _C.K : null }));
+      (_C.K = { kind: t, f: _C.simFrame, prev: _C.K && _C.K.kind !== "restart" && _C.K.kind !== "newgame" ? _C.K : null }));
   }
 
-function ta(t) {
+function handleModalAction(t) {
     if (t === "restart") {
       _C.nr();
       return;
     }
     if (_C.K)
-      if (t === "pay") ((_C.K = null), _C.er());
+      if (t === "pay") ((_C.K = null), _C.payLevelDebt());
       else if (t === "stay") {
         if (!_C.s1()) return;
-        ((_C.Ce[_C.lt].stayed = !0), (_C.K = null));
-      } else if (t === "devback") ((_C.K = null), !_C.L || _C.L === "play" ? _C.gl("main") : _C.U("tink", 0.5));
+        ((_C.Ce[_C.levelIndex].stayed = !0), (_C.K = null));
+      } else if (t === "devback") ((_C.K = null), !_C.currentScreen || _C.currentScreen === "play" ? _C.transitionToScreen("main") : _C.playSfxCue("tink", 0.5));
       else if (t === "cancel" || t === "resume")
-        _C.K && _C.K.kind === "homePause" && _C.K.prev ? (_C.K = { ..._C.K.prev, f: _C.O }) : (_C.K = null);
+        _C.K && _C.K.kind === "homePause" && _C.K.prev ? (_C.K = { ..._C.K.prev, f: _C.simFrame }) : (_C.K = null);
       else if (t === "gohome") _C.lh();
       else if (t === "dmapm") _C.Ci("map");
       else if (t === "dreqm") _C.Ci("req");
@@ -2353,23 +2353,23 @@ function ta(t) {
       else if (t === "dlvl20") _C.v123L20Open();
       else if (t === "dgamblem") _C.D2();
       else if (t === "dledm") _C.rc();
-      else if (t === "redo" || t === "redoyes") _C.Vr();
+      else if (t === "redo" || t === "redoyes") _C.useRedo();
       else if (t === "checkyes") _C.rk();
       else if (t === "brestart" || t === "startover") ((_C.K = null), (_C.gn = null), _C.b2());
-      else if (t === "bshop") ((_C.K = null), _C.E && (_C.E.outF = _C.O), _C.Ws());
+      else if (t === "bshop") ((_C.K = null), _C.E && (_C.E.outF = _C.simFrame), _C.openItemShop());
       else if (t === "bnext")
-        if ((delete _C.i1[_C.lt], (_C.K = null), _C.Se && _C.v123L20Idx >= 0)) _C.v123L20Play((_C.v123L20Idx + 1) % _C.V123_L20.length);
+        if ((delete _C.i1[_C.levelIndex], (_C.K = null), _C.Se && _C.v123L20Idx >= 0)) _C.v123L20Play((_C.v123L20Idx + 1) % _C.V123_L20.length);
         else if (_C.Se && _C.Xe != null) _C.Ii(_C.Xe + 1);
         else if (_C.Se && _C.te != null) _C.$o(_C.te + 1);
         else {
-          const e = { balls: Math.max(0, _C.Kt), inv: [..._C.Me] };
-          (_C.Kl(), _C.nn(_C.lt + 1, e));
+          const e = { balls: Math.max(0, _C.ballsLeft), inv: [..._C.Me] };
+          (_C.Kl(), _C.startLevel(_C.levelIndex + 1, e));
         }
-      else if (t === "yes" && _C.K.kind === "restart") _C.Vr();
+      else if (t === "yes" && _C.K.kind === "restart") _C.useRedo();
       else if (t === "backyes") _C.a1();
       else if (t === "yes" && _C.K.kind === "newgame")
-        ((_C.K = null), _C.r1(), (_C.kn = { txt: "NEW GAME", f: _C.O, t: performance.now() }));
-      else if (t === "music") (_C.le(), (_C.K = { kind: "music", f: _C.O, prev: _C.K }));
+        ((_C.K = null), _C.r1(), (_C.kn = { txt: "NEW GAME", f: _C.simFrame, t: performance.now() }));
+      else if (t === "music") (_C.ensureAudioContext(), (_C.K = { kind: "music", f: _C.simFrame, prev: _C.K }));
       else if (t === "mvup" || t === "mvdn")
         ((_C.Ot.music = _C.at(Math.round((_C.Ot.music + (t === "mvup" ? 0.1 : -0.1)) * 10) / 10, 0, 1)),
           _C.Ot.music > 0 && (_C.Ot.musicMute = !1),
@@ -2377,24 +2377,24 @@ function ta(t) {
       else if (t === "mmute") ((_C.Ot.musicMute = !_C.Ot.musicMute), _C.Gi());
       else if (t === "mback") {
         const e = _C.K.prev;
-        _C.K = e ? { ...e, f: _C.O - 99 } : null;
+        _C.K = e ? { ...e, f: _C.simFrame - 99 } : null;
       } else if (t === "no" && (_C.K.kind === "restart" || _C.K.kind === "newgame")) {
         const e = _C.K.prev;
-        _C.K = e ? { ...e, f: _C.O - 99 } : null;
+        _C.K = e ? { ...e, f: _C.simFrame - 99 } : null;
       } else
         t === "dreset"
-          ? (_C.K = { kind: "resetall", f: _C.O })
+          ? (_C.K = { kind: "resetall", f: _C.simFrame })
           : t === "resetyes"
             ? _C.ob()
             : t === "payrent"
               ? _C.Zp()
               : t === "payelec"
-                ? _C.ty()
+                ? _C.payElectricBill()
                 : typeof t == "string" &&
                   t.indexOf("furn-") === 0 &&
                   _C.K &&
                   _C.K.kind === "furnshop" &&
-                  ((_C.K.warn = "COMING SOON"), _C.le(), (_C.dt += 1), _C.U("thunk", 0.4));
+                  ((_C.K.warn = "COMING SOON"), _C.ensureAudioContext(), (_C.dt += 1), _C.playSfxCue("thunk", 0.4));
   }
 
 _C.pi = ["ball", "heavy", "feather", "gold", "grenade", "acid", "barH", "barT"];
@@ -2407,7 +2407,7 @@ _C.zc = -99;
 _C.Eo = { W: 0.25, dens: 0.25, air: 0.1, rest: 0.02, fric: 0.6, bounce: 0.2 };
 
 function ya(t) {
-    return t === "ball" ? _C.Kt : _C.Me.filter((e) => e === t).length;
+    return t === "ball" ? _C.ballsLeft : _C.Me.filter((e) => e === t).length;
   }
 
 function xa() {
@@ -2426,7 +2426,7 @@ function xa() {
 function c1(t) {
     return !_C.pi.includes(t) || _C.ya(t) <= 0
       ? !1
-      : (_C.ae !== t && ((_C.ae = t), (_C.dt += 1), _C.U("tink", 0.6)), (_C.R.selects = _C.R.selects || []).push(t), !0);
+      : (_C.ae !== t && ((_C.ae = t), (_C.dt += 1), _C.playSfxCue("tink", 0.6)), (_C.R.selects = _C.R.selects || []).push(t), !0);
   }
 
 function ng(t) {
@@ -2434,25 +2434,25 @@ function ng(t) {
     e.length < 2 || _C.c1(e[(e.indexOf(_C.ae) + t + e.length) % e.length]);
   }
 
-function Fn() {
-    if (_C.yt !== "aim" || (_C.E && _C.E.intro) || (_C.mo() && _C.E && _C.E.turn !== "drop") || (_C.xa(), _C.Ns[_C.ae])) return;
+function dropCurrentBall() {
+    if (_C.dropState !== "aim" || (_C.E && _C.E.intro) || (_C.mo() && _C.E && _C.E.turn !== "drop") || (_C.xa(), _C.Ns[_C.ae])) return;
     let t = !1,
       e = !1,
       n = !1;
     if ((_C.Ya === "heavy" && ((t = !0), (_C.Ya = null)), _C.ae !== "ball")) {
       const o = _C.Me.indexOf(_C.ae);
       if (o >= 0)
-        if ((_C.Me.splice(o, 1), _C.ae === "heavy")) ((t = !0), _C.le());
-        else if (_C.ae === "feather") ((e = !0), _C.le());
-        else if (_C.ae === "gold") ((n = !0), _C.le());
+        if ((_C.Me.splice(o, 1), _C.ae === "heavy")) ((t = !0), _C.ensureAudioContext());
+        else if (_C.ae === "feather") ((e = !0), _C.ensureAudioContext());
+        else if (_C.ae === "gold") ((n = !0), _C.ensureAudioContext());
         else {
-          _C.f2(_C.ae);
+          _C.useSpecialItem(_C.ae);
           return;
         }
     }
     if (!t && !e && !n) {
-      if (_C.Kt <= 0) return;
-      (_C.le(), _C.Kt--);
+      if (_C.ballsLeft <= 0) return;
+      (_C.ensureAudioContext(), _C.ballsLeft--);
     }
     const l = t ? 3 * Math.max(0.25, _C.B.ball.weight) : e ? _C.Eo.W * Math.max(0.25, _C.B.ball.weight) : _C.B.ball.weight;
     ((_C.ge = e
@@ -2484,12 +2484,12 @@ function Fn() {
       (_C.ge.restT = 0),
       (_C.ge.settleT = 0),
       (_C.ge.no = ++_C.t1),
-      _C.Wt.push(_C.ge),
+      _C.activeBalls.push(_C.ge),
       _C.jt.add(_C.xe, _C.ge),
-      (_C.yt = "falling"),
-      (_C.$i = _C.O),
-      _C.El.push({ b: _C.ge, f: _C.O, item: null, done: !1 }),
+      (_C.dropState = "falling"),
+      (_C.$i = _C.simFrame),
+      _C.El.push({ b: _C.ge, f: _C.simFrame, item: null, done: !1 }),
       _C.mo() && _C.E && _C.E.turn === "drop" && (_C.E.awaitBoss = !0),
-      (_C.R.releases = _C.R.releases || []).push({ no: _C.ge.no, item: t ? "heavy" : e ? "feather" : "ball", f: _C.O }));
+      (_C.R.releases = _C.R.releases || []).push({ no: _C.ge.no, item: t ? "heavy" : e ? "feather" : "ball", f: _C.simFrame }));
   }
 })();

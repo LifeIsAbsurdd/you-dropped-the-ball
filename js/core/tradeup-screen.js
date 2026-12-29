@@ -1,4 +1,4 @@
-// Choir audio, Wildcard picker, Trade-Up UI & 4 reveal FX, pixel glyph font & Data/Profile screen (Tk)
+// Choir audio, Wildcard picker, Trade-Up UI & 4 reveal FX, pixel glyph font, Data/Profile screen (drawDataProfileScreen) & PC Other menu (drawPcOtherMenu)
 (function () {
   "use strict";
   const _C = (window._YDTB_CORE = window._YDTB_CORE || {});
@@ -9,8 +9,8 @@
   _C.v122TrTap = v122TrTap;
   _C.v123TUTestStart = v123TUTestStart;
   _C.v123TUTestEnd = v123TUTestEnd;
-  _C.Tk = Tk;
-  _C.Rk = Rk;
+  _C.drawDataProfileScreen = drawDataProfileScreen;
+  _C.drawPcOtherMenu = drawPcOtherMenu;
   _C.Ks = Ks;
   _C.yp = yp;
   _C.R2 = R2;
@@ -77,16 +77,16 @@ function v124ChoirFrame(an, el) {
 (function _v124ChoirLoop() {
     try {
       if (typeof _C.v122Tr !== "undefined") {
-        if (_C.L === "pctrader") _C.v124ChoirLoad();
+        if (_C.currentScreen === "pctrader") _C.v124ChoirLoad();
         if (_C.V124CHOIR.src || _C.V124CHOIR.pending) {
           const an = _C.v122Tr.anim;
-          if (!an || an.wildSeq !== "intro" || _C.L !== "pctrader") v124ChoirStop("left");
+          if (!an || an.wildSeq !== "intro" || _C.currentScreen !== "pctrader") v124ChoirStop("left");
         }
       }
     } catch (_) {}
     setTimeout(
       _v124ChoirLoop,
-      typeof _C.L !== "undefined" && _C.L === "pctrader" && (_C.V124CHOIR.src || _C.V124CHOIR.pending) ? 25 : 250,
+      typeof _C.currentScreen !== "undefined" && _C.currentScreen === "pctrader" && (_C.V124CHOIR.src || _C.V124CHOIR.pending) ? 25 : 250,
     );
   })();
 
@@ -251,10 +251,10 @@ function v124WPDraw(k, x, y, w, h, al) {
     const im = v124WPImg(k);
     if (!im) return;
     if (al != null && al < 1) {
-      _C.a.save();
-      _C.a.globalAlpha = al;
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha = al;
       _C.M2(im, x, y, w, h);
-      _C.a.restore();
+      _C.ctx2d.restore();
     } else _C.M2(im, x, y, w, h);
   }
 
@@ -313,13 +313,13 @@ function v124WPMaxScroll(n) {
 
 function v124WPCount(txt, ax, ay, alignRight, isHolo, k) {
     // ax, ay: anchor in logical units; ay is the ink bottom. k = device px per logical unit
-    _C.a.save();
-    _C.a.setTransform(1, 0, 0, 1, 0, 0);
-    _C.a.textAlign = "left";
-    _C.a.textBaseline = "alphabetic";
+    _C.ctx2d.save();
+    _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+    _C.ctx2d.textAlign = "left";
+    _C.ctx2d.textBaseline = "alphabetic";
     const px = Math.max(1, Math.round(8.6 * k));
     const font = px + "px 'Press Start 2P',monospace";
-    _C.a.font = font;
+    _C.ctx2d.font = font;
     const ink = v123TInk(txt, font),
       iw = ink.w,
       ih = ink.h;
@@ -327,17 +327,17 @@ function v124WPCount(txt, ax, ay, alignRight, isHolo, k) {
       inkB = ay * k;
     const x = Math.round(inkL + ink.dx),
       y = Math.round(inkB - ih + ink.dy);
-    _C.a.save();
-    _C.a.fillStyle = "rgba(0,0,0,0.62)";
-    _C.a.shadowColor = "rgba(0,0,0,0.65)";
-    _C.a.shadowBlur = Math.max(1, 0.6 * k);
-    _C.a.fillText(txt, x, y + Math.round(0.6 * k));
-    _C.a.restore();
+    _C.ctx2d.save();
+    _C.ctx2d.fillStyle = "rgba(0,0,0,0.62)";
+    _C.ctx2d.shadowColor = "rgba(0,0,0,0.65)";
+    _C.ctx2d.shadowBlur = Math.max(1, 0.6 * k);
+    _C.ctx2d.fillText(txt, x, y + Math.round(0.6 * k));
+    _C.ctx2d.restore();
     const ow = Math.max(1, Math.round(0.8 * k));
-    _C.a.fillStyle = "rgba(8,10,8,0.94)";
-    for (let dx = -ow; dx <= ow; dx++) for (let dy = -ow; dy <= ow; dy++) if (dx || dy) _C.a.fillText(txt, x + dx, y + dy);
+    _C.ctx2d.fillStyle = "rgba(8,10,8,0.94)";
+    for (let dx = -ow; dx <= ow; dx++) for (let dy = -ow; dy <= ow; dy++) if (dx || dy) _C.ctx2d.fillText(txt, x + dx, y + dy);
     if (isHolo) {
-      const g = _C.a.createLinearGradient(inkL, inkB - ih, inkL + iw, inkB - ih);
+      const g = _C.ctx2d.createLinearGradient(inkL, inkB - ih, inkL + iw, inkB - ih);
       const st = [
         [0, "#F8F580"],
         [0.2, "#96F25A"],
@@ -347,10 +347,10 @@ function v124WPCount(txt, ax, ay, alignRight, isHolo, k) {
         [1, "#C8AAFA"],
       ];
       for (const [p, c] of st) g.addColorStop(p, c);
-      _C.a.fillStyle = g;
-    } else _C.a.fillStyle = "rgb(255,255,255)";
-    _C.a.fillText(txt, x, y);
-    _C.a.restore();
+      _C.ctx2d.fillStyle = g;
+    } else _C.ctx2d.fillStyle = "rgb(255,255,255)";
+    _C.ctx2d.fillText(txt, x, y);
+    _C.ctx2d.restore();
   }
 
 function v124WPDrawGrid() {
@@ -358,24 +358,24 @@ function v124WPDrawGrid() {
     const bg = v124WPImg("bg");
     if (bg) _C.M2(bg, 0, 0, _C.S, _C.X);
     else {
-      _C.a.fillStyle = "rgb(8,10,18)";
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+      _C.ctx2d.fillStyle = "rgb(8,10,18)";
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
     }
-    _C.w.back = _C.w.playBack = null;
-    _C.w.pcClose = null;
-    _C.w.trWildPrev = _C.w.trWildNext = _C.w.trWildCancel = _C.w.trWildGo = null;
+    _C.uiHitboxes.back = _C.uiHitboxes.playBack = null;
+    _C.uiHitboxes.pcClose = null;
+    _C.uiHitboxes.trWildPrev = _C.uiHitboxes.trWildNext = _C.uiHitboxes.trWildCancel = _C.uiHitboxes.trWildGo = null;
     const list = v124WPList(),
       maxS = v124WPMaxScroll(list.length);
     _C.v122Tr.wildScroll = Math.max(0, Math.min(maxS, _C.v122Tr.wildScroll || 0));
-    _C.w.wpGrid = { x: 0, y: P.gridTop, w: _C.S, h: P.gridBot - P.gridTop, max: maxS };
-    _C.w.trWildCards = [];
-    const k = _C.a.getTransform().a;
-    _C.a.save();
-    _C.a.beginPath();
-    _C.a.rect(0, P.gridTop, _C.S, P.gridBot - P.gridTop);
-    _C.a.clip();
+    _C.uiHitboxes.wpGrid = { x: 0, y: P.gridTop, w: _C.S, h: P.gridBot - P.gridTop, max: maxS };
+    _C.uiHitboxes.trWildCards = [];
+    const k = _C.ctx2d.getTransform().a;
+    _C.ctx2d.save();
+    _C.ctx2d.beginPath();
+    _C.ctx2d.rect(0, P.gridTop, _C.S, P.gridBot - P.gridTop);
+    _C.ctx2d.clip();
     if (!list.length) {
-      _C.G("NO CARDS IN THIS FILTER", _C.S / 2, 220, 1.3, _C.tt, 1, "S");
+      _C.drawPixelText("NO CARDS IN THIS FILTER", _C.S / 2, 220, 1.3, _C.tt, 1, "S");
     }
     list.forEach((c, i) => {
       const col = i % 2,
@@ -389,13 +389,13 @@ function v124WPDrawGrid() {
         ih = 135,
         ix = bx + (P.W - iw) / 2,
         iy = by + 1;
-      _C.a.save();
-      v123TRR(_C.a, ix, iy, iw, ih, (iw * 30) / 512);
-      _C.a.clip();
-      _C.a.translate(ix + iw / 2, iy + ih / 2);
-      if (missing) _C.a.globalAlpha = 0.38;
+      _C.ctx2d.save();
+      v123TRR(_C.ctx2d, ix, iy, iw, ih, (iw * 30) / 512);
+      _C.ctx2d.clip();
+      _C.ctx2d.translate(ix + iw / 2, iy + ih / 2);
+      if (missing) _C.ctx2d.globalAlpha = 0.38;
       _C.A2(-iw / 2, -ih / 2, iw, ih, c.id, !0);
-      _C.a.restore();
+      _C.ctx2d.restore();
       if (missing) {
         const mw = 64,
           mh = 21,
@@ -410,7 +410,7 @@ function v124WPDrawGrid() {
         if (c.n > 0) v124WPCount("Rx" + c.n, ix + iw - inset, iy + ih - insetB, true, false, k);
       }
       const nm = c.name;
-      _C.G(
+      _C.drawPixelText(
         nm,
         bx + P.W / 2,
         by + 138,
@@ -419,7 +419,7 @@ function v124WPDrawGrid() {
         1,
         "S",
       );
-      _C.G(
+      _C.drawPixelText(
         "#" + String(c.id).padStart(3, "0") + " " + _C.V122_RN[c.r].slice(0, 3),
         bx + P.W / 2,
         by + 150,
@@ -430,11 +430,11 @@ function v124WPDrawGrid() {
       );
       const vy0 = Math.max(by, P.gridTop),
         vy1 = Math.min(by + P.H, P.gridBot);
-      if (vy1 - vy0 > 6) _C.w.trWildCards.push({ x: bx, y: vy0, w: P.W, h: vy1 - vy0, id: c.id });
+      if (vy1 - vy0 > 6) _C.uiHitboxes.trWildCards.push({ x: bx, y: vy0, w: P.W, h: vy1 - vy0, id: c.id });
     });
-    _C.a.restore();
+    _C.ctx2d.restore();
     // bottom sort buttons
-    _C.w.trWildTabs = [];
+    _C.uiHitboxes.trWildTabs = [];
     P.tabs.forEach((tb, idx) => {
       const bx = P.tabX0 + idx * (P.tabW + P.tabGap),
         on = _C.v122Tr.wildFilter === tb[0];
@@ -442,12 +442,12 @@ function v124WPDrawGrid() {
       const al = on ? 1 : anyOn ? 0.45 : 0.8;
       v124WPDraw(tb[1], bx, P.tabY, P.tabW, P.tabH, al);
       if (tb[0] === "missing") {
-        _C.a.save();
-        if (al < 1) _C.a.globalAlpha = al;
-        _C.G("NEED", bx + P.tabW / 2, P.tabY + P.tabH / 2 - 2.4, 1.15, "rgb(255,232,150)", 1, "S");
-        _C.a.restore();
+        _C.ctx2d.save();
+        if (al < 1) _C.ctx2d.globalAlpha = al;
+        _C.drawPixelText("NEED", bx + P.tabW / 2, P.tabY + P.tabH / 2 - 2.4, 1.15, "rgb(255,232,150)", 1, "S");
+        _C.ctx2d.restore();
       }
-      _C.w.trWildTabs.push({ x: bx, y: P.tabY, w: P.tabW, h: P.tabH, id: tb[0] });
+      _C.uiHitboxes.trWildTabs.push({ x: bx, y: P.tabY, w: P.tabW, h: P.tabH, id: tb[0] });
     });
   }
 
@@ -456,15 +456,15 @@ function v124WPDrawInspect() {
     const bg = v124WPImg("bg");
     if (bg) _C.M2(bg, 0, 0, _C.S, _C.X);
     else {
-      _C.a.fillStyle = "rgb(6,8,12)";
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+      _C.ctx2d.fillStyle = "rgb(6,8,12)";
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
     }
-    _C.w.back = _C.w.playBack = null;
-    _C.w.pcClose = null;
-    _C.w.trWildTabs = [];
-    _C.w.trWildCards = [];
-    _C.w.wpGrid = null;
-    _C.G("CARD INSPECT", _C.S / 2, 12, 2, _C.We, 1);
+    _C.uiHitboxes.back = _C.uiHitboxes.playBack = null;
+    _C.uiHitboxes.pcClose = null;
+    _C.uiHitboxes.trWildTabs = [];
+    _C.uiHitboxes.trWildCards = [];
+    _C.uiHitboxes.wpGrid = null;
+    _C.drawPixelText("CARD INSPECT", _C.S / 2, 12, 2, _C.We, 1);
     const c = _C.Ka.find((o) => o.id === _C.v122Tr.wpInspect) || _C.Ka[0];
     const cw = 220,
       ch = 330,
@@ -506,7 +506,7 @@ function v124WPDrawInspect() {
         o.fillStyle = "rgb(8,13,27)";
         o.fillRect(-OW / 2, -OH / 2, OW, OH);
       }
-      if (isHolo) _C.k1(OW, OH, o); /* v125shared: fronts are cleaned once in the shared pool Ag */
+      if (isHolo) _C.drawCardHoloOverlay(OW, OH, o); /* v125shared: fronts are cleaned once in the shared pool Ag */
     } else {
       o.scale(-1, 1);
       const b = _C.j.cardBack;
@@ -557,18 +557,18 @@ function v124WPDrawInspect() {
       const e0 = ex(d0),
         e1 = ex(d1),
         e2 = ex(d2);
-      _C.a.save();
-      _C.a.beginPath();
-      _C.a.moveTo(e0.x, e0.y);
-      _C.a.lineTo(e1.x, e1.y);
-      _C.a.lineTo(e2.x, e2.y);
-      _C.a.closePath();
-      _C.a.clip();
-      _C.a.transform(A, B, Cc, D, E, Ff);
-      _C.a.imageSmoothingEnabled = true;
-      _C.a.imageSmoothingQuality = "high";
-      _C.a.drawImage(_C.ciOff, 0, 0);
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(e0.x, e0.y);
+      _C.ctx2d.lineTo(e1.x, e1.y);
+      _C.ctx2d.lineTo(e2.x, e2.y);
+      _C.ctx2d.closePath();
+      _C.ctx2d.clip();
+      _C.ctx2d.transform(A, B, Cc, D, E, Ff);
+      _C.ctx2d.imageSmoothingEnabled = true;
+      _C.ctx2d.imageSmoothingQuality = "high";
+      _C.ctx2d.drawImage(_C.ciOff, 0, 0);
+      _C.ctx2d.restore();
     };
     const N = 10;
     for (let gy = 0; gy < N; gy++)
@@ -588,10 +588,10 @@ function v124WPDrawInspect() {
         tri(a0, a1, a2, b0, b1, b2);
         tri(a0, a2, a3, b0, b2, b3);
       }
-    _C.w.ciCardBox = { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch };
+    _C.uiHitboxes.ciCardBox = { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch };
     const deg = (r) => Math.round(((((r * 180) / Math.PI) % 360) + 360) % 360);
-    _C.G("#" + String(c.id).padStart(3, "0") + " " + c.name + (front ? "  FRONT" : "  BACK"), _C.S / 2, 414, 1.2, _C.he, 1, "S");
-    _C.G(
+    _C.drawPixelText("#" + String(c.id).padStart(3, "0") + " " + c.name + (front ? "  FRONT" : "  BACK"), _C.S / 2, 414, 1.2, _C.he, 1, "S");
+    _C.drawPixelText(
       "YAW " + deg(_C.ciYaw) + "  TILT " + Math.round((_C.ciPitch * 180) / Math.PI),
       _C.S / 2,
       426,
@@ -600,15 +600,15 @@ function v124WPDrawInspect() {
       1,
       "S",
     );
-    _C.G("DRAG THE CARD TO TURN IT", _C.S / 2, 444, 1.2, _C.he, 1, "S");
+    _C.drawPixelText("DRAG THE CARD TO TURN IT", _C.S / 2, 444, 1.2, _C.he, 1, "S");
     const tb = { x: P.insThis.x, y: P.insBtnY, w: P.insThis.w, h: P.insBtnH },
       rb = { x: P.insRepick.x, y: P.insBtnY, w: P.insRepick.w, h: P.insBtnH };
     v124WPDraw("thisone", tb.x, tb.y, tb.w, tb.h);
-    _C.G("THIS ONE!", tb.x + tb.w / 2, tb.y + tb.h / 2 - 4.2, 1.5, "rgb(228,248,232)", 1, "S");
+    _C.drawPixelText("THIS ONE!", tb.x + tb.w / 2, tb.y + tb.h / 2 - 4.2, 1.5, "rgb(228,248,232)", 1, "S");
     v124WPDraw("repick", rb.x, rb.y, rb.w, rb.h);
-    _C.G("REPICK", rb.x + rb.w / 2, rb.y + rb.h / 2 - 4.2, 1.5, "rgb(200,226,240)", 1, "S");
-    _C.w.wpThis = tb;
-    _C.w.wpRepick = rb;
+    _C.drawPixelText("REPICK", rb.x + rb.w / 2, rb.y + rb.h / 2 - 4.2, 1.5, "rgb(200,226,240)", 1, "S");
+    _C.uiHitboxes.wpThis = tb;
+    _C.uiHitboxes.wpRepick = rb;
   }
 
 function v122TrDrawWild() {
@@ -660,10 +660,10 @@ function v123BDraw(k, x, y, w, h, al) {
     const im = v123BImg(k);
     if (!im) return;
     if (al != null && al < 1) {
-      _C.a.save();
-      _C.a.globalAlpha = al;
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha = al;
       _C.M2(im, x, y, w, h);
-      _C.a.restore();
+      _C.ctx2d.restore();
     } else _C.M2(im, x, y, w, h);
   }
 
@@ -765,13 +765,13 @@ function v123TCard(x, y, w, h, id, holo, al) {
     const k = V123B.K,
       P = (v) => v / k,
       rad = P((30 / 512) * w);
-    _C.a.save();
-    if (al != null && al < 1) _C.a.globalAlpha = al;
-    v123TRR(_C.a, P(x), P(y), P(w), P(h), rad);
-    _C.a.clip();
-    _C.a.translate(P(x + w / 2), P(y + h / 2));
+    _C.ctx2d.save();
+    if (al != null && al < 1) _C.ctx2d.globalAlpha = al;
+    v123TRR(_C.ctx2d, P(x), P(y), P(w), P(h), rad);
+    _C.ctx2d.clip();
+    _C.ctx2d.translate(P(x + w / 2), P(y + h / 2));
     _C.A2(-P(w) / 2, -P(h) / 2, P(w), P(h), id, holo);
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 function v123TInk(txt, font) {
@@ -804,7 +804,7 @@ function v123TInk(txt, font) {
   }
 
 function v123TText(txt, bx, by, bw, bh, size, fontFam, col, maxW) {
-    const tr = _C.a.getTransform(),
+    const tr = _C.ctx2d.getTransform(),
       sx = tr.a / V123B.K,
       sy = tr.d / V123B.K,
       ox = tr.e,
@@ -821,29 +821,29 @@ function v123TText(txt, bx, by, bw, bh, size, fontFam, col, maxW) {
     }
     const x = Math.round(ox + bx * sx + (bw * sx - ink.w) / 2 + ink.dx - 1);
     const y = Math.round(oy + by * sy + (bh * sy - ink.h) / 2 + ink.dy - 0.5);
-    _C.a.save();
-    _C.a.setTransform(1, 0, 0, 1, 0, 0);
-    _C.a.font = font;
-    _C.a.textAlign = "left";
-    _C.a.textBaseline = "alphabetic";
-    _C.a.fillStyle = col;
-    _C.a.fillText(txt, x, y);
-    _C.a.restore();
+    _C.ctx2d.save();
+    _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+    _C.ctx2d.font = font;
+    _C.ctx2d.textAlign = "left";
+    _C.ctx2d.textBaseline = "alphabetic";
+    _C.ctx2d.fillStyle = col;
+    _C.ctx2d.fillText(txt, x, y);
+    _C.ctx2d.restore();
   }
 
 function v123TCount(txt, cx, cy, cw, ch, isHolo) {
-    const tr = _C.a.getTransform(),
+    const tr = _C.ctx2d.getTransform(),
       sc = tr.a / V123B.K,
       sy = tr.d / V123B.K,
       ox = tr.e,
       oy = tr.f;
-    _C.a.save();
-    _C.a.setTransform(1, 0, 0, 1, 0, 0);
-    _C.a.textAlign = "left";
-    _C.a.textBaseline = "alphabetic";
+    _C.ctx2d.save();
+    _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+    _C.ctx2d.textAlign = "left";
+    _C.ctx2d.textBaseline = "alphabetic";
     const px = Math.max(1, Math.round(22 * sc));
     const font = px + "px 'Press Start 2P',monospace";
-    _C.a.font = font;
+    _C.ctx2d.font = font;
     const ink = v123TInk(txt, font),
       iw = ink.w,
       ih = ink.h;
@@ -853,17 +853,17 @@ function v123TCount(txt, cx, cy, cw, ch, isHolo) {
     const inkB = oy + cy * sy + ch * sy - insetB;
     const x = Math.round(inkL + ink.dx);
     const y = Math.round(inkB - ih + ink.dy);
-    _C.a.save();
-    _C.a.fillStyle = "rgba(0,0,0,0.62)";
-    _C.a.shadowColor = "rgba(0,0,0,0.65)";
-    _C.a.shadowBlur = Math.max(1, 1.5 * sc);
-    _C.a.fillText(txt, x, y + Math.round(1.5 * sc));
-    _C.a.restore();
+    _C.ctx2d.save();
+    _C.ctx2d.fillStyle = "rgba(0,0,0,0.62)";
+    _C.ctx2d.shadowColor = "rgba(0,0,0,0.65)";
+    _C.ctx2d.shadowBlur = Math.max(1, 1.5 * sc);
+    _C.ctx2d.fillText(txt, x, y + Math.round(1.5 * sc));
+    _C.ctx2d.restore();
     const ow = Math.max(1, Math.round(2 * sc));
-    _C.a.fillStyle = "rgba(8,10,8,0.94)";
-    for (let dx = -ow; dx <= ow; dx++) for (let dy = -ow; dy <= ow; dy++) if (dx || dy) _C.a.fillText(txt, x + dx, y + dy);
+    _C.ctx2d.fillStyle = "rgba(8,10,8,0.94)";
+    for (let dx = -ow; dx <= ow; dx++) for (let dy = -ow; dy <= ow; dy++) if (dx || dy) _C.ctx2d.fillText(txt, x + dx, y + dy);
     if (isHolo) {
-      const g = _C.a.createLinearGradient(inkL, inkB - ih, inkL + iw, inkB - ih);
+      const g = _C.ctx2d.createLinearGradient(inkL, inkB - ih, inkL + iw, inkB - ih);
       const st = [
         [0, "#F8F580"],
         [0.2, "#96F25A"],
@@ -873,10 +873,10 @@ function v123TCount(txt, cx, cy, cw, ch, isHolo) {
         [1, "#C8AAFA"],
       ];
       for (const [p, c] of st) g.addColorStop(p, c);
-      _C.a.fillStyle = g;
-    } else _C.a.fillStyle = "rgb(255,255,255)";
-    _C.a.fillText(txt, x, y);
-    _C.a.restore();
+      _C.ctx2d.fillStyle = g;
+    } else _C.ctx2d.fillStyle = "rgb(255,255,255)";
+    _C.ctx2d.fillText(txt, x, y);
+    _C.ctx2d.restore();
   }
 
 function v123BList() {
@@ -920,26 +920,26 @@ function v123TDrawUI(drawSlots) {
       k = B.K,
       P = (v) => v / k;
     v123BDraw("bg", 0, 0, _C.S, _C.X);
-    _C.w.back = _C.w.playBack = null;
-    _C.w.pcClose = { x: _C.S - 14, y: 0, w: 14, h: 12, lab: "X" };
+    _C.uiHitboxes.back = _C.uiHitboxes.playBack = null;
+    _C.uiHitboxes.pcClose = { x: _C.S - 14, y: 0, w: 14, h: 12, lab: "X" };
     const sl = _C.v122Tr.slots,
       sr = sl.length ? sl[0].r : -1,
       need = sr === 3 ? 2 : 5;
     const pulse = 0.82 + 0.18 * (typeof _C.ep === "function" ? _C.ep() : 1);
     // 1. Top rarity tabs
-    _C.w.trTabs = [];
+    _C.uiHitboxes.trTabs = [];
     for (const tb of B.tabs) {
       const on = sr >= 0 ? tb.f === sr : _C.v122Tr.filter === tb.f;
       const al = sr >= 0 ? (on ? 1 : 0.38) : on ? 1 : 0.72;
       v123BDraw(tb.k, P(tb.x), P(B.tabY), P(tb.w), P(B.tabH), al);
-      _C.a.save();
-      if (al < 1) _C.a.globalAlpha = al;
+      _C.ctx2d.save();
+      if (al < 1) _C.ctx2d.globalAlpha = al;
       v123TText(tb.lb, tb.x, B.tabY, tb.w, B.tabH, 15, "SIL", tb.col, tb.w - 14);
-      _C.a.restore();
-      _C.w.trTabs.push({ x: P(tb.x), y: P(B.tabY), w: P(tb.w), h: P(B.tabH), f: tb.f });
+      _C.ctx2d.restore();
+      _C.uiHitboxes.trTabs.push({ x: P(tb.x), y: P(B.tabY), w: P(tb.w), h: P(B.tabH), f: tb.f });
     }
     // 2. Top 5X slot band (or 2-slot Legendary)
-    _C.w.trSlots = [];
+    _C.uiHitboxes.trSlots = [];
     if (drawSlots) {
       const glowObj = v123TGlowCanvas(B.sw, B.sh);
       const xs = need === 2 ? [222, 372] : B.slotX;
@@ -948,13 +948,13 @@ function v123TDrawUI(drawSlots) {
           sy = B.cy,
           c = sl[i];
         if (c) {
-          _C.a.save();
-          _C.a.globalAlpha = pulse;
+          _C.ctx2d.save();
+          _C.ctx2d.globalAlpha = pulse;
           _C.M2(glowObj.cv, P(sx - glowObj.pad), P(sy - glowObj.pad), P(glowObj.cv.width), P(glowObj.cv.height));
-          _C.a.restore();
+          _C.ctx2d.restore();
           v123TCard(sx, sy, B.sw, B.sh, c.id, c.holo);
         } else v123TText(String(i + 1), sx, sy, B.sw, B.sh, B.numSize, "SIL", "rgb(118,124,120)");
-        _C.w.trSlots.push({ x: P(sx), y: P(sy), w: P(B.sw), h: P(B.sh), i });
+        _C.uiHitboxes.trSlots.push({ x: P(sx), y: P(sy), w: P(B.sw), h: P(B.sh), i });
       }
     }
     // 3. 2-column scrollable card grid
@@ -963,14 +963,14 @@ function v123TDrawUI(drawSlots) {
     _C.v122Tr.scroll = Math.max(0, Math.min(maxS, _C.v122Tr.scroll || 0));
     const gTop = P(B.gy),
       gBot = P(B.gridB);
-    _C.w.trGrid = { x: 0, y: gTop, w: _C.S, h: gBot - gTop, max: maxS };
-    _C.w.trCards = [];
-    _C.a.save();
-    _C.a.beginPath();
-    _C.a.rect(0, gTop, _C.S, gBot - gTop);
-    _C.a.clip();
+    _C.uiHitboxes.trGrid = { x: 0, y: gTop, w: _C.S, h: gBot - gTop, max: maxS };
+    _C.uiHitboxes.trCards = [];
+    _C.ctx2d.save();
+    _C.ctx2d.beginPath();
+    _C.ctx2d.rect(0, gTop, _C.S, gBot - gTop);
+    _C.ctx2d.clip();
     if (!list.length) {
-      _C.G("NO CARDS", _C.S / 2, gTop + 40, 1.3, _C.tt, 1, "S");
+      _C.drawPixelText("NO CARDS", _C.S / 2, gTop + 40, 1.3, _C.tt, 1, "S");
     }
     list.forEach((c, i) => {
       const col = i % 2,
@@ -1012,9 +1012,9 @@ function v123TDrawUI(drawSlots) {
           card.holoBox = [bx, by + B.H - 82, 124, 82];
         }
       }
-      _C.w.trCards.push(card);
+      _C.uiHitboxes.trCards.push(card);
     });
-    _C.a.restore();
+    _C.ctx2d.restore();
     // 4. Bottom bar: TRADE UP | CLEAR | FX 1..4
     const trReady = sl.length === need,
       clReady = sl.length > 0;
@@ -1025,19 +1025,19 @@ function v123TDrawUI(drawSlots) {
     const fxLab = "FX " + _C.v122Tr.fx;
     v123BDraw("btnMode", P(B.btnMode.x), P(B.btnY), P(B.btnMode.w), P(B.btnH), 1);
     v123TText(fxLab, B.btnMode.x, B.btnY, B.btnMode.w, B.btnH, 28, "SIL", "rgb(165,228,238)");
-    _C.w.trGo = { x: P(B.btnTrade.x), y: P(B.btnY), w: P(B.btnTrade.w), h: P(B.btnH) };
-    _C.w.trClear = { x: P(B.btnClear.x), y: P(B.btnY), w: P(B.btnClear.w), h: P(B.btnH) };
-    _C.w.trMode = { x: P(B.btnMode.x), y: P(B.btnY), w: P(B.btnMode.w), h: P(B.btnH), fx: _C.v122Tr.fx };
+    _C.uiHitboxes.trGo = { x: P(B.btnTrade.x), y: P(B.btnY), w: P(B.btnTrade.w), h: P(B.btnH) };
+    _C.uiHitboxes.trClear = { x: P(B.btnClear.x), y: P(B.btnY), w: P(B.btnClear.w), h: P(B.btnH) };
+    _C.uiHitboxes.trMode = { x: P(B.btnMode.x), y: P(B.btnY), w: P(B.btnMode.w), h: P(B.btnH), fx: _C.v122Tr.fx };
     if (drawSlots && _C.v122Tr.msg) {
       if (performance.now() - _C.v122Tr.msg.t < 1800) {
         const ty = P(B.gridB - 52);
-        _C.a.fillStyle = "rgba(6,12,8,0.92)";
-        _C.a.fillRect(14, ty, _C.S - 28, 16);
-        _C.G(_C.v122Tr.msg.txt, _C.S / 2, ty + 4, _C.Tn(_C.v122Tr.msg.txt, _C.S - 36, 1, "S"), _C.v122Tr.msg.col, 1, "S");
+        _C.ctx2d.fillStyle = "rgba(6,12,8,0.92)";
+        _C.ctx2d.fillRect(14, ty, _C.S - 28, 16);
+        _C.drawPixelText(_C.v122Tr.msg.txt, _C.S / 2, ty + 4, _C.Tn(_C.v122Tr.msg.txt, _C.S - 36, 1, "S"), _C.v122Tr.msg.col, 1, "S");
       } else _C.v122Tr.msg = null;
     }
-    _C.w.trPrev = null;
-    _C.w.trNext = null;
+    _C.uiHitboxes.trPrev = null;
+    _C.uiHitboxes.trNext = null;
   }
 
 function Ak() {
@@ -1077,9 +1077,9 @@ function v123TMakeSnap() {
     cv.width = _C.It.width;
     cv.height = _C.It.height;
     const g = cv.getContext("2d");
-    _C.a.save();
+    _C.ctx2d.save();
     v123TDrawUI(false);
-    _C.a.restore();
+    _C.ctx2d.restore();
     g.drawImage(_C.It, 0, 0);
     return cv;
   }
@@ -1088,90 +1088,90 @@ function v123TDrawRevealStage(an, el, revStart, scalePop) {
     const cx = _C.S / 2,
       cy = 224,
       rc = _C.V122_RC[an.out.r] || _C.tt;
-    _C.a.fillStyle = "rgb(6,8,16)";
-    _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+    _C.ctx2d.fillStyle = "rgb(6,8,16)";
+    _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
     for (let e = 24; e < _C.X; e += 4) {
-      _C.a.fillStyle = "rgba(255,255,255,0.015)";
-      _C.a.fillRect(0, e, _C.S, 1);
+      _C.ctx2d.fillStyle = "rgba(255,255,255,0.015)";
+      _C.ctx2d.fillRect(0, e, _C.S, 1);
     }
     v123TRaritySound(an);
     const rp = v123TClamp((el - revStart) / 380);
     const sc = scalePop ? 0.78 + 0.22 * v123TEaseOut(rp) : 1;
     const rgb = V123T_RGB[an.out.r] || [255, 214, 94];
-    _C.a.save();
-    const ag = _C.a.createRadialGradient(cx, cy, 18, cx, cy, 140);
+    _C.ctx2d.save();
+    const ag = _C.ctx2d.createRadialGradient(cx, cy, 18, cx, cy, 140);
     ag.addColorStop(0, an.out.holo ? "rgba(127,227,255,0.44)" : v123TRGBA(rgb, 0.38));
     ag.addColorStop(0.55, v123TRGBA(rgb, 0.15));
     ag.addColorStop(1, "rgba(0,0,0,0)");
-    _C.a.fillStyle = ag;
-    _C.a.fillRect(0, 56, _C.S, 350);
-    _C.a.restore();
+    _C.ctx2d.fillStyle = ag;
+    _C.ctx2d.fillRect(0, 56, _C.S, 350);
+    _C.ctx2d.restore();
 
-    _C.G(an.isWild ? "WILDCARD HOLO!" : "UPGRADED CARD!", cx, 24, 2, an.out.holo ? "rgb(127,227,255)" : rc, 1, "T");
+    _C.drawPixelText(an.isWild ? "WILDCARD HOLO!" : "UPGRADED CARD!", cx, 24, 2, an.out.holo ? "rgb(127,227,255)" : rc, 1, "T");
     const sub = _C.V122_RN[an.out.r] + (an.out.holo ? "  * HOLO *" : "");
-    _C.G(sub, cx, 52, 1.5, an.out.holo ? "rgb(255,230,130)" : rc, 1, "S");
+    _C.drawPixelText(sub, cx, 52, 1.5, an.out.holo ? "rgb(255,230,130)" : rc, 1, "S");
 
     const cw = 154,
       ch = 231;
-    _C.a.save();
-    _C.a.translate(cx, cy);
-    _C.a.scale(sc, sc);
+    _C.ctx2d.save();
+    _C.ctx2d.translate(cx, cy);
+    _C.ctx2d.scale(sc, sc);
     _C.A2(-cw / 2, -ch / 2, cw, ch, an.out.id, an.out.holo);
-    if (an.out.holo) _C.k1(cw, ch);
-    _C.a.restore();
+    if (an.out.holo) _C.drawCardHoloOverlay(cw, ch);
+    _C.ctx2d.restore();
 
     const nm = "#" + String(an.out.id).padStart(3, "0") + " " + an.out.name;
-    _C.G(nm, cx, 356, _C.Tn(nm, 268, 1.5, "S"), "rgb(245,248,255)", 1, "S");
+    _C.drawPixelText(nm, cx, 356, _C.Tn(nm, 268, 1.5, "S"), "rgb(245,248,255)", 1, "S");
     const tag = an.isNew
       ? "NEW CARD!"
       : an.isNewHolo
         ? "NEW HOLO! (OWN x" + an.nowTotal + ")"
         : "DUPLICATE (NOW x" + an.nowTotal + (an.nowHolo ? " | " + an.nowHolo + "H" : "") + ")";
     const tagCol = an.isNew || an.isNewHolo ? "rgb(140,255,155)" : "rgb(127,227,255)";
-    _C.G(tag, cx, 378, _C.Tn(tag, 268, 1.3, "S"), tagCol, 1, "S");
+    _C.drawPixelText(tag, cx, 378, _C.Tn(tag, 268, 1.3, "S"), tagCol, 1, "S");
 
     const db = { x: 44, y: 418, w: 200, h: 34, lab: "COLLECT & CONTINUE" };
-    _C.a.fillStyle = "rgba(18,34,48,0.95)";
-    _C.a.fillRect(db.x, db.y, db.w, db.h);
-    _C.a.strokeStyle = _C.tt;
-    _C.a.lineWidth = 1.5;
-    _C.a.strokeRect(db.x + 0.5, db.y + 0.5, db.w - 1, db.h - 1);
-    _C.G(db.lab, cx, db.y + 11, _C.Tn(db.lab, db.w - 14, 1.3, "S"), _C.tt, 1, "S");
-    _C.w.trDone = db;
+    _C.ctx2d.fillStyle = "rgba(18,34,48,0.95)";
+    _C.ctx2d.fillRect(db.x, db.y, db.w, db.h);
+    _C.ctx2d.strokeStyle = _C.tt;
+    _C.ctx2d.lineWidth = 1.5;
+    _C.ctx2d.strokeRect(db.x + 0.5, db.y + 0.5, db.w - 1, db.h - 1);
+    _C.drawPixelText(db.lab, cx, db.y + 11, _C.Tn(db.lab, db.w - 14, 1.3, "S"), _C.tt, 1, "S");
+    _C.uiHitboxes.trDone = db;
   }
 
 function v123TDrawFlash(rgb, al, holo) {
     if (al <= 0.005) return;
-    _C.a.save();
-    const g = _C.a.createRadialGradient(_C.S / 2, 224, 10, _C.S / 2, 224, _C.S * 1.15);
+    _C.ctx2d.save();
+    const g = _C.ctx2d.createRadialGradient(_C.S / 2, 224, 10, _C.S / 2, 224, _C.S * 1.15);
     g.addColorStop(0, "rgba(255,255,255," + Math.min(1, al * 1.08).toFixed(3) + ")");
     g.addColorStop(0.5, v123TRGBA(rgb, al * 0.92));
     g.addColorStop(1, holo ? "rgba(160,120,255," + (al * 0.75).toFixed(3) + ")" : v123TRGBA(rgb, al * 0.75));
-    _C.a.fillStyle = g;
-    _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
-    _C.a.restore();
+    _C.ctx2d.fillStyle = g;
+    _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+    _C.ctx2d.restore();
   }
 
 function v123TDrawGlowAt(cx, cy, w, h, rgb, al) {
     const P = (v) => v / V123B.K,
       gl = v123TGlowCanvas(Math.round(w), Math.round(h), rgb);
-    _C.a.save();
-    _C.a.globalAlpha = Math.min(1, al);
+    _C.ctx2d.save();
+    _C.ctx2d.globalAlpha = Math.min(1, al);
     _C.M2(gl.cv, P(cx - w / 2 - gl.pad), P(cy - h / 2 - gl.pad), P(gl.cv.width), P(gl.cv.height));
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 function v123TCardC(cx, cy, w, h, id, holo, al, rot) {
     const P = (v) => v / V123B.K,
       rad = P((30 / 512) * w);
-    _C.a.save();
-    if (al != null && al < 1) _C.a.globalAlpha = al;
-    _C.a.translate(P(cx), P(cy));
-    if (rot) _C.a.rotate(rot);
-    v123TRR(_C.a, -P(w / 2), -P(h / 2), P(w), P(h), rad);
-    _C.a.clip();
+    _C.ctx2d.save();
+    if (al != null && al < 1) _C.ctx2d.globalAlpha = al;
+    _C.ctx2d.translate(P(cx), P(cy));
+    if (rot) _C.ctx2d.rotate(rot);
+    v123TRR(_C.ctx2d, -P(w / 2), -P(h / 2), P(w), P(h), rad);
+    _C.ctx2d.clip();
     _C.A2(-P(w / 2), -P(h / 2), P(w), P(h), id, holo);
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 function v123TLerpRGB(a0, b0, t) {
@@ -1195,14 +1195,14 @@ function v123TRaritySound(an) {
     } else if (typeof _C.v122CardClink === "function") {
       _C.v122CardClink(0.8);
     } else {
-      _C.U("clink", 0.7);
+      _C.playSfxCue("clink", 0.7);
     }
     if (an.out.holo && an.out.r !== 2 && typeof _C.v122yP === "function") _C.v122yP("shimmer", 0.26, 0.09);
   }
 
 function v123TDrawGlitterTwinkle(rgb, el, al) {
     if (al <= 0.01) return;
-    _C.a.save();
+    _C.ctx2d.save();
     const t = el * 0.001;
     for (let k = 0; k < 28; k++) {
       const ang = k * 2.39996 + t * (0.06 + (k % 3) * 0.025);
@@ -1215,20 +1215,20 @@ function v123TDrawGlitterTwinkle(rgb, el, al) {
       const pa = al * tw * tw * 0.92;
       if (pa < 0.04) continue;
       const sz = 1.5 + (k % 4) * 1.15;
-      _C.a.strokeStyle = "rgba(255,255,255," + pa.toFixed(3) + ")";
-      _C.a.lineWidth = 1;
-      _C.a.beginPath();
-      _C.a.moveTo(gx - sz, gy);
-      _C.a.lineTo(gx + sz, gy);
-      _C.a.moveTo(gx, gy - sz);
-      _C.a.lineTo(gx, gy + sz);
-      _C.a.stroke();
-      _C.a.fillStyle = v123TRGBA(rgb, pa * 0.85);
-      _C.a.beginPath();
-      _C.a.arc(gx, gy, sz * 0.42, 0, Math.PI * 2);
-      _C.a.fill();
+      _C.ctx2d.strokeStyle = "rgba(255,255,255," + pa.toFixed(3) + ")";
+      _C.ctx2d.lineWidth = 1;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(gx - sz, gy);
+      _C.ctx2d.lineTo(gx + sz, gy);
+      _C.ctx2d.moveTo(gx, gy - sz);
+      _C.ctx2d.lineTo(gx, gy + sz);
+      _C.ctx2d.stroke();
+      _C.ctx2d.fillStyle = v123TRGBA(rgb, pa * 0.85);
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(gx, gy, sz * 0.42, 0, Math.PI * 2);
+      _C.ctx2d.fill();
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 const V123I1_GLYPH_SRC = {
@@ -1477,10 +1477,10 @@ function v123I1Line(parts, cx, cyMid, alpha, maxW) {
     let x = cx - w / 2,
       n = 0;
     const rec = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, t: parts.map((p) => p.t).join(""), cx: cx };
-    _C.a.save();
-    if (alpha != null && alpha < 1) _C.a.globalAlpha = Math.max(0, alpha);
-    _C.a.imageSmoothingEnabled = true;
-    _C.a.imageSmoothingQuality = "high";
+    _C.ctx2d.save();
+    if (alpha != null && alpha < 1) _C.ctx2d.globalAlpha = Math.max(0, alpha);
+    _C.ctx2d.imageSmoothingEnabled = true;
+    _C.ctx2d.imageSmoothingQuality = "high";
     for (const p of parts) {
       const gap = p.h * 0.11;
       for (const ch of p.t) {
@@ -1544,7 +1544,7 @@ function v123I1Line(parts, cx, cyMid, alpha, maxW) {
         n++;
       }
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
     if (window.__i1log) {
       rec.alpha = alpha;
       window.__i1log.push(rec);
@@ -1574,10 +1574,10 @@ function v123Fx4Img(k, cx, cyMid, h, al) {
     if (!im) return 0;
     const w = (h * im.naturalWidth) / im.naturalHeight;
     if (al != null && al < 1) {
-      _C.a.save();
-      _C.a.globalAlpha = Math.max(0, al);
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha = Math.max(0, al);
       _C.M2(im, cx - w / 2, cyMid - h / 2, w, h);
-      _C.a.restore();
+      _C.ctx2d.restore();
     } else _C.M2(im, cx - w / 2, cyMid - h / 2, w, h);
     return w;
   }
@@ -1589,11 +1589,11 @@ function v123Fx4BackdropIn(revKey, rgb, el, al) {
   }
 
 function v124WildDraw(x, y, w, h) {
-    _C.a.save();
-    v123TRR(_C.a, x, y, w, h, (30 / 512) * w);
-    _C.a.clip();
+    _C.ctx2d.save();
+    v123TRR(_C.ctx2d, x, y, w, h, (30 / 512) * w);
+    _C.ctx2d.clip();
     if (v124WildImgOk()) _C.M2(V124WILD_IMG, x, y, w, h);
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 function v123TDrawV4(an, el) {
@@ -1615,8 +1615,8 @@ function v123TDrawV4(an, el) {
 
     // PHASE 1 (0..720ms): Collapse into slot 3 + selective fade of everything except the 5 cards
     if (el < 720) {
-      _C.w.trDone = null;
-      _C.w.trRevealCardY = null;
+      _C.uiHitboxes.trDone = null;
+      _C.uiHitboxes.trRevealCardY = null;
       const tk = Math.floor(el / 240);
       if (tk > an.ticks) {
         an.ticks = tk;
@@ -1624,8 +1624,8 @@ function v123TDrawV4(an, el) {
       }
       const p = v123TEaseIO(el / 720);
       _C.M2(an.bgSnap, 0, 0, _C.S, _C.X);
-      _C.a.fillStyle = "rgba(5,7,14," + (p * 0.97).toFixed(3) + ")";
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+      _C.ctx2d.fillStyle = "rgba(5,7,14," + (p * 0.97).toFixed(3) + ")";
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
       for (let i = 0; i < n; i++) {
         if (i === topIdx) continue;
         const sx = xs[i] + B.sw / 2,
@@ -1643,15 +1643,15 @@ function v123TDrawV4(an, el) {
 
     // PHASE 2 (720..1680ms): Center glide + tension-building anticipation shake
     if (el < 1680) {
-      _C.w.trDone = null;
-      _C.w.trRevealCardY = null;
+      _C.uiHitboxes.trDone = null;
+      _C.uiHitboxes.trRevealCardY = null;
       const tk = Math.floor((el - 720) / 220);
       if (tk + 3 > an.ticks && el < 1600) {
         an.ticks = tk + 3;
         _C.dt += 1;
       }
-      _C.a.fillStyle = "rgb(5,7,14)";
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+      _C.ctx2d.fillStyle = "rgb(5,7,14)";
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
       v123Fx4BackdropIn(
         an.wildSeq === "intro" ? "rev3" : revKey,
         rgb,
@@ -1678,61 +1678,61 @@ function v123TDrawV4(an, el) {
       }
       const pulse = 0.88 + 0.24 * Math.sin(el * 0.028);
       // Growing rarity radial aura behind the shaking card
-      _C.a.save();
+      _C.ctx2d.save();
       const ar = 65 + 115 * v123TEaseOut(v123TClamp((el - 720) / 900));
-      const rg = _C.a.createRadialGradient(_C.S / 2, P(cyBase), 10, _C.S / 2, P(cyBase), ar);
+      const rg = _C.ctx2d.createRadialGradient(_C.S / 2, P(cyBase), 10, _C.S / 2, P(cyBase), ar);
       rg.addColorStop(0, v123TRGBA(col, 0.48 * pulse * (0.3 + 0.7 * sp)));
       rg.addColorStop(0.55, v123TRGBA(col, 0.16 * sp));
       rg.addColorStop(1, "rgba(0,0,0,0)");
-      _C.a.fillStyle = rg;
-      _C.a.beginPath();
-      _C.a.arc(_C.S / 2, P(cyBase), ar, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.restore();
+      _C.ctx2d.fillStyle = rg;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(_C.S / 2, P(cyBase), ar, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.restore();
       // Rising anticipation glitter sparks in target rarity color
       if (sp > 0.08) {
-        _C.a.save();
+        _C.ctx2d.save();
         for (let k = 0; k < 16; k++) {
           const pSpark = (el * 0.0009 + k * 0.17) % 1;
           const sx0 = _C.S / 2 + Math.sin(k * 4.1) * 85 * (0.5 + 0.5 * pSpark);
           const sy0 = P(cyBase) + 95 - pSpark * 210;
           const sa = (1 - Math.abs(pSpark * 2 - 1)) * sp * 0.85;
-          _C.a.fillStyle = k % 3 === 0 ? "rgba(255,255,255," + sa.toFixed(3) + ")" : v123TRGBA(col, sa);
-          _C.a.beginPath();
-          _C.a.arc(sx0, sy0, 1.2 + (k % 3) * 0.6, 0, Math.PI * 2);
-          _C.a.fill();
+          _C.ctx2d.fillStyle = k % 3 === 0 ? "rgba(255,255,255," + sa.toFixed(3) + ")" : v123TRGBA(col, sa);
+          _C.ctx2d.beginPath();
+          _C.ctx2d.arc(sx0, sy0, 1.2 + (k % 3) * 0.6, 0, Math.PI * 2);
+          _C.ctx2d.fill();
         }
-        _C.a.restore();
+        _C.ctx2d.restore();
       }
       // Draw shaking card + intensifying rarity glow
       const cTop = an.inputs[topIdx];
-      _C.a.save();
-      _C.a.translate(P(targetCX + jx), P(cyBase + jy));
-      _C.a.rotate(rot);
+      _C.ctx2d.save();
+      _C.ctx2d.translate(P(targetCX + jx), P(cyBase + jy));
+      _C.ctx2d.rotate(rot);
       const gl = v123TGlowCanvas(Math.round(wNow), Math.round(hNow), col);
-      _C.a.save();
-      _C.a.globalAlpha = Math.min(1, 0.85 + 0.35 * sp * pulse);
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha = Math.min(1, 0.85 + 0.35 * sp * pulse);
       _C.M2(gl.cv, -P(wNow / 2 + gl.pad), -P(hNow / 2 + gl.pad), P(gl.cv.width), P(gl.cv.height));
-      _C.a.restore();
-      v123TRR(_C.a, -P(wNow / 2), -P(hNow / 2), P(wNow), P(hNow), P((30 / 512) * wNow));
-      _C.a.clip();
+      _C.ctx2d.restore();
+      v123TRR(_C.ctx2d, -P(wNow / 2), -P(hNow / 2), P(wNow), P(hNow), P((30 / 512) * wNow));
+      _C.ctx2d.clip();
       _C.A2(-P(wNow / 2), -P(hNow / 2), P(wNow), P(hNow), cTop.id, cTop.holo);
-      _C.a.restore();
+      _C.ctx2d.restore();
       return;
     }
 
     // PHASE 3 (1680..2280ms): 3D horizontal flip + exact rarity sound cue at midpoint + backdrop bloom
     if (el < 2280) {
-      _C.w.trDone = null;
-      _C.w.trRevealCardY = null;
+      _C.uiHitboxes.trDone = null;
+      _C.uiHitboxes.trRevealCardY = null;
       const fp = v123TClamp((el - 1680) / 600);
       const ang = fp * Math.PI;
       const cosA = Math.cos(ang),
         sinA = Math.sin(ang);
       const faceUp = fp >= 0.5;
       if (faceUp && !an.sndRev && an.wildSeq !== "intro") v123TRaritySound(an);
-      _C.a.fillStyle = "rgb(5,7,14)";
-      _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+      _C.ctx2d.fillStyle = "rgb(5,7,14)";
+      _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
       // fx4fix: glitter backdrop keeps building through the flip instead of a plain dark field + flat color flash
       const bgAl = 0.55 + 0.45 * v123TEaseIO(fp);
       v123Fx4BackdropIn(an.wildSeq === "intro" ? "rev3" : revKey, rgb, el, bgAl);
@@ -1741,24 +1741,24 @@ function v123TDrawV4(an, el) {
       const scaleY = 1 + 0.035 * sinA;
       const cyNow = midCY + liftY;
       // Soft rarity glow behind flipping card
-      _C.a.save();
-      const rg = _C.a.createRadialGradient(_C.S / 2, P(cyNow), 14, _C.S / 2, P(cyNow), 150);
+      _C.ctx2d.save();
+      const rg = _C.ctx2d.createRadialGradient(_C.S / 2, P(cyNow), 14, _C.S / 2, P(cyNow), 150);
       rg.addColorStop(0, v123TRGBA(rgb, 0.52));
       rg.addColorStop(0.55, v123TRGBA(rgb, 0.18));
       rg.addColorStop(1, "rgba(0,0,0,0)");
-      _C.a.fillStyle = rg;
-      _C.a.beginPath();
-      _C.a.arc(_C.S / 2, P(cyNow), 150, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.restore();
+      _C.ctx2d.fillStyle = rg;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(_C.S / 2, P(cyNow), 150, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.restore();
       // 3D scaled card
-      _C.a.save();
-      _C.a.translate(P(targetCX), P(cyNow));
-      _C.a.scale(scaleX, scaleY);
+      _C.ctx2d.save();
+      _C.ctx2d.translate(P(targetCX), P(cyNow));
+      _C.ctx2d.scale(scaleX, scaleY);
       const gl = v123TGlowCanvas(finalW, finalH, rgb);
       _C.M2(gl.cv, -P(finalW / 2 + gl.pad), -P(finalH / 2 + gl.pad), P(gl.cv.width), P(gl.cv.height));
-      v123TRR(_C.a, -P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH), P((30 / 512) * finalW));
-      _C.a.clip();
+      v123TRR(_C.ctx2d, -P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH), P((30 / 512) * finalW));
+      _C.ctx2d.clip();
       if (!faceUp) {
         if (an.wildSeq === "reveal") v124WildDraw(-P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH));
         else {
@@ -1769,17 +1769,17 @@ function v123TDrawV4(an, el) {
         v124WildDraw(-P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH));
       } else {
         _C.A2(-P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH), an.out.id, an.out.holo);
-        if (an.out.holo) _C.k1(P(finalW), P(finalH));
+        if (an.out.holo) _C.drawCardHoloOverlay(P(finalW), P(finalH));
       }
       // Specular sheen sweep across the turning card face
       const shX = (-0.8 + fp * 1.6) * P(finalW);
-      const sg = _C.a.createLinearGradient(shX - 28, -P(finalH / 2), shX + 28, P(finalH / 2));
+      const sg = _C.ctx2d.createLinearGradient(shX - 28, -P(finalH / 2), shX + 28, P(finalH / 2));
       sg.addColorStop(0, "rgba(255,255,255,0)");
       sg.addColorStop(0.5, "rgba(255,255,255," + (0.26 * sinA).toFixed(3) + ")");
       sg.addColorStop(1, "rgba(255,255,255,0)");
-      _C.a.fillStyle = sg;
-      _C.a.fillRect(-P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH));
-      _C.a.restore();
+      _C.ctx2d.fillStyle = sg;
+      _C.ctx2d.fillRect(-P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH));
+      _C.ctx2d.restore();
       return;
     }
 
@@ -1793,34 +1793,34 @@ function v123TDrawV4(an, el) {
       const wbY = Math.sin(wbBob * 2.7) * 8.0;
       const wbSc = 1 + Math.sin(wbBob * 2.7 - 0.55) * 0.015;
       const wbCY = midCY + wbY;
-      _C.a.save();
-      _C.a.globalAlpha = wbFade;
-      const wg = _C.a.createRadialGradient(_C.S / 2, P(wbCY), 18, _C.S / 2, P(wbCY), 155);
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha = wbFade;
+      const wg = _C.ctx2d.createRadialGradient(_C.S / 2, P(wbCY), 18, _C.S / 2, P(wbCY), 155);
       wg.addColorStop(0, v123TRGBA(rgb, 0.42));
       wg.addColorStop(0.55, v123TRGBA(rgb, 0.14));
       wg.addColorStop(1, "rgba(0,0,0,0)");
-      _C.a.fillStyle = wg;
-      _C.a.beginPath();
-      _C.a.arc(_C.S / 2, P(wbCY), 155, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.restore();
-      _C.a.save();
-      _C.a.translate(P(targetCX), P(wbCY));
-      _C.a.scale(wbSc, wbSc);
+      _C.ctx2d.fillStyle = wg;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(_C.S / 2, P(wbCY), 155, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.translate(P(targetCX), P(wbCY));
+      _C.ctx2d.scale(wbSc, wbSc);
       const wgl = v123TGlowCanvas(finalW, finalH, rgb);
-      _C.a.save();
-      _C.a.globalAlpha = 0.82 + 0.18 * Math.sin(wbBob * 2.7);
+      _C.ctx2d.save();
+      _C.ctx2d.globalAlpha = 0.82 + 0.18 * Math.sin(wbBob * 2.7);
       _C.M2(wgl.cv, -P(finalW / 2 + wgl.pad), -P(finalH / 2 + wgl.pad), P(wgl.cv.width), P(wgl.cv.height));
-      _C.a.restore();
+      _C.ctx2d.restore();
       v124WildDraw(-P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH));
-      _C.a.restore();
-      _C.w.trWildBorn = {
+      _C.ctx2d.restore();
+      _C.uiHitboxes.trWildBorn = {
         x: P(targetCX - (finalW * wbSc) / 2),
         y: P(wbCY - (finalH * wbSc) / 2),
         w: P(finalW * wbSc),
         h: P(finalH * wbSc),
       };
-      _C.w.trDone = null;
+      _C.uiHitboxes.trDone = null;
       return;
     }
     // PHASE 4 (2280ms+): Living Centerpiece Reveal over generated glowing-glitter backdrop + alive bounce!
@@ -1833,30 +1833,30 @@ function v123TDrawV4(an, el) {
     const bobY = Math.sin(tBob * 2.7) * 8.0; // smooth +-8px vertical bounce (720-space)
     const bobSc = 1 + Math.sin(tBob * 2.7 - 0.55) * 0.015; // subtle +-1.5% living breath
     const cyNow = midCY + bobY;
-    _C.w.trRevealCardY = Math.round(cyNow);
+    _C.uiHitboxes.trRevealCardY = Math.round(cyNow);
 
     // idea1 v2: shadow underneath the card removed (user request 8:05 AM ET)
 
     // Soft living rarity aura behind the card
-    _C.a.save();
-    _C.a.globalAlpha = fx4Fade;
-    const ag = _C.a.createRadialGradient(_C.S / 2, P(cyNow), 18, _C.S / 2, P(cyNow), 155);
+    _C.ctx2d.save();
+    _C.ctx2d.globalAlpha = fx4Fade;
+    const ag = _C.ctx2d.createRadialGradient(_C.S / 2, P(cyNow), 18, _C.S / 2, P(cyNow), 155);
     ag.addColorStop(0, v123TRGBA(rgb, 0.42));
     ag.addColorStop(0.55, v123TRGBA(rgb, 0.14));
     ag.addColorStop(1, "rgba(0,0,0,0)");
-    _C.a.fillStyle = ag;
-    _C.a.beginPath();
-    _C.a.arc(_C.S / 2, P(cyNow), 155, 0, Math.PI * 2);
-    _C.a.fill();
-    _C.a.restore();
+    _C.ctx2d.fillStyle = ag;
+    _C.ctx2d.beginPath();
+    _C.ctx2d.arc(_C.S / 2, P(cyNow), 155, 0, Math.PI * 2);
+    _C.ctx2d.fill();
+    _C.ctx2d.restore();
 
     // Header (idea1: moved down to sit just above the card top)
-    _C.a.save();
-    _C.a.globalAlpha = fx4Fade;
+    _C.ctx2d.save();
+    _C.ctx2d.globalAlpha = fx4Fade;
     const fx4hk = an.isWild ? "fx4txt_wildcard" : "fx4txt_upgraded";
     if (v123BImg(fx4hk)) v123Fx4Img(fx4hk, _C.S / 2, V123I1_HEAD_Y, an.isWild ? 34 : 31);
     else
-      _C.G(
+      _C.drawPixelText(
         an.isWild ? "WILDCARD HOLO!" : "UPGRADED CARD!",
         _C.S / 2,
         V123I1_HEAD_Y - 4,
@@ -1865,26 +1865,26 @@ function v123TDrawV4(an, el) {
         fx4Fade,
         "T",
       );
-    _C.a.globalAlpha = fx4Fade;
+    _C.ctx2d.globalAlpha = fx4Fade;
 
     // Living bouncing centerpiece card with rarity glow
-    _C.a.globalAlpha = 1; // card stays fully visible; only the reveal overlays fade in
-    _C.a.save();
-    _C.a.translate(P(targetCX), P(cyNow));
-    _C.a.scale(bobSc, bobSc);
+    _C.ctx2d.globalAlpha = 1; // card stays fully visible; only the reveal overlays fade in
+    _C.ctx2d.save();
+    _C.ctx2d.translate(P(targetCX), P(cyNow));
+    _C.ctx2d.scale(bobSc, bobSc);
     const gl = v123TGlowCanvas(finalW, finalH, rgb);
-    _C.a.save();
-    _C.a.globalAlpha = 0.82 + 0.18 * Math.sin(tBob * 2.7);
+    _C.ctx2d.save();
+    _C.ctx2d.globalAlpha = 0.82 + 0.18 * Math.sin(tBob * 2.7);
     _C.M2(gl.cv, -P(finalW / 2 + gl.pad), -P(finalH / 2 + gl.pad), P(gl.cv.width), P(gl.cv.height));
-    _C.a.restore();
-    v123TRR(_C.a, -P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH), P((30 / 512) * finalW));
-    _C.a.clip();
+    _C.ctx2d.restore();
+    v123TRR(_C.ctx2d, -P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH), P((30 / 512) * finalW));
+    _C.ctx2d.clip();
     _C.A2(-P(finalW / 2), -P(finalH / 2), P(finalW), P(finalH), an.out.id, an.out.holo);
-    if (an.out.holo) _C.k1(P(finalW), P(finalH));
-    _C.a.restore();
+    if (an.out.holo) _C.drawCardHoloOverlay(P(finalW), P(finalH));
+    _C.ctx2d.restore();
 
-    _C.a.save();
-    _C.a.globalAlpha = fx4Fade;
+    _C.ctx2d.save();
+    _C.ctx2d.globalAlpha = fx4Fade;
     // idea1: bottom info block, one generated glyph font; order: rarity, card number + name, status (+ counts)
     {
       const RN = String(_C.V122_RN[an.out.r] || "").toUpperCase();
@@ -1914,11 +1914,11 @@ function v123TDrawV4(an, el) {
       by = 1072,
       bw = 480,
       bh = 64;
-    _C.a.globalAlpha = fx4Fade;
+    _C.ctx2d.globalAlpha = fx4Fade;
     v123BDraw("btnTrade", P(bx), P(by), P(bw), P(bh), fx4Fade);
     v123TText("COLLECT & CONTINUE", bx, by, bw, bh, 22, "SIL", "rgb(228,248,232)", bw - 24);
-    _C.a.restore();
-    _C.w.trDone = { x: P(bx), y: P(by), w: P(bw), h: P(bh), lab: "COLLECT & CONTINUE" };
+    _C.ctx2d.restore();
+    _C.uiHitboxes.trDone = { x: P(bx), y: P(by), w: P(bw), h: P(bh), lab: "COLLECT & CONTINUE" };
   }
 
 function v122TrDrawAnim() {
@@ -1940,7 +1940,7 @@ function v122TrDrawAnim() {
     // === FX 1: Collapse into Slot 3 + Screen Pull-In + Flash Reveal (~1.6s) ===
     if (an.fx === 1) {
       if (el < 1180) {
-        _C.w.trDone = null;
+        _C.uiHitboxes.trDone = null;
         const tk = Math.floor(el / 210);
         if (tk > an.ticks && el < 1050) {
           an.ticks = tk;
@@ -1965,29 +1965,29 @@ function v122TrDrawAnim() {
           const p = v123TClamp((el - 450) / 600),
             ep = v123TEaseIn(p),
             eo = v123TEaseIO(p);
-          _C.a.fillStyle = "rgb(6,8,16)";
-          _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+          _C.ctx2d.fillStyle = "rgb(6,8,16)";
+          _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
           const scBg = Math.max(0.01, 1 - ep * 0.98);
-          _C.a.save();
-          _C.a.translate(P(targetCX), P(slotCY));
-          _C.a.rotate(ep * 0.28);
-          _C.a.scale(scBg, scBg);
-          _C.a.globalAlpha = Math.max(0, 1 - ep * 1.05);
+          _C.ctx2d.save();
+          _C.ctx2d.translate(P(targetCX), P(slotCY));
+          _C.ctx2d.rotate(ep * 0.28);
+          _C.ctx2d.scale(scBg, scBg);
+          _C.ctx2d.globalAlpha = Math.max(0, 1 - ep * 1.05);
           _C.M2(an.bgSnap, -P(targetCX), -P(slotCY), _C.S, _C.X);
-          _C.a.restore();
-          _C.a.save();
+          _C.ctx2d.restore();
+          _C.ctx2d.save();
           for (let k = 0; k < 12; k++) {
             const ang = k * ((Math.PI * 2) / 12) + p * 2.6;
             const r1 = (1 - p) * 220 + 18,
               r2 = r1 + 48 * (1 - p * 0.5);
-            _C.a.strokeStyle = v123TRGBA(rgb, 0.55 * p);
-            _C.a.lineWidth = 1.5;
-            _C.a.beginPath();
-            _C.a.moveTo(P(targetCX) + Math.cos(ang) * P(r1), P(slotCY) + Math.sin(ang) * P(r1));
-            _C.a.lineTo(P(targetCX) + Math.cos(ang) * P(r2), P(slotCY) + Math.sin(ang) * P(r2));
-            _C.a.stroke();
+            _C.ctx2d.strokeStyle = v123TRGBA(rgb, 0.55 * p);
+            _C.ctx2d.lineWidth = 1.5;
+            _C.ctx2d.beginPath();
+            _C.ctx2d.moveTo(P(targetCX) + Math.cos(ang) * P(r1), P(slotCY) + Math.sin(ang) * P(r1));
+            _C.ctx2d.lineTo(P(targetCX) + Math.cos(ang) * P(r2), P(slotCY) + Math.sin(ang) * P(r2));
+            _C.ctx2d.stroke();
           }
-          _C.a.restore();
+          _C.ctx2d.restore();
           const cyNow = slotCY + (midCY - slotCY) * eo;
           const scCard = 1 + 0.35 * eo;
           const col = v123TLerpRGB(green, rgb, eo);
@@ -1997,7 +1997,7 @@ function v122TrDrawAnim() {
             if (!an.sndFlash) {
               an.sndFlash = !0;
               _C.dt += 1;
-              _C.U("coin", 0.85);
+              _C.playSfxCue("coin", 0.85);
             }
             v123TDrawFlash(rgb, (el - 1050) / 130, an.out.holo);
           }
@@ -2012,7 +2012,7 @@ function v122TrDrawAnim() {
     // === FX 2: Synchronized Glow-Up + Flash Burst (~1.35s) ===
     if (an.fx === 2) {
       if (el < 820) {
-        _C.w.trDone = null;
+        _C.uiHitboxes.trDone = null;
         const tk = Math.floor(el / 170);
         if (tk > an.ticks && el < 700) {
           an.ticks = tk;
@@ -2020,8 +2020,8 @@ function v122TrDrawAnim() {
         }
         const p = v123TClamp(el / 700);
         _C.M2(an.bgSnap, 0, 0, _C.S, _C.X);
-        _C.a.fillStyle = "rgba(4,8,12," + (p * 0.42).toFixed(3) + ")";
-        _C.a.fillRect(0, 0, _C.S, _C.X);
+        _C.ctx2d.fillStyle = "rgba(4,8,12," + (p * 0.42).toFixed(3) + ")";
+        _C.ctx2d.fillRect(0, 0, _C.S, _C.X);
         const col = v123TLerpRGB(green, rgb, v123TEaseIn(p));
         const pulse = 0.75 + 0.25 * Math.sin(el * 0.028 * (1 + p * 1.6));
         const shake = p > 0.55 ? (p - 0.55) * 9 : 0;
@@ -2030,16 +2030,16 @@ function v122TrDrawAnim() {
           const c = an.inputs[i];
           const cx = xs[i] + B.sw / 2 + (shake ? Math.sin(el * 0.09 + i * 2.1) * shake : 0);
           const cy = slotCY + (shake ? Math.cos(el * 0.11 + i * 1.7) * shake : 0);
-          _C.a.save();
+          _C.ctx2d.save();
           const rad = P(95 * (0.6 + p * 0.8));
-          const rg = _C.a.createRadialGradient(P(cx), P(cy), 6, P(cx), P(cy), rad);
+          const rg = _C.ctx2d.createRadialGradient(P(cx), P(cy), 6, P(cx), P(cy), rad);
           rg.addColorStop(0, v123TRGBA(col, 0.65 * p * pulse));
           rg.addColorStop(1, "rgba(0,0,0,0)");
-          _C.a.fillStyle = rg;
-          _C.a.beginPath();
-          _C.a.arc(P(cx), P(cy), rad, 0, Math.PI * 2);
-          _C.a.fill();
-          _C.a.restore();
+          _C.ctx2d.fillStyle = rg;
+          _C.ctx2d.beginPath();
+          _C.ctx2d.arc(P(cx), P(cy), rad, 0, Math.PI * 2);
+          _C.ctx2d.fill();
+          _C.ctx2d.restore();
           v123TDrawGlowAt(cx, cy, B.sw * sc, B.sh * sc, col, 0.85 + 0.35 * pulse);
           v123TCardC(cx, cy, B.sw * sc, B.sh * sc, c.id, c.holo, 1);
         }
@@ -2047,7 +2047,7 @@ function v122TrDrawAnim() {
           if (!an.sndFlash) {
             an.sndFlash = !0;
             _C.dt += 1;
-            _C.U("coin", 0.85);
+            _C.playSfxCue("coin", 0.85);
           }
           v123TDrawFlash(rgb, (el - 700) / 120, an.out.holo);
         }
@@ -2056,24 +2056,24 @@ function v122TrDrawAnim() {
       v123TDrawRevealStage(an, el, 820, true);
       if (el < 1350) {
         const bp = (el - 820) / 530;
-        _C.a.save();
+        _C.ctx2d.save();
         for (let r = 0; r < 2; r++) {
           const rad = 24 + bp * (190 + r * 65);
-          _C.a.strokeStyle = v123TRGBA(rgb, (1 - bp) * 0.75);
-          _C.a.lineWidth = 3 - bp * 2;
-          _C.a.beginPath();
-          _C.a.arc(_C.S / 2, 224, rad, 0, Math.PI * 2);
-          _C.a.stroke();
+          _C.ctx2d.strokeStyle = v123TRGBA(rgb, (1 - bp) * 0.75);
+          _C.ctx2d.lineWidth = 3 - bp * 2;
+          _C.ctx2d.beginPath();
+          _C.ctx2d.arc(_C.S / 2, 224, rad, 0, Math.PI * 2);
+          _C.ctx2d.stroke();
         }
         for (let k = 0; k < 20; k++) {
           const ang = k * ((Math.PI * 2) / 20) + 0.2;
           const dist = 20 + v123TEaseOut(bp) * (140 + (k % 3) * 35);
-          _C.a.fillStyle = k % 2 ? "rgba(255,255,255," + (1 - bp).toFixed(3) + ")" : v123TRGBA(rgb, 1 - bp);
-          _C.a.beginPath();
-          _C.a.arc(_C.S / 2 + Math.cos(ang) * dist, 224 + Math.sin(ang) * dist, 2.5 * (1 - bp * 0.6), 0, Math.PI * 2);
-          _C.a.fill();
+          _C.ctx2d.fillStyle = k % 2 ? "rgba(255,255,255," + (1 - bp).toFixed(3) + ")" : v123TRGBA(rgb, 1 - bp);
+          _C.ctx2d.beginPath();
+          _C.ctx2d.arc(_C.S / 2 + Math.cos(ang) * dist, 224 + Math.sin(ang) * dist, 2.5 * (1 - bp * 0.6), 0, Math.PI * 2);
+          _C.ctx2d.fill();
         }
-        _C.a.restore();
+        _C.ctx2d.restore();
         v123TDrawFlash(rgb, Math.max(0, 1 - bp * 1.45), an.out.holo);
       }
       return;
@@ -2082,7 +2082,7 @@ function v122TrDrawAnim() {
     // === FX 3: Quick Fade to Dark + 5-Card Droplet Merge (~1.75s) ===
     if (an.fx === 3) {
       if (el < 1360) {
-        _C.w.trDone = null;
+        _C.uiHitboxes.trDone = null;
         const tk = Math.floor(el / 220);
         if (tk > an.ticks && el > 280 && el < 1250) {
           an.ticks = tk;
@@ -2096,25 +2096,25 @@ function v122TrDrawAnim() {
             v123TDrawGlowAt(cx, slotCY, B.sw, B.sh, green, 0.9);
             v123TCardC(cx, slotCY, B.sw, B.sh, an.inputs[i].id, an.inputs[i].holo, 1);
           }
-          _C.a.fillStyle = "rgba(6,8,16," + p.toFixed(3) + ")";
-          _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+          _C.ctx2d.fillStyle = "rgba(6,8,16," + p.toFixed(3) + ")";
+          _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
         } else {
           const p = v123TClamp((el - 300) / 950),
             eo = v123TEaseIO(p);
-          _C.a.fillStyle = "rgb(6,8,16)";
-          _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8);
+          _C.ctx2d.fillStyle = "rgb(6,8,16)";
+          _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8);
           const col = v123TLerpRGB(green, rgb, eo);
           const coreR = 12 + eo * 74;
-          _C.a.save();
-          const cg = _C.a.createRadialGradient(_C.S / 2, 224, 2, _C.S / 2, 224, coreR);
+          _C.ctx2d.save();
+          const cg = _C.ctx2d.createRadialGradient(_C.S / 2, 224, 2, _C.S / 2, 224, coreR);
           cg.addColorStop(0, "rgba(255,255,255," + (0.25 + 0.7 * eo).toFixed(3) + ")");
           cg.addColorStop(0.5, v123TRGBA(col, 0.2 + 0.6 * eo));
           cg.addColorStop(1, "rgba(0,0,0,0)");
-          _C.a.fillStyle = cg;
-          _C.a.beginPath();
-          _C.a.arc(_C.S / 2, 224, coreR, 0, Math.PI * 2);
-          _C.a.fill();
-          _C.a.restore();
+          _C.ctx2d.fillStyle = cg;
+          _C.ctx2d.beginPath();
+          _C.ctx2d.arc(_C.S / 2, 224, coreR, 0, Math.PI * 2);
+          _C.ctx2d.fill();
+          _C.ctx2d.restore();
           const dist = (1 - v123TEaseIn(p)) * 230;
           for (let i = 0; i < n; i++) {
             const ang = (i / n) * Math.PI * 2 - Math.PI / 2 + eo * Math.PI * 1.35;
@@ -2122,24 +2122,24 @@ function v122TrDrawAnim() {
               cy = midCY + Math.sin(ang) * dist;
             if (p > 0.2) {
               const dp = v123TClamp((p - 0.2) / 0.8);
-              _C.a.save();
+              _C.ctx2d.save();
               const dr = P(48 + dp * 30);
-              const dg = _C.a.createRadialGradient(P(cx), P(cy), 3, P(cx), P(cy), dr);
+              const dg = _C.ctx2d.createRadialGradient(P(cx), P(cy), 3, P(cx), P(cy), dr);
               dg.addColorStop(0, "rgba(255,255,255," + (0.55 * dp).toFixed(3) + ")");
               dg.addColorStop(0.5, v123TRGBA(col, 0.65 * dp));
               dg.addColorStop(1, "rgba(0,0,0,0)");
-              _C.a.fillStyle = dg;
-              _C.a.beginPath();
-              _C.a.arc(P(cx), P(cy), dr, 0, Math.PI * 2);
-              _C.a.fill();
-              _C.a.strokeStyle = v123TRGBA(col, 0.45 * dp * (1 - dp * 0.3));
-              _C.a.lineWidth = 4 + dp * 8;
-              _C.a.lineCap = "round";
-              _C.a.beginPath();
-              _C.a.moveTo(P(cx), P(cy));
-              _C.a.lineTo(_C.S / 2, 224);
-              _C.a.stroke();
-              _C.a.restore();
+              _C.ctx2d.fillStyle = dg;
+              _C.ctx2d.beginPath();
+              _C.ctx2d.arc(P(cx), P(cy), dr, 0, Math.PI * 2);
+              _C.ctx2d.fill();
+              _C.ctx2d.strokeStyle = v123TRGBA(col, 0.45 * dp * (1 - dp * 0.3));
+              _C.ctx2d.lineWidth = 4 + dp * 8;
+              _C.ctx2d.lineCap = "round";
+              _C.ctx2d.beginPath();
+              _C.ctx2d.moveTo(P(cx), P(cy));
+              _C.ctx2d.lineTo(_C.S / 2, 224);
+              _C.ctx2d.stroke();
+              _C.ctx2d.restore();
             }
             const cardSc = 1 - v123TEaseIn(p) * 0.55;
             const cardAl = v123TClamp(1 - (p - 0.65) / 0.35);
@@ -2159,7 +2159,7 @@ function v122TrDrawAnim() {
             if (!an.sndFlash) {
               an.sndFlash = !0;
               _C.dt += 1;
-              _C.U("coin", 0.85);
+              _C.playSfxCue("coin", 0.85);
             }
             v123TDrawFlash(rgb, (el - 1250) / 110, an.out.holo);
           }
@@ -2178,13 +2178,13 @@ function v122TrDrawAnim() {
 function v122TrTap(t, e) {
     const mc = () => {
       _C.dt += 1;
-      _C.Cr("mouse", 0.9);
+      _C.playSampledSfx("mouse", 0.9);
       (_C.R.v121snd = _C.R.v121snd || []).push("mouse:trader");
     };
     if (_C.v122Tr.anim && !_C.v122Tr.wildOpen) {
       const an = _C.v122Tr.anim;
       if (an.wildSeq === "intro") {
-        if (an.wildBorn && _C.w.trWildBorn && e(_C.w.trWildBorn, 2)) {
+        if (an.wildBorn && _C.uiHitboxes.trWildBorn && e(_C.uiHitboxes.trWildBorn, 2)) {
           mc();
           _C.v122Tr.wildOpen = !0;
           _C.v122Tr.wildPage = 0;
@@ -2196,7 +2196,7 @@ function v122TrTap(t, e) {
         }
         return !0;
       }
-      if (_C.w.trDone && e(_C.w.trDone, 2)) {
+      if (_C.uiHitboxes.trDone && e(_C.uiHitboxes.trDone, 2)) {
         mc();
         _C.v122Tr.anim = null;
         return !0;
@@ -2205,7 +2205,7 @@ function v122TrTap(t, e) {
     }
     if (_C.v122Tr.wildOpen) {
       if (_C.v124WPInspectOn()) {
-        if (e(_C.w.wpThis, 0)) {
+        if (e(_C.uiHitboxes.wpThis, 0)) {
           mc();
           const id = _C.v122Tr.wpInspect;
           _C.v122Tr.wildPick = id;
@@ -2214,7 +2214,7 @@ function v122TrTap(t, e) {
           else v122TrRun(id);
           return !0;
         }
-        if (e(_C.w.wpRepick, 0)) {
+        if (e(_C.uiHitboxes.wpRepick, 0)) {
           mc();
           _C.v122Tr.wpInspect = null;
           _C.v122Tr.wildPick = null;
@@ -2222,15 +2222,15 @@ function v122TrTap(t, e) {
         }
         return !0;
       }
-      for (const tb of _C.w.trWildTabs || [])
+      for (const tb of _C.uiHitboxes.trWildTabs || [])
         if (e(tb, 0)) {
           mc();
           _C.v122Tr.wildFilter = _C.v122Tr.wildFilter === tb.id ? "all" : tb.id;
           _C.v122Tr.wildScroll = 0;
           return !0;
         }
-      if (_C.w.wpGrid && e(_C.w.wpGrid, 0)) {
-        for (const c of _C.w.trWildCards || [])
+      if (_C.uiHitboxes.wpGrid && e(_C.uiHitboxes.wpGrid, 0)) {
+        for (const c of _C.uiHitboxes.trWildCards || [])
           if (e(c, 0)) {
             mc();
             _C.v122Tr.wildPick = c.id;
@@ -2243,17 +2243,17 @@ function v122TrTap(t, e) {
       }
       return !0;
     }
-    if (_C.w.trMode && e(_C.w.trMode, 0)) {
+    if (_C.uiHitboxes.trMode && e(_C.uiHitboxes.trMode, 0)) {
       mc();
       _C.v122Tr.fx = ((_C.v122Tr.fx || 4) % 4) + 1;
       return !0;
     }
-    if (e(_C.w.trClear, 0)) {
+    if (e(_C.uiHitboxes.trClear, 0)) {
       mc();
       _C.v122Tr.slots = [];
       return !0;
     }
-    if (e(_C.w.trGo, 0)) {
+    if (e(_C.uiHitboxes.trGo, 0)) {
       mc();
       const sl = _C.v122Tr.slots,
         sr = sl.length ? sl[0].r : -1,
@@ -2269,7 +2269,7 @@ function v122TrTap(t, e) {
       v122TrRun();
       return !0;
     }
-    for (const tb of _C.w.trTabs || [])
+    for (const tb of _C.uiHitboxes.trTabs || [])
       if (e(tb, 0)) {
         mc();
         const sr = _C.v122Tr.slots.length ? _C.v122Tr.slots[0].r : -1;
@@ -2281,14 +2281,14 @@ function v122TrTap(t, e) {
         _C.v122Tr.scroll = 0;
         return !0;
       }
-    for (const s of _C.w.trSlots || [])
+    for (const s of _C.uiHitboxes.trSlots || [])
       if (e(s, 0) && _C.v122Tr.slots[s.i]) {
         mc();
         _C.v122Tr.slots.splice(s.i, 1);
         return !0;
       }
-    if (_C.w.trGrid && e(_C.w.trGrid, 0)) {
-      for (const c of _C.w.trCards || [])
+    if (_C.uiHitboxes.trGrid && e(_C.uiHitboxes.trGrid, 0)) {
+      for (const c of _C.uiHitboxes.trCards || [])
         if (e(c, 0)) {
           mc();
           if (c.missing) {
@@ -2395,10 +2395,10 @@ function v123TUTestStart() {
     _C.v122Tr.msg = null;
     _C.K = null;
     _C.Le = "pc";
-    _C.L = "pctrader";
+    _C.currentScreen = "pctrader";
     _C.Ut = null;
     _C.dt += 1;
-    _C.Cr("mouse", 0.9);
+    _C.playSampledSfx("mouse", 0.9);
     (_C.R.v121snd = _C.R.v121snd || []).push("mouse:trader");
     (_C.R.menu = _C.R.menu || []).push("dev trade-up test start");
   }
@@ -2412,40 +2412,40 @@ function v123TUTestEnd() {
     _C.v122Tr.wildOpen = !1;
     _C.v122Tr.wildPick = null;
     _C.Le = null;
-    _C.L = "main";
-    _C.K = { kind: "devmenu", f: _C.O };
+    _C.currentScreen = "main";
+    _C.K = { kind: "devmenu", f: _C.simFrame };
     _C.Xn();
     (_C.R.menu = _C.R.menu || []).push("dev trade-up test end");
   }
 
-function Tk() {
+function drawDataProfileScreen() {
     _C.M1("DATA");
     const t = (typeof _C.qs == "function" && _C.qs()) || "";
-    (_C.G("MOVE-IN DATE", _C.S / 2, 52, 1.3, _C.tt, 1),
-      _C.G(t || "\u2014", _C.S / 2, 68, 1.7, _C.Bn, 1),
-      _C.G("LEVELS BEATEN", _C.S / 2, 96, 1.3, _C.tt, 1),
-      _C.G("COMING SOON", _C.S / 2, 110, 1.3, _C.tt, 1),
-      _C.G("BALLS DROPPED", _C.S / 2, 134, 1.3, _C.tt, 1),
-      _C.G("COMING SOON", _C.S / 2, 148, 1.3, _C.tt, 1),
-      _C.G("COLLECTED " + _C.up() + " / " + _C.Ka.length, _C.S / 2, 180, 1.5, _C.tt, 1),
-      (_C.w.dataRows = []),
+    (_C.drawPixelText("MOVE-IN DATE", _C.S / 2, 52, 1.3, _C.tt, 1),
+      _C.drawPixelText(t || "\u2014", _C.S / 2, 68, 1.7, _C.Bn, 1),
+      _C.drawPixelText("LEVELS BEATEN", _C.S / 2, 96, 1.3, _C.tt, 1),
+      _C.drawPixelText("COMING SOON", _C.S / 2, 110, 1.3, _C.tt, 1),
+      _C.drawPixelText("BALLS DROPPED", _C.S / 2, 134, 1.3, _C.tt, 1),
+      _C.drawPixelText("COMING SOON", _C.S / 2, 148, 1.3, _C.tt, 1),
+      _C.drawPixelText("COLLECTED " + _C.up() + " / " + _C.Ka.length, _C.S / 2, 180, 1.5, _C.tt, 1),
+      (_C.uiHitboxes.dataRows = []),
       _C.yp().forEach((e, n) => {
         const l = 202 + n * 30,
           o = 14,
           i = 260,
           c = 26,
           s = e.id !== "holo" && e.prog.n === e.prog.total;
-        ((_C.a.fillStyle = "rgba(255,255,255,0.05)"), _C.a.fillRect(o, l, i, c));
+        ((_C.ctx2d.fillStyle = "rgba(255,255,255,0.05)"), _C.ctx2d.fillRect(o, l, i, c));
         const f = e.name.toUpperCase().replace(/&/g, "AND"),
           u = e.id === "holo" ? String(e.prog.n) : e.prog.n + " / " + e.prog.total,
           d = 1.3;
         (_C.an(f, o + 8, l + 9, f.length > 20 ? 1.1 : d, _C.tt, 1),
           _C.an(u, o + i - 8 - _C.wt(u, _C.Tc(d)), l + 9, d, s ? _C.i0 : _C.tt, 1),
-          _C.w.dataRows.push({ id: e.id, n: e.prog.n, total: e.prog.total, x: o, y: l, w: i, h: c }));
+          _C.uiHitboxes.dataRows.push({ id: e.id, n: e.prog.n, total: e.prog.total, x: o, y: l, w: i, h: c }));
       }));
   }
 
-function Rk() {
+function drawPcOtherMenu() {
     _C.M1("OTHER");
     const t = [
       ["how", "HOW TO PLAY"],
@@ -2453,18 +2453,18 @@ function Rk() {
       ["dev", "DEV"],
       ["led", "DESIGNER"],
     ];
-    ((_C.w.otherRows = []),
+    ((_C.uiHitboxes.otherRows = []),
       t.forEach((e, n) => {
         const l = 90 + n * 52,
           o = 24,
           i = 240,
           c = 42;
-        ((_C.a.fillStyle = "rgba(255,255,255,0.05)"),
-          _C.a.fillRect(o, l, i, c),
-          (_C.a.strokeStyle = _C.tt),
-          _C.a.strokeRect(o + 0.5, l + 0.5, i - 1, c - 1),
-          _C.G(e[1], _C.S / 2, l + 16, 1.7, _C.tt, 1, "T", i - 12),
-          _C.w.otherRows.push({ x: o, y: l, w: i, h: c, id: e[0], lab: e[1] }));
+        ((_C.ctx2d.fillStyle = "rgba(255,255,255,0.05)"),
+          _C.ctx2d.fillRect(o, l, i, c),
+          (_C.ctx2d.strokeStyle = _C.tt),
+          _C.ctx2d.strokeRect(o + 0.5, l + 0.5, i - 1, c - 1),
+          _C.drawPixelText(e[1], _C.S / 2, l + 16, 1.7, _C.tt, 1, "T", i - 12),
+          _C.uiHitboxes.otherRows.push({ x: o, y: l, w: i, h: c, id: e[0], lab: e[1] }));
       }));
   }
 

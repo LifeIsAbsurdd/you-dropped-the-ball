@@ -1,10 +1,10 @@
-// Matter.js bindings, game constants, campaign level configs & localStorage save/load
+// Matter.js bindings, game constants, seeded RNG (createSeededRng), campaign level configs & boss-arena defs
 (function () {
   "use strict";
   const _C = (window._YDTB_CORE = window._YDTB_CORE || {});
 
-  _C.cl = cl;
-  function cl(t) {
+  _C.createSeededRng = createSeededRng;
+  function createSeededRng(t) {
     return function () {
       ((t |= 0), (t = (t + 1831565813) | 0));
       let e = Math.imul(t ^ (t >>> 15), 1 | t);
@@ -416,7 +416,7 @@ function a5(t) {
 
 function i5(t) {
     t = t >>> 0 || 1;
-    const e = _C.cl(t);
+    const e = _C.createSeededRng(t);
     let n = null;
     for (let l = 0; l < 40; l++) {
       const o = ww(e, t),
@@ -1188,13 +1188,13 @@ _C.x5 = { period: [2, 2.6], tel: 0.7 };
 _C.xc = { tel: 45, period: 200, spd: 4.2, n: 4, spread: 8 };
 
 _C.E = null;
-_C.Bf = _C.cl(45141);
+_C.Bf = _C.createSeededRng(45141);
 _C.ws = null;
 _C.rl = null;
 
 function Ew() {
     if (((_C.E = null), !_C.B || !_C.B.boss)) return;
-    _C.Bf = _C.cl((45141 ^ (_C.B.lvl || 10)) >>> 0);
+    _C.Bf = _C.createSeededRng((45141 ^ (_C.B.lvl || 10)) >>> 0);
     const t = Tw();
     _C.E = {
       hx: 144,
@@ -1251,11 +1251,11 @@ function Vd(t, e, n) {
     };
   }
 
-_C.To = () => _C.E && _C.E.tel < 0 && _C.O - _C.E.fireF > 24;
+_C.To = () => _C.E && _C.E.tel < 0 && _C.simFrame - _C.E.fireF > 24;
 
 function Kd(t) {
     if (!(!_C.E || !t || t.dead)) {
-      ((t.hp = 0), (t.dead = !0), (t.hitF = _C.O), (_C.me = Math.max(_C.me, 6)));
+      ((t.hp = 0), (t.dead = !0), (t.hitF = _C.simFrame), (_C.me = Math.max(_C.me, 6)));
       for (const e of t.bodies) {
         for (let n = 0; n < 8; n++)
           _C.At.push({
@@ -1269,8 +1269,8 @@ function Kd(t) {
           });
         _C.jt.remove(_C.xe, e);
       }
-      (_C.de.push({ txt: "TENTACLE DOWN!", x: t.side < 0 ? 70 : 218, y: _C.xt - 200, f: _C.O }),
-        _C.U("shatter", 0.9),
+      (_C.de.push({ txt: "TENTACLE DOWN!", x: t.side < 0 ? 70 : 218, y: _C.xt - 200, f: _C.simFrame }),
+        _C.playSfxCue("shatter", 0.9),
         _C.E.t.every((e) => e.dead) && _C.Bi("tentacles"));
     }
   }
@@ -1282,34 +1282,34 @@ function Pw(t, e) {
     const l = t.mon;
     if (
       ((e.monHit = e.monHit || {}),
-      _C.O - (e.monHit[l] == null ? -99 : e.monHit[l]) < 40 || ((e.monHit[l] = _C.O), e.isItem && e.item === "acid"))
+      _C.simFrame - (e.monHit[l] == null ? -99 : e.monHit[l]) < 40 || ((e.monHit[l] = _C.simFrame), e.isItem && e.item === "acid"))
     )
       return;
     if (e.isItem && e.item === "grenade") {
       if (l === "head") {
         if (!_C.To()) {
-          ((_C.E.blockF = _C.O), _C.de.push({ txt: "BLOCKED", x: _C.E.hx, y: _C.E.hy - 40, f: _C.O }), _C.U("clink", 0.6));
+          ((_C.E.blockF = _C.simFrame), _C.de.push({ txt: "BLOCKED", x: _C.E.hx, y: _C.E.hy - 40, f: _C.simFrame }), _C.playSfxCue("clink", 0.6));
           return;
         }
-        (_C.de.push({ txt: "GRENADE!", x: _C.E.hx, y: _C.E.hy - 40, f: _C.O }), _C.Bi("grenade"));
+        (_C.de.push({ txt: "GRENADE!", x: _C.E.hx, y: _C.E.hy - 40, f: _C.simFrame }), _C.Bi("grenade"));
         return;
       }
       const i = _C.E.t[l === "t0" ? 0 : 1];
-      i && !i.dead && (_C.de.push({ txt: "GRENADE!", x: t.position.x, y: t.position.y - 16, f: _C.O }), Kd(i));
+      i && !i.dead && (_C.de.push({ txt: "GRENADE!", x: t.position.x, y: t.position.y - 16, f: _C.simFrame }), Kd(i));
       return;
     }
     if (l === "head") {
       if (!_C.To()) {
-        ((_C.E.blockF = _C.O), _C.de.push({ txt: "BLOCKED", x: _C.E.hx, y: _C.E.hy - 40, f: _C.O }), _C.U("clink", 0.6), _C.cn(e) && _C.Xv(e));
+        ((_C.E.blockF = _C.simFrame), _C.de.push({ txt: "BLOCKED", x: _C.E.hx, y: _C.E.hy - 40, f: _C.simFrame }), _C.playSfxCue("clink", 0.6), _C.cn(e) && _C.Xv(e));
         return;
       }
       const i = e.heavy ? _C.pe.heavyHead : 1;
       ((_C.E.hp -= i),
-        (_C.E.hitF = _C.O),
+        (_C.E.hitF = _C.simFrame),
         (_C.E.headHits += i),
         (_C.me = Math.max(_C.me, 3)),
-        _C.de.push({ txt: "HEAD -" + i, x: _C.E.hx, y: _C.E.hy - 40, f: _C.O }),
-        _C.U("crack", 0.8));
+        _C.de.push({ txt: "HEAD -" + i, x: _C.E.hx, y: _C.E.hy - 40, f: _C.simFrame }),
+        _C.playSfxCue("crack", 0.8));
       for (let c = 0; c < 10; c++)
         _C.At.push({
           t: "spark",
@@ -1320,17 +1320,17 @@ function Pw(t, e) {
           life: 30,
           max: 30,
         });
-      ((_C.R.monHits = _C.R.monHits || []).push({ part: "head", d: i, f: _C.O }), _C.E.hp <= 0 && _C.Bi("head"));
+      ((_C.R.monHits = _C.R.monHits || []).push({ part: "head", d: i, f: _C.simFrame }), _C.E.hp <= 0 && _C.Bi("head"));
       return;
     }
     const o = _C.E.t[l === "t0" ? 0 : 1];
     o.dead ||
       (o.hp--,
-      (o.hitF = _C.O),
+      (o.hitF = _C.simFrame),
       (_C.me = Math.max(_C.me, 2)),
-      _C.de.push({ txt: "-1", x: t.position.x, y: t.position.y - 16, f: _C.O }),
-      _C.U("crack", 0.7),
-      (_C.R.monHits = _C.R.monHits || []).push({ part: l, d: 1, f: _C.O }),
+      _C.de.push({ txt: "-1", x: t.position.x, y: t.position.y - 16, f: _C.simFrame }),
+      _C.playSfxCue("crack", 0.7),
+      (_C.R.monHits = _C.R.monHits || []).push({ part: l, d: 1, f: _C.simFrame }),
       o.hp <= 0 && Kd(o));
   }
 
@@ -1339,7 +1339,7 @@ function g5(t, e) {
     if (Math.hypot(t - _C.E.hx, e - _C.E.hy) < _C.pe.hr + 20)
       return _C.To()
         ? !0
-        : ((_C.E.blockF = _C.O), _C.de.push({ txt: "BLOCKED", x: _C.E.hx, y: _C.E.hy - 40, f: _C.O }), _C.U("clink", 0.6), "blocked");
+        : ((_C.E.blockF = _C.simFrame), _C.de.push({ txt: "BLOCKED", x: _C.E.hx, y: _C.E.hy - 40, f: _C.simFrame }), _C.playSfxCue("clink", 0.6), "blocked");
     for (const n of _C.E.t)
       if (!n.dead) {
         for (const l of n.bodies)
@@ -1388,10 +1388,10 @@ function Cw(t, e, n) {
           return;
       if (Math.hypot(_C.E.hx - t, _C.E.hy - e) < n + _C.pe.hr) {
         if (!_C.To()) {
-          ((_C.E.blockF = _C.O), _C.de.push({ txt: "BLOCKED", x: _C.E.hx, y: _C.E.hy - 40, f: _C.O }), _C.U("clink", 0.6));
+          ((_C.E.blockF = _C.simFrame), _C.de.push({ txt: "BLOCKED", x: _C.E.hx, y: _C.E.hy - 40, f: _C.simFrame }), _C.playSfxCue("clink", 0.6));
           return;
         }
-        (_C.de.push({ txt: "GRENADE!", x: _C.E.hx, y: _C.E.hy - 40, f: _C.O }), _C.Bi("grenade"));
+        (_C.de.push({ txt: "GRENADE!", x: _C.E.hx, y: _C.E.hy - 40, f: _C.simFrame }), _C.Bi("grenade"));
       }
     }
   }
@@ -1400,20 +1400,20 @@ function Bi(t) {
     if (!_C.E || _C.E.dead || _C.E.lost) return;
     (t === "acid" && Ow(),
       (_C.E.dead = !0),
-      (_C.E.deadF = _C.O),
+      (_C.E.deadF = _C.simFrame),
       (_C.E.why = t),
       (_C.E.goo = []),
       (_C.E.tel = -1),
       _C.E.head && (_C.jt.remove(_C.xe, _C.E.head), (_C.E.head = null)));
     for (const n of _C.E.t) if (!n.dead) for (const l of n.bodies) _C.jt.remove(_C.xe, l);
     const e = 2 * _C.Xt().debt;
-    (_C.hl(e, _C.E.hx, _C.E.hy - 50, "BOSS DEFEATED!"),
-      _C.E.worthPaid || ((_C.E.worthPaid = !0), (_C.ht += 25), _C.Ee()),
+    (_C.awardBonusMoney(e, _C.E.hx, _C.E.hy - 50, "BOSS DEFEATED!"),
+      _C.E.worthPaid || ((_C.E.worthPaid = !0), (_C.ht += 25), _C.scheduleEconomySave()),
       _C.E.checkPaid || ((_C.E.checkPaid = !0), _C.H5()),
-      (_C.R.boss44 = _C.R.boss44 || []).push({ why: t, v: e, f: _C.O, worth: _C.ht }),
+      (_C.R.boss44 = _C.R.boss44 || []).push({ why: t, v: e, f: _C.simFrame, worth: _C.ht }),
       (_C.me = 10),
-      (_C.E.flashF = _C.O),
-      _C.U("win"),
+      (_C.E.flashF = _C.simFrame),
+      _C.playSfxCue("win"),
       typeof _C.Jr == "function" && _C.Jr(!0));
   }
 
@@ -1423,9 +1423,9 @@ function Nf(t) {
       _C.E.lost ||
       ((_C.E.lost = !0),
       (_C.E.goo = []),
-      (_C.R.bossLose = _C.R.bossLose || []).push({ why: t, f: _C.O, bank: _C.Q }),
-      _C.U("lose"),
-      (_C.K = { kind: "bosslose", why: t, f: _C.O }),
+      (_C.R.bossLose = _C.R.bossLose || []).push({ why: t, f: _C.simFrame, bank: _C.runBank }),
+      _C.playSfxCue("lose"),
+      (_C.K = { kind: "bosslose", why: t, f: _C.simFrame }),
       typeof _C.Jr == "function" && _C.Jr(!1));
   }
 
@@ -1438,16 +1438,16 @@ function gc() {
     !_C.E ||
       _C.E.dead ||
       ((_C.E.intro = "scream"),
-      (_C.E.introF = _C.O),
+      (_C.E.introF = _C.simFrame),
       (_C.E.next = 1e9),
       (_C.E.tel = -1),
       (_C.vt = _C.wn()),
       (_C.rn = !0),
-      (_C.Ol = _C.O),
+      (_C.Ol = _C.simFrame),
       (_C.Vo = 0),
-      (_C.yt = "intro"),
+      (_C.dropState = "intro"),
       (_C.me = Math.max(_C.me, 3)),
-      _C.U("boom"));
+      _C.playSfxCue("boom"));
   }
 
 function xu() {
@@ -1458,9 +1458,9 @@ function xu() {
       (_C.rn = !1),
       (_C.Vo = 0),
       _C.nt && ((_C.nt.skip = !0), (_C.nt.mode = null)),
-      _C.yt === "intro" && (_C.yt = "aim"),
-      _C.yt === "aim" && _C._r(),
-      (_C.E.next = _C.O + Math.round(_C.pe.first * 60)),
+      _C.dropState === "intro" && (_C.dropState = "aim"),
+      _C.dropState === "aim" && _C._r(),
+      (_C.E.next = _C.simFrame + Math.round(_C.pe.first * 60)),
       (_C.E.tel = -1),
       (_C.E.fireF = -99),
       _C.mo() && ((_C.E.turn = "drop"), (_C.E.next = 1e9), (_C.E.tel = -1), (_C.E.awaitBoss = !1), (_C.E.wave = null)));
@@ -1471,12 +1471,12 @@ function sa() {
   }
 
 function Iw() {
-    const t = _C.O,
+    const t = _C.simFrame,
       e = t - (_C.E.introF || 0);
     if (((_C.rn = !0), (_C.Ol = t), (_C.Vo = 0), _C.E.intro === "scream"))
       ((_C.vt = _C.wn()),
         (_C.me = Math.max(_C.me, 1.6 + 1 * Math.abs(Math.sin(t / 2)))),
-        (e === 0 || e === 18 || e === 36) && _C.U("boom"),
+        (e === 0 || e === 18 || e === 36) && _C.playSfxCue("boom"),
         e >= 130 && ((_C.E.intro = "pan"), (_C.E.panF = t)));
     else if (_C.E.intro === "pan") {
       const n = Math.min(1, (t - _C.E.panF) / 170),

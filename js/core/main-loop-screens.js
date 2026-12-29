@@ -118,19 +118,19 @@ function W(r, p) {
     }
     _M.z = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
-        info: () => ({ level: _C.lt + 1, name: _C.Xt().name, debt: _C.co(), bank: _C.Q, boss: !!_C.B.boss }),
+        info: () => ({ level: _C.levelIndex + 1, name: _C.Xt().name, debt: _C.co(), bank: _C.runBank, boss: !!_C.B.boss }),
         hud() {
           const r = _C.co(),
-            p = _C.Q >= r,
-            M = _C.Rt(_C.Q) + "/" + _C.Rt(r) + " DEBT";
+            p = _C.runBank >= r,
+            M = _C.formatDollars(_C.runBank) + "/" + _C.formatDollars(r) + " DEBT";
           let F = 2;
           _C.wt(M, F) > _C.S - 96 && (F = 1.5);
           const V = M.split("").filter((ct) => ct === " ").length,
             J = /  /.test(M);
           return {
-            bank: _C.Q,
+            bank: _C.runBank,
             debt: r,
             str: M,
             spaces: V,
@@ -140,11 +140,11 @@ function W(r, p) {
             balCol: p ? "green" : "red",
             debtCol: "red",
             hasDebtLabel: !0,
-            lvTxt: _C.B.dev ? "DEV" : "LV" + (_C.lt + 1),
+            lvTxt: _C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1),
           };
         },
         setBank(r) {
-          _C.Q = r;
+          _C.runBank = r;
         },
         measure: W,
         charAdv: _C.ph,
@@ -153,18 +153,18 @@ function W(r, p) {
           const r = this.hud();
           return { hud: r, gaps: W(r.str, r.sBig) };
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return { frame: _C.O, state: _C.yt };
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return { frame: _C.simFrame, state: _C.dropState };
         },
       };
     _M.q = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         setTabs(r, p) {
           return (
@@ -175,10 +175,10 @@ function W(r, p) {
             { tabL: _C.Do, tabR: _C.Ho, tabLK: _C.Bo, tabRK: _C.Ea }
           );
         },
-        sideRects: () => _C.or().map((r) => ({ act: r.act, x: r.x, y: r.y, w: r.w, h: r.h, tab: !!r.tab })),
+        sideRects: () => _C.getHudButtons().map((r) => ({ act: r.act, x: r.x, y: r.y, w: r.w, h: r.h, tab: !!r.tab })),
         sideCaptions: () => ({ restart: "", gear: "", shop: "", pay: ["PAY", "DEBT"] }),
         btnCaptionInk(r) {
-          const p = _C.or().find((bt) => bt.act === r);
+          const p = _C.getHudButtons().find((bt) => bt.act === r);
           if (!p) return null;
           const M = document.getElementById("c"),
             F = M.getContext("2d").getImageData(0, 0, 576, 1024).data,
@@ -196,7 +196,7 @@ function W(r, p) {
           return { act: r, x: p.x, y: p.y, w: p.w, h: p.h, lightPx: Ft, hasCaption: Ft > 40 };
         },
         payTextInk() {
-          const r = _C.or().find((Ft) => Ft.act === "pay");
+          const r = _C.getHudButtons().find((Ft) => Ft.act === "pay");
           if (!r) return null;
           const p = document.getElementById("c"),
             M = p.getContext("2d").getImageData(0, 0, 576, 1024).data,
@@ -213,31 +213,31 @@ function W(r, p) {
             }
           return { lightPx: mt, hasText: mt > 40, w: r.w, h: r.h };
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return (_C.zt(), { frame: _C.O, state: _C.yt, tabL: _C.Do, tabR: _C.Ho });
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return (_C.renderDtbFrame(), { frame: _C.simFrame, state: _C.dropState, tabL: _C.Do, tabR: _C.Ho });
         },
       };
     _M.it = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         setBank(r) {
-          _C.Q = r;
+          _C.runBank = r;
         },
         hud() {
           const r = _C.co(),
-            p = _C.Q >= r,
-            M = _C.Rt(_C.Q) + "/" + _C.Rt(r) + " DEBT";
+            p = _C.runBank >= r,
+            M = _C.formatDollars(_C.runBank) + "/" + _C.formatDollars(r) + " DEBT";
           let F = 2;
           return (
             _C.wt(M, F) > _C.S - 96 && (F = 1.5),
             {
-              bank: _C.Q,
+              bank: _C.runBank,
               debt: r,
               str: M,
               spaces: 1,
@@ -246,30 +246,30 @@ function W(r, p) {
               debtCol: p ? "green" : "red",
               met: p,
               hasDebtLabel: !0,
-              lvTxt: _C.B.dev ? "DEV" : "LV" + (_C.lt + 1),
+              lvTxt: _C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1),
             }
           );
         },
         goto(r) {
-          ((_C.L = r), (_C.w = {}), (_C.ga = null), (_C.Ut = null), r === "avatar" && (_C.Yr = _C.xl));
+          ((_C.currentScreen = r), (_C.uiHitboxes = {}), (_C.ga = null), (_C.Ut = null), r === "avatar" && (_C.Yr = _C.activeSkin));
         },
-        menu: () => _C.L,
-        menuUI: () => _C.w,
+        menu: () => _C.currentScreen,
+        menuUI: () => _C.uiHitboxes,
         layout() {
           return {
-            menu: _C.L,
-            y0: _C.w._mainY0 || null,
-            play: _C.w.play || null,
-            hand: _C.w._hand || null,
-            go: _C.w.go || null,
-            titleY: _C.L === "main" ? 104 : null,
+            menu: _C.currentScreen,
+            y0: _C.uiHitboxes._mainY0 || null,
+            play: _C.uiHitboxes.play || null,
+            hand: _C.uiHitboxes._hand || null,
+            go: _C.uiHitboxes.go || null,
+            titleY: _C.currentScreen === "main" ? 104 : null,
           };
         },
         setPackBank(r) {
-          ((_C.ht = r), _C.Ee());
+          ((_C.ht = r), _C.scheduleEconomySave());
         },
         setPackHeld(r) {
-          ((_C._e = r), _C.Ee());
+          ((_C._e = r), _C.scheduleEconomySave());
         },
         packBank: () => _C.ht,
         packHeld: () => _C._e,
@@ -309,27 +309,27 @@ function W(r, p) {
         },
         tap(r) {
           if (typeof r == "string") {
-            const p = _C.w[r];
+            const p = _C.uiHitboxes[r];
             if (!p) return !1;
             r = { x: p.x + p.w / 2, y: p.y + p.h / 2 };
           }
-          return (_C.vd(r), !0);
+          return (_C.handleMenuTap(r), !0);
         },
         draw() {
-          (_C.zt(), _C.L && _C.ft());
+          (_C.renderDtbFrame(), _C.currentScreen && _C.renderMenuFrame());
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return (_C.zt(), _C.L && _C.ft(), { frame: _C.O, state: _C.yt, menu: _C.L });
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return (_C.renderDtbFrame(), _C.currentScreen && _C.renderMenuFrame(), { frame: _C.simFrame, state: _C.dropState, menu: _C.currentScreen });
         },
       };
     _M.rt = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.Xe = null), (_C.L = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.Xe = null), (_C.currentScreen = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         goReq(r) {
           _C.$o(r);
@@ -342,15 +342,15 @@ function W(r, p) {
         startIntro: _C.gc,
         DEV_REQ: _C.Hn,
         bossArenaList: _C.Er,
-        levelCfg: (r, p) => _C.Ro(r, p),
+        levelCfg: (r, p) => _C.getLevelConfig(r, p),
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
           return (
-            _C.zt(),
+            _C.renderDtbFrame(),
             {
-              frame: _C.O,
-              state: _C.yt,
-              level: _C.lt + 1,
+              frame: _C.simFrame,
+              state: _C.dropState,
+              level: _C.levelIndex + 1,
               name: _C.B && _C.B.name,
               boss: !!(_C.B && _C.B.boss),
               turns: _C.mo(),
@@ -369,7 +369,7 @@ function W(r, p) {
               vuln: !!(_C.E && _C.To()),
               modal: _C.K && _C.K.kind,
               balls: _C.B && _C.B.balls,
-              ballsLeft: _C.Kt,
+              ballsLeft: _C.ballsLeft,
               sky: _C.Fl(),
               skyName: _C.E0[_C.Fl()],
               carry: _C.pa ? { balls: _C.pa.balls, inv: (_C.pa.inv || []).slice() } : null,
@@ -416,14 +416,14 @@ function W(r, p) {
             handX: _C.et.x,
             handY: _C.Re,
             balls: _C.B && _C.B.balls,
-            ballsLeft: _C.Kt,
+            ballsLeft: _C.ballsLeft,
             sky: _C.Fl(),
             skyName: _C.E0[_C.Fl()],
             paidMsg: _C.lo ? { from: _C.lo.from, debt: _C.lo.debt, now: _C.B && _C.B.name, carry: _C.lo.carry } : null,
           };
         },
-        drop: () => _C.Fn(),
-        dropItem: (r) => _C.f2(r),
+        drop: () => _C.dropCurrentBall(),
+        dropItem: (r) => _C.useSpecialItem(r),
         aim(r) {
           _C.et.tx = r;
         },
@@ -431,14 +431,14 @@ function W(r, p) {
         burstAcidAt(r, p) {
           return (
             _C.qh({ position: { x: r, y: p }, velocity: { x: 0, y: 0 }, burstV: { x: 0, y: 0 } }),
-            _C.zt(),
+            _C.renderDtbFrame(),
             _C.E ? { dead: !!_C.E.dead, why: _C.E.why, melt: !!_C.E.melt } : null
           );
         },
         explodeAt(r, p) {
           return (
-            _C.u2(r, p, null),
-            _C.zt(),
+            _C.detonateGrenade(r, p, null),
+            _C.renderDtbFrame(),
             _C.E
               ? {
                   dead: !!_C.E.dead,
@@ -451,24 +451,24 @@ function W(r, p) {
           );
         },
         setVuln(r) {
-          if (_C.E) return (r ? ((_C.E.tel = -1), (_C.E.fireF = -99)) : ((_C.E.tel = _C.O), (_C.E.fireF = _C.O)), _C.zt(), { vuln: !!_C.To() });
+          if (_C.E) return (r ? ((_C.E.tel = -1), (_C.E.fireF = -99)) : ((_C.E.tel = _C.simFrame), (_C.E.fireF = _C.simFrame)), _C.renderDtbFrame(), { vuln: !!_C.To() });
         },
         setBank(r) {
-          _C.Q = r | 0;
+          _C.runBank = r | 0;
         },
         setBallsLeft(r) {
-          _C.Kt = r | 0;
+          _C.ballsLeft = r | 0;
         },
-        payDebt: () => _C.er(),
+        payDebt: () => _C.payLevelDebt(),
         pack: {
           give(r) {
-            return ((_C._e += r || 1), _C.Ee(), _C._e);
+            return ((_C._e += r || 1), _C.scheduleEconomySave(), _C._e);
           },
           plant(r) {
             _C.m1 = r;
           },
           start() {
-            return _C.Wg();
+            return _C.openOwnedPack();
           },
           state() {
             const r = _C.ye;
@@ -486,7 +486,7 @@ function W(r, p) {
                     face: !!p.face,
                     flavor: p.flavor || null,
                   })),
-                  box: _C.w.packBox || null,
+                  box: _C.uiHitboxes.packBox || null,
                 }
               : null;
           },
@@ -500,10 +500,10 @@ function W(r, p) {
             return _C.Bg().map((r) => ({ id: r.id, n: r.n, name: r.name }));
           },
           setCol(r) {
-            ((_C.hn = r || []), _C.Ee());
+            ((_C.hn = r || []), _C.scheduleEconomySave());
           },
           show(r) {
-            return (_C.S1(r), _C.zt(), !!_C.Ut);
+            return (_C.S1(r), _C.renderDtbFrame(), !!_C.Ut);
           },
           pop() {
             return _C.Ut
@@ -511,30 +511,30 @@ function W(r, p) {
               : null;
           },
           closePop() {
-            ((_C.Ut = null), _C.zt());
+            ((_C.Ut = null), _C.renderDtbFrame());
           },
           goShop() {
-            return ((_C.L = "pack"), (_C.Ut = null), _C.zt(), _C.L);
+            return ((_C.currentScreen = "pack"), (_C.Ut = null), _C.renderDtbFrame(), _C.currentScreen);
           },
           goAlbums() {
-            return ((_C.L = "albums"), (_C.Il = null), (_C.Ut = null), _C.zt(), _C.L);
+            return ((_C.currentScreen = "albums"), (_C.Il = null), (_C.Ut = null), _C.renderDtbFrame(), _C.currentScreen);
           },
           goAlbum(r) {
-            return ((_C.Il = r), (_C.L = "albumView"), (_C.Ut = null), _C.zt(), { menu: _C.L, albumSel: _C.Il });
+            return ((_C.Il = r), (_C.currentScreen = "albumView"), (_C.Ut = null), _C.renderDtbFrame(), { menu: _C.currentScreen, albumSel: _C.Il });
           },
-          menu: () => _C.L,
+          menu: () => _C.currentScreen,
           now(r) {
             return (r != null && (_C.W0 = r), _C.Ua());
           },
           flip: (r) => _C.Qg(r),
           burst: () => _C.hp(),
           commit: () => _C._g(),
-          ui: () => _C.w,
+          ui: () => _C.uiHitboxes,
         },
       };
     _M.pt = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.Xe = null), (_C.L = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.Xe = null), (_C.currentScreen = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         goReq(r) {
           _C.$o(r);
@@ -548,13 +548,13 @@ function W(r, p) {
         DEV_REQ: _C.Hn,
         bossArenaList: _C.Er,
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
           return (
-            _C.zt(),
+            _C.renderDtbFrame(),
             {
-              frame: _C.O,
-              state: _C.yt,
-              level: _C.lt + 1,
+              frame: _C.simFrame,
+              state: _C.dropState,
+              level: _C.levelIndex + 1,
               name: _C.B && _C.B.name,
               boss: !!(_C.B && _C.B.boss),
               turns: _C.mo(),
@@ -616,8 +616,8 @@ function W(r, p) {
             handY: _C.Re,
           };
         },
-        drop: () => _C.Fn(),
-        dropItem: (r) => _C.f2(r),
+        drop: () => _C.dropCurrentBall(),
+        dropItem: (r) => _C.useSpecialItem(r),
         aim(r) {
           _C.et.tx = r;
         },
@@ -625,14 +625,14 @@ function W(r, p) {
         burstAcidAt(r, p) {
           return (
             _C.qh({ position: { x: r, y: p }, velocity: { x: 0, y: 0 }, burstV: { x: 0, y: 0 } }),
-            _C.zt(),
+            _C.renderDtbFrame(),
             _C.E ? { dead: !!_C.E.dead, why: _C.E.why, melt: !!_C.E.melt } : null
           );
         },
         explodeAt(r, p) {
           return (
-            _C.u2(r, p, null),
-            _C.zt(),
+            _C.detonateGrenade(r, p, null),
+            _C.renderDtbFrame(),
             _C.E
               ? {
                   dead: !!_C.E.dead,
@@ -645,12 +645,12 @@ function W(r, p) {
           );
         },
         setVuln(r) {
-          if (_C.E) return (r ? ((_C.E.tel = -1), (_C.E.fireF = -99)) : ((_C.E.tel = _C.O), (_C.E.fireF = _C.O)), _C.zt(), { vuln: !!_C.To() });
+          if (_C.E) return (r ? ((_C.E.tel = -1), (_C.E.fireF = -99)) : ((_C.E.tel = _C.simFrame), (_C.E.fireF = _C.simFrame)), _C.renderDtbFrame(), { vuln: !!_C.To() });
         },
       };
     _M.st = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.Xe = null), (_C.L = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.Xe = null), (_C.currentScreen = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         goReq(r) {
           _C.$o(r);
@@ -665,15 +665,15 @@ function W(r, p) {
         bossArenaList: _C.Er,
         isBossEntry: _C.d5,
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
           return (
-            _C.zt(),
-            _C.L && _C.ft(),
+            _C.renderDtbFrame(),
+            _C.currentScreen && _C.renderMenuFrame(),
             {
-              frame: _C.O,
-              state: _C.yt,
-              menu: _C.L,
-              level: _C.lt + 1,
+              frame: _C.simFrame,
+              state: _C.dropState,
+              menu: _C.currentScreen,
+              level: _C.levelIndex + 1,
               boss: !!(_C.B && _C.B.boss),
               turns: _C.mo(),
               arena: _C.bs(),
@@ -722,13 +722,13 @@ function W(r, p) {
             : null;
         },
         hud() {
-          const r = _C.B.dev ? "DEV" : "LV" + (_C.lt + 1),
+          const r = _C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1),
             p = 2,
             M = 1.5,
-            F = _C.Rt(_C.Q),
+            F = _C.formatDollars(_C.runBank),
             V = { x: _C.S / 2 - _C.wt(r, p) / 2, y: 36, w: _C.wt(r, p), h: 5 * p, str: r },
             J = { x: _C.S / 2 - _C.wt(F, M) / 2, y: 22, w: _C.wt(F, M), h: 5 * M, str: F },
-            ct = { x: 6, y: 5, w: 13 + (("X" + _C.Kt).length * 6 + 3), h: 11 },
+            ct = { x: 6, y: 5, w: 13 + (("X" + _C.ballsLeft).length * 6 + 3), h: 11 },
             mt = { x: _C.Be.x, y: _C.Be.y, w: _C.Be.w, h: _C.Be.h },
             Ft =
               _C.kn && _C.kn.t != null && performance.now() - _C.kn.t < _C.o2
@@ -760,7 +760,7 @@ function W(r, p) {
         pops: () => _C.de.map((r) => ({ txt: r.txt, x: +r.x.toFixed(1), y: +r.y.toFixed(1), s: r.s || 1.5 })),
         modal() {
           if (!_C.K) return null;
-          const r = _C.vr(_C.K);
+          const r = _C.buildModalLayout(_C.K);
           return {
             kind: _C.K.kind,
             lines: r.L.map((p) => p[0]),
@@ -770,29 +770,29 @@ function W(r, p) {
         },
         modalTap(r) {
           const p = _C.Z1(_C.pl, r);
-          return (p && _C.ta(p.act), _C.zt(), p && p.act);
+          return (p && _C.handleModalAction(p.act), _C.renderDtbFrame(), p && p.act);
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
         killBoss(r) {
-          (_C.Bi(r || "test"), _C.zt());
+          (_C.Bi(r || "test"), _C.renderDtbFrame());
         },
         hitHand() {
           return !_C.E || _C.E.lost
             ? null
             : (_C.E.handHP--,
               _C.E.handHits++,
-              (_C.E.handHitF = _C.O),
-              _C.de.push({ txt: "HIT!", x: _C.et.x, y: _C.Re + _C.Hf, f: _C.O }),
-              _C.zt(),
+              (_C.E.handHitF = _C.simFrame),
+              _C.de.push({ txt: "HIT!", x: _C.et.x, y: _C.Re + _C.Hf, f: _C.simFrame }),
+              _C.renderDtbFrame(),
               { y: _C.Re + _C.Hf, txt: "HIT!" });
         },
       };
     _M.Mt = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.L = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.currentScreen = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         goReq(r) {
           _C.$o(r);
@@ -804,13 +804,13 @@ function W(r, p) {
         isArena: _C.bs,
         isSweep: _C.yc,
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
           return (
-            _C.zt(),
+            _C.renderDtbFrame(),
             {
-              frame: _C.O,
-              state: _C.yt,
-              level: _C.lt + 1,
+              frame: _C.simFrame,
+              state: _C.dropState,
+              level: _C.levelIndex + 1,
               boss: !!(_C.B && _C.B.boss),
               turns: _C.mo(),
               arena: _C.bs(),
@@ -855,13 +855,13 @@ function W(r, p) {
             : null;
         },
         hud() {
-          const r = _C.B.dev ? "DEV" : "LV" + (_C.lt + 1),
+          const r = _C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1),
             p = 2,
             M = 1.5,
-            F = _C.Rt(_C.Q),
+            F = _C.formatDollars(_C.runBank),
             V = { x: _C.S / 2 - _C.wt(r, p) / 2, y: 36, w: _C.wt(r, p), h: 5 * p, str: r },
             J = { x: _C.S / 2 - _C.wt(F, M) / 2, y: 22, w: _C.wt(F, M), h: 5 * M, str: F },
-            ct = { x: 6, y: 5, w: 13 + (("X" + _C.Kt).length * 6 + 3), h: 11 },
+            ct = { x: 6, y: 5, w: 13 + (("X" + _C.ballsLeft).length * 6 + 3), h: 11 },
             mt = { x: _C.Be.x, y: _C.Be.y, w: _C.Be.w, h: _C.Be.h };
           return {
             monHud: _C.rl ? JSON.parse(JSON.stringify(_C.rl)) : null,
@@ -882,14 +882,14 @@ function W(r, p) {
             reqNames: _C.Hn.map((Ft) => Ft.name),
           };
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
       };
     _M._t = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.L = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.currentScreen = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         goReq(r) {
           _C.$o(r);
@@ -899,13 +899,13 @@ function W(r, p) {
         TURNATK: _C.ni,
         isTurns: _C.mo,
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
           return (
-            _C.zt(),
+            _C.renderDtbFrame(),
             {
-              frame: _C.O,
-              state: _C.yt,
-              level: _C.lt + 1,
+              frame: _C.simFrame,
+              state: _C.dropState,
+              level: _C.levelIndex + 1,
               boss: !!(_C.B && _C.B.boss),
               turns: _C.mo(),
               turn: _C.E && _C.E.turn,
@@ -940,14 +940,14 @@ function W(r, p) {
             : null;
         },
         hud() {
-          const r = _C.B.dev ? "DEV" : "LV" + (_C.lt + 1),
+          const r = _C.B.dev ? "DEV" : "LV" + (_C.levelIndex + 1),
             p = 2,
             M = 1.5,
-            F = _C.Rt(_C.Q),
+            F = _C.formatDollars(_C.runBank),
             V = 2,
             J = { x: _C.S / 2 - _C.wt(r, p) / 2, y: 36, w: _C.wt(r, p), h: 5 * p, str: r },
             ct = { x: _C.S / 2 - _C.wt(F, M) / 2, y: 22, w: _C.wt(F, M), h: 5 * M, str: F },
-            mt = { x: 6, y: 5, w: 13 + (("X" + _C.Kt).length * 6 + 3), h: 11 },
+            mt = { x: 6, y: 5, w: 13 + (("X" + _C.ballsLeft).length * 6 + 3), h: 11 },
             Ft = { x: _C.Be.x, y: _C.Be.y, w: _C.Be.w, h: _C.Be.h };
           return {
             monHud: _C.rl ? JSON.parse(JSON.stringify(_C.rl)) : null,
@@ -964,25 +964,25 @@ function W(r, p) {
             reqNames: _C.Hn.map((bt) => bt.name),
           };
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
       };
     _M.se = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.L = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), (_C.currentScreen = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         setBank(r) {
-          _C.Q = r;
+          _C.runBank = r;
         },
-        bank: () => _C.Q,
+        bank: () => _C.runBank,
         setBalls(r) {
-          _C.Kt = Math.max(0, r | 0);
+          _C.ballsLeft = Math.max(0, r | 0);
         },
         packBank: () => _C.ht,
         setPackBank(r) {
-          ((_C.ht = r), _C.Ee());
+          ((_C.ht = r), _C.scheduleEconomySave());
         },
         worth: () => _C.ht,
         PACK_START: _C.Va,
@@ -990,31 +990,31 @@ function W(r, p) {
         redoPrice: _C.lk,
         redoInfo: _C.ma,
         redoUsed: () => ({ ..._C.i1 }),
-        doRedo: _C.Vr,
+        doRedo: _C.useRedo,
         requestRedo: _C.m2,
         startOver: _C.b2,
         askRestart: _C.nr,
-        modalAct: _C.ta,
+        modalAct: _C.handleModalAction,
         end() {
           _C.jh();
         },
         endState() {
           const r = _C.ma();
           return {
-            state: _C.yt,
+            state: _C.dropState,
             endMsg: _C.gn ? { ..._C.gn } : null,
             modal: _C.K
-              ? { kind: _C.K.kind, lines: _C.vr(_C.K).L.map((p) => p[0]), btns: _C.vr(_C.K).Bt.map((p) => [p[0], p[1], p[2]]) }
+              ? { kind: _C.K.kind, lines: _C.buildModalLayout(_C.K).L.map((p) => p[0]), btns: _C.buildModalLayout(_C.K).Bt.map((p) => [p[0], p[1], p[2]]) }
               : null,
             ui: (_C.Ba || []).map((p) => ({ act: p.act, x: p.x, y: p.y, w: p.w, h: p.h, label: p.label || null })),
             modalUI: (_C.pl || []).map((p) => ({ act: p.act, x: p.x, y: p.y, w: p.w, h: p.h })),
             ri: r,
-            level: _C.lt + 1,
+            level: _C.levelIndex + 1,
             boss: !!(_C.B && _C.B.boss),
             packBank: _C.ht,
-            bank: _C.Q,
+            bank: _C.runBank,
             entryBank: _C.li,
-            ballsLeft: _C.Kt,
+            ballsLeft: _C.ballsLeft,
           };
         },
         endTap(r) {
@@ -1023,63 +1023,63 @@ function W(r, p) {
             ? (p.act === "pay" || p.act === "next"
                 ? _C.Xc()
                 : p.act === "redo" || p.act === "again"
-                  ? _C.Vr()
+                  ? _C.useRedo()
                   : p.act === "startover"
                     ? _C.nr("newgame")
-                    : p.act === "shop" && _C.Ws(),
+                    : p.act === "shop" && _C.openItemShop(),
               p.act)
             : null;
         },
         modalTap(r) {
           const p = _C.Z1(_C.pl, r);
-          return (p && _C.ta(p.act), p && p.act);
+          return (p && _C.handleModalAction(p.act), p && p.act);
         },
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return (_C.zt(), { frame: _C.O, state: _C.yt, end: !!_C.gn, modal: _C.K && _C.K.kind, bank: _C.Q, packBank: _C.ht, level: _C.lt + 1 });
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return (_C.renderDtbFrame(), { frame: _C.simFrame, state: _C.dropState, end: !!_C.gn, modal: _C.K && _C.K.kind, bank: _C.runBank, packBank: _C.ht, level: _C.levelIndex + 1 });
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
         skipIntro: _C.sa,
         loseBoss(r) {
-          (_C.Nf(r || "hits"), _C.zt());
+          (_C.Nf(r || "hits"), _C.renderDtbFrame());
         },
         killBoss(r) {
-          (_C.Bi(r || "test"), _C.zt());
+          (_C.Bi(r || "test"), _C.renderDtbFrame());
         },
       };
     _M.Qe = {
         loadLive(r) {
-          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.nn(_C.at((r | 0) - 1, 0, _C.dn - 1)));
+          ((_C.Se = !1), (_C.Ue = !1), (_C.te = null), _C.startLevel(_C.at((r | 0) - 1, 0, _C.dn - 1)));
         },
         setBank(r) {
-          _C.Q = r;
+          _C.runBank = r;
         },
-        bank: () => _C.Q,
-        openShop: _C.Ws,
+        bank: () => _C.runBank,
+        openShop: _C.openItemShop,
         closeShop: _C.u1,
         shopTap: _C.xg,
         goto(r) {
-          ((_C.L = r), (_C.w = {}), (_C.ga = null), (_C.Ut = null), r === "avatar" && (_C.Yr = _C.xl));
+          ((_C.currentScreen = r), (_C.uiHitboxes = {}), (_C.ga = null), (_C.Ut = null), r === "avatar" && (_C.Yr = _C.activeSkin));
         },
         packBank: () => _C.ht,
         setPackBank(r) {
-          ((_C.ht = r), _C.Ee());
+          ((_C.ht = r), _C.scheduleEconomySave());
         },
         worth() {
           return { wallet: "packBank", key: _C._s, value: _C.ht };
         },
         layout() {
-          return { menu: _C.L, worth: _C.w.worth ? { ..._C.w.worth } : null, play: _C.w.play || null, y0: _C.w._mainY0 || null };
+          return { menu: _C.currentScreen, worth: _C.uiHitboxes.worth ? { ..._C.uiHitboxes.worth } : null, play: _C.uiHitboxes.play || null, y0: _C.uiHitboxes._mainY0 || null };
         },
         killBoss(r) {
-          return (_C.Bi(r || "test"), { dead: !!(_C.E && _C.E.dead), worthPaid: !!(_C.E && _C.E.worthPaid), packBank: _C.ht, bank: _C.Q });
+          return (_C.Bi(r || "test"), { dead: !!(_C.E && _C.E.dead), worthPaid: !!(_C.E && _C.E.worthPaid), packBank: _C.ht, bank: _C.runBank });
         },
         skipIntro: _C.sa,
         modal() {
-          return _C.K ? { kind: _C.K.kind, lines: _C.vr(_C.K).L.map((r) => r[0]), worthPaid: !!(_C.E && _C.E.worthPaid) } : null;
+          return _C.K ? { kind: _C.K.kind, lines: _C.buildModalLayout(_C.K).L.map((r) => r[0]), worthPaid: !!(_C.E && _C.E.worthPaid) } : null;
         },
         mon: () => (_C.E ? { dead: !!_C.E.dead, lost: !!_C.E.lost, worthPaid: !!_C.E.worthPaid, hp: _C.E.hp } : null),
         shop() {
@@ -1105,10 +1105,10 @@ function W(r, p) {
           };
         },
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) _C.qn();
-          return (_C.zt(), { frame: _C.O, shopOpen: _C.He, pop: !!_C.Jl, bank: _C.Q });
+          for (let p = 0; p < (r || 1); p++) _C.stepPhysicsFrame();
+          return (_C.renderDtbFrame(), { frame: _C.simFrame, shopOpen: _C.He, pop: !!_C.Jl, bank: _C.runBank });
         },
-        drop: () => _C.Fn(),
+        drop: () => _C.dropCurrentBall(),
         aim(r) {
           _C.et.tx = r;
         },
@@ -1119,7 +1119,7 @@ function W(r, p) {
           const p = _M.rt.tick(r),
             M = _C.Dh();
           return Object.assign(p, {
-            menu: _C.L,
+            menu: _C.currentScreen,
             modal: _C.K && _C.K.kind,
             handHy: _C.Iu,
             respawnF: _C.R0,
@@ -1143,9 +1143,9 @@ function W(r, p) {
           };
         },
         sharks() {
-          return _C.Tt.filter((r) => r.k === "shark" && !r.gone).map((r) => {
-            const p = _C.Uu(r, _C.O),
-              M = _C.Uu(r, _C.O + 1);
+          return _C.boardObjects.filter((r) => r.k === "shark" && !r.gone).map((r) => {
+            const p = _C.Uu(r, _C.simFrame),
+              M = _C.Uu(r, _C.simFrame + 1);
             return {
               x: +r.x.toFixed(2),
               y: +r.y.toFixed(2),
@@ -1161,7 +1161,7 @@ function W(r, p) {
           });
         },
         megalodons() {
-          return _C.Tt.filter((r) => r.k === "megalodon").map((r) => ({
+          return _C.boardObjects.filter((r) => r.k === "megalodon").map((r) => ({
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
             x0: r.x0,
@@ -1177,7 +1177,7 @@ function W(r, p) {
           }));
         },
         vessels() {
-          return _C.Tt.filter((r) => r.k === "vessel" && !r.gone).map((r) => ({
+          return _C.boardObjects.filter((r) => r.k === "vessel" && !r.gone).map((r) => ({
             v: r.v,
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
@@ -1186,7 +1186,7 @@ function W(r, p) {
           }));
         },
         stars() {
-          return _C.Tt.filter((r) => r.k === "star").map((r) => ({
+          return _C.boardObjects.filter((r) => r.k === "star").map((r) => ({
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
             value: r.value,
@@ -1194,7 +1194,7 @@ function W(r, p) {
           }));
         },
         pups() {
-          return _C.Tt.filter((r) => r.k === "pup" || r.k === "splitter" || r.k === "gold").map((r) => ({
+          return _C.boardObjects.filter((r) => r.k === "pup" || r.k === "splitter" || r.k === "gold").map((r) => ({
             k: r.k,
             typ: r.typ || null,
             x: +r.x.toFixed(2),
@@ -1206,7 +1206,7 @@ function W(r, p) {
           return _C.$t.map((r, p) => ({ i: p, y: r.y, h: r.h, S: r.S, T: r.T, HP: r.HP, metal: !!r.metal }));
         },
         cups() {
-          return _C.Nt.map((r) => ({
+          return _C.boardCups.map((r) => ({
             x: r.cx || (r.mx0 + r.mx1) / 2,
             mx0: r.mx0,
             mx1: r.mx1,
@@ -1216,7 +1216,7 @@ function W(r, p) {
           }));
         },
         objs() {
-          return _C.Tt.map((r) => ({
+          return _C.boardObjects.map((r) => ({
             k: r.k,
             typ: r.typ || null,
             v: r.v || null,
@@ -1238,22 +1238,22 @@ function W(r, p) {
         },
         menuInfo() {
           return {
-            menu: _C.L,
+            menu: _C.currentScreen,
             modal: _C.K && _C.K.kind,
-            back: _C.w && _C.w.back,
+            back: _C.uiHitboxes && _C.uiHitboxes.back,
             playBack: _C.kv(),
-            menuUI: _C.w && { play: !!_C.w.play, go: !!_C.w.go, ball: !!_C.w.ball, back: _C.w.back || null },
-            bank: _C.Q,
+            menuUI: _C.uiHitboxes && { play: !!_C.uiHitboxes.play, go: !!_C.uiHitboxes.go, ball: !!_C.uiHitboxes.ball, back: _C.uiHitboxes.back || null },
+            bank: _C.runBank,
             packBank: _C.ht,
-            curLevel: _C.lt,
+            curLevel: _C.levelIndex,
             name: _C.B && _C.B.name,
           };
         },
         goMain() {
-          return (_C.a1(), _C.zt(), _C.L && _C.ft(), { menu: _C.L, bank: _C.Q, packBank: _C.ht, level: _C.lt + 1 });
+          return (_C.a1(), _C.renderDtbFrame(), _C.currentScreen && _C.renderMenuFrame(), { menu: _C.currentScreen, bank: _C.runBank, packBank: _C.ht, level: _C.levelIndex + 1 });
         },
         askBack() {
-          return (_C.Sv(), _C.zt(), _C.L && _C.ft(), { menu: _C.L, modal: _C.K && _C.K.kind });
+          return (_C.Sv(), _C.renderDtbFrame(), _C.currentScreen && _C.renderMenuFrame(), { menu: _C.currentScreen, modal: _C.K && _C.K.kind });
         },
         designPause(r) {
           const p = _C.Ra(r);
@@ -1264,7 +1264,7 @@ function W(r, p) {
             k: "splitter",
             x: r,
             y: p,
-            i: _C.Tt.length,
+            i: _C.boardObjects.length,
             tilt: 0,
             ang: 0,
             dmg: 0,
@@ -1276,12 +1276,12 @@ function W(r, p) {
             x0: r,
             y0: p,
           };
-          return (_C.Tt.push(M), _C.zt(), { x: M.x, y: M.y, r: _C.x0.r, ballR: _C.Et });
+          return (_C.boardObjects.push(M), _C.renderDtbFrame(), { x: M.x, y: M.y, r: _C.x0.r, ballR: _C.Et });
         },
         splits() {
           return {
             list: _C.R.splits || [],
-            balls: _C.Wt.map((r) => ({
+            balls: _C.activeBalls.map((r) => ({
               no: r.no,
               x: +r.position.x.toFixed(2),
               y: +r.position.y.toFixed(2),
@@ -1292,9 +1292,9 @@ function W(r, p) {
         },
         fireTrick() {
           return (
-            _C.hl(typeof _C.hi == "number" ? _C.hi : 100, 144, 200, "TRICK SHOT! " + _C.Rt(typeof _C.hi == "number" ? _C.hi : 100)),
-            _C.de.push({ txt: "TRICK SHOT! " + _C.Rt(typeof _C.hi == "number" ? _C.hi : 100), x: 144, y: 188, f: _C.O, s: 2 }),
-            _C.zt(),
+            _C.awardBonusMoney(typeof _C.hi == "number" ? _C.hi : 100, 144, 200, "TRICK SHOT! " + _C.formatDollars(typeof _C.hi == "number" ? _C.hi : 100)),
+            _C.de.push({ txt: "TRICK SHOT! " + _C.formatDollars(typeof _C.hi == "number" ? _C.hi : 100), x: 144, y: 188, f: _C.simFrame, s: 2 }),
+            _C.renderDtbFrame(),
             _C.Je && { txt: _C.Je.txt, v: _C.Je.v }
           );
         },
@@ -1305,18 +1305,18 @@ function W(r, p) {
         tick(r) {
           const p = _M.qe.tick(r);
           return Object.assign(p, {
-            menu: _C.L,
+            menu: _C.currentScreen,
             modal: _C.K && _C.K.kind,
             handHy: _C.Iu,
             respawnF: _C.R0,
             smoke: _C.fa.length,
-            bonus: _C.Je && { txt: _C.Je.txt, v: _C.Je.v, age: _C.O - _C.Je.f },
+            bonus: _C.Je && { txt: _C.Je.txt, v: _C.Je.v, age: _C.simFrame - _C.Je.f },
             bonusLife: 156,
             bonusSolid: 120,
           });
         },
         rotors() {
-          return _C.Tt.filter((r) => r.k === "rotor" && !r.gone).map((r) => ({
+          return _C.boardObjects.filter((r) => r.k === "rotor" && !r.gone).map((r) => ({
             x: +r.x.toFixed(2),
             y: +r.y.toFixed(2),
             len: r.len,
@@ -1326,7 +1326,7 @@ function W(r, p) {
         },
         sharks() {
           return _M.qe.sharks().map((r) => {
-            const p = _C.Tt.find((M) => M.k === "shark" && M.y0 === r.y0);
+            const p = _C.boardObjects.find((M) => M.k === "shark" && M.y0 === r.y0);
             return Object.assign(r, { fast: (p && p.mv && p.mv.fast) || 3, P: p && p.mv && p.mv.P });
           });
         },
@@ -1346,9 +1346,9 @@ function W(r, p) {
         tick(r) {
           const p = _M.sn.tick(r);
           return Object.assign(p, {
-            menu: _C.L,
+            menu: _C.currentScreen,
             modal: _C.K && _C.K.kind,
-            state: _C.yt,
+            state: _C.dropState,
             intro: (_C.E && _C.E.intro) || null,
             smoke: _C.fa.length,
             respawnF: _C.R0,
@@ -1357,7 +1357,7 @@ function W(r, p) {
           });
         },
         balls() {
-          return _C.Wt.map((r) => ({
+          return _C.activeBalls.map((r) => ({
             no: r.no,
             x: +r.position.x.toFixed(2),
             y: +r.position.y.toFixed(2),
@@ -1384,12 +1384,12 @@ function W(r, p) {
         endIntro() {
           return (
             typeof _C.xu == "function" && _C.xu(),
-            _C.zt(),
-            { state: _C.yt, intro: (_C.E && _C.E.intro) || null, smoke: _C.fa.length, respawnF: _C.R0 }
+            _C.renderDtbFrame(),
+            { state: _C.dropState, intro: (_C.E && _C.E.intro) || null, smoke: _C.fa.length, respawnF: _C.R0 }
           );
         },
         startIntro() {
-          return (typeof _C.gc == "function" && _C.gc(), _C.zt(), { state: _C.yt, intro: (_C.E && _C.E.intro) || null });
+          return (typeof _C.gc == "function" && _C.gc(), _C.renderDtbFrame(), { state: _C.dropState, intro: (_C.E && _C.E.intro) || null });
         },
         blockMelts() {
           return (_C.R.blockMelt || []).slice();
@@ -1401,18 +1401,18 @@ function W(r, p) {
     _M.un = {
         ..._M.to,
         tick(r) {
-          for (let p = 0; p < (r || 1); p++) typeof _C.ba == "function" && _C.ba() ? _C.E1() : _C.qn();
+          for (let p = 0; p < (r || 1); p++) typeof _C.ba == "function" && _C.ba() ? _C.E1() : _C.stepPhysicsFrame();
           return (
-            _C.zt(),
-            _C.L && _C.ft(),
+            _C.renderDtbFrame(),
+            _C.currentScreen && _C.renderMenuFrame(),
             {
-              frame: _C.ba() ? _C.Xa : _C.O,
-              state: _C.yt,
-              menu: _C.L,
+              frame: _C.ba() ? _C.Xa : _C.simFrame,
+              state: _C.dropState,
+              menu: _C.currentScreen,
               phase: _C.P && _C.P.phase,
               bet: _C.P && _C.P.bet,
               worth: _C.ht,
-              bank: _C.Q,
+              bank: _C.runBank,
               leverHit: !!(_C.P && _C.P.leverHit),
               land: _C.P && _C.P.land,
               pending: _C.P && _C.P.pending,
@@ -1429,12 +1429,12 @@ function W(r, p) {
                 : r === "roulette"
                   ? _C.lf()
                   : r === "howto"
-                    ? _C.L1(_C.L === "title" || _C.L === "howto" ? _C.ff || "main" : _C.L || "main")
+                    ? _C.L1(_C.currentScreen === "title" || _C.currentScreen === "howto" ? _C.ff || "main" : _C.currentScreen || "main")
                     : r === "row"
-                      ? (_C.mi(), (_C.P = null), (_C.L = "row"))
-                      : (_C.mi(), (_C.P = null), (_C.L = r)),
-            _C.L && _C.ft(),
-            _C.L
+                      ? (_C.mi(), (_C.P = null), (_C.currentScreen = "row"))
+                      : (_C.mi(), (_C.P = null), (_C.currentScreen = r)),
+            _C.currentScreen && _C.renderMenuFrame(),
+            _C.currentScreen
           );
         },
         setBet: (r) => _C.im(r),
@@ -1449,17 +1449,17 @@ function W(r, p) {
         },
         worth: () => _C.ht,
         setWorth(r) {
-          return ((_C.ht = r), _C.Ee(), _C.ht);
+          return ((_C.ht = r), _C.scheduleEconomySave(), _C.ht);
         },
-        bank: () => _C.Q,
+        bank: () => _C.runBank,
         setRunBank(r) {
-          return ((_C.Q = r), _C.Q);
+          return ((_C.runBank = r), _C.runBank);
         },
         info() {
           return {
-            menu: _C.L,
+            menu: _C.currentScreen,
             worth: _C.ht,
-            bank: _C.Q,
+            bank: _C.runBank,
             bet: _C.P && _C.P.bet,
             phase: _C.P && _C.P.phase,
             game: _C.P && _C.P.game,
@@ -1486,22 +1486,22 @@ function W(r, p) {
           };
         },
         how() {
-          (_C.L !== "howto" && _C.ft(), _C.L !== "howto" && (_C.L1(_C.L === "title" ? "title" : "main"), _C.ft()));
-          const r = (_C.w.howLabs || []).map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h, lines: p.lines.slice() }));
+          (_C.currentScreen !== "howto" && _C.renderMenuFrame(), _C.currentScreen !== "howto" && (_C.L1(_C.currentScreen === "title" ? "title" : "main"), _C.renderMenuFrame()));
+          const r = (_C.uiHitboxes.howLabs || []).map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h, lines: p.lines.slice() }));
           return {
-            menu: _C.L,
+            menu: _C.currentScreen,
             from: _C.ff,
             labs: r,
-            debt: _C.w.howDebt || null,
-            hand: _C.w.howHand || null,
-            ball: _C.w.howBall || null,
-            pane: _C.w.howPane || null,
-            cup: _C.w.howCup || null,
-            back: _C.w.back || null,
-            howtoBtn: _C.w.howto || null,
+            debt: _C.uiHitboxes.howDebt || null,
+            hand: _C.uiHitboxes.howHand || null,
+            ball: _C.uiHitboxes.howBall || null,
+            pane: _C.uiHitboxes.howPane || null,
+            cup: _C.uiHitboxes.howCup || null,
+            back: _C.uiHitboxes.back || null,
+            howtoBtn: _C.uiHitboxes.howto || null,
           };
         },
-        closeHow: () => (_C.Vm(), _C.L && _C.ft(), _C.L),
+        closeHow: () => (_C.Vm(), _C.currentScreen && _C.renderMenuFrame(), _C.currentScreen),
         slotRoll: _C.O2,
         slotPayout: _C.C2,
         slotSim: _C.Gk,
@@ -1540,10 +1540,10 @@ function W(r, p) {
             baseH: _C.uu,
             wide: typeof _C.ja == "function" && _C.ja(),
             onWheel: typeof _C.rr == "function" && _C.rr(),
-            portraitPrompt: _C.L === "roulette" && !_C.ja() && !_C.rr(),
+            portraitPrompt: _C.currentScreen === "roulette" && !_C.ja() && !_C.rr(),
             css: { x: r.x, y: r.y, w: r.width, h: r.height },
             fs: !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement),
-            spots: (_C.w.spots || []).map((p) => ({
+            spots: (_C.uiHitboxes.spots || []).map((p) => ({
               key: p.key,
               x: +p.x.toFixed(2),
               y: +p.y.toFixed(2),
@@ -1553,31 +1553,31 @@ function W(r, p) {
             })),
             spin: _C.P && _C.P.spin && { t: _C.P.spin.t, land: _C.P.spin.land, idx: _C.P.spin.idx, from: _C.P.spin.from, to: _C.P.spin.to },
             ang: _C.P && _C.P.ang,
-            layout: _C.w.rou || null,
-            result: _C.w.rouResult || null,
-            wheel: _C.w.rouWheel
-              ? { cx: +_C.w.rouWheel.cx.toFixed(2), cy: +_C.w.rouWheel.cy.toFixed(2), ang: _C.w.rouWheel.ang }
+            layout: _C.uiHitboxes.rou || null,
+            result: _C.uiHitboxes.rouResult || null,
+            wheel: _C.uiHitboxes.rouWheel
+              ? { cx: +_C.uiHitboxes.rouWheel.cx.toFixed(2), cy: +_C.uiHitboxes.rouWheel.cy.toFixed(2), ang: _C.uiHitboxes.rouWheel.ang }
               : null,
-            view: (_C.w.rou && _C.w.rou.view) || (_C.rr() ? "wheel" : _C.ja() ? "table" : "prompt"),
+            view: (_C.uiHitboxes.rou && _C.uiHitboxes.rou.view) || (_C.rr() ? "wheel" : _C.ja() ? "table" : "prompt"),
           };
         },
         how() {
           const r = _M.un.how();
           return (
-            (r.moveTip = _C.w.howMoveTip || null),
-            (r.hand = _C.w.howHand || r.hand),
-            (r.ball = _C.w.howBall || r.ball),
+            (r.moveTip = _C.uiHitboxes.howMoveTip || null),
+            (r.hand = _C.uiHitboxes.howHand || r.hand),
+            (r.ball = _C.uiHitboxes.howBall || r.ball),
             r
           );
         },
         goto(r) {
-          return (_C.L === "roulette" && r !== "roulette" && typeof _C.sr == "function" && _C.sr(), _M.un.goto(r));
+          return (_C.currentScreen === "roulette" && r !== "roulette" && typeof _C.sr == "function" && _C.sr(), _M.un.goto(r));
         },
         playTest(r) {
           return (
             typeof _C.sr == "function" && _C.sr(),
-            (_C.L = null),
-            (_C.lt = 10),
+            (_C.currentScreen = null),
+            (_C.levelIndex = 10),
             (_C.pa = { balls: 0, inv: [], boost: null }),
             (_C.He = !1),
             (_C.K = null),
@@ -1610,9 +1610,9 @@ function W(r, p) {
                       ? [{ k: "paddle", x: 144, y: 180, len: 72, mv: { ax: "x", A: 90, P: 3, ph: 0 } }]
                       : [],
             }),
-            _C.da(),
-            _C.zt(),
-            { kind: r, objs: _C.Tt.map((M) => ({ k: M.k, x: M.x, y: M.y, len: M.len })), name: _C.B.name }
+            _C.rebuildLevelPhysics(),
+            _C.renderDtbFrame(),
+            { kind: r, objs: _C.boardObjects.map((M) => ({ k: M.k, x: M.x, y: M.y, len: M.len })), name: _C.B.name }
           );
         },
         profile(r) {
@@ -1620,7 +1620,7 @@ function W(r, p) {
           const p = new Float64Array(r);
           for (let V = 0; V < r; V++) {
             const J = performance.now();
-            (_C.L ? (typeof _C.ba == "function" && _C.ba() && _C.E1(), _C.ft()) : (_C.qn(), _C.zt()), (p[V] = performance.now() - J));
+            (_C.currentScreen ? (typeof _C.ba == "function" && _C.ba() && _C.E1(), _C.renderMenuFrame()) : (_C.stepPhysicsFrame(), _C.renderDtbFrame()), (p[V] = performance.now() - J));
           }
           const M = Array.from(p).sort((V, J) => V - J),
             F = M.reduce((V, J) => V + J, 0);
@@ -1637,13 +1637,13 @@ function W(r, p) {
     _M.Pt = {
         ..._M.gt,
         backs() {
-          const r = _C.L === "avatar" || _C.L === "title";
+          const r = _C.currentScreen === "avatar" || _C.currentScreen === "title";
           return {
-            menu: _C.L,
+            menu: _C.currentScreen,
             playFlow: r,
-            topLeft: r ? _C.w.playBack || _C.qx() : null,
-            back: _C.w.back || null,
-            playBackDrawn: !!(r && _C.w.playBack),
+            topLeft: r ? _C.uiHitboxes.playBack || _C.qx() : null,
+            back: _C.uiHitboxes.back || null,
+            playBackDrawn: !!(r && _C.uiHitboxes.playBack),
           };
         },
         spinDur: () => _C.K0,
@@ -1658,7 +1658,7 @@ function W(r, p) {
         join: _C.bi,
         pickUp(r) {
           if (!_C.P || !_C.P.chips || !_C.P.chips[r]) return !1;
-          const p = (_C.w.spots || []).find((V) => V.key === r),
+          const p = (_C.uiHitboxes.spots || []).find((V) => V.key === r),
             M = p ? _C.Ep(p) : { x: 0, y: 0 },
             F = _C.Rp(M.x, M.y);
           return _C.Pp(r, F.x, F.y, null);
@@ -1670,7 +1670,7 @@ function W(r, p) {
         screen() {
           const r = _M.gt.screen();
           return (
-            (r.inside = (_C.w.spots || [])
+            (r.inside = (_C.uiHitboxes.spots || [])
               .filter((p) => p.inside)
               .map((p) => ({
                 key: p.key,
@@ -1696,7 +1696,7 @@ function W(r, p) {
         lab() {
           const r = typeof _C.qc == "function" ? _C.qc() : [];
           return {
-            menu: _C.L,
+            menu: _C.currentScreen,
             page: _C.Ie && _C.Ie.page,
             picks: ((_C.Ie && _C.Ie.picks) || []).map((p) => ({ id: p.id, holo: !!p.holo, name: p.name, r: p.r })),
             n: r.length,
@@ -1707,25 +1707,25 @@ function W(r, p) {
               added: !!_C.ye.added,
               cards: _C.ye.cards.map((p) => ({ id: p.id, holo: !!p.holo, r: p.r, name: p.name, face: !!p.face })),
             },
-            gallery: (_C.w.cards || []).map((p) => ({ id: p.id, holo: !!p.holo, x: p.x, y: p.y, w: p.w, h: p.h })),
+            gallery: (_C.uiHitboxes.cards || []).map((p) => ({ id: p.id, holo: !!p.holo, x: p.x, y: p.y, w: p.w, h: p.h })),
             btns: {
-              open: _C.w.labOpen || null,
-              back: _C.w.back || null,
-              prev: _C.w.labPrev || null,
-              next: _C.w.labNext || null,
-              clear: _C.w.labClear || null,
-              pick: _C.w.labPick || null,
+              open: _C.uiHitboxes.labOpen || null,
+              back: _C.uiHitboxes.back || null,
+              prev: _C.uiHitboxes.labPrev || null,
+              next: _C.uiHitboxes.labNext || null,
+              clear: _C.uiHitboxes.labClear || null,
+              pick: _C.uiHitboxes.labPick || null,
             },
           };
         },
         labPage(r) {
-          return (_C.Ie && (_C.Ie.page = r | 0), _C.L === "packLab" && _C.Xg(), _C.Ie && _C.Ie.page);
+          return (_C.Ie && (_C.Ie.page = r | 0), _C.currentScreen === "packLab" && _C.drawPackLabScreen(), _C.Ie && _C.Ie.page);
         },
         labClear() {
           return (_C.Ie && (_C.Ie.picks = []), { n: 0 });
         },
         hudBal() {
-          return (_C.L ? _C.ft() : _C.zt(), _C.w.balHud || null);
+          return (_C.currentScreen ? _C.renderMenuFrame() : _C.renderDtbFrame(), _C.uiHitboxes.balHud || null);
         },
       };
     _M.Qt = {
@@ -1751,15 +1751,15 @@ function W(r, p) {
             (F.restT = 0),
             (F.settleT = 0),
             (F.no = ++_C.t1),
-            _C.Wt.push(F),
+            _C.activeBalls.push(F),
             _C.jt.add(_C.xe, F));
-          const V = { x: r, y: p, vx: 0, vy: 0, r: _C.pe.gooR, f: _C.O };
+          const V = { x: r, y: p, vx: 0, vy: 0, r: _C.pe.gooR, f: _C.simFrame };
           return (
             _C.E && (_C.E.goo || (_C.E.goo = []), _C.E.goo.push(V)),
             _C.Wf(V),
             _C.E && (_C.E.goo = _C.E.goo.filter((J) => !J.dead)),
             {
-              ballGone: !!F.dissolved || !_C.Wt.includes(F),
+              ballGone: !!F.dissolved || !_C.activeBalls.includes(F),
               gooDead: !!V.dead,
               cancels: (_C.R.gooCancel || []).length,
               poofs: _C.At.filter((J) => J.t === "poof").length,
@@ -1784,18 +1784,18 @@ function W(r, p) {
         labWorthSnap: _C.iS,
         gamble() {
           return {
-            menu: _C.L,
+            menu: _C.currentScreen,
             rowLab: !!_C.mn,
             labBank: _C.Dl,
             worth: _C.ht,
             force: { slot: (_C.Vt.slot || []).slice(), pocket: _C.Vt.pocket, plinko: _C.Vt.plinko },
             auto: _C.zo && { ..._C.zo, hits: _C.zo.hits ? { ..._C.zo.hits } : null, counts: _C.zo.counts ? _C.zo.counts.slice() : null },
             btns: {
-              back: _C.w.back || null,
-              slot: _C.w.slot || null,
-              plinko: _C.w.plinko || null,
-              roulette: _C.w.roulette || null,
-              reset: _C.w.labReset || null,
+              back: _C.uiHitboxes.back || null,
+              slot: _C.uiHitboxes.slot || null,
+              plinko: _C.uiHitboxes.plinko || null,
+              roulette: _C.uiHitboxes.roulette || null,
+              reset: _C.uiHitboxes.labReset || null,
             },
             title: "GAMBLE LAB",
           };
@@ -1810,7 +1810,7 @@ function W(r, p) {
         rouToTable: _C.Yp,
         rouWorldAt: _C.B2,
         wheel() {
-          const r = _C.w.rouWheel || null;
+          const r = _C.uiHitboxes.rouWheel || null;
           return r
             ? {
                 cx: r.cx,
@@ -1825,10 +1825,10 @@ function W(r, p) {
                 ball: r.ball || null,
                 nums: 38,
               }
-            : (_C.L === "roulette" && typeof _C.F1 == "function" && _C.F1(), _C.w.rouWheel || null);
+            : (_C.currentScreen === "roulette" && typeof _C.F1 == "function" && _C.F1(), _C.uiHitboxes.rouWheel || null);
         },
         goGamble() {
-          return (_C.D2(), _C.L === "gambleLab" && _C.Cm(), this.gamble());
+          return (_C.D2(), _C.currentScreen === "gambleLab" && _C.Cm(), this.gamble());
         },
       };
     _M.ke = {
@@ -1899,8 +1899,8 @@ function W(r, p) {
           };
         },
         zeroSpots() {
-          (_C.L !== "roulette" && _C.lf(), typeof _C.$s == "function" && _C.$s(), typeof _C.F1 == "function" && _C.F1());
-          const r = _C.w.spots || [],
+          (_C.currentScreen !== "roulette" && _C.lf(), typeof _C.$s == "function" && _C.$s(), typeof _C.F1 == "function" && _C.F1());
+          const r = _C.uiHitboxes.spots || [],
             p = r.find((V) => V.key === "n:00"),
             M = r.find((V) => V.key === "n:0"),
             F = (V) => {

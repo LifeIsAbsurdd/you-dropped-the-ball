@@ -1,4 +1,4 @@
-// DTB Boss AI, boss head/hand animation, acid attacks & roar (M5)
+// DTB Boss AI, procedural boss art (generateBossArt), boss HUD (drawBossHud) & boss entity render (drawBossEntity)
 (function () {
   "use strict";
   const _C = (window._YDTB_CORE = window._YDTB_CORE || {});
@@ -9,14 +9,14 @@
   _C.Wf = Wf;
   _C.Xd = Xd;
   _C.y0 = y0;
-  _C._w = _w;
-  _C.Yw = Yw;
+  _C.drawBossEntity = drawBossEntity;
+  _C.drawBossHud = drawBossHud;
   _C.S5 = S5;
-  _C.M5 = M5;
+  _C.generateBossArt = generateBossArt;
 
 function Lw() {
     if (!_C.E || _C.E.dead || _C.E.lost) return;
-    ((_C.E.turn = "boss"), (_C.E.turnF = _C.O), (_C.E.awaitBoss = !1));
+    ((_C.E.turn = "boss"), (_C.E.turnF = _C.simFrame), (_C.E.awaitBoss = !1));
     const t = _C.ni.mouth.slice();
     for (let e = t.length - 1; e > 0; e--) {
       const n = (_C.Bf() * (e + 1)) | 0,
@@ -26,8 +26,8 @@ function Lw() {
     ((_C.E.wave = { launched: 0, next: 1e9, ready: null, cam: "down", mouth: t }),
       (_C.Cl = !1),
       (_C.rn = !0),
-      (_C.Ol = _C.O),
-      (_C.yt = "aim"));
+      (_C.Ol = _C.simFrame),
+      (_C.dropState = "aim"));
   }
 
 function Dw() {
@@ -35,13 +35,13 @@ function Dw() {
       _C.E.dead ||
       _C.E.lost ||
       ((_C.E.turn = "drop"),
-      (_C.E.turnF = _C.O),
+      (_C.E.turnF = _C.simFrame),
       (_C.E.wave = null),
       (_C.E.tel = -1),
       (_C.E.next = 1e9),
       (_C.rn = !1),
       (_C.Cl = !1),
-      _C.Kt > 0 || _C.Me.length ? ((_C.yt = "aim"), _C._r()) : (_C.yt = "wait"));
+      _C.ballsLeft > 0 || _C.Me.length ? ((_C.dropState = "aim"), _C._r()) : (_C.dropState = "wait"));
   }
 
 function Hw(t) {
@@ -73,7 +73,7 @@ function Hw(t) {
           (e.next = t + _C.ni.stagger),
           _C.E.shots++,
           (_C.E.fireF = t),
-          _C.U("pop", 0.8),
+          _C.playSfxCue("pop", 0.8),
           e.launched === 1 && (e.cam = "up"));
         for (let i = 0; i < 8; i++)
           _C.At.push({
@@ -92,7 +92,7 @@ function Hw(t) {
 
 function Bw() {
     if (!_C.E) return;
-    const t = _C.O;
+    const t = _C.simFrame;
     for (const n of _C.E.t)
       n.dead ||
         n.bodies.forEach((l, o) => {
@@ -120,15 +120,15 @@ function Bw() {
             max: 70,
           });
         }
-        (_C.Ha(l, o, 6), (_C.me = Math.max(_C.me, 4)), n % 20 === 0 && _C.U("pop", 0.7));
+        (_C.Ha(l, o, 6), (_C.me = Math.max(_C.me, 4)), n % 20 === 0 && _C.playSfxCue("pop", 0.7));
       }
       ((n === 40 || n === 90 || n === 140) && (_C.E.flashF = t), n === _C.pe.winF && !_C.K && (_C.K = { kind: "bosswin", f: t }));
       return;
     }
     if (_C.E.lost || _C.K) return;
-    if (!(_C.yt === "wait" && _C.Kt <= 0 && !_C.Me.length && !_C.Pa())) _C.E.outF = null;
+    if (!(_C.dropState === "wait" && _C.ballsLeft <= 0 && !_C.Me.length && !_C.Pa())) _C.E.outF = null;
     else if ((_C.E.outF == null && (_C.E.outF = t), !_C.He)) {
-      if (_C.Q < _C.Fw()) {
+      if (_C.runBank < _C.Fw()) {
         _C.Nf("broke");
         return;
       }
@@ -151,7 +151,7 @@ function Bw() {
           f = i - _C.Re,
           u = (-s - Math.sqrt(Math.max(0, s * s - 2 * o * f))) / o,
           d = ((_C.et.x - _C.E.hx) / u) * (0.92 + _C.Bf() * 0.16);
-        (_C.E.goo.push({ x: _C.E.hx, y: i, vx: d, vy: s, r: _C.pe.gooR, f: t }), _C.U("pop", 0.8));
+        (_C.E.goo.push({ x: _C.E.hx, y: i, vx: d, vy: s, r: _C.pe.gooR, f: t }), _C.playSfxCue("pop", 0.8));
         for (let h = 0; h < 8; h++)
           _C.At.push({
             t: "fizz",
@@ -208,7 +208,7 @@ function Nw(t) {
         const c = l + (i - (o - 1) / 2) * _C.xc.spread;
         _C.E.goo.push({ x: n, y: c, vx: e * _C.xc.spd, vy: 0, r: _C.pe.gooR, f: t, home: !1, sweep: !0, spd: _C.xc.spd });
       }
-      _C.U("pop", 0.8);
+      _C.playSfxCue("pop", 0.8);
       for (let i = 0; i < 8; i++)
         _C.At.push({
           t: "fizz",
@@ -252,7 +252,7 @@ function m5(t, e) {
           (_C.E.handHitF = e),
           (_C.me = Math.max(_C.me, 8)),
           _C.de.push({ txt: "HIT!", x: _C.et.x, y: _C.Re + _C.Hf, f: e }),
-          _C.U("shatter", 0.6),
+          _C.playSfxCue("shatter", 0.6),
           _C.Ot.vib && navigator.vibrate)
         )
           try {
@@ -293,7 +293,7 @@ function m5(t, e) {
           (_C.E.handHitF = e),
           (_C.me = Math.max(_C.me, 8)),
           _C.de.push({ txt: "HIT!", x: _C.et.x, y: _C.Re + _C.Hf, f: e }),
-          _C.U("shatter", 0.6),
+          _C.playSfxCue("shatter", 0.6),
           _C.Ot.vib && navigator.vibrate)
         )
           try {
@@ -310,7 +310,7 @@ function m5(t, e) {
       if (t.y > _C.xt - t.r) {
         ((t.dead = !0),
           gu(t.x, t.y),
-          (_C.R.gooDestroy = _C.R.gooDestroy || []).push({ f: _C.O, x: +t.x.toFixed(1), y: +t.y.toFixed(1), kind: "floor" }));
+          (_C.R.gooDestroy = _C.R.gooDestroy || []).push({ f: _C.simFrame, x: +t.x.toFixed(1), y: +t.y.toFixed(1), kind: "floor" }));
         return;
       }
     }
@@ -341,12 +341,12 @@ function gu(t, e) {
         life: 36 + _C._() * 24,
         max: 70,
       });
-    (_C.U("pop", 0.9), (_C.me = Math.max(_C.me, 3)));
+    (_C.playSfxCue("pop", 0.9), (_C.me = Math.max(_C.me, 3)));
   }
 
 function Wf(t) {
     if (!t || t.dead) return !1;
-    for (const e of _C.Wt) {
+    for (const e of _C.activeBalls) {
       if (!e || e.dissolved || e.acidGone) continue;
       const n = e.circleRadius || _C.Et;
       if (Math.hypot(e.position.x - t.x, e.position.y - t.y) < t.r + n) return (_C.Xd(t, e), !0);
@@ -365,7 +365,7 @@ function Xd(t, e) {
       l = (t.y + e.position.y) / 2;
     (gu(n, l),
       _C.Hs(e, "cancel"),
-      (_C.R.gooCancel = _C.R.gooCancel || []).push({ f: _C.O, x: +n.toFixed(1), y: +l.toFixed(1), no: e.no }));
+      (_C.R.gooCancel = _C.R.gooCancel || []).push({ f: _C.simFrame, x: +n.toFixed(1), y: +l.toFixed(1), no: e.no }));
   }
 
 function Ww(t, e) {
@@ -378,10 +378,10 @@ function Ww(t, e) {
     try {
       _C.jt.remove(_C.xe, e);
     } catch {}
-    ((e.burstF = _C.O),
+    ((e.burstF = _C.simFrame),
       (e.fizzled = !0),
       (e.cancelled = !0),
-      (_C.R.gooDestroy = _C.R.gooDestroy || []).push({ f: _C.O, x: +n.toFixed(1), y: +l.toFixed(1), item: e.item || "item" }));
+      (_C.R.gooDestroy = _C.R.gooDestroy || []).push({ f: _C.simFrame, x: +n.toFixed(1), y: +l.toFixed(1), item: e.item || "item" }));
   }
 
 function b5(t, e) {
@@ -389,7 +389,7 @@ function b5(t, e) {
     const n = t.x,
       l = t.y;
     gu(n, l);
-    const o = { f: _C.O, x: +n.toFixed(1), y: +l.toFixed(1), kind: "none" };
+    const o = { f: _C.simFrame, x: +n.toFixed(1), y: +l.toFixed(1), kind: "none" };
     if (!e) {
       (_C.R.gooDestroy = _C.R.gooDestroy || []).push(o);
       return;
@@ -411,7 +411,7 @@ function b5(t, e) {
         _C.Fe.find((s) => s.pane === i.pane && s.alive && n >= s.x0 - 1 && n <= s.x1 + 1) ||
         _C.Fe.find((s) => s.pane === i.pane && s.alive);
       c &&
-        _C.l1(
+        _C.breakGlassPane(
           c,
           n,
           { label: "goo", position: { x: n, y: l }, velocity: { x: t.vx || 0, y: t.vy || 0 } },
@@ -420,10 +420,10 @@ function b5(t, e) {
         );
     } else if (e[0] && e[0].kind === "cup") {
       const i = e[0],
-        c = _C.Nt[i.ci];
-      if (((o.kind = "cup"), c && c.body && !c.gone && typeof _C.e1 == "function")) {
+        c = _C.boardCups[i.ci];
+      if (((o.kind = "cup"), c && c.body && !c.gone && typeof _C.damageCupAt == "function")) {
         const s = _C.Nr(c, n, l);
-        _C.e1(i.ci, Math.max(c.HP || 1, c.damage || 0) + 99, s.x, s.y, 24, { x: n, y: l }, 4, "goo");
+        _C.damageCupAt(i.ci, Math.max(c.HP || 1, c.damage || 0) + 99, s.x, s.y, 24, { x: n, y: l }, 4, "goo");
       }
     }
     (_C.R.gooDestroy = _C.R.gooDestroy || []).push(o);
@@ -458,19 +458,19 @@ function y0(t, e, n) {
     let l = t.y,
       o = n || (e && e.k) || "none";
     if ((!n || n === "obj") && e && !e.gone && e.k) {
-      e.hitF = _C.O;
+      e.hitF = _C.simFrame;
       const i = e.body ? e.body.bounds : null;
       (i && t.x >= i.min.x - t.r && t.x <= i.max.x + t.r && (l = i.max.y + 1.5), e.a0 == null && (e.a0 = _C.Fh(e)));
       const c = (e.a0 || 1) * 0.25;
       ((e.eatA = (e.eatA || 0) + c),
         e.hp ? _C.Ls(e, e.hp * 0.25, t.x, t.y, "acid") : ((e.acidDirty = !0), _C.Ox()),
-        (_C.R.gooDirect = _C.R.gooDirect || []).push({ k: e.k, f: _C.O }));
+        (_C.R.gooDirect = _C.R.gooDirect || []).push({ k: e.k, f: _C.simFrame }));
     } else if (n === "bump" && e && !e.gone)
       (e.a0 == null && ((e.a0 = _C.rg(e)), (e.eatA = 0), (e.sc = 1), (e.pits = [])),
         (e.eatA = (e.eatA || 0) + (e.a0 || 1) * 0.25),
         (e.acidDirty = !0),
         _C.sg(),
-        (_C.R.gooDirect = _C.R.gooDirect || []).push({ k: "bump", f: _C.O }));
+        (_C.R.gooDirect = _C.R.gooDirect || []).push({ k: "bump", f: _C.simFrame }));
     else if (n === "pane" && e && e.pane != null) {
       const i = e.pane,
         c = _C.$t[i],
@@ -480,7 +480,7 @@ function y0(t, e, n) {
       c &&
         s &&
         ((s.damage += (c.HP || 1) * 0.25),
-        (s.hitF = _C.O),
+        (s.hitF = _C.simFrame),
         typeof _C.Dc == "function" && _C.Dc(s, t.x, 8 + 40 * Math.min(1, s.damage / Math.max(1, c.HP))),
         s.damage >= c.HP - 1e-9 &&
           _C.Ic.push({
@@ -490,13 +490,13 @@ function y0(t, e, n) {
             pv: { x: t.vx || 0, y: t.vy || 0 },
             cause: "acid",
           }),
-        (_C.R.gooDirect = _C.R.gooDirect || []).push({ k: "pane", i, f: _C.O }));
+        (_C.R.gooDirect = _C.R.gooDirect || []).push({ k: "pane", i, f: _C.simFrame }));
     } else if (n === "cup" && e && e.ci != null) {
-      const i = _C.Nt[e.ci];
+      const i = _C.boardCups[e.ci];
       if (i && i.body && !i.gone && !i.dead) {
         const c = _C.Nr(i, t.x, t.y);
-        (_C.e1(e.ci, i.HP * 0.25, c.x, c.y, 14, { x: t.x, y: t.y }, 1.5, "acid"),
-          (_C.R.gooDirect = _C.R.gooDirect || []).push({ k: "cup", ci: e.ci, f: _C.O }));
+        (_C.damageCupAt(e.ci, i.HP * 0.25, c.x, c.y, 14, { x: t.x, y: t.y }, 1.5, "acid"),
+          (_C.R.gooDirect = _C.R.gooDirect || []).push({ k: "cup", ci: e.ci, f: _C.simFrame }));
       }
     }
     for (let i = 0; i < _C.ms.n; i++) {
@@ -519,25 +519,25 @@ function y0(t, e, n) {
       const c = _C._() * 6.28;
       _C.At.push({ t: "skin", x: t.x, y: t.y, vx: Math.cos(c) * 1.5, vy: Math.sin(c) * 1.5, life: 24, max: 24 });
     }
-    ((_C.R.gooSplat = _C.R.gooSplat || []).push({ k: o, f: _C.O }), _C.U("fizz"));
+    ((_C.R.gooSplat = _C.R.gooSplat || []).push({ k: o, f: _C.simFrame }), _C.playSfxCue("fizz"));
   }
 
-function _w() {
+function drawBossEntity() {
     const t = _C.E,
-      e = _C.O,
+      e = _C.simFrame,
       n = t.dead ? e - t.deadF : 0,
       l = t.dead ? Math.max(0, 1 - n / 150) : 1;
     if (l <= 0 && !t.goo.length) return;
     const o = (g, b, m, k, v) => {
-        ((_C.a.fillStyle = g), _C.a.fillRect(Math.round(b * 2) / 2, Math.round(m * 2) / 2, k, v));
+        ((_C.ctx2d.fillStyle = g), _C.ctx2d.fillRect(Math.round(b * 2) / 2, Math.round(m * 2) / 2, k, v));
       },
       i = (g, b, m, k) => {
-        ((_C.a.fillStyle = k), _C.a.beginPath(), _C.a.arc(g, b, m, 0, 7), _C.a.fill());
+        ((_C.ctx2d.fillStyle = k), _C.ctx2d.beginPath(), _C.ctx2d.arc(g, b, m, 0, 7), _C.ctx2d.fill());
       };
-    (_C.a.save(), (_C.a.globalAlpha = l));
+    (_C.ctx2d.save(), (_C.ctx2d.globalAlpha = l));
     const c = t.dead && t.why === "acid",
       s = t.dead ? n * (c ? 0.55 : 0.25) : 0;
-    _C.a.translate(0, s);
+    _C.ctx2d.translate(0, s);
     for (const g of t.t) {
       if (g.dead) continue;
       const b = e - g.hitF < 6;
@@ -600,14 +600,14 @@ function _w() {
             }));
       }
       t.dead
-        ? ((_C.a.strokeStyle = "rgb(20,8,20)"),
-          (_C.a.lineWidth = 2),
-          _C.a.beginPath(),
-          _C.a.moveTo(g - 5, b - 5),
-          _C.a.lineTo(g + 5, b + 5),
-          _C.a.moveTo(g + 5, b - 5),
-          _C.a.lineTo(g - 5, b + 5),
-          _C.a.stroke())
+        ? ((_C.ctx2d.strokeStyle = "rgb(20,8,20)"),
+          (_C.ctx2d.lineWidth = 2),
+          _C.ctx2d.beginPath(),
+          _C.ctx2d.moveTo(g - 5, b - 5),
+          _C.ctx2d.lineTo(g + 5, b + 5),
+          _C.ctx2d.moveTo(g + 5, b - 5),
+          _C.ctx2d.lineTo(g - 5, b + 5),
+          _C.ctx2d.stroke())
         : (i(g, b, 8, "rgb(250,246,230)"),
           i(g + m, b - 2, 4, h > 0 ? "rgb(120,240,80)" : "rgb(200,30,40)"),
           i(g + m, b - 2, 1.8, "rgb(10,10,10)"),
@@ -628,21 +628,21 @@ function _w() {
       if (k) for (let C = -v / 2 + 3; C < v / 2 - 1; C += 5) o("rgb(250,246,230)", f + C, u + 6 + A - 3, 2, 2);
       if (k) {
         const C = 3.2 + 0.4 * Math.sin(e / 4);
-        _C.G("ROAR", f, u - d - 28, C, "rgb(255,230,120)", 1);
+        _C.drawPixelText("ROAR", f, u - d - 28, C, "rgb(255,230,120)", 1);
       }
       (!_C.To() &&
         !t.dead &&
-        ((_C.a.strokeStyle = `rgba(140,255,120,${x ? 0.9 : 0.35 + 0.2 * Math.sin(e / 4)})`),
-        (_C.a.lineWidth = 1.5),
-        _C.a.beginPath(),
-        _C.a.arc(f, u, d + 5, 0, 7),
-        _C.a.stroke()),
-        t.tel >= 0 && e % 10 < 6 && _C.G("!", f, u - d - 22, 3, "rgb(140,255,120)", 1));
+        ((_C.ctx2d.strokeStyle = `rgba(140,255,120,${x ? 0.9 : 0.35 + 0.2 * Math.sin(e / 4)})`),
+        (_C.ctx2d.lineWidth = 1.5),
+        _C.ctx2d.beginPath(),
+        _C.ctx2d.arc(f, u, d + 5, 0, 7),
+        _C.ctx2d.stroke()),
+        t.tel >= 0 && e % 10 < 6 && _C.drawPixelText("!", f, u - d - 22, 3, "rgb(140,255,120)", 1));
       const T = t.hHits || _C.pe.hHits;
       for (let C = 0; C < T; C++)
         o(C < t.hp ? "rgb(240,90,110)" : "rgba(60,60,70,0.8)", f - T * 3 + C * 6, u - d - 10, 5, 2.5);
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
     for (const g of t.goo)
       (i(g.x, g.y + 1, g.r, "rgb(30,70,20)"),
         i(g.x, g.y, g.r, "rgb(110,220,60)"),
@@ -650,12 +650,12 @@ function _w() {
         i(g.x + 2, g.y + g.r - 2, 2, "rgb(80,180,40)"));
   }
 
-function Yw() {
+function drawBossHud() {
     const t = _C.E,
-      e = _C.O;
-    if ((_C.a.save(), _C.a.setTransform(2, 0, 0, 2, 0, 0), !t.dead)) {
+      e = _C.simFrame;
+    if ((_C.ctx2d.save(), _C.ctx2d.setTransform(2, 0, 0, 2, 0, 0), !t.dead)) {
       const y = t.t.map((x) => (x.dead ? "X" : x.hp)).join(" / ");
-      _C.G("BOSS HEAD " + Math.max(0, t.hp) + " TENTACLES " + y, _C.S / 2, 52, 1.5, "rgb(230,180,236)", 1);
+      _C.drawPixelText("BOSS HEAD " + Math.max(0, t.hp) + " TENTACLES " + y, _C.S / 2, 52, 1.5, "rgb(230,180,236)", 1);
     }
     const n = 68,
       l = 1.25,
@@ -665,21 +665,21 @@ function Yw() {
       s = o + i + c,
       f = (_C.S - s) / 2,
       u = f + o + i;
-    ((_C.a.fillStyle = "rgba(5,6,10,0.82)"),
-      _C.a.fillRect(f - 5, n - 3, s + 10, 14),
-      _C.G("HAND", f + o / 2, n + 3, l, "rgb(200,210,214)", 1));
+    ((_C.ctx2d.fillStyle = "rgba(5,6,10,0.82)"),
+      _C.ctx2d.fillRect(f - 5, n - 3, s + 10, 14),
+      _C.drawPixelText("HAND", f + o / 2, n + 3, l, "rgb(200,210,214)", 1));
     for (let y = 0; y < _C.pe.handHP; y++) {
       const x = u + y * 14,
         g = n,
         b = y < t.handHP,
         m = b ? "rgb(240,70,90)" : "rgba(70,70,80,0.9)";
-      ((_C.a.fillStyle = m),
-        _C.a.fillRect(x + 1, g, 3, 2),
-        _C.a.fillRect(x + 6, g, 3, 2),
-        _C.a.fillRect(x, g + 1, 10, 3),
-        _C.a.fillRect(x + 1, g + 4, 8, 2),
-        _C.a.fillRect(x + 3, g + 6, 4, 2),
-        b && ((_C.a.fillStyle = "rgb(255,200,210)"), _C.a.fillRect(x + 2, g + 1, 2, 1)));
+      ((_C.ctx2d.fillStyle = m),
+        _C.ctx2d.fillRect(x + 1, g, 3, 2),
+        _C.ctx2d.fillRect(x + 6, g, 3, 2),
+        _C.ctx2d.fillRect(x, g + 1, 10, 3),
+        _C.ctx2d.fillRect(x + 1, g + 4, 8, 2),
+        _C.ctx2d.fillRect(x + 3, g + 6, 4, 2),
+        b && ((_C.ctx2d.fillStyle = "rgb(255,200,210)"), _C.ctx2d.fillRect(x + 2, g + 1, 2, 1)));
     }
     let d = null;
     if (_C.mo() && !t.intro && !t.dead && !t.lost && t.turn) {
@@ -689,9 +689,9 @@ function Yw() {
         b = _C.wt(y, g),
         m = _C.S / 2 - b / 2,
         k = _C.Rw;
-      ((_C.a.fillStyle = "rgba(5,6,10,0.82)"),
-        _C.a.fillRect(m - 5, k - 2, b + 10, 14),
-        _C.G(y, m + b / 2, k, g, x, 1),
+      ((_C.ctx2d.fillStyle = "rgba(5,6,10,0.82)"),
+        _C.ctx2d.fillRect(m - 5, k - 2, b + 10, 14),
+        _C.drawPixelText(y, m + b / 2, k, g, x, 1),
         (d = { lab: y, x: m - 5, y: k - 2, w: b + 10, h: 14, cx: _C.S / 2 }));
     }
     const h = { bossY: _C.h5, defY: _C.p5, acidY: _C.y5, h: 20 };
@@ -711,40 +711,40 @@ function Yw() {
       if (y.y < _C.vt + _C.X - 130) continue;
       const x = _C.at(y.x, 10, _C.S - 10),
         g = 0.6 + 0.4 * Math.sin(e / 3);
-      ((_C.a.fillStyle = `rgba(120,240,80,${g})`),
-        _C.a.fillRect(x - 5, _C.X - 128, 10, 3),
-        _C.a.fillRect(x - 3, _C.X - 131, 6, 3),
-        _C.a.fillRect(x - 1, _C.X - 134, 2, 3),
-        _C.G(Math.round((y.y - _C.vt - _C.X + 130) / 10) + "", x, _C.X - 122, 1, "rgb(150,255,120)", g));
+      ((_C.ctx2d.fillStyle = `rgba(120,240,80,${g})`),
+        _C.ctx2d.fillRect(x - 5, _C.X - 128, 10, 3),
+        _C.ctx2d.fillRect(x - 3, _C.X - 131, 6, 3),
+        _C.ctx2d.fillRect(x - 1, _C.X - 134, 2, 3),
+        _C.drawPixelText(Math.round((y.y - _C.vt - _C.X + 130) / 10) + "", x, _C.X - 122, 1, "rgb(150,255,120)", g));
     }
     if (
       (e - t.handHitF < 10 &&
-        ((_C.a.fillStyle = `rgba(255,40,40,${0.35 * (1 - (e - t.handHitF) / 10)})`), _C.a.fillRect(0, 0, _C.S, _C.X)),
+        ((_C.ctx2d.fillStyle = `rgba(255,40,40,${0.35 * (1 - (e - t.handHitF) / 10)})`), _C.ctx2d.fillRect(0, 0, _C.S, _C.X)),
       t.flashF >= 0 &&
         e - t.flashF < 8 &&
-        ((_C.a.fillStyle = `rgba(255,255,255,${0.6 * (1 - (e - t.flashF) / 8)})`), _C.a.fillRect(0, 0, _C.S, _C.X)),
+        ((_C.ctx2d.fillStyle = `rgba(255,255,255,${0.6 * (1 - (e - t.flashF) / 8)})`), _C.ctx2d.fillRect(0, 0, _C.S, _C.X)),
       t.intro)
     ) {
       const y = 0.75 + 0.25 * Math.sin(e / 7),
         x = { x: _C.S - 60, y: 10, w: 52, h: 20 };
-      ((_C.a.fillStyle = "rgba(0,0,0,0.75)"),
-        _C.a.fillRect(x.x, x.y, x.w, x.h),
-        (_C.a.fillStyle = `rgba(246,214,120,${y})`),
-        _C.a.fillRect(x.x, x.y, x.w, 1),
-        _C.a.fillRect(x.x, x.y + x.h - 1, x.w, 1),
-        _C.a.fillRect(x.x, x.y, 1, x.h),
-        _C.a.fillRect(x.x + x.w - 1, x.y, 1, x.h),
-        _C.G("SKIP", x.x + x.w / 2, x.y + 5, 2, _C.tt, y),
+      ((_C.ctx2d.fillStyle = "rgba(0,0,0,0.75)"),
+        _C.ctx2d.fillRect(x.x, x.y, x.w, x.h),
+        (_C.ctx2d.fillStyle = `rgba(246,214,120,${y})`),
+        _C.ctx2d.fillRect(x.x, x.y, x.w, 1),
+        _C.ctx2d.fillRect(x.x, x.y + x.h - 1, x.w, 1),
+        _C.ctx2d.fillRect(x.x, x.y, 1, x.h),
+        _C.ctx2d.fillRect(x.x + x.w - 1, x.y, 1, x.h),
+        _C.drawPixelText("SKIP", x.x + x.w / 2, x.y + 5, 2, _C.tt, y),
         (_C.ws = x));
     }
     if (t.dead && e - t.deadF < _C.pe.winF) {
       const y = e - t.deadF,
         x = y < 10 ? 1 + (0.2 * (10 - y)) / 10 : 1;
-      (_C.G("BOSS", _C.S / 2, _C.h5, 4 * x, "rgb(255,220,120)", 1),
-        _C.G("DEFEATED!", _C.S / 2, _C.p5, 4 * x, "rgb(255,220,120)", 1),
-        t.why === "acid" && _C.G("ACID TO THE FACE!", _C.S / 2, _C.y5, 2, "rgb(150,255,120)", 1));
+      (_C.drawPixelText("BOSS", _C.S / 2, _C.h5, 4 * x, "rgb(255,220,120)", 1),
+        _C.drawPixelText("DEFEATED!", _C.S / 2, _C.p5, 4 * x, "rgb(255,220,120)", 1),
+        t.why === "acid" && _C.drawPixelText("ACID TO THE FACE!", _C.S / 2, _C.y5, 2, "rgb(150,255,120)", 1));
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 _C.mc = { at: 10, p: 0.1, scale: 0.9, A: 70, P: 3.85 };
@@ -834,10 +834,10 @@ const Gw = (t, e) => t.w * (1 + 0.08 * Math.max(0, e - t.at)) * (1 + t.at / 8);
 
 function S5(t, e) {
     e = e >>> 0 || 1;
-    const n = _C.cl(e ^ (t * 2654435761));
+    const n = _C.createSeededRng(e ^ (t * 2654435761));
     let l = null;
     for (let o = 0; o < _C.bn.attempts; o++) {
-      const i = M5(
+      const i = generateBossArt(
           t,
           n,
           e,
@@ -850,7 +850,7 @@ function S5(t, e) {
     return ((l.gen.fallback = !0), l);
   }
 
-function M5(t, e, n, l, o) {
+function generateBossArt(t, e, n, l, o) {
     const i = (Y, Z) => Y + (Z - Y) * e(),
       c = (Y, Z) => Math.floor(i(Y, Z + 1 - 1e-9)),
       s = (Y, Z, r) => Math.max(Z, Math.min(r, Y)),
@@ -1019,7 +1019,7 @@ function M5(t, e, n, l, o) {
     const je = v.cups.filter((Y) => Y.kind === "bowl").length,
       eo = v.cups.length - je;
     ((v.debt = _C.Lo(_C.bn.debt3 * d)), (v.goal = v.debt), (v.floorMix = je && eo ? "mix" : je ? "bowls" : "cups"));
-    const Mn = _C.cl((n ^ 8045744) >>> 0);
+    const Mn = _C.createSeededRng((n ^ 8045744) >>> 0);
     if (!o && t >= _C.mc.at && Mn() < _C.mc.p) {
       const Y = _C.mc.scale,
         Z = _C.mc.A;
@@ -1041,7 +1041,7 @@ function M5(t, e, n, l, o) {
     }
     const oe = _C.Lf(v),
       Io = [],
-      ia = _C.cl(((n >>> 0) ^ Math.imul(t, 625341585) ^ 7999973) >>> 0),
+      ia = _C.createSeededRng(((n >>> 0) ^ Math.imul(t, 625341585) ^ 7999973) >>> 0),
       yn = (Y, Z) => Y + (Z - Y) * ia();
     v.paneMv = null;
     const ko = oe.P.map(() => 0);

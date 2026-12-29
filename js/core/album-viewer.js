@@ -53,7 +53,7 @@ function tf(t) {
       ? !1
       : ((_C.Ur = { dir: (t | 0) > 0 ? 1 : -1, from: _C.Nn, to: n, t0: performance.now(), p0: 0, tg: 1, dur: _C.AVD }),
         typeof _C.hh == "function" && _C.hh(),
-        typeof _C.ft == "function" && _C.ft(),
+        typeof _C.renderMenuFrame == "function" && _C.renderMenuFrame(),
         !0);
   }
 
@@ -171,7 +171,7 @@ function Ik(t) {
         A1 = null;
         return;
       }
-    A1 && _C.a.drawImage(A1, 0, 0, _C.It.width, _C.It.height, 0, 0, _C.S, _C.X);
+    A1 && _C.ctx2d.drawImage(A1, 0, 0, _C.It.width, _C.It.height, 0, 0, _C.S, _C.X);
   }
 
 function Lk() {
@@ -326,8 +326,8 @@ function Lk() {
           ps.push({ j: Y, i: M, face: J, z: ct, flat: ct < 1e-6 && Math.abs(V) > 0.999 }));
       }
     }
-    const So = _C.a.getTransform(),
-      ra = _C.a.imageSmoothingEnabled;
+    const So = _C.ctx2d.getTransform(),
+      ra = _C.ctx2d.imageSmoothingEnabled;
     let Di = 0;
     const ys = (Y, Z, r, p) => {
       const M = yn[Z][r],
@@ -343,7 +343,7 @@ function Lk() {
       if (ce < 0.01) return;
       const Mo = 0.6 / ce,
         Ml = 0.6 / Math.max(Ve, 0.01);
-      (_C.a.setTransform(
+      (_C.ctx2d.setTransform(
         So.a * ct + So.c * mt,
         So.b * ct + So.d * mt,
         So.a * Ft + So.c * bt,
@@ -351,30 +351,30 @@ function Lk() {
         So.a * M.x + So.c * M.y + So.e,
         So.b * M.x + So.d * M.y + So.f,
       ),
-        _C.a.drawImage(Y, oe[Z], un * r, oe[Z + 1] - oe[Z], un * (p - r), -Mo, -Ml, 1 + 2 * Mo, 1 + 2 * Ml),
+        _C.ctx2d.drawImage(Y, oe[Z], un * r, oe[Z + 1] - oe[Z], un * (p - r), -Mo, -Ml, 1 + 2 * Mo, 1 + 2 * Ml),
         Di++);
     };
-    ((_C.a.imageSmoothingEnabled = !0),
-      _C.a.save(),
-      _C.a.beginPath(),
-      _C.a.rect(u, y - 0.5, h, g + 1),
-      _C.a.clip(),
-      _C.a.drawImage(l, 0, 0, _C.It.width, _C.It.height, 0, 0, _C.S, _C.X),
-      _C.a.save(),
-      _C.a.beginPath(),
-      k ? _C.a.rect(u, y - 1, h, I - y + 1) : _C.a.rect(u, I, h, x - I + 1),
-      _C.a.clip(),
-      _C.a.drawImage(o, 0, 0, _C.It.width, _C.It.height, 0, 0, _C.S, _C.X),
-      _C.a.restore());
+    ((_C.ctx2d.imageSmoothingEnabled = !0),
+      _C.ctx2d.save(),
+      _C.ctx2d.beginPath(),
+      _C.ctx2d.rect(u, y - 0.5, h, g + 1),
+      _C.ctx2d.clip(),
+      _C.ctx2d.drawImage(l, 0, 0, _C.It.width, _C.It.height, 0, 0, _C.S, _C.X),
+      _C.ctx2d.save(),
+      _C.ctx2d.beginPath(),
+      k ? _C.ctx2d.rect(u, y - 1, h, I - y + 1) : _C.ctx2d.rect(u, I, h, x - I + 1),
+      _C.ctx2d.clip(),
+      _C.ctx2d.drawImage(o, 0, 0, _C.It.width, _C.It.height, 0, 0, _C.S, _C.X),
+      _C.ctx2d.restore());
     const f0 = 2.5 * T;
     {
-      _C.a.save();
+      _C.ctx2d.save();
       for (const [Y, Z] of [
         [0.5, 0.15],
         [0.85, 0.1],
         [1.25, 0.06],
       ]) {
-        _C.a.beginPath();
+        _C.ctx2d.beginPath();
         let r = !1;
         const p = (M, F) => {
           const V = Math.sign(M.y - I) || v;
@@ -390,14 +390,14 @@ function Lk() {
             (V.push(p(yn[Ft][M], bt)), J.push(p(yn[Ft][M + 2], bt)));
           }
           (((yn[0][M + 2].y - yn[0][M].y) * 1 >= 0 ? V.concat(J.reverse()) : J.concat(V.reverse())).forEach((Ft, bt) =>
-            bt ? _C.a.lineTo(Ft[0], Ft[1]) : _C.a.moveTo(Ft[0], Ft[1]),
+            bt ? _C.ctx2d.lineTo(Ft[0], Ft[1]) : _C.ctx2d.moveTo(Ft[0], Ft[1]),
           ),
-            _C.a.closePath(),
+            _C.ctx2d.closePath(),
             (r = !0));
         }
-        r && ((_C.a.fillStyle = "rgba(30,18,8," + Z + ")"), _C.a.fill("nonzero"));
+        r && ((_C.ctx2d.fillStyle = "rgba(30,18,8," + Z + ")"), _C.ctx2d.fill("nonzero"));
       }
-      _C.a.restore();
+      _C.ctx2d.restore();
     }
     {
       let Y = null;
@@ -415,39 +415,39 @@ function Lk() {
       }
       Z();
     }
-    (_C.a.setTransform(So),
-      _C.a.restore(),
-      (_C.a.imageSmoothingEnabled = ra),
+    (_C.ctx2d.setTransform(So),
+      _C.ctx2d.restore(),
+      (_C.ctx2d.imageSmoothingEnabled = ra),
       Ik(o),
-      (_C.a.imageSmoothingEnabled = !0),
-      _C.a.save(),
-      _C.a.beginPath(),
-      _C.a.rect(u - qe - 0.5, y - 0.5, h + 2 * qe + 1, g + 1),
-      _C.a.clip());
+      (_C.ctx2d.imageSmoothingEnabled = !0),
+      _C.ctx2d.save(),
+      _C.ctx2d.beginPath(),
+      _C.ctx2d.rect(u - qe - 0.5, y - 0.5, h + 2 * qe + 1, g + 1),
+      _C.ctx2d.clip());
     const u0 = ps.filter((Y) => Y.z >= f0).sort((Y, Z) => Y.z - Z.z);
     for (const Y of u0) ys(Y.face ? il.f : il.b, Y.j, Y.i, Y.i + 1);
-    _C.a.setTransform(So);
+    _C.ctx2d.setTransform(So);
     {
       const Y = yn[ie >> 1][ke],
         Z = Math.min(1, Y.Z / (4 * T));
       if (Z > 0.02) {
-        ((_C.a.lineWidth = 1), (_C.a.strokeStyle = "rgba(90,64,40," + (0.45 * Z).toFixed(3) + ")"), _C.a.beginPath());
+        ((_C.ctx2d.lineWidth = 1), (_C.ctx2d.strokeStyle = "rgba(90,64,40," + (0.45 * Z).toFixed(3) + ")"), _C.ctx2d.beginPath());
         for (let p = 0; p <= ie; p++) {
           const M = yn[p][ke];
-          p ? _C.a.lineTo(M.x, M.y) : _C.a.moveTo(M.x, M.y);
+          p ? _C.ctx2d.lineTo(M.x, M.y) : _C.ctx2d.moveTo(M.x, M.y);
         }
-        _C.a.stroke();
+        _C.ctx2d.stroke();
         const r = Math.sign(yn[ie >> 1][ke - 1].y - Y.y || 1);
-        ((_C.a.lineWidth = 0.7), (_C.a.strokeStyle = "rgba(255,250,236," + (0.5 * Z).toFixed(3) + ")"), _C.a.beginPath());
+        ((_C.ctx2d.lineWidth = 0.7), (_C.ctx2d.strokeStyle = "rgba(255,250,236," + (0.5 * Z).toFixed(3) + ")"), _C.ctx2d.beginPath());
         for (let p = 0; p <= ie; p++) {
           const M = yn[p][ke];
-          p ? _C.a.lineTo(M.x, M.y + r * 0.8) : _C.a.moveTo(M.x, M.y + r * 0.8);
+          p ? _C.ctx2d.lineTo(M.x, M.y + r * 0.8) : _C.ctx2d.moveTo(M.x, M.y + r * 0.8);
         }
-        _C.a.stroke();
+        _C.ctx2d.stroke();
       }
     }
-    (_C.a.restore(),
-      (_C.a.imageSmoothingEnabled = ra),
+    (_C.ctx2d.restore(),
+      (_C.ctx2d.imageSmoothingEnabled = ra),
       (window.__curlDbg = {
         u: e,
         tipY: yn[ie >> 1][ke].y,
@@ -455,7 +455,7 @@ function Lk() {
         nDraw: Di,
         ms: performance.now() - n,
       }),
-      (_C.w.cards = []));
+      (_C.uiHitboxes.cards = []));
   }
 
 const AVB = { p: new Image(), r: new Image() };
@@ -492,8 +492,8 @@ function AVr(r) {
 
 function AVmatUpgrade() {
     const k = _C.AV.k;
-    _C.a.save();
-    _C.a.imageSmoothingEnabled = true;
+    _C.ctx2d.save();
+    _C.ctx2d.imageSmoothingEnabled = true;
     const lx0 = 17.5,
       ly0 = 27.5,
       lx1 = 273.5,
@@ -502,73 +502,73 @@ function AVmatUpgrade() {
       py0 = _C.AV.page[1] * k,
       px1 = _C.AV.page[2] * k,
       py1 = _C.AV.page[3] * k;
-    _C.a.save();
-    _C.a.beginPath();
-    _C.a.rect(lx0, ly0, lx1 - lx0, ly1 - ly0);
-    _C.a.rect(px0, py0, px1 - px0, py1 - py0);
-    _C.a.clip("evenodd");
+    _C.ctx2d.save();
+    _C.ctx2d.beginPath();
+    _C.ctx2d.rect(lx0, ly0, lx1 - lx0, ly1 - ly0);
+    _C.ctx2d.rect(px0, py0, px1 - px0, py1 - py0);
+    _C.ctx2d.clip("evenodd");
     for (let i = 0; i < 1400; i++) {
       const x = lx0 + (((i * 73) % 1000) / 1000) * (lx1 - lx0);
       const y = ly0 + (((i * 191) % 997) / 997) * (ly1 - ly0);
       const warm = i % 3 !== 0;
-      _C.a.fillStyle = warm ? "rgba(255,206,160,0.07)" : "rgba(28,8,4,0.12)";
-      _C.a.fillRect(x, y, 1.15, 0.85);
+      _C.ctx2d.fillStyle = warm ? "rgba(255,206,160,0.07)" : "rgba(28,8,4,0.12)";
+      _C.ctx2d.fillRect(x, y, 1.15, 0.85);
     }
-    const sheen = _C.a.createLinearGradient(lx0, ly0, lx1, ly1);
+    const sheen = _C.ctx2d.createLinearGradient(lx0, ly0, lx1, ly1);
     sheen.addColorStop(0, "rgba(255,214,170,0.10)");
     sheen.addColorStop(0.45, "rgba(255,214,170,0)");
     sheen.addColorStop(1, "rgba(40,12,6,0.10)");
-    _C.a.fillStyle = sheen;
-    _C.a.fillRect(lx0, ly0, lx1 - lx0, ly1 - ly0);
-    _C.a.restore();
-    _C.a.save();
-    _C.a.strokeStyle = "rgba(32,12,8,0.55)";
-    _C.a.lineWidth = 1.6;
-    _C.a.strokeRect(px0 + 0.8, py0 + 0.8, px1 - px0 - 1.6, py1 - py0 - 1.6);
-    _C.a.strokeStyle = "rgba(18,6,4,0.42)";
-    _C.a.lineWidth = 2.4;
-    _C.a.beginPath();
-    _C.a.moveTo(px0 + 1.2, py0 + 3);
-    _C.a.lineTo(px0 + 1.2, py1 - 3);
-    _C.a.stroke();
-    _C.a.strokeStyle = "rgba(255,220,180,0.16)";
-    _C.a.lineWidth = 0.8;
-    _C.a.beginPath();
-    _C.a.moveTo(px0 + 3.1, py0 + 4);
-    _C.a.lineTo(px0 + 3.1, py1 - 4);
-    _C.a.stroke();
-    _C.a.restore();
+    _C.ctx2d.fillStyle = sheen;
+    _C.ctx2d.fillRect(lx0, ly0, lx1 - lx0, ly1 - ly0);
+    _C.ctx2d.restore();
+    _C.ctx2d.save();
+    _C.ctx2d.strokeStyle = "rgba(32,12,8,0.55)";
+    _C.ctx2d.lineWidth = 1.6;
+    _C.ctx2d.strokeRect(px0 + 0.8, py0 + 0.8, px1 - px0 - 1.6, py1 - py0 - 1.6);
+    _C.ctx2d.strokeStyle = "rgba(18,6,4,0.42)";
+    _C.ctx2d.lineWidth = 2.4;
+    _C.ctx2d.beginPath();
+    _C.ctx2d.moveTo(px0 + 1.2, py0 + 3);
+    _C.ctx2d.lineTo(px0 + 1.2, py1 - 3);
+    _C.ctx2d.stroke();
+    _C.ctx2d.strokeStyle = "rgba(255,220,180,0.16)";
+    _C.ctx2d.lineWidth = 0.8;
+    _C.ctx2d.beginPath();
+    _C.ctx2d.moveTo(px0 + 3.1, py0 + 4);
+    _C.ctx2d.lineTo(px0 + 3.1, py1 - 4);
+    _C.ctx2d.stroke();
+    _C.ctx2d.restore();
     const brass = (x, y, sx, sy) => {
-      _C.a.save();
-      _C.a.translate(x, y);
-      _C.a.scale(sx, sy);
-      const g = _C.a.createLinearGradient(0, 0, 16, 16);
+      _C.ctx2d.save();
+      _C.ctx2d.translate(x, y);
+      _C.ctx2d.scale(sx, sy);
+      const g = _C.ctx2d.createLinearGradient(0, 0, 16, 16);
       g.addColorStop(0, "#f0d48a");
       g.addColorStop(0.35, "#c9a24a");
       g.addColorStop(0.7, "#8d6824");
       g.addColorStop(1, "#e6c36a");
-      _C.a.fillStyle = g;
-      _C.a.beginPath();
-      _C.a.moveTo(0, 0);
-      _C.a.lineTo(15, 0);
-      _C.a.lineTo(15, 4.2);
-      _C.a.lineTo(4.2, 4.2);
-      _C.a.lineTo(4.2, 15);
-      _C.a.lineTo(0, 15);
-      _C.a.closePath();
-      _C.a.fill();
-      _C.a.strokeStyle = "rgba(70,46,12,0.75)";
-      _C.a.lineWidth = 0.7;
-      _C.a.stroke();
-      _C.a.fillStyle = "rgba(255,244,200,0.55)";
-      _C.a.beginPath();
-      _C.a.ellipse(4.2, 3.2, 2.2, 1.1, -0.6, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.fillStyle = "rgba(60,40,12,0.7)";
-      _C.a.beginPath();
-      _C.a.arc(3.1, 3.1, 0.7, 0, Math.PI * 2);
-      _C.a.fill();
-      _C.a.restore();
+      _C.ctx2d.fillStyle = g;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(0, 0);
+      _C.ctx2d.lineTo(15, 0);
+      _C.ctx2d.lineTo(15, 4.2);
+      _C.ctx2d.lineTo(4.2, 4.2);
+      _C.ctx2d.lineTo(4.2, 15);
+      _C.ctx2d.lineTo(0, 15);
+      _C.ctx2d.closePath();
+      _C.ctx2d.fill();
+      _C.ctx2d.strokeStyle = "rgba(70,46,12,0.75)";
+      _C.ctx2d.lineWidth = 0.7;
+      _C.ctx2d.stroke();
+      _C.ctx2d.fillStyle = "rgba(255,244,200,0.55)";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.ellipse(4.2, 3.2, 2.2, 1.1, -0.6, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.fillStyle = "rgba(60,40,12,0.7)";
+      _C.ctx2d.beginPath();
+      _C.ctx2d.arc(3.1, 3.1, 0.7, 0, Math.PI * 2);
+      _C.ctx2d.fill();
+      _C.ctx2d.restore();
     };
     brass(lx0 + 1.2, 43.9, 1, 1);
     brass(lx1 - 1.2, 43.9, -1, 1);
@@ -577,47 +577,47 @@ function AVmatUpgrade() {
     const rings = [78, 122, 166, 210];
     for (const rx of rings) {
       const cy = py0 + 1.5;
-      _C.a.save();
-      _C.a.strokeStyle = "#6e4e1c";
-      _C.a.lineWidth = 2.6;
-      _C.a.beginPath();
-      _C.a.ellipse(rx, cy, 3.3, 6.2, 0, 0, Math.PI * 2);
-      _C.a.stroke();
-      _C.a.strokeStyle = "#d4b05a";
-      _C.a.lineWidth = 1.5;
-      _C.a.beginPath();
-      _C.a.ellipse(rx, cy, 3.3, 6.2, 0, Math.PI * 1.05, Math.PI * 1.85);
-      _C.a.stroke();
-      _C.a.strokeStyle = "rgba(255,236,180,0.85)";
-      _C.a.lineWidth = 0.7;
-      _C.a.beginPath();
-      _C.a.ellipse(rx - 0.4, cy - 0.6, 2.4, 4.6, 0, Math.PI * 1.15, Math.PI * 1.55);
-      _C.a.stroke();
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.strokeStyle = "#6e4e1c";
+      _C.ctx2d.lineWidth = 2.6;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.ellipse(rx, cy, 3.3, 6.2, 0, 0, Math.PI * 2);
+      _C.ctx2d.stroke();
+      _C.ctx2d.strokeStyle = "#d4b05a";
+      _C.ctx2d.lineWidth = 1.5;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.ellipse(rx, cy, 3.3, 6.2, 0, Math.PI * 1.05, Math.PI * 1.85);
+      _C.ctx2d.stroke();
+      _C.ctx2d.strokeStyle = "rgba(255,236,180,0.85)";
+      _C.ctx2d.lineWidth = 0.7;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.ellipse(rx - 0.4, cy - 0.6, 2.4, 4.6, 0, Math.PI * 1.15, Math.PI * 1.55);
+      _C.ctx2d.stroke();
+      _C.ctx2d.restore();
     }
     for (let s = 0; s < 4; s++) {
       const v = AVr(_C.AV.slots[s]);
-      _C.a.save();
-      _C.a.beginPath();
-      _C.a.rect(v.x + 1.5, v.y + 1.5, v.w - 3, v.h - 3);
-      _C.a.clip();
-      const sg = _C.a.createLinearGradient(v.x, v.y, v.x + v.w, v.y + v.h);
+      _C.ctx2d.save();
+      _C.ctx2d.beginPath();
+      _C.ctx2d.rect(v.x + 1.5, v.y + 1.5, v.w - 3, v.h - 3);
+      _C.ctx2d.clip();
+      const sg = _C.ctx2d.createLinearGradient(v.x, v.y, v.x + v.w, v.y + v.h);
       sg.addColorStop(0, "rgba(255,255,255,0.16)");
       sg.addColorStop(0.28, "rgba(255,255,255,0.03)");
       sg.addColorStop(0.55, "rgba(255,255,255,0)");
       sg.addColorStop(0.78, "rgba(255,255,255,0.07)");
       sg.addColorStop(1, "rgba(255,255,255,0)");
-      _C.a.fillStyle = sg;
-      _C.a.fillRect(v.x, v.y, v.w, v.h);
-      _C.a.strokeStyle = "rgba(255,255,255,0.22)";
-      _C.a.lineWidth = 0.8;
-      _C.a.beginPath();
-      _C.a.moveTo(v.x + 3, v.y + v.h - 4);
-      _C.a.lineTo(v.x + v.w - 4, v.y + 3);
-      _C.a.stroke();
-      _C.a.restore();
+      _C.ctx2d.fillStyle = sg;
+      _C.ctx2d.fillRect(v.x, v.y, v.w, v.h);
+      _C.ctx2d.strokeStyle = "rgba(255,255,255,0.22)";
+      _C.ctx2d.lineWidth = 0.8;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.moveTo(v.x + 3, v.y + v.h - 4);
+      _C.ctx2d.lineTo(v.x + v.w - 4, v.y + 3);
+      _C.ctx2d.stroke();
+      _C.ctx2d.restore();
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 function AVpage(t) {
@@ -625,11 +625,11 @@ function AVpage(t) {
     t = Math.max(0, Math.min(e.length - 1, t | 0));
     const n = e[t],
       l = n.sec;
-    ((_C.a.fillStyle = "rgb(8,8,10)"), _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8), (_C.a.imageSmoothingEnabled = !0));
-    _C.a.imageSmoothingQuality = "high";
+    ((_C.ctx2d.fillStyle = "rgb(8,8,10)"), _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8), (_C.ctx2d.imageSmoothingEnabled = !0));
+    _C.ctx2d.imageSmoothingQuality = "high";
     _C.j.album_flip && _C.j.album_flip.width
-      ? _C.a.drawImage(_C.j.album_flip, 0, 0, _C.S, _C.X)
-      : _C.j.home_binder && _C.a.drawImage(_C.j.home_binder, _C.Zc.x, _C.Zc.y, _C.Zc.w, _C.Zc.h);
+      ? _C.ctx2d.drawImage(_C.j.album_flip, 0, 0, _C.S, _C.X)
+      : _C.j.home_binder && _C.ctx2d.drawImage(_C.j.home_binder, _C.Zc.x, _C.Zc.y, _C.Zc.w, _C.Zc.h);
     const o = [],
       i = n.p * 4;
     for (let k = 0; k < 4; k++) {
@@ -644,11 +644,11 @@ function AVpage(t) {
       (A &&
         A.has &&
         A.id != null &&
-        (_C.a.save(),
-        _C.a.translate(W + I / 2, z + D / 2),
+        (_C.ctx2d.save(),
+        _C.ctx2d.translate(W + I / 2, z + D / 2),
         _C.A2(-I / 2, -D / 2, I, D, A.id, A.holo),
-        A.holo && _C.k1(I, D),
-        _C.a.restore(),
+        A.holo && _C.drawCardHoloOverlay(I, D),
+        _C.ctx2d.restore(),
         (function () {
           const tot = A.holo ? A.n || 0 : A.total || A.n || 0;
           if (tot > 1) {
@@ -658,20 +658,20 @@ function AVpage(t) {
               bx = W + (I - bw) / 2,
               by = z + D - bh;
             ((function () {
-              const T = _C.a.getTransform(),
+              const T = _C.ctx2d.getTransform(),
                 u = T.a,
                 X0 = Math.round(bx * u + T.e),
                 Y0 = Math.round(by * u + T.f),
                 X1 = Math.round((bx + bw) * u + T.e),
                 Y1 = Math.round((by + bh) * u + T.f);
-              _C.a.save();
-              _C.a.setTransform(1, 0, 0, 1, 0, 0);
-              _C.a.fillStyle = "rgba(8,10,16,0.92)";
-              _C.a.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
-              _C.a.restore();
+              _C.ctx2d.save();
+              _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+              _C.ctx2d.fillStyle = "rgba(8,10,16,0.92)";
+              _C.ctx2d.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
+              _C.ctx2d.restore();
             })(),
               (function () {
-                const T = _C.a.getTransform(),
+                const T = _C.ctx2d.getTransform(),
                   u = T.a,
                   g = _C.nx(tx, "S", _C.ii(1, "S"), "rgb(255,230,130)", _C.It.width / _C.S);
                 let cv = g.c,
@@ -737,15 +737,15 @@ function AVpage(t) {
                   lw = Math.max(1, Math.round(u)),
                   dx = Math.round((X0 + X1) / 2 - (L + Rr + 1) / 2),
                   dy = Math.round((Y0 + Y1) / 2 - (Tp + B + 1) / 2);
-                _C.a.save();
-                _C.a.setTransform(1, 0, 0, 1, 0, 0);
-                _C.a.drawImage(cv, dx, dy);
-                _C.a.fillStyle = "rgb(245,204,96)";
-                _C.a.fillRect(X0, Y0, X1 - X0, lw);
-                _C.a.fillRect(X0, Y1 - lw, X1 - X0, lw);
-                _C.a.fillRect(X0, Y0, lw, Y1 - Y0);
-                _C.a.fillRect(X1 - lw, Y0, lw, Y1 - Y0);
-                _C.a.restore();
+                _C.ctx2d.save();
+                _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+                _C.ctx2d.drawImage(cv, dx, dy);
+                _C.ctx2d.fillStyle = "rgb(245,204,96)";
+                _C.ctx2d.fillRect(X0, Y0, X1 - X0, lw);
+                _C.ctx2d.fillRect(X0, Y1 - lw, X1 - X0, lw);
+                _C.ctx2d.fillRect(X0, Y0, lw, Y1 - Y0);
+                _C.ctx2d.fillRect(X1 - lw, Y0, lw, Y1 - Y0);
+                _C.ctx2d.restore();
               })());
           }
         })()),
@@ -769,7 +769,7 @@ function AVpage(t) {
     {
       const k = _C.wt(s, 1.5, "S") <= f.w - 18 ? 1.5 : 1,
         v = _C.ii(k, "S");
-      _C.G(s, f.x + f.w / 2, f.y + f.h / 2 - 0.3125 * v, k, _C.tt, 1, "S", f.w - 12);
+      _C.drawPixelText(s, f.x + f.w / 2, f.y + f.h / 2 - 0.3125 * v, k, _C.tt, 1, "S", f.w - 12);
     }
     {
       const k = t + 1 + " / " + e.length,
@@ -778,17 +778,17 @@ function AVpage(t) {
         T = 14,
         PT = 437.5,
         C = 1108 * _C.AV.k;
-      ((_C.a.fillStyle = "rgba(8,12,18,0.92)"),
-        _C.a.fillRect(_C.S / 2 - A / 2, PT, A, T),
-        (_C.a.strokeStyle = _C.tt),
-        (_C.a.lineWidth = 1),
-        _C.a.strokeRect(_C.S / 2 - A / 2 + 0.5, PT + 0.5, A - 1, T - 1));
+      ((_C.ctx2d.fillStyle = "rgba(8,12,18,0.92)"),
+        _C.ctx2d.fillRect(_C.S / 2 - A / 2, PT, A, T),
+        (_C.ctx2d.strokeStyle = _C.tt),
+        (_C.ctx2d.lineWidth = 1),
+        _C.ctx2d.strokeRect(_C.S / 2 - A / 2 + 0.5, PT + 0.5, A - 1, T - 1));
       {
         _C.AV.ink = _C.AV.ink || {};
         const ky = k + "|" + v,
           dx = _C.AV.ink[ky] || 0,
           ny = Math.round((C - 0.3125 * _C.ii(v, "T")) * 2) / 2 + 0.5 + _C.AV.numDy;
-        _C.G(k, _C.S / 2 + 0.5 + dx, ny, v, _C.tt, 1, "T");
+        _C.drawPixelText(k, _C.S / 2 + 0.5 + dx, ny, v, _C.tt, 1, "T");
         if (_C.AV.ink[ky] == null)
           try {
             const u = _C.It.width / _C.S,
@@ -817,29 +817,29 @@ function AVbtns() {
     const x = 70,
       y = 24,
       gH = (k, v, A) => {
-        (_C.a.save(),
-          _C.a.translate(k, v),
-          (_C.a.fillStyle = "rgba(8,8,12,0.9)"),
-          _C.a.fillRect(-x / 2, -y / 2, x, y),
-          (_C.a.strokeStyle = _C.tt),
-          (_C.a.lineWidth = 1),
-          _C.a.strokeRect(-x / 2 + 0.5, -y / 2 + 0.5, x - 1, y - 1));
+        (_C.ctx2d.save(),
+          _C.ctx2d.translate(k, v),
+          (_C.ctx2d.fillStyle = "rgba(8,8,12,0.9)"),
+          _C.ctx2d.fillRect(-x / 2, -y / 2, x, y),
+          (_C.ctx2d.strokeStyle = _C.tt),
+          (_C.ctx2d.lineWidth = 1),
+          _C.ctx2d.strokeRect(-x / 2 + 0.5, -y / 2 + 0.5, x - 1, y - 1));
         const T = Math.min(_C.Tn(A, x - 14, 2, "T"), (y - 6) / (0.625 * _C.ii(1, "T")));
-        return (_C.G(A, 0, -0.3125 * _C.ii(T, "T"), T, _C.tt, 1, "T"), _C.a.restore(), { x: k - x / 2, y: v - y / 2, w: x, h: y });
+        return (_C.drawPixelText(A, 0, -0.3125 * _C.ii(T, "T"), T, _C.tt, 1, "T"), _C.ctx2d.restore(), { x: k - x / 2, y: v - y / 2, w: x, h: y });
       },
       b = gH(_C.S - 8 - x / 2, 5 + y / 2, "BACK");
-    _C.w.back = _C.w.playBack = { x: b.x - 2, y: b.y - 4, w: b.w + 4, h: b.h + 8, lab: "BACK", rot: 0 };
+    _C.uiHitboxes.back = _C.uiHitboxes.playBack = { x: b.x - 2, y: b.y - 4, w: b.w + 4, h: b.h + 8, lab: "BACK", rot: 0 };
     const m = gH(8 + x / 2, _C.X - 5 - y / 2, "PACKS");
-    _C.w.albumPacks = { x: m.x - 2, y: m.y - 4, w: m.w + 4, h: m.h + 8, lab: "PACKS", rot: 0 };
+    _C.uiHitboxes.albumPacks = { x: m.x - 2, y: m.y - 4, w: m.w + 4, h: m.h + 8, lab: "PACKS", rot: 0 };
     const k = _C.AV.k;
-    ((_C.w.binder = {
+    ((_C.uiHitboxes.binder = {
       x: _C.AV.page[0] * k,
       y: _C.AV.page[1] * k,
       w: (_C.AV.page[2] - _C.AV.page[0]) * k,
       h: (_C.AV.page[3] - _C.AV.page[1]) * k,
     }),
-      (_C.w.prev = { x: 0, y: 0, w: _C.S, h: 44, lab: "PREV", rot: 0 }),
-      (_C.w.next = { x: 0, y: _C.X - 44, w: _C.S, h: 44, lab: "NEXT", rot: 0 }));
+      (_C.uiHitboxes.prev = { x: 0, y: 0, w: _C.S, h: 44, lab: "PREV", rot: 0 }),
+      (_C.uiHitboxes.next = { x: 0, y: _C.X - 44, w: _C.S, h: 44, lab: "NEXT", rot: 0 }));
   }
 
 function AVRP(front, hy) {
@@ -847,57 +847,57 @@ function AVRP(front, hy) {
     const g0 = AVB.r;
     if (!g0.complete || !g0.naturalWidth) return;
     const ry = _C.X / 512;
-    _C.a.save();
-    _C.a.imageSmoothingEnabled = !0;
-    _C.a.beginPath();
-    if (front) _C.a.rect(0, hy, _C.S, _C.X - hy);
-    else _C.a.rect(0, 0, _C.S, hy);
-    _C.a.clip();
-    _C.a.drawImage(g0, 0, 40 * ry, _C.S, 44 * ry);
-    _C.a.restore();
+    _C.ctx2d.save();
+    _C.ctx2d.imageSmoothingEnabled = !0;
+    _C.ctx2d.beginPath();
+    if (front) _C.ctx2d.rect(0, hy, _C.S, _C.X - hy);
+    else _C.ctx2d.rect(0, 0, _C.S, hy);
+    _C.ctx2d.clip();
+    _C.ctx2d.drawImage(g0, 0, 40 * ry, _C.S, 44 * ry);
+    _C.ctx2d.restore();
   }
 
 function AVholes(hy, rx, ry, al) {
     return;
     if (al <= 0) return;
     const cols = [47.5, 75, 102.5, 131, 159, 186, 214, 241];
-    _C.a.save();
-    _C.a.globalAlpha = Math.min(1, al);
-    _C.a.beginPath();
+    _C.ctx2d.save();
+    _C.ctx2d.globalAlpha = Math.min(1, al);
+    _C.ctx2d.beginPath();
     for (const c of cols) {
-      _C.a.moveTo(c + rx, hy);
-      _C.a.ellipse(c, hy, rx, ry, 0, 0, Math.PI * 2);
+      _C.ctx2d.moveTo(c + rx, hy);
+      _C.ctx2d.ellipse(c, hy, rx, ry, 0, 0, Math.PI * 2);
     }
-    _C.a.clip();
+    _C.ctx2d.clip();
     const g0 = AVB.r;
     if (g0.complete && g0.naturalWidth) {
       const ry2 = _C.X / 512;
-      _C.a.imageSmoothingEnabled = !0;
-      _C.a.drawImage(g0, 0, 40 * ry2, _C.S, 44 * ry2);
+      _C.ctx2d.imageSmoothingEnabled = !0;
+      _C.ctx2d.drawImage(g0, 0, 40 * ry2, _C.S, 44 * ry2);
     }
-    _C.a.fillStyle = "rgba(0,0,0,0.35)";
-    _C.a.beginPath();
+    _C.ctx2d.fillStyle = "rgba(0,0,0,0.35)";
+    _C.ctx2d.beginPath();
     for (const c of cols) {
-      _C.a.moveTo(c + rx, hy);
-      _C.a.ellipse(c, hy, rx, ry, 0, Math.PI, Math.PI * 2);
+      _C.ctx2d.moveTo(c + rx, hy);
+      _C.ctx2d.ellipse(c, hy, rx, ry, 0, Math.PI, Math.PI * 2);
     }
-    _C.a.fill();
-    _C.a.restore();
-    _C.a.save();
-    _C.a.globalAlpha = Math.min(1, al);
+    _C.ctx2d.fill();
+    _C.ctx2d.restore();
+    _C.ctx2d.save();
+    _C.ctx2d.globalAlpha = Math.min(1, al);
     for (const c of cols) {
-      _C.a.strokeStyle = "rgba(120,96,66,0.75)";
-      _C.a.lineWidth = 0.8;
-      _C.a.beginPath();
-      _C.a.ellipse(c, hy, rx + 0.4, ry + 0.4, 0, 0, Math.PI * 2);
-      _C.a.stroke();
-      _C.a.strokeStyle = "rgba(40,28,18,0.55)";
-      _C.a.lineWidth = 1.2;
-      _C.a.beginPath();
-      _C.a.ellipse(c, hy, rx - 0.3, ry - 0.3, 0, Math.PI * 1.05, Math.PI * 1.95);
-      _C.a.stroke();
+      _C.ctx2d.strokeStyle = "rgba(120,96,66,0.75)";
+      _C.ctx2d.lineWidth = 0.8;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.ellipse(c, hy, rx + 0.4, ry + 0.4, 0, 0, Math.PI * 2);
+      _C.ctx2d.stroke();
+      _C.ctx2d.strokeStyle = "rgba(40,28,18,0.55)";
+      _C.ctx2d.lineWidth = 1.2;
+      _C.ctx2d.beginPath();
+      _C.ctx2d.ellipse(c, hy, rx - 0.3, ry - 0.3, 0, Math.PI * 1.05, Math.PI * 1.95);
+      _C.ctx2d.stroke();
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 function AVblank(tp, bt, wf) {
@@ -909,16 +909,16 @@ function AVblank(tp, bt, wf) {
       const o = wf(Y + 0.25);
       const t = hh <= 1 ? 1 : (Y - tp) / hh;
       const sh = 1.0 - 0.06 * t;
-      _C.a.fillStyle = "rgb(" + Math.round(229 * sh) + "," + Math.round(211 * sh) + "," + Math.round(184 * sh) + ")";
-      _C.a.fillRect(o[0], Y, o[1], Math.min(0.55, bt - Y + 0.05));
+      _C.ctx2d.fillStyle = "rgb(" + Math.round(229 * sh) + "," + Math.round(211 * sh) + "," + Math.round(184 * sh) + ")";
+      _C.ctx2d.fillRect(o[0], Y, o[1], Math.min(0.55, bt - Y + 0.05));
     }
     const o0 = wf(tp + 0.25),
       o1 = wf(bt - 0.25);
-    _C.a.fillStyle = "rgba(120,96,66,0.55)";
-    _C.a.fillRect(o0[0], tp, 1, hh);
-    _C.a.fillRect(o0[0] + o0[1] - 1, tp, 1, hh);
-    _C.a.fillStyle = "rgba(110,86,58,0.6)";
-    _C.a.fillRect(o1[0], bt - 1, o1[1], 1);
+    _C.ctx2d.fillStyle = "rgba(120,96,66,0.55)";
+    _C.ctx2d.fillRect(o0[0], tp, 1, hh);
+    _C.ctx2d.fillRect(o0[0] + o0[1] - 1, tp, 1, hh);
+    _C.ctx2d.fillStyle = "rgba(110,86,58,0.6)";
+    _C.ctx2d.fillRect(o1[0], bt - 1, o1[1], 1);
   }
 
 function AVringMask(src) {
@@ -992,7 +992,7 @@ function AVslab(tp, bt, N, wf) {
       else if (t < 0.45) sh = 1.0;
       else sh = 0.97 - (0.2 * (t - 0.45)) / 0.55;
       const base = [226, 202, 172];
-      _C.a.fillStyle =
+      _C.ctx2d.fillStyle =
         "rgb(" +
         Math.round(Math.min(255, base[0] * sh)) +
         "," +
@@ -1000,26 +1000,26 @@ function AVslab(tp, bt, N, wf) {
         "," +
         Math.round(Math.min(255, base[2] * sh)) +
         ")";
-      _C.a.fillRect(L, Y, Wd, Math.min(1.05, bt - Y + 0.05));
-      _C.a.fillStyle = "rgba(88,64,40,0.8)";
-      _C.a.fillRect(L, Y, 1.2, Math.min(1.05, bt - Y + 0.05));
-      _C.a.fillRect(L + Wd - 1.2, Y, 1.2, Math.min(1.05, bt - Y + 0.05));
+      _C.ctx2d.fillRect(L, Y, Wd, Math.min(1.05, bt - Y + 0.05));
+      _C.ctx2d.fillStyle = "rgba(88,64,40,0.8)";
+      _C.ctx2d.fillRect(L, Y, 1.2, Math.min(1.05, bt - Y + 0.05));
+      _C.ctx2d.fillRect(L + Wd - 1.2, Y, 1.2, Math.min(1.05, bt - Y + 0.05));
     }
     if (hh > 8) {
-      _C.a.fillStyle = "rgba(84,60,36,0.85)";
-      _C.a.fillRect(x0 + 14, tp, x1 - x0 - 28, 1.2);
+      _C.ctx2d.fillStyle = "rgba(84,60,36,0.85)";
+      _C.ctx2d.fillRect(x0 + 14, tp, x1 - x0 - 28, 1.2);
     }
     const sheets = Math.max(1, Math.min(6, Math.round(Math.max(1, N))));
     for (let q = 1; q <= sheets; q++) {
       const Y = bt - q * Math.max(3, (hh - 12) / (sheets + 1));
       if (Y < tp + 6) continue;
-      _C.a.fillStyle = "rgba(118,90,58,0.5)";
-      _C.a.fillRect(x0 + 3, Y, x1 - x0 - 6, 1);
-      _C.a.fillStyle = "rgba(255,246,228,0.35)";
-      _C.a.fillRect(x0 + 3, Y + 1, x1 - x0 - 6, 0.8);
+      _C.ctx2d.fillStyle = "rgba(118,90,58,0.5)";
+      _C.ctx2d.fillRect(x0 + 3, Y, x1 - x0 - 6, 1);
+      _C.ctx2d.fillStyle = "rgba(255,246,228,0.35)";
+      _C.ctx2d.fillRect(x0 + 3, Y + 1, x1 - x0 - 6, 0.8);
     }
-    _C.a.fillStyle = "rgba(78,56,34,0.75)";
-    _C.a.fillRect(x0, bt - 1.2, x1 - x0, 1.4);
+    _C.ctx2d.fillStyle = "rgba(78,56,34,0.75)";
+    _C.ctx2d.fillRect(x0, bt - 1.2, x1 - x0, 1.4);
   }
 
 function AVhumpTop(N) {
@@ -1031,7 +1031,7 @@ function AVhumpTop(N) {
 function AVrings() {
     return;
     const rm = AVringMask(_C.j.album_flip);
-    rm && _C.a.drawImage(rm, 0, 0, _C.S, _C.X);
+    rm && _C.ctx2d.drawImage(rm, 0, 0, _C.S, _C.X);
   }
 
 function v122Es(x) {
@@ -1052,19 +1052,19 @@ function AVbImg(img, al, N) {
       n = Math.min(N, 18),
       full = Math.floor(n + 1e-6),
       fr = n - full;
-    _C.a.save();
-    _C.a.imageSmoothingEnabled = !0;
+    _C.ctx2d.save();
+    _C.ctx2d.imageSmoothingEnabled = !0;
     const put = (i, al2) => {
       if (al2 <= 0) return;
-      const prev = _C.a.globalAlpha;
-      _C.a.globalAlpha = prev * Math.min(1, al2);
+      const prev = _C.ctx2d.globalAlpha;
+      _C.ctx2d.globalAlpha = prev * Math.min(1, al2);
       const bt = B0 + dy * i;
-      _C.a.drawImage(sh, L, bt - H, Wd, H);
-      _C.a.globalAlpha = prev;
+      _C.ctx2d.drawImage(sh, L, bt - H, Wd, H);
+      _C.ctx2d.globalAlpha = prev;
     };
     for (let i = 0; i < full; i++) put(i, al);
     if (fr > 1e-4) put(full, al * fr);
-    _C.a.restore();
+    _C.ctx2d.restore();
   }
 
 function AVR() {
@@ -1072,18 +1072,18 @@ function AVR() {
     const g = AVB.r;
     if (!g.complete || !g.naturalWidth) return;
     const ry = _C.X / 512;
-    _C.a.save();
-    _C.a.imageSmoothingEnabled = !0;
-    _C.a.drawImage(g, 0, 40 * ry, _C.S, 44 * ry);
-    _C.a.restore();
+    _C.ctx2d.save();
+    _C.ctx2d.imageSmoothingEnabled = !0;
+    _C.ctx2d.drawImage(g, 0, 40 * ry, _C.S, 44 * ry);
+    _C.ctx2d.restore();
   }
 
 function AVhump(N, src, noRing) {
     if (N > 0.02) {
-      _C.a.save();
-      _C.a.fillStyle = "rgba(0,0,0,0.28)";
-      _C.a.fillRect(_C.AV.page[0] * _C.AV.k + 2, _C.AV.hb, (_C.AV.page[2] - _C.AV.page[0]) * _C.AV.k - 4, 2);
-      _C.a.restore();
+      _C.ctx2d.save();
+      _C.ctx2d.fillStyle = "rgba(0,0,0,0.28)";
+      _C.ctx2d.fillRect(_C.AV.page[0] * _C.AV.k + 2, _C.AV.hb, (_C.AV.page[2] - _C.AV.page[0]) * _C.AV.k - 4, 2);
+      _C.ctx2d.restore();
       AVbImg(AVB.p, Math.min(1, N), N);
     }
     noRing || AVR();
@@ -1099,7 +1099,7 @@ function AVflip(t) {
       c = AVpage(o);
     _C.Il = c.sec.id;
     const s = nm(0);
-    _C.w.cards = [];
+    _C.uiHitboxes.cards = [];
     const f = Math.PI * (n ? t : 1 - t),
       u = Math.cos(f),
       d = Math.sin(f),
@@ -1114,15 +1114,15 @@ function AVflip(t) {
     AVhump(nb, s, !0);
     if (u > 0) {
       const v = g + b * u,
-        A = _C.a.createLinearGradient(0, v, 0, v + 26);
+        A = _C.ctx2d.createLinearGradient(0, v, 0, v + 26);
       (A.addColorStop(0, "rgba(0,0,0," + (0.42 * d).toFixed(3) + ")"),
         A.addColorStop(1, "rgba(0,0,0,0)"),
-        (_C.a.fillStyle = A),
-        _C.a.fillRect(y - 2, v, x + 4, 26),
-        (_C.a.fillStyle = "rgba(0,0,0," + (0.18 * d * u).toFixed(3) + ")"),
-        _C.a.fillRect(y, g, x, v - g));
+        (_C.ctx2d.fillStyle = A),
+        _C.ctx2d.fillRect(y - 2, v, x + 4, 26),
+        (_C.ctx2d.fillStyle = "rgba(0,0,0," + (0.18 * d * u).toFixed(3) + ")"),
+        _C.ctx2d.fillRect(y, g, x, v - g));
     }
-    (_C.a.save(), (_C.a.imageSmoothingEnabled = !0));
+    (_C.ctx2d.save(), (_C.ctx2d.imageSmoothingEnabled = !0));
     const T = 0.5;
     for (let v = 0; v < b; v += T) {
       const A = g + v * u,
@@ -1133,20 +1133,20 @@ function AVflip(t) {
         W = Math.min(A, C),
         z = Math.abs(C - A) + 0.45;
       if (u >= 0)
-        (_C.a.drawImage(i, y * m, (g + v) * k, x * m, T * k, D, W, I, z),
+        (_C.ctx2d.drawImage(i, y * m, (g + v) * k, x * m, T * k, D, W, I, z),
           d > 0.02 &&
-            ((_C.a.fillStyle = "rgba(10,6,0," + (0.3 * d * (0.4 + (0.6 * v) / b)).toFixed(3) + ")"),
-            _C.a.fillRect(D, W, I, z)));
+            ((_C.ctx2d.fillStyle = "rgba(10,6,0," + (0.3 * d * (0.4 + (0.6 * v) / b)).toFixed(3) + ")"),
+            _C.ctx2d.fillRect(D, W, I, z)));
       else {
         AVB.s.naturalWidth &&
           (() => {
             const sy = Math.max(0, (1 - (v + T) / b) * AVB.s.naturalHeight),
               se = Math.min(AVB.s.naturalHeight, (1 - v / b) * AVB.s.naturalHeight);
-            se > sy && _C.a.drawImage(AVB.s, 0, sy, AVB.s.naturalWidth, se - sy, D, W, I, z);
+            se > sy && _C.ctx2d.drawImage(AVB.s, 0, sy, AVB.s.naturalWidth, se - sy, D, W, I, z);
           })();
       }
     }
-    (_C.a.restore(), AVbtns(), (_C.w.cards = []));
+    (_C.ctx2d.restore(), AVbtns(), (_C.uiHitboxes.cards = []));
   }
 
 function v122FlipDraw(t) {
@@ -1156,7 +1156,7 @@ function v122FlipDraw(t) {
     if (n && t > TS) {
       const vN = e.to,
         vP = AVpage(vN);
-      ((_C.Il = vP.sec.id), (_C.w.cards = vP.cards), AVhump(vN, _C.j.album_flip), AVbtns());
+      ((_C.Il = vP.sec.id), (_C.uiHitboxes.cards = vP.cards), AVhump(vN, _C.j.album_flip), AVbtns());
       return;
     }
     if (n ? t <= TS : t >= 1 - TS) {
@@ -1172,7 +1172,7 @@ function v122FlipDraw(t) {
       c = AVpage(o);
     _C.Il = c.sec.id;
     const s = nm(0);
-    _C.w.cards = [];
+    _C.uiHitboxes.cards = [];
     const f = Math.PI * (n ? t : 1 - t),
       u = Math.cos(f),
       d = Math.sin(f),
@@ -1190,7 +1190,7 @@ function v122FlipDraw(t) {
       tpT = btT - Hs;
     const uB = u < 0 ? u : -Math.abs(u),
       topS = g + b * uB;
-    (_C.a.save(), (_C.a.imageSmoothingEnabled = !0));
+    (_C.ctx2d.save(), (_C.ctx2d.imageSmoothingEnabled = !0));
     const T = 0.5;
     for (let v = 0; v < b; v += T) {
       const A = g + v * uB,
@@ -1214,12 +1214,12 @@ function v122FlipDraw(t) {
         (() => {
           const sy = Math.max(0, (1 - (v + T) / b) * AVB.s.naturalHeight),
             se = Math.min(AVB.s.naturalHeight, (1 - v / b) * AVB.s.naturalHeight);
-          se > sy && _C.a.drawImage(AVB.s, 0, sy, AVB.s.naturalWidth, se - sy, DD, W, II, z);
+          se > sy && _C.ctx2d.drawImage(AVB.s, 0, sy, AVB.s.naturalWidth, se - sy, DD, W, II, z);
         })();
     }
-    _C.a.restore();
+    _C.ctx2d.restore();
     if (sp > 0.55) AVbImg(AVB.p, (sp - 0.55) / 0.45, nb + 1);
-    (AVbtns(), (_C.w.cards = []));
+    (AVbtns(), (_C.uiHitboxes.cards = []));
   }
 
 function AVmove(t, e, n) {
@@ -1342,27 +1342,27 @@ function avC9Commit(u) {
   }
 
 function avC9Bg() {
-    ((_C.a.fillStyle = "rgb(8,8,10)"), _C.a.fillRect(-4, -4, _C.S + 8, _C.X + 8), (_C.a.imageSmoothingEnabled = !0));
-    _C.a.imageSmoothingQuality = "high";
+    ((_C.ctx2d.fillStyle = "rgb(8,8,10)"), _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8), (_C.ctx2d.imageSmoothingEnabled = !0));
+    _C.ctx2d.imageSmoothingQuality = "high";
     _C.j.album_flip && _C.j.album_flip.width
-      ? _C.a.drawImage(_C.j.album_flip, 0, 0, _C.S, _C.X)
-      : _C.j.home_binder && _C.a.drawImage(_C.j.home_binder, _C.Zc.x, _C.Zc.y, _C.Zc.w, _C.Zc.h);
+      ? _C.ctx2d.drawImage(_C.j.album_flip, 0, 0, _C.S, _C.X)
+      : _C.j.home_binder && _C.ctx2d.drawImage(_C.j.home_binder, _C.Zc.x, _C.Zc.y, _C.Zc.w, _C.Zc.h);
   }
 
 function avC9CoverScreen() {
     avC9Bg();
     const art = avC9ArtCanvas(),
       R = AVC9;
-    _C.a.save();
-    _C.a.shadowColor = "rgba(0,0,0,0.55)";
-    _C.a.shadowBlur = 10;
-    _C.a.shadowOffsetX = 2;
-    _C.a.shadowOffsetY = 5;
-    _C.a.fillStyle = "#3b1b0d";
-    _C.a.fillRect(R.x, R.y, R.w, R.h);
-    _C.a.restore();
-    if (art) _C.a.drawImage(art, R.x, R.y, R.w, R.h);
-    _C.w.cards = [];
+    _C.ctx2d.save();
+    _C.ctx2d.shadowColor = "rgba(0,0,0,0.55)";
+    _C.ctx2d.shadowBlur = 10;
+    _C.ctx2d.shadowOffsetX = 2;
+    _C.ctx2d.shadowOffsetY = 5;
+    _C.ctx2d.fillStyle = "#3b1b0d";
+    _C.ctx2d.fillRect(R.x, R.y, R.w, R.h);
+    _C.ctx2d.restore();
+    if (art) _C.ctx2d.drawImage(art, R.x, R.y, R.w, R.h);
+    _C.uiHitboxes.cards = [];
     AVbtns();
   }
 
@@ -1372,7 +1372,7 @@ function avC9FlipDraw(t) {
       open = fwd ? t : 1 - t;
     const pg = AVpage(0);
     _C.Il = pg.sec.id;
-    _C.w.cards = [];
+    _C.uiHitboxes.cards = [];
     const art = avC9ArtCanvas(),
       R = AVC9;
     const f = Math.PI * Math.max(0, Math.min(1, open)),
@@ -1385,18 +1385,18 @@ function avC9FlipDraw(t) {
     const k = art ? art.height / b : 1;
     if (u > 0) {
       const v = g + b * u,
-        A = _C.a.createLinearGradient(0, v, 0, v + 26);
+        A = _C.ctx2d.createLinearGradient(0, v, 0, v + 26);
       (A.addColorStop(0, "rgba(0,0,0," + (0.42 * d).toFixed(3) + ")"),
         A.addColorStop(1, "rgba(0,0,0,0)"),
-        (_C.a.fillStyle = A),
-        _C.a.fillRect(y - 2, v, x + 4, 26),
-        (_C.a.fillStyle = "rgba(0,0,0," + (0.18 * d * u).toFixed(3) + ")"),
-        _C.a.fillRect(y, g, x, Math.max(0, v - g)));
+        (_C.ctx2d.fillStyle = A),
+        _C.ctx2d.fillRect(y - 2, v, x + 4, 26),
+        (_C.ctx2d.fillStyle = "rgba(0,0,0," + (0.18 * d * u).toFixed(3) + ")"),
+        _C.ctx2d.fillRect(y, g, x, Math.max(0, v - g)));
     } else {
-      ((_C.a.fillStyle = "rgba(0,0,0," + (0.3 * d).toFixed(3) + ")"), _C.a.fillRect(y, g, x, b));
+      ((_C.ctx2d.fillStyle = "rgba(0,0,0," + (0.3 * d).toFixed(3) + ")"), _C.ctx2d.fillRect(y, g, x, b));
     }
-    (_C.a.save(), (_C.a.imageSmoothingEnabled = !0));
-    _C.a.imageSmoothingQuality = "high";
+    (_C.ctx2d.save(), (_C.ctx2d.imageSmoothingEnabled = !0));
+    _C.ctx2d.imageSmoothingQuality = "high";
     const T = 0.5;
     for (let v = 0; v < b; v += T) {
       const A = g + v * u,
@@ -1407,16 +1407,16 @@ function avC9FlipDraw(t) {
         W = Math.min(A, C),
         z = Math.abs(C - A) + 0.45;
       if (u >= 0) {
-        if (art) _C.a.drawImage(art, 0, v * k, art.width, T * k, D, W, I, z);
+        if (art) _C.ctx2d.drawImage(art, 0, v * k, art.width, T * k, D, W, I, z);
         d > 0.02 &&
-          ((_C.a.fillStyle = "rgba(10,6,0," + (0.3 * d * (0.4 + (0.6 * v) / b)).toFixed(3) + ")"), _C.a.fillRect(D, W, I, z));
+          ((_C.ctx2d.fillStyle = "rgba(10,6,0," + (0.3 * d * (0.4 + (0.6 * v) / b)).toFixed(3) + ")"), _C.ctx2d.fillRect(D, W, I, z));
       } else if (avC9In) {
         const sy = Math.max(0, (1 - (v + T) / b) * avC9In.height),
           se = Math.min(avC9In.height, (1 - v / b) * avC9In.height);
-        se > sy && _C.a.drawImage(avC9In, 0, sy, avC9In.width, se - sy, D, W, I, z);
-        ((_C.a.fillStyle = "rgba(255,220,170," + (0.1 * d).toFixed(3) + ")"), _C.a.fillRect(D, W, I, z));
+        se > sy && _C.ctx2d.drawImage(avC9In, 0, sy, avC9In.width, se - sy, D, W, I, z);
+        ((_C.ctx2d.fillStyle = "rgba(255,220,170," + (0.1 * d).toFixed(3) + ")"), _C.ctx2d.fillRect(D, W, I, z));
       }
     }
-    (_C.a.restore(), AVbtns(), (_C.w.cards = []));
+    (_C.ctx2d.restore(), AVbtns(), (_C.uiHitboxes.cards = []));
   }
 })();

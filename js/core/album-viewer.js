@@ -1338,6 +1338,7 @@ function avC9Commit(u) {
     const commit = (u.tg == null ? 1 : u.tg) >= 1;
     if (u.dir > 0) _C.avCoverShut = !commit;
     else _C.avCoverShut = commit;
+    if (!_C.avCoverShut) albFlipHintMarkDone();
     _C.Nn = 0;
   }
 
@@ -1348,6 +1349,42 @@ function avC9Bg() {
       ? _C.ctx2d.drawImage(_C.j.album_flip, 0, 0, _C.S, _C.X)
       : _C.j.home_binder && _C.ctx2d.drawImage(_C.j.home_binder, _C.Zc.x, _C.Zc.y, _C.Zc.w, _C.Zc.h);
   }
+
+/* v131 WIP cp28: one-time "flip up" hint after grabbing the 3D album in the apartment.
+   Same look/timing as the window "DRAG TO LOOK AROUND" prompt. Once the cover has been flipped
+   up one time, the flag below is saved and the hint never shows again (including after reload). */
+const ALB_FLIP_HINT_KEY = "ydtb.albumFlipUpHintDone";
+let albFlipHintDone = false;
+try { albFlipHintDone = localStorage.getItem(ALB_FLIP_HINT_KEY) === "1"; } catch (_) {}
+let albFlipHintT0 = 0;
+function albFlipHintMarkDone() {
+    if (albFlipHintDone) return;
+    albFlipHintDone = true;
+    try { localStorage.setItem(ALB_FLIP_HINT_KEY, "1"); } catch (_) {}
+}
+function albFlipHintDraw() {
+    if (albFlipHintDone || !_C.avCoverShut || !window.__ydtbAlbumRoomMatch) return;
+    const now = performance.now();
+    if (window.__ydtbAlbumFlipHintRestart) { window.__ydtbAlbumFlipHintRestart = false; albFlipHintT0 = 0; }
+    if (!albFlipHintT0) albFlipHintT0 = now;
+    const age = now - albFlipHintT0;
+    if (age >= 4200) return;
+    const a = age > 3400 ? Math.max(0, Math.min(1, 1 - (age - 3400) / 800)) : 1;
+    const g = _C.ctx2d;
+    g.save();
+    g.globalAlpha = a;
+    const txt = "TAP OR SWIPE UP TO FLIP UP";
+    g.font = 'bold 7.5px "Silkscreen", monospace';
+    const hw = Math.min(_C.S - 24, Math.ceil(g.measureText(txt).width + 26)), hh = 22;
+    const hx = (_C.S - hw) * 0.5, hy = _C.X - 68;
+    g.fillStyle = "rgba(14,16,22,0.84)";
+    g.beginPath(); g.roundRect(hx, hy, hw, hh, 5); g.fill();
+    g.strokeStyle = "rgba(220,204,168,0.65)"; g.lineWidth = 1; g.stroke();
+    g.fillStyle = "#f2ead8";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(txt, _C.S * 0.5, hy + hh * 0.5 + 0.5);
+    g.restore();
+}
 
 function avC9CoverScreen() {
     avC9Bg();
@@ -1364,6 +1401,7 @@ function avC9CoverScreen() {
     if (art) _C.ctx2d.drawImage(art, R.x, R.y, R.w, R.h);
     _C.uiHitboxes.cards = [];
     AVbtns();
+    albFlipHintDraw();
   }
 
 function avC9FlipDraw(t) {

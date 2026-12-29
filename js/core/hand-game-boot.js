@@ -465,6 +465,7 @@ window.__ydtbAlbumCoverReset = function () {
       _C.avCoverShut = true;
       _C.Ur = null;
       _C.Nn = 0;
+      window.__ydtbAlbumFlipHintRestart = true;
     } catch (e) {
       console.warn("album cover reset", e);
     }

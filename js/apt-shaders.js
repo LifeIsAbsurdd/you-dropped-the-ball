@@ -1022,7 +1022,7 @@ void main() {
 }
 `;
 
-// v131cp14: EXTERIOR city/street/sky/vehicle/weather/window-glass program (MAT 8, 16-20, MAT 10 incl. ground light pools + sunbeams).
+// v131cp15: EXTERIOR city/street/sky/vehicle/window program (MAT 8, 16, 17, 19 + MAT 10). MAT 18/20 moved to FRAG_WEATHER_SRC.
 const FRAG_EXT_SRC = `#version 300 es
 precision highp float;
 
@@ -1103,71 +1103,6 @@ float fbm2(vec2 p) {
     a *= 0.5;
   }
   return v;
-}
-
-// --- Glass Pane Raindrop & Gravity Rivulet Procedural Helpers (MAT 20, v130cp24 elongated & spaced polish) ---
-// Returns vec4(dropMask, trailMask, normX, normY)
-vec4 glassRivuletLayer(vec2 p, vec2 grid, float t, float seed, float keepProb, float wiggleAmp) {
-  vec2 st = p * grid;
-  float colId = floor(st.x);
-  float colSeed = hash12(vec2(colId + seed * 19.3, seed * 7.1));
-  float colSpeed = 0.24 + 0.34 * hash12(vec2(colId + 3.7, seed * 13.1));
-  st.y += t * colSpeed + colSeed * 9.0;
-  vec2 id = floor(st);
-  vec2 gv = fract(st) - 0.5;
-
-  float h = hash12(id + vec2(seed * 31.7, seed * 11.3));
-  if (h > keepProb) return vec4(0.0);
-
-  float wig = sin(p.y * 15.0 + colSeed * 40.0 + sin(p.y * 6.5 + h * 17.0) * 1.3) * wiggleAmp;
-  float xOff = (hash12(id + vec2(5.2, 8.9)) - 0.5) * 0.44 + wig;
-  float slidePhase = fract(t * (0.34 + 0.24 * colSpeed) + h * 6.2831);
-  float slip = slidePhase - sin(slidePhase * 6.2831) * 0.08;
-  float yHead = mix(0.38, -0.38, slip);
-
-  // Sleek vertically elongated teardrop head
-  vec2 dVec = vec2((gv.x - xOff) * 1.50, (gv.y - yHead) * (grid.x / max(grid.y, 0.5)) * 0.50);
-  float dropR = mix(0.095, 0.175, hash12(id + vec2(17.1, 2.3)));
-  float dDist = length(dVec);
-  float dropMask = smoothstep(dropR, dropR * 0.32, dDist);
-  vec2 dNorm = (dDist < dropR) ? (dVec / max(dropR, 0.001)) : vec2(0.0);
-
-  // Longer tapering wet rivulet trail ABOVE the descending drop head
-  float above = clamp((gv.y - yHead) / max(0.68, 0.5 - yHead), 0.0, 1.0);
-  float inTrailY = step(yHead, gv.y) * smoothstep(0.98, 0.06, above);
-  float trailW = mix(dropR * 0.46, dropR * 0.11, above);
-  float tx = abs(gv.x - xOff) * 1.50;
-  float trailLine = smoothstep(trailW, trailW * 0.18, tx) * inTrailY * (1.0 - above * 0.58);
-
-  // Sparse elongated micro-wake streaks along the wet trail
-  float wakeCellY = fract(gv.y * 3.5 + h * 13.0) - 0.5;
-  vec2 wakeVec = vec2((gv.x - xOff) * 2.4, wakeCellY * 0.92);
-  float wakeR = mix(0.14, 0.055, above);
-  float wakeMask = smoothstep(wakeR, wakeR * 0.28, length(wakeVec)) * inTrailY * 0.65;
-  vec2 wakeNorm = (length(wakeVec) < wakeR) ? (wakeVec / max(wakeR, 0.001)) : vec2(0.0);
-
-  float finalDrop = max(dropMask, wakeMask);
-  vec2 finalNorm = (dropMask >= wakeMask) ? dNorm : wakeNorm;
-  return vec4(finalDrop, trailLine, finalNorm.x, finalNorm.y);
-}
-
-// Clinging glass teardrop beads (spread out & vertically elongated): returns vec3(mask, normX, normY)
-vec3 glassStaticBeads(vec2 p, float scale, float seed, float keepProb, float minR, float maxR) {
-  vec2 st = p * scale;
-  vec2 id = floor(st);
-  vec2 gv = fract(st) - 0.5;
-  float h = hash12(id + vec2(seed * 41.3, seed * 19.7));
-  if (h > keepProb) return vec3(0.0);
-  vec2 jit = (vec2(hash12(id + vec2(3.1, 17.4)), hash12(id + vec2(29.2, 6.7))) - 0.5) * 0.62;
-  vec2 dv = gv - jit;
-  // Pronounced gravity-sagging teardrop elongation (breaks any round-dot look)
-  dv.x *= 1.18;
-  dv.y *= 0.66;
-  float r = mix(minR, maxR, hash12(id + vec2(11.8, 23.5)));
-  float d = length(dv);
-  float m = smoothstep(r, r * 0.30, d);
-  vec2 n = (d < r) ? (dv / max(r, 0.001)) : vec2(0.0);
-  return vec3(m, n.x, n.y);
 }
 
 // Exterior concrete windowsill concentric raindrop splash ripple grid
@@ -1494,166 +1429,8 @@ void main() {
       return;
     }
 
-    // ---- MAT 20: Window Glass Pane Raindrops, Gravity Rivulets & Wet Condensation (strictly pane-clipped) ----
-    if (mat == 20) {
-      float wet = clamp(uWetness, 0.0, 1.0);
-      float stormAmt = clamp(uStormMix, 0.0, 1.0);
-      float rainActive = clamp(max(uRainMix, uStormMix), 0.0, 1.0);
-      if (wet <= 0.005 && rainActive <= 0.02) discard;
-
-      // Strict per-pane UV border clip (1.4% inner feather) so ZERO drops/rivulets ever bleed onto muntins or wood sash
-      float edgeClip = smoothstep(0.0, 0.014, vUv.x) * smoothstep(1.0, 0.986, vUv.x)
-                     * smoothstep(0.0, 0.014, vUv.y) * smoothstep(1.0, 0.986, vUv.y);
-      if (edgeClip <= 0.001) discard;
-
-      float paneSeed = vExtra.x;
-      float paneAspect = max(0.5, vExtra.y);
-      vec2 p = vec2(vUv.x * paneAspect, vUv.y);
-
-      // Wind slant: Rain ~3 deg (gentle gravity), Storm ~16 deg (wind-driven diagonal streaks!)
-      float slant = mix(0.052, 0.285, stormAmt);
-      vec2 pSlant = vec2(p.x + p.y * slant, p.y);
-
-      float rivTime = uTime * mix(0.22, mix(0.95, 1.55, stormAmt), rainActive);
-      float effWet = max(wet, rainActive * 0.45);
-
-      // User Polish Fix: wider-spaced, longer rivulets & elongated teardrops (zero dotted-grid look!)
-      float prob1 = mix(0.32, 0.54, stormAmt) * smoothstep(0.04, 0.35, effWet);
-      vec4 riv1 = glassRivuletLayer(pSlant, vec2(5.4, 1.55), rivTime, paneSeed + 1.0, prob1, mix(0.055, 0.036, stormAmt));
-
-      vec4 riv2 = vec4(0.0);
-      if (stormAmt > 0.02) {
-        vec2 pSlant2 = vec2(p.x + p.y * (slant * 1.18) + 0.37, p.y + 0.19);
-        riv2 = glassRivuletLayer(pSlant2, vec2(7.8, 2.0), rivTime * 1.28, paneSeed + 5.7, 0.48 * stormAmt * effWet, 0.032);
-      }
-
-      // Spread-out clinging teardrop beads (medium + fine)
-      float beadProb1 = mix(0.26, 0.48, stormAmt) * smoothstep(0.05, 0.40, effWet);
-      vec3 bead1 = glassStaticBeads(p + vec2(0.11, 0.07), 10.5, paneSeed + 2.3, beadProb1, 0.095, 0.195);
-      float beadProb2 = mix(0.20, 0.42, stormAmt) * smoothstep(0.10, 0.50, effWet);
-      vec3 bead2 = glassStaticBeads(p + vec2(0.43, 0.29), 18.5, paneSeed + 8.1, beadProb2, 0.085, 0.165);
-
-      float dropMask = max(max(riv1.x, riv2.x), max(bead1.x * 0.90, bead2.x * 0.68));
-      float trailMask = max(riv1.y, riv2.y * 0.95) * mix(0.55, 1.0, rainActive);
-
-      vec2 dn = vec2(0.0);
-      float bestM = 0.0;
-      if (riv1.x > bestM) { bestM = riv1.x; dn = riv1.zw; }
-      if (riv2.x > bestM) { bestM = riv2.x; dn = riv2.zw; }
-      if (bead1.x * 0.90 > bestM) { bestM = bead1.x * 0.90; dn = bead1.yz; }
-      if (bead2.x * 0.68 > bestM) { bestM = bead2.x * 0.68; dn = bead2.yz; }
-
-      vec3 domeN = normalize(vec3(-1.0, dn.y * 0.85, dn.x * 0.85));
-      vec3 skyL = normalize(vec3(-0.35, 0.82, -0.45));
-      vec3 streetL = normalize(vec3(0.42, -0.55, 0.35));
-      float specTop = pow(max(dot(reflect(-skyL, domeN), V), 0.0), 16.0);
-      float specPin = pow(max(dot(domeN, normalize(skyL + V)), 0.0), 42.0);
-      float rimDark = smoothstep(-0.15, 0.85, -dn.y) * dropMask;
-      float rimBright = smoothstep(0.10, 0.90, dn.y) * dropMask;
-      float streetGlint = pow(max(dot(domeN, normalize(streetL + V)), 0.0), 14.0) * nightAmt;
-
-      float condNoise = 0.65 + 0.35 * fbm2(p * 4.5 + paneSeed * 3.1);
-      float condHaze = smoothstep(0.55, 0.0, vUv.y) * effWet * 0.13 * condNoise;
-      float wetFilm = effWet * (0.040 + 0.032 * stormAmt);
-
-      vec3 skyTint = mix(vec3(0.48, 0.60, 0.78), vec3(0.86, 0.92, 0.99), uDayMix);
-      vec3 warmStreet = vec3(1.00, 0.72, 0.36) * nightAmt;
-      vec3 dropCol = mix(skyTint * 0.42, skyTint * 1.15, rimBright);
-      dropCol = mix(dropCol, vec3(0.05, 0.08, 0.14) * (0.4 + 0.6 * uDayMix), rimDark * 0.58);
-      dropCol += (skyTint * 1.35 + vec3(0.55) * uDayMix) * (specTop * 0.55 + specPin * 1.45);
-      dropCol += warmStreet * (streetGlint * 1.25 + rimBright * 0.35);
-      dropCol += vec3(0.72, 0.82, 1.00) * lightning * (0.65 + specTop * 1.15);
-
-      vec3 trailCol = mix(skyTint * 0.72 + warmStreet * 0.22, vec3(0.95, 0.97, 1.0), 0.35 * uDayMix)
-                    + vec3(0.58, 0.68, 0.92) * lightning * 0.55;
-      vec3 hazeCol = mix(vec3(0.30, 0.38, 0.50), vec3(0.76, 0.83, 0.90), uDayMix) + warmStreet * 0.10
-                   + vec3(0.40, 0.50, 0.72) * lightning * 0.35;
-
-      float aDrop = dropMask * (0.56 + 0.30 * specPin + 0.18 * rimDark);
-      float aTrail = trailMask * (0.24 + 0.14 * stormAmt);
-      float aTotal = clamp((wetFilm + condHaze + aTrail * (1.0 - dropMask * 0.5) + aDrop) * edgeClip, 0.0, 0.88);
-
-      vec3 finalCol = hazeCol * (wetFilm + condHaze)
-                    + trailCol * aTrail * (1.0 - dropMask * 0.5)
-                    + dropCol * aDrop;
-      finalCol /= max(aTotal / max(edgeClip, 0.001), 0.08);
-      finalCol = acesFilm(finalCol * 1.08);
-      finalCol = pow(max(finalCol, vec3(0.0)), vec3(1.0 / 2.2));
-      fragColor = vec4(finalCol, aTotal);
-      return;
-    }
-
-    // ---- MAT 18: True 3D Multi-Depth Exterior Rain/Storm/Snow/Fog Curtains ----
-    if (mat == 18) {
-      float layer = vExtra.x; // 0.0..1.0 = exterior near..far curtains
-      float alpha = 0.0;
-      vec3 col = vec3(1.0);
-
-      if (uRainMix > 0.05 || uStormMix > 0.05) {
-        // v130cp24 Polish: Spread-out, sleekly elongated falling rain streaks (~50% Rain vs 2x Storm volume!)
-        float rMix = max(uRainMix, uStormMix);
-        float isStorm = uStormMix;
-        float dens = mix(4.6, 9.6, layer) * mix(1.0, 1.38, isStorm);
-        float speed = mix(5.8, 9.2, layer) * mix(1.0, 1.55, isStorm);
-        float slant = (0.58 + layer * 0.18) + isStorm * 1.95;
-        vec2 p = vec2(vPos.z * dens + vPos.y * slant, vPos.y * mix(0.24, 0.42, layer) + uTime * speed);
-        vec2 cell = floor(p);
-        vec2 f = fract(p);
-        float h = hash12(cell + layer * 31.7);
-        float offX = (hash12(cell + 11.3) - 0.5) * 0.62;
-        float dx = abs(f.x - 0.5 - offX);
-        float streakW = mix(0.022, 0.040, layer) * mix(1.0, 1.24, isStorm);
-        float line = smoothstep(streakW, streakW * 0.12, dx) * smoothstep(0.04, 0.22, f.y) * smoothstep(0.96, 0.45, f.y);
-        // Rain activates ~36-42% of cells; Storm activates ~70-76% of cells (~2x volume!)
-        float rainThresh = mix(0.64, 0.58, layer) - isStorm * 0.34;
-        float rainOn = step(rainThresh, h);
-        float a = line * rainOn * rMix * mix(0.46, 0.22, layer) * mix(1.0, 1.35, isStorm);
-        vec3 rCol = mix(vec3(0.44, 0.54, 0.70), vec3(0.84, 0.90, 0.98), uDayMix);
-        rCol += vec3(0.32, 0.22, 0.10) * smoothstep(1.8, -1.5, vPos.y) * nightAmt;
-        rCol += vec3(0.65, 0.74, 0.95) * lightning;
-        col = rCol;
-        alpha = max(alpha, a);
-      }
-
-      if (fogAmt > 0.05) {
-        // v130 Pass 3: Layered 3D rolling fog/mist banks drifting smoothly across the street canyon
-        float drift = uTime * mix(0.22, 0.09, layer);
-        vec2 fUv = vec2(vPos.z * mix(0.14, 0.07, layer) - drift, vPos.y * mix(0.26, 0.15, layer) + layer * 3.1);
-        float wisps = vnoise2(fUv * 1.35 + vec2(layer * 4.7, 1.3)) * 0.65 + vnoise2(fUv * 2.85 - vec2(drift * 0.6, layer * 2.1)) * 0.35;
-        float lowBand = smoothstep(5.5, -2.5, vPos.y);
-        float bank = smoothstep(0.30, 0.76, wisps) * (0.42 + 0.58 * lowBand);
-        float a = bank * fogAmt * mix(0.16, 0.34, layer);
-        vec3 mCol = mix(vec3(0.14, 0.18, 0.24), vec3(0.80, 0.85, 0.90), uDayMix);
-        mCol += vec3(0.34, 0.23, 0.10) * smoothstep(0.8, -3.2, vPos.y) * max(nightAmt, 0.35);
-        col = (alpha > 0.01) ? mix(col, mCol, a / max(0.01, alpha + a)) : mCol;
-        alpha = clamp(alpha + a, 0.0, 0.78);
-      }
-
-      if (uSnowMix > 0.05) {
-        // Soft multi-scale gently swaying 3D snowflakes
-        float dens = mix(4.6, 9.4, layer);
-        float fallSp = mix(0.75, 1.35, layer);
-        float sway = sin(uTime * (0.85 + layer * 0.35) + vPos.y * 1.6 + layer * 5.0) * 0.24;
-        vec2 p = vec2((vPos.z + sway) * dens, vPos.y * dens + uTime * fallSp);
-        vec2 cell = floor(p);
-        vec2 f = fract(p) - 0.5;
-        float h = hash12(cell + layer * 47.1);
-        if (h > mix(0.50, 0.38, layer)) {
-          vec2 jitter = (vec2(hash12(cell + 5.7), hash12(cell + 19.3)) - 0.5) * 0.56;
-          float d = length(f - jitter);
-          float rad = mix(0.085, 0.135, hash12(cell + 29.1)) * mix(0.95, 0.72, layer);
-          float flake = smoothstep(rad, rad * 0.22, d);
-          float a = flake * uSnowMix * mix(0.86, 0.46, layer);
-          vec3 sCol = mix(vec3(0.56, 0.64, 0.78), vec3(0.98, 0.99, 1.0), 0.32 + 0.68 * uDayMix);
-          col = sCol;
-          alpha = max(alpha, a);
-        }
-      }
-
-      if (alpha < 0.015) discard;
-      fragColor = vec4(col, clamp(alpha, 0.0, 0.92));
-      return;
-    }
+    // v131cp15: MAT 18/20 are shaded by progWeather; never shade them as city here.
+    if (mat == 18 || mat == 20) { fragColor = vec4(0.0); return; }
 
     // ---- MAT 16: 3D Exterior City Buildings, Architectural Details & Lower Street ----
     int style = int(floor(vExtra.w + 0.5));
@@ -2128,6 +1905,409 @@ void main() {
 }
 `;
 
+// v131cp15: WEATHER program (MAT 20 window-pane raindrops + MAT 18 rain/snow/fog curtains). Same math as cp14 progExt, other materials removed.
+const FRAG_WEATHER_SRC = `#version 300 es
+precision highp float;
+
+in vec3 vPos;
+in vec3 vNorm;
+in vec2 vUv;
+in float vMat;
+in vec4 vExtra;
+
+uniform vec3 uCamPos;
+uniform float uTime;
+uniform float uLightMix;
+uniform float uDayMix;
+uniform float uDuskMix;
+uniform float uPowerOn;
+uniform float uDoorProg;
+uniform float uRainMix;
+uniform float uSnowMix; // Pass 17: snowfall
+uniform float uOverMix; // Pass 17: overcast / cloudy / fog
+uniform float uStormMix; // v130 Pass 3: dedicated brooding storm + lightning phase
+uniform float uFogMix;   // v130 Pass 3: dedicated layered rolling fog phase
+uniform float uWetness;       // v130cp23: gradual rain soaking/drying & scattered puddles (0..1)
+uniform float uLightning;     // v130cp23: synced storm lightning intensity (0..1)
+uniform float uLightningSeed; // v130cp23: per-strike azimuth/seed for jagged skyline bolt
+uniform vec3 uCatPos;
+uniform vec3 uBulbPos;
+uniform vec3 uSunDir;
+uniform vec3 uCarPaint;
+uniform vec4 uCarLightPos[6];
+uniform vec4 uCarLightDir[6];
+uniform sampler2D uTexPainting;
+uniform sampler2D uTexProps;
+uniform sampler2D uTexCalendar;
+uniform sampler2D uTexCorkboard;
+uniform sampler2D uTexDoor;
+uniform sampler2D uTexPlaque;
+uniform highp sampler2DArray uTexStaticAlbedo;
+uniform highp sampler2DArray uTexStaticNorm;
+uniform float uStaticBakeReady;
+uniform highp sampler2DArray uTexWoodBake;
+uniform float uWoodBakeReady;
+uniform sampler2D uTexNoise;
+uniform float uNoiseTexReady;
+
+out vec4 fragColor;
+
+// --- Hash & Noise ---
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash12(i);
+  float b = hash12(i + vec2(1.0, 0.0));
+  float c = hash12(i + vec2(0.0, 1.0));
+  float d = hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// v131cp11: Hardware-bilinear 256x256 tileable R8 noise LUT (1 tap instead of 4x hash12)
+float vnoise2Fast(vec2 p) {
+  if (uNoiseTexReady > 0.5) return texture(uTexNoise, (p + 0.5) * (1.0 / 256.0)).r;
+  return vnoise2(p);
+}
+
+float fbm2(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 3; i++) {
+    v += a * vnoise2(p);
+    p = rot * p * 2.04 + vec2(17.1, 31.7);
+    a *= 0.5;
+  }
+  return v;
+}
+
+// --- Glass Pane Raindrop & Gravity Rivulet Procedural Helpers (MAT 20, v130cp24 elongated & spaced polish) ---
+// Returns vec4(dropMask, trailMask, normX, normY)
+vec4 glassRivuletLayer(vec2 p, vec2 grid, float t, float seed, float keepProb, float wiggleAmp) {
+  vec2 st = p * grid;
+  float colId = floor(st.x);
+  float colSeed = hash12(vec2(colId + seed * 19.3, seed * 7.1));
+  float colSpeed = 0.24 + 0.34 * hash12(vec2(colId + 3.7, seed * 13.1));
+  st.y += t * colSpeed + colSeed * 9.0;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+
+  float h = hash12(id + vec2(seed * 31.7, seed * 11.3));
+  if (h > keepProb) return vec4(0.0);
+
+  float wig = sin(p.y * 15.0 + colSeed * 40.0 + sin(p.y * 6.5 + h * 17.0) * 1.3) * wiggleAmp;
+  float xOff = (hash12(id + vec2(5.2, 8.9)) - 0.5) * 0.44 + wig;
+  float slidePhase = fract(t * (0.34 + 0.24 * colSpeed) + h * 6.2831);
+  float slip = slidePhase - sin(slidePhase * 6.2831) * 0.08;
+  float yHead = mix(0.38, -0.38, slip);
+
+  // Sleek vertically elongated teardrop head
+  vec2 dVec = vec2((gv.x - xOff) * 1.50, (gv.y - yHead) * (grid.x / max(grid.y, 0.5)) * 0.50);
+  float dropR = mix(0.095, 0.175, hash12(id + vec2(17.1, 2.3)));
+  float dDist = length(dVec);
+  float dropMask = smoothstep(dropR, dropR * 0.32, dDist);
+  vec2 dNorm = (dDist < dropR) ? (dVec / max(dropR, 0.001)) : vec2(0.0);
+
+  // Longer tapering wet rivulet trail ABOVE the descending drop head
+  float above = clamp((gv.y - yHead) / max(0.68, 0.5 - yHead), 0.0, 1.0);
+  float inTrailY = step(yHead, gv.y) * smoothstep(0.98, 0.06, above);
+  float trailW = mix(dropR * 0.46, dropR * 0.11, above);
+  float tx = abs(gv.x - xOff) * 1.50;
+  float trailLine = smoothstep(trailW, trailW * 0.18, tx) * inTrailY * (1.0 - above * 0.58);
+
+  // Sparse elongated micro-wake streaks along the wet trail
+  float wakeCellY = fract(gv.y * 3.5 + h * 13.0) - 0.5;
+  vec2 wakeVec = vec2((gv.x - xOff) * 2.4, wakeCellY * 0.92);
+  float wakeR = mix(0.14, 0.055, above);
+  float wakeMask = smoothstep(wakeR, wakeR * 0.28, length(wakeVec)) * inTrailY * 0.65;
+  vec2 wakeNorm = (length(wakeVec) < wakeR) ? (wakeVec / max(wakeR, 0.001)) : vec2(0.0);
+
+  float finalDrop = max(dropMask, wakeMask);
+  vec2 finalNorm = (dropMask >= wakeMask) ? dNorm : wakeNorm;
+  return vec4(finalDrop, trailLine, finalNorm.x, finalNorm.y);
+}
+
+// Clinging glass teardrop beads (spread out & vertically elongated): returns vec3(mask, normX, normY)
+vec3 glassStaticBeads(vec2 p, float scale, float seed, float keepProb, float minR, float maxR) {
+  vec2 st = p * scale;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  float h = hash12(id + vec2(seed * 41.3, seed * 19.7));
+  if (h > keepProb) return vec3(0.0);
+  vec2 jit = (vec2(hash12(id + vec2(3.1, 17.4)), hash12(id + vec2(29.2, 6.7))) - 0.5) * 0.62;
+  vec2 dv = gv - jit;
+  // Pronounced gravity-sagging teardrop elongation (breaks any round-dot look)
+  dv.x *= 1.18;
+  dv.y *= 0.66;
+  float r = mix(minR, maxR, hash12(id + vec2(11.8, 23.5)));
+  float d = length(dv);
+  float m = smoothstep(r, r * 0.30, d);
+  vec2 n = (d < r) ? (dv / max(r, 0.001)) : vec2(0.0);
+  return vec3(m, n.x, n.y);
+}
+
+// Exterior concrete windowsill concentric raindrop splash ripple grid
+// Returns vec2(ringIntensity, crownSplash)
+vec2 sillSplashGrid(vec2 xz, float scale, float t, float speed, float seed, float density) {
+  vec2 st = xz * scale;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  float h = hash12(id + vec2(seed * 27.1, seed * 13.7));
+  if (h > density) return vec2(0.0);
+  vec2 jit = (vec2(hash12(id + vec2(7.3, 19.1)), hash12(id + vec2(31.7, 5.9))) - 0.5) * 0.46;
+  float phase = fract(t * (speed * (0.75 + 0.5 * h)) + h * 7.13);
+  float d = length(gv - jit);
+  float r1 = phase * 0.46;
+  float ring1 = exp(-pow((d - r1) / 0.036, 2.0));
+  float r2 = max(0.0, (phase - 0.14) * 0.42);
+  float ring2 = step(0.14, phase) * exp(-pow((d - r2) / 0.030, 2.0)) * 0.55;
+  float fade = pow(1.0 - phase, 1.45) * smoothstep(0.0, 0.06, phase);
+  float rings = (ring1 + ring2) * fade;
+  float crown = smoothstep(0.065, 0.012, d) * smoothstep(0.18, 0.0, phase);
+  return vec2(rings, crown);
+}
+
+// --- ACES Filmic Tone Mapping ---
+vec3 acesFilm(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+void main() {
+  int mat = int(floor(vMat + 0.5));
+  vec3 N = normalize(vNorm);
+  vec3 V = normalize(uCamPos - vPos);
+
+  // Pass 21: Shared Outdoor Sky & Atmospheric Haze Palette
+  // (Used by MAT 8 Sky Dome, MAT 16 3D City Buildings & Street, MAT 17 Beacons/Lamps, MAT 18 3D Rain/Snow)
+  if (mat == 8 || mat == 16 || mat == 17 || mat == 18 || mat == 19 || mat == 20) {
+    float fogAmt = max(uFogMix, uOverMix);
+    float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, max(uStormMix, fogAmt * 0.96))), 0.0, 1.0);
+    float nightAmt = 1.0 - uDayMix;
+    // v130cp23: Synced storm lightning flash (drives skyline bolt, clouds, exterior street & interior apartment spill!)
+    float lightning = clamp(uLightning, 0.0, 1.0);
+
+    // v130 Pass 3: Crisp Clear Day vibrant blue sky (ZERO daytime fog washout!)
+    vec3 skyTopDay  = vec3(0.09, 0.37, 0.86);
+    vec3 skyHorDay  = vec3(0.52, 0.76, 0.95);
+    vec3 skyTopDusk = vec3(0.16, 0.16, 0.42);
+    vec3 skyHorDusk = vec3(0.96, 0.46, 0.24);
+    vec3 skyTopNite = vec3(0.008, 0.015, 0.044);
+    vec3 skyHorNite = vec3(0.036, 0.054, 0.104);
+
+    vec3 topCol = mix(skyTopNite, skyTopDay, uDayMix);
+    vec3 horCol = mix(skyHorNite, skyHorDay, uDayMix);
+    topCol = mix(topCol, skyTopDusk, uDuskMix * 0.82);
+    horCol = mix(horCol, skyHorDusk, uDuskMix * 0.88);
+
+    if (stormMix > 0.01) {
+      // Base overcast/rain slate
+      vec3 gTop = mix(vec3(0.32, 0.37, 0.44), vec3(0.15, 0.19, 0.26), uRainMix);
+      vec3 gHor = mix(vec3(0.52, 0.57, 0.63), vec3(0.27, 0.32, 0.39), uRainMix);
+      // Wintry pale silver-blue sky for Snow
+      gTop = mix(gTop, vec3(0.46, 0.53, 0.64), uSnowMix * 0.88);
+      gHor = mix(gHor, vec3(0.72, 0.77, 0.84), uSnowMix * 0.88);
+      // Deep brooding charcoal-indigo sky for Storm
+      gTop = mix(gTop, vec3(0.06, 0.075, 0.12), uStormMix * 0.92);
+      gHor = mix(gHor, vec3(0.14, 0.17, 0.24), uStormMix * 0.92);
+      // Soft cool milky-silver sky for dedicated Fog phase
+      gTop = mix(gTop, vec3(0.52, 0.58, 0.64), fogAmt * 0.92);
+      gHor = mix(gHor, vec3(0.74, 0.79, 0.84), fogAmt * 0.95);
+      float dayScale = 0.15 + 0.85 * uDayMix;
+      topCol = mix(topCol, gTop * dayScale, stormMix);
+      horCol = mix(horCol, gHor * dayScale, stormMix);
+      if (lightning > 0.01) {
+        topCol += vec3(0.42, 0.48, 0.66) * lightning;
+        horCol += vec3(0.50, 0.56, 0.74) * lightning;
+      }
+    }
+
+    // Pass 23: True world-space high night moon (sits naturally above normal window sightline;
+    // clearly visible when leaning up close to the window and looking UP!)
+    vec3 moonDir = normalize(vec3(0.74, 0.54, 0.28));
+    vec3 extSunDir = normalize(vec3(0.62, 0.56, 0.54));
+
+    // ---- MAT 20: Window Glass Pane Raindrops, Gravity Rivulets & Wet Condensation (strictly pane-clipped) ----
+    if (mat == 20) {
+      float wet = clamp(uWetness, 0.0, 1.0);
+      float stormAmt = clamp(uStormMix, 0.0, 1.0);
+      float rainActive = clamp(max(uRainMix, uStormMix), 0.0, 1.0);
+      if (wet <= 0.005 && rainActive <= 0.02) discard;
+
+      // Strict per-pane UV border clip (1.4% inner feather) so ZERO drops/rivulets ever bleed onto muntins or wood sash
+      float edgeClip = smoothstep(0.0, 0.014, vUv.x) * smoothstep(1.0, 0.986, vUv.x)
+                     * smoothstep(0.0, 0.014, vUv.y) * smoothstep(1.0, 0.986, vUv.y);
+      if (edgeClip <= 0.001) discard;
+
+      float paneSeed = vExtra.x;
+      float paneAspect = max(0.5, vExtra.y);
+      vec2 p = vec2(vUv.x * paneAspect, vUv.y);
+
+      // Wind slant: Rain ~3 deg (gentle gravity), Storm ~16 deg (wind-driven diagonal streaks!)
+      float slant = mix(0.052, 0.285, stormAmt);
+      vec2 pSlant = vec2(p.x + p.y * slant, p.y);
+
+      float rivTime = uTime * mix(0.22, mix(0.95, 1.55, stormAmt), rainActive);
+      float effWet = max(wet, rainActive * 0.45);
+
+      // User Polish Fix: wider-spaced, longer rivulets & elongated teardrops (zero dotted-grid look!)
+      float prob1 = mix(0.32, 0.54, stormAmt) * smoothstep(0.04, 0.35, effWet);
+      vec4 riv1 = glassRivuletLayer(pSlant, vec2(5.4, 1.55), rivTime, paneSeed + 1.0, prob1, mix(0.055, 0.036, stormAmt));
+
+      vec4 riv2 = vec4(0.0);
+      if (stormAmt > 0.02) {
+        vec2 pSlant2 = vec2(p.x + p.y * (slant * 1.18) + 0.37, p.y + 0.19);
+        riv2 = glassRivuletLayer(pSlant2, vec2(7.8, 2.0), rivTime * 1.28, paneSeed + 5.7, 0.48 * stormAmt * effWet, 0.032);
+      }
+
+      // Spread-out clinging teardrop beads (medium + fine)
+      float beadProb1 = mix(0.26, 0.48, stormAmt) * smoothstep(0.05, 0.40, effWet);
+      vec3 bead1 = glassStaticBeads(p + vec2(0.11, 0.07), 10.5, paneSeed + 2.3, beadProb1, 0.095, 0.195);
+      float beadProb2 = mix(0.20, 0.42, stormAmt) * smoothstep(0.10, 0.50, effWet);
+      vec3 bead2 = glassStaticBeads(p + vec2(0.43, 0.29), 18.5, paneSeed + 8.1, beadProb2, 0.085, 0.165);
+
+      float dropMask = max(max(riv1.x, riv2.x), max(bead1.x * 0.90, bead2.x * 0.68));
+      float trailMask = max(riv1.y, riv2.y * 0.95) * mix(0.55, 1.0, rainActive);
+
+      vec2 dn = vec2(0.0);
+      float bestM = 0.0;
+      if (riv1.x > bestM) { bestM = riv1.x; dn = riv1.zw; }
+      if (riv2.x > bestM) { bestM = riv2.x; dn = riv2.zw; }
+      if (bead1.x * 0.90 > bestM) { bestM = bead1.x * 0.90; dn = bead1.yz; }
+      if (bead2.x * 0.68 > bestM) { bestM = bead2.x * 0.68; dn = bead2.yz; }
+
+      vec3 domeN = normalize(vec3(-1.0, dn.y * 0.85, dn.x * 0.85));
+      vec3 skyL = normalize(vec3(-0.35, 0.82, -0.45));
+      vec3 streetL = normalize(vec3(0.42, -0.55, 0.35));
+      float specTop = pow(max(dot(reflect(-skyL, domeN), V), 0.0), 16.0);
+      float specPin = pow(max(dot(domeN, normalize(skyL + V)), 0.0), 42.0);
+      float rimDark = smoothstep(-0.15, 0.85, -dn.y) * dropMask;
+      float rimBright = smoothstep(0.10, 0.90, dn.y) * dropMask;
+      float streetGlint = pow(max(dot(domeN, normalize(streetL + V)), 0.0), 14.0) * nightAmt;
+
+      float condNoise = 0.65 + 0.35 * fbm2(p * 4.5 + paneSeed * 3.1);
+      float condHaze = smoothstep(0.55, 0.0, vUv.y) * effWet * 0.13 * condNoise;
+      float wetFilm = effWet * (0.040 + 0.032 * stormAmt);
+
+      vec3 skyTint = mix(vec3(0.48, 0.60, 0.78), vec3(0.86, 0.92, 0.99), uDayMix);
+      vec3 warmStreet = vec3(1.00, 0.72, 0.36) * nightAmt;
+      vec3 dropCol = mix(skyTint * 0.42, skyTint * 1.15, rimBright);
+      dropCol = mix(dropCol, vec3(0.05, 0.08, 0.14) * (0.4 + 0.6 * uDayMix), rimDark * 0.58);
+      dropCol += (skyTint * 1.35 + vec3(0.55) * uDayMix) * (specTop * 0.55 + specPin * 1.45);
+      dropCol += warmStreet * (streetGlint * 1.25 + rimBright * 0.35);
+      dropCol += vec3(0.72, 0.82, 1.00) * lightning * (0.65 + specTop * 1.15);
+
+      vec3 trailCol = mix(skyTint * 0.72 + warmStreet * 0.22, vec3(0.95, 0.97, 1.0), 0.35 * uDayMix)
+                    + vec3(0.58, 0.68, 0.92) * lightning * 0.55;
+      vec3 hazeCol = mix(vec3(0.30, 0.38, 0.50), vec3(0.76, 0.83, 0.90), uDayMix) + warmStreet * 0.10
+                   + vec3(0.40, 0.50, 0.72) * lightning * 0.35;
+
+      float aDrop = dropMask * (0.56 + 0.30 * specPin + 0.18 * rimDark);
+      float aTrail = trailMask * (0.24 + 0.14 * stormAmt);
+      float aTotal = clamp((wetFilm + condHaze + aTrail * (1.0 - dropMask * 0.5) + aDrop) * edgeClip, 0.0, 0.88);
+
+      vec3 finalCol = hazeCol * (wetFilm + condHaze)
+                    + trailCol * aTrail * (1.0 - dropMask * 0.5)
+                    + dropCol * aDrop;
+      finalCol /= max(aTotal / max(edgeClip, 0.001), 0.08);
+      finalCol = acesFilm(finalCol * 1.08);
+      finalCol = pow(max(finalCol, vec3(0.0)), vec3(1.0 / 2.2));
+      fragColor = vec4(finalCol, aTotal);
+      return;
+    }
+
+    // ---- MAT 18: True 3D Multi-Depth Exterior Rain/Storm/Snow/Fog Curtains ----
+    if (mat == 18) {
+      float layer = vExtra.x; // 0.0..1.0 = exterior near..far curtains
+      float alpha = 0.0;
+      vec3 col = vec3(1.0);
+
+      if (uRainMix > 0.05 || uStormMix > 0.05) {
+        // v130cp24 Polish: Spread-out, sleekly elongated falling rain streaks (~50% Rain vs 2x Storm volume!)
+        float rMix = max(uRainMix, uStormMix);
+        float isStorm = uStormMix;
+        float dens = mix(4.6, 9.6, layer) * mix(1.0, 1.38, isStorm);
+        float speed = mix(5.8, 9.2, layer) * mix(1.0, 1.55, isStorm);
+        float slant = (0.58 + layer * 0.18) + isStorm * 1.95;
+        vec2 p = vec2(vPos.z * dens + vPos.y * slant, vPos.y * mix(0.24, 0.42, layer) + uTime * speed);
+        vec2 cell = floor(p);
+        vec2 f = fract(p);
+        float h = hash12(cell + layer * 31.7);
+        float offX = (hash12(cell + 11.3) - 0.5) * 0.62;
+        float dx = abs(f.x - 0.5 - offX);
+        float streakW = mix(0.022, 0.040, layer) * mix(1.0, 1.24, isStorm);
+        float line = smoothstep(streakW, streakW * 0.12, dx) * smoothstep(0.04, 0.22, f.y) * smoothstep(0.96, 0.45, f.y);
+        // Rain activates ~36-42% of cells; Storm activates ~70-76% of cells (~2x volume!)
+        float rainThresh = mix(0.64, 0.58, layer) - isStorm * 0.34;
+        float rainOn = step(rainThresh, h);
+        float a = line * rainOn * rMix * mix(0.46, 0.22, layer) * mix(1.0, 1.35, isStorm);
+        vec3 rCol = mix(vec3(0.44, 0.54, 0.70), vec3(0.84, 0.90, 0.98), uDayMix);
+        rCol += vec3(0.32, 0.22, 0.10) * smoothstep(1.8, -1.5, vPos.y) * nightAmt;
+        rCol += vec3(0.65, 0.74, 0.95) * lightning;
+        col = rCol;
+        alpha = max(alpha, a);
+      }
+
+      if (fogAmt > 0.05) {
+        // v130 Pass 3: Layered 3D rolling fog/mist banks drifting smoothly across the street canyon
+        float drift = uTime * mix(0.22, 0.09, layer);
+        vec2 fUv = vec2(vPos.z * mix(0.14, 0.07, layer) - drift, vPos.y * mix(0.26, 0.15, layer) + layer * 3.1);
+        float wisps = vnoise2(fUv * 1.35 + vec2(layer * 4.7, 1.3)) * 0.65 + vnoise2(fUv * 2.85 - vec2(drift * 0.6, layer * 2.1)) * 0.35;
+        float lowBand = smoothstep(5.5, -2.5, vPos.y);
+        float bank = smoothstep(0.30, 0.76, wisps) * (0.42 + 0.58 * lowBand);
+        float a = bank * fogAmt * mix(0.16, 0.34, layer);
+        vec3 mCol = mix(vec3(0.14, 0.18, 0.24), vec3(0.80, 0.85, 0.90), uDayMix);
+        mCol += vec3(0.34, 0.23, 0.10) * smoothstep(0.8, -3.2, vPos.y) * max(nightAmt, 0.35);
+        col = (alpha > 0.01) ? mix(col, mCol, a / max(0.01, alpha + a)) : mCol;
+        alpha = clamp(alpha + a, 0.0, 0.78);
+      }
+
+      if (uSnowMix > 0.05) {
+        // Soft multi-scale gently swaying 3D snowflakes
+        float dens = mix(4.6, 9.4, layer);
+        float fallSp = mix(0.75, 1.35, layer);
+        float sway = sin(uTime * (0.85 + layer * 0.35) + vPos.y * 1.6 + layer * 5.0) * 0.24;
+        vec2 p = vec2((vPos.z + sway) * dens, vPos.y * dens + uTime * fallSp);
+        vec2 cell = floor(p);
+        vec2 f = fract(p) - 0.5;
+        float h = hash12(cell + layer * 47.1);
+        if (h > mix(0.50, 0.38, layer)) {
+          vec2 jitter = (vec2(hash12(cell + 5.7), hash12(cell + 19.3)) - 0.5) * 0.56;
+          float d = length(f - jitter);
+          float rad = mix(0.085, 0.135, hash12(cell + 29.1)) * mix(0.95, 0.72, layer);
+          float flake = smoothstep(rad, rad * 0.22, d);
+          float a = flake * uSnowMix * mix(0.86, 0.46, layer);
+          vec3 sCol = mix(vec3(0.56, 0.64, 0.78), vec3(0.98, 0.99, 1.0), 0.32 + 0.68 * uDayMix);
+          col = sCol;
+          alpha = max(alpha, a);
+        }
+      }
+
+      if (alpha < 0.015) discard;
+      fragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+      return;
+    }
+
+  }
+
+
+  // v131cp15: weather program only shades MAT 20 (pane raindrops) and MAT 18 (rain/snow/fog curtains).
+  fragColor = vec4(0.0);
+}
+`;
+
+
 // v131cp14: FRAG_SRC stays exported as the interior source so cat-3d.js V2.4 MAT 9 patch keeps applying unchanged.
 const FRAG_SRC = FRAG_INT_SRC;
 
@@ -2542,6 +2722,6 @@ void main() {
 }
 `;
 
-window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC, FRAG_INT_SRC, FRAG_EXT_SRC, BAKE_STATIC_VERT_SRC, BAKE_STATIC_FRAG_SRC, BAKE_WOOD_FRAG_SRC };
+window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC, FRAG_INT_SRC, FRAG_EXT_SRC, FRAG_WEATHER_SRC, BAKE_STATIC_VERT_SRC, BAKE_STATIC_FRAG_SRC, BAKE_WOOD_FRAG_SRC };
 })();
 

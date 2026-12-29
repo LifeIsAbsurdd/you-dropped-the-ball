@@ -58,6 +58,8 @@ const STRIDE = 13 * 4;
 let gl = null, canvas = null, prog = null, locs = {};
 // v131cp14: two lean programs split from the old uber-shader. `prog`/`locs` always point at the bound program.
 let progInt = null, progExt = null, locsInt = {}, locsExt = {};
+// v131cp15: weather program (MAT 18 curtains + MAT 20 pane raindrops). Null only if it fails to compile/link.
+let progWeather = null, locsWeather = {};
 let staticShellIntRanges = null, staticCityRanges = null;
 let progSwitchesLastFrame = 0;
 let glLayered = false, glVisible = false;
@@ -675,6 +677,21 @@ function init() {
     const fs = compileShader(gl.FRAGMENT_SHADER, catFragSrc);
     if (!vs || !fs) return false;
     // v131cp14: exterior program (MAT 8, 16-20 + MAT 10). Falls back to the interior source only if missing.
+    // v131cp15: weather program for MAT 18 curtains + MAT 20 pane drops (FRAG_EXT_SRC no longer contains them).
+    progWeather = null;
+    locsWeather = {};
+    let fsWeather = null;
+    if (SHD.FRAG_WEATHER_SRC) {
+      fsWeather = compileShader(gl.FRAGMENT_SHADER, SHD.FRAG_WEATHER_SRC);
+      if (fsWeather) {
+        const pw = gl.createProgram();
+        gl.attachShader(pw, vs);
+        gl.attachShader(pw, fsWeather);
+        gl.linkProgram(pw);
+        if (gl.getProgramParameter(pw, gl.LINK_STATUS)) progWeather = pw;
+        else { console.warn("WebGL2 link error (weather), weather curtains/pane drops will be missing:", gl.getProgramInfoLog(pw)); gl.deleteProgram(pw); }
+      }
+    }
     const extFragSrc = SHD.FRAG_EXT_SRC || catFragSrc;
     const fsExt = (extFragSrc === catFragSrc) ? fs : compileShader(gl.FRAGMENT_SHADER, extFragSrc);
     if (!fsExt) return false;
@@ -704,6 +721,7 @@ function init() {
     ];
     for (const u of uNames) locsInt[u] = gl.getUniformLocation(progInt, u);
     for (const u of uNames) locsExt[u] = gl.getUniformLocation(progExt, u);
+    if (progWeather) for (const u of uNames) locsWeather[u] = gl.getUniformLocation(progWeather, u);
     locs = locsInt;
 
     const S = window.REAL_APT_SCENE;
@@ -1707,8 +1725,20 @@ function render(params) {
     gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
   }
 
+  // v131cp15: MAT 18 curtains + MAT 20 pane drops are shaded by the lean weather program.
+  const weatherCurtainsNow = !!(vaoWeather && countWeather > 0 && winOpenVis && (rainMix > 0.05 || snowMix > 0.05 || stormMix > 0.05 || fogMix > 0.05));
+  const windowGlassNow = !!(vaoWindowGlass && countWindowGlass > 0 && winOpenVis && (wetness > 0.01 || rainMix > 0.05 || stormMix > 0.05));
+  const useWeatherProg = !!(progWeather && prog === progExt && (weatherCurtainsNow || windowGlassNow));
+  if (useWeatherProg) {
+    prog = progWeather;
+    locs = locsWeather;
+    gl.useProgram(progWeather);
+    progSwitchesLastFrame++;
+    uploadFrameUniforms();
+  }
+
   // 4b. Pass 21 + v130 Pass 3: True 3D Multi-Depth Outdoor Rain, Snow, Storm & Rolling Fog Curtains (MAT 18)
-  if (vaoWeather && countWeather > 0 && winOpenVis && (rainMix > 0.05 || snowMix > 0.05 || stormMix > 0.05 || fogMix > 0.05)) {
+  if (weatherCurtainsNow) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -1721,7 +1751,7 @@ function render(params) {
   }
 
   // 4c. Window Glass Pane Raindrops & Gravity Rivulets (MAT 20, 1 draw call = 8 tris, strictly clipped inside 4 panes)
-  if (vaoWindowGlass && countWindowGlass > 0 && winOpenVis && (wetness > 0.01 || rainMix > 0.05 || stormMix > 0.05)) {
+  if (windowGlassNow) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -1731,6 +1761,15 @@ function render(params) {
     gl.drawArrays(gl.TRIANGLES, 0, countWindowGlass);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+  }
+
+  // v131cp15: back to the exterior program for the sunbeam shafts (MAT 10 lives in progExt).
+  if (useWeatherProg) {
+    prog = progExt;
+    locs = locsExt;
+    gl.useProgram(progExt);
+    progSwitchesLastFrame++;
+    uploadFrameUniforms();
   }
 
   // 5. Volumetric Sunbeam Shafts

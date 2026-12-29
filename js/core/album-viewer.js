@@ -1374,15 +1374,30 @@ function albFlipHintDraw() {
     g.save();
     g.globalAlpha = a;
     const txt = "TAP OR SWIPE UP TO FLIP UP";
-    g.font = 'bold 7.5px "Silkscreen", monospace';
-    const hw = Math.min(_C.S - 24, Math.ceil(g.measureText(txt).width + 26)), hh = 22;
-    const hx = (_C.S - hw) * 0.5, hy = _C.X - 68;
+    /* cp29: the bundled Silkscreen Bold "W" glyph is a solid notched block, so draw W in Silkscreen Regular */
+    const widths = [];
+    let tw = 0;
+    for (const ch of txt) {
+      g.font = ch === "W" ? '7.5px "Silkscreen", monospace' : 'bold 7.5px "Silkscreen", monospace';
+      const cw = g.measureText(ch).width;
+      widths.push(cw);
+      tw += cw;
+    }
+    const hw = Math.min(_C.S - 24, Math.ceil(tw + 26)), hh = 13;
+    /* cp29: sit in the leather margin below the cover's bottom gold frame line (~456-465.5) and above the PACKS button (~483) */
+    const hx = (_C.S - hw) * 0.5, hy = 467;
     g.fillStyle = "rgba(14,16,22,0.84)";
     g.beginPath(); g.roundRect(hx, hy, hw, hh, 5); g.fill();
     g.strokeStyle = "rgba(220,204,168,0.65)"; g.lineWidth = 1; g.stroke();
     g.fillStyle = "#f2ead8";
     g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(txt, _C.S * 0.5, hy + hh * 0.5 + 0.5);
+    let cx = _C.S * 0.5 - tw * 0.5;
+    g.textAlign = "left";
+    for (let i = 0; i < txt.length; i++) {
+      g.font = txt[i] === "W" ? '7.5px "Silkscreen", monospace' : 'bold 7.5px "Silkscreen", monospace';
+      g.fillText(txt[i], cx, hy + hh * 0.5 + 0.5);
+      cx += widths[i];
+    }
     g.restore();
 }
 

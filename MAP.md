@@ -72,29 +72,49 @@ Internal shared namespace: `window._YDTB_APT`. Final public API exported in `ove
 | 34 | `data/levels-campaign.js` | 12 | Campaign levels 11–19 (`YDTB1:...` serialized definitions) | `window.YDTB_LEVELS_11_19` |
 | 35 | `data/levels-test20.js` | 723 | Dev Mode Test Levels 21–42 (20 hand-crafted levels) | `window.YDTB_V123_L20` |
 
-### Core Game Logic, Screens & DTB Engine (`js/core/`)
-Internal shared namespace: `window._YDTB_CORE`.
-| # | File | Lines | Owns | Key Areas |
-|---|------|------:|------|-----------|
-| 36 | `js/core/state-audio.js` | 4,541 | Matter.js destructuring, game state/constants, localStorage save/load, SFX & music worker bridge | Audio, saves, core draw helpers (`G`) |
-| 37 | `js/core/physics-setup.js` | 5,043 | DTB board setup, pegs, bumpers, slots, piggy banks, sharks, wind zones, ghosts, sticky stairs, rings | Level geometry & obstacle spawners |
-| 38 | `js/core/physics-sim.js` | 5,374 | DTB physics tick, ball/ring/cup collisions, scoring, win/loss flow | Collision & scoring engine |
-| 39 | `js/core/tradeup-holo.js` | 4,154 | Card holo shader/canvas (`k1`), trade-up screen, wildcard picker, 4 reveal FX, pixel glyph font, Data/Profile screen | `k1`, `v124Wild*`, `v123T*`, `Tk` |
-| 40 | `js/core/album-packs.js` | 7,943 | Card Album flip viewer (`AVpage`, `AVflip`), pack opening flow, rent/economy/bills/report card | Album, economy, rent |
-| 41 | `js/core/stores-bony.js` | 6,347 | Bony Cards dark-mode TCG storefront (`bcStore`), online web stores, web browser pages | `bcStore`, `q8`, `lA` |
-| 42 | `js/core/menus-editor.js` | 4,952 | Main menu, level select, dev menu, level editor (`#led`), saved levels export/import | `zt`, `vr`, `Y4` loader, editor |
-| 43 | `js/core/main-loop.js` | 5,796 | Main `requestAnimationFrame` game loop, global pointer/key dispatch, HUD & screen router | rAF loop & screen routing |
-| 44 | `js/core/dev-inspect.js` | 1,130 | Dev test levels 21–42 runner, dev pack test, Holo Viewer, 3D Card Inspect (`ciYaw`/`ciPitch`), Tap Flipper | `v123L20Play`, `hvOpen`, `ci*` |
-| 45 | `js/core/pack-opening-v3.js` | 1,637 | v126 "Just One MORE!" v3 pack opening engine & environment | Pack opening v3 |
-| 46 | `js/core/pc-dtb-os.js` | 3,809 | v126 DTB OS v1.0 PC desktop apps, browser, Card Sets | DTB OS PC UI |
-| 47 | `js/core/hand-game-boot.js` | 489 | v129 hand-game helpers/rules & `apartment-3d` bridge hooks | Hand-game & boot bridge |
+### Core Game Logic, Screens & DTB Engine (`js/core/` — 31 focused modules)
+Internal shared namespace: `window._YDTB_CORE` (`_C`). Key shared state variables: `currentScreen`, `runBank`, `levelIndex`, `ballsLeft`, `activeBalls`, `boardObjects`, `boardCups`, `simFrame`, `dropState`, `ctx2d`, `uiHitboxes`, `levelEarned`, `activeSkin`, `cameraMode`, `SAVE_KEY_RUN`, `SAVE_KEY_CHECKPOINT`, `SAVE_KEY_SETTINGS`.
+
+| # | File | Lines | Owns | Key Functions / Exports |
+|---|------|------:|------|-------------------------|
+| 36 | `js/core/state-saves.js` | 1,488 | Matter.js bindings, game constants, seeded RNG, campaign level configs & boss-arena defs | `createSeededRng`, `Ra`, `p0`, `Er` |
+| 37 | `js/core/dtb-boss-ai.js` | 1,443 | DTB Boss AI, procedural boss art, boss HUD & boss entity render | `generateBossArt`, `drawBossHud`, `drawBossEntity` |
+| 38 | `js/core/audio-items.js` | 1,635 | localStorage save/load snapshots, ball items, WebAudio SFX, music worker bridge & pixel text draw | `buildSaveSnapshot`, `loadSavedRun`, `restoreSaveSnapshot`, `flushAllSaves`, `playSfxCue`, `playSampledSfx`, `drawPixelText` |
+| 39 | `js/core/dtb-board-setup.js` | 2,353 | DTB board geometry, sky/backgrounds, level init, walls, panes, slots, cups, pegs, bumpers, paddles & hippo | `resetBoardObjects`, `formatDollars`, `formatWorth`, `hippoFull` |
+| 40 | `js/core/dtb-obstacles-rings.js` | 2,701 | DTB rings & hazard triggers, acid/sharks/megalodon, star combo, splitters, ghosts, conveyors, geysers & spinners | `updateBoardTriggers`, `drawBoardObjects`, `awardBonusMoney`, `fillRect2d` |
+| 41 | `js/core/dtb-collision-sim.js` | 2,496 | DTB physics tick, cup stages, ball/ring/cup collisions, glass shatter & win/loss flow | `stepPhysicsFrame`, `rebuildLevelPhysics`, `startLevel`, `dropCurrentBall`, `payLevelDebt`, `handleModalAction` |
+| 42 | `js/core/dtb-fx-hud.js` | 1,698 | DTB special items & FX (acid/grenade/water), DTB HUD buttons & item shop | `useSpecialItem`, `detonateGrenade`, `drawDtbHud`, `getHudButtons`, `handleHudButton`, `openItemShop`, `buyShopItem` |
+| 43 | `js/core/dtb-save-packlab.js` | 1,201 | Ball skins/themes, debounced economy save, redo pricing, pack open & dev pack lab | `setBallSkin`, `scheduleEconomySave`, `useRedo`, `openOwnedPack`, `drawPackLabScreen`, `drawUiButton` |
+| 44 | `js/core/card-holo-fx.js` | 1,645 | Card holo shader/canvas, burst/shatter FX, card collection counts & save, PC desktop/bills/stores menus | `drawCardHoloOverlay`, `handlePcDesktopTap`, `drawPcBillsScreen`, `drawPcStoresMenu`, `v122SaveCol` |
+| 45 | `js/core/tradeup-screen.js` | 2,523 | Choir audio, Wildcard picker, Trade-Up UI & 4 reveal FX, pixel glyph font, Data/Profile & PC Other menu | `v124Wild*`, `v123T*`, `v122Tr*`, `drawDataProfileScreen`, `drawPcOtherMenu` |
+| 46 | `js/core/album-viewer.js` | 1,423 | Card Album flip viewer, binder rings, slabs & pages | `AVpage`, `AVflip`, `AVmatUpgrade`, `v122FlipDraw` |
+| 47 | `js/core/casino-plinko-slots.js` | 2,414 | Legacy pack-open test, Plinko, Slot Machine & Gamble Lab | Plinko, slots, gamble lab |
+| 48 | `js/core/casino-roulette-tut.js` | 1,452 | Roulette, How-to-Play tutorial & casino idle/throw animations | Roulette & tutorial |
+| 49 | `js/core/economy-rent.js` | 2,695 | Rent & early-pay, bills, paycheck, worldtimeapi sync, transitions, hand-card mini-game & furniture shop | `refreshRentStatus`, `getBillsForDate`, `payBillByKind`, `payElectricBill`, `drawPaycheckScreen`, `transitionToScreen`, `addItemToStoreCart` |
+| 50 | `js/core/bony-cards-store.js` | 1,125 | Bony Cards dark-mode TCG storefront, cart & checkout | `bcStore`, `bcCheckout`, `bcDone`, `drawPackStorePage` |
+| 51 | `js/core/web-stores-room2d.js` | 2,483 | Paws & Co web pages, 2D apartment furniture layout, media & 2D cat/domicile UI | `a0`, Paws & Co, 2D room |
+| 52 | `js/core/pack-vortex-v122.js` | 1,351 | Pack opening v122 vortex animation & pack selection | `v122Vortex`, `v122Suck`, `v122BH` |
+| 53 | `js/core/store-screen-routing.js` | 1,421 | PC store screen rendering, navigation & pointer routing | `drawWebStorePage`, `renderActiveWebStore`, `handleWebStoreTap`, `renderMenuFrame`, `handleMenuTap` |
+| 54 | `js/core/menus-items.js` | 2,053 | DTB main renderer, modal dialogs, items/shop equip drawer & pause/redo HUD handlers | `renderDtbFrame`, `buildModalLayout`, `drawModalDialog` |
+| 55 | `js/core/editor-ui.js` | 1,515 | Level loader (`Y4`), `#led` level editor UI, buttons & floor/plate builders | `Y4`, `#led` editor UI |
+| 56 | `js/core/editor-objects-io.js` | 1,413 | Level editor object palette, vessels & saved levels export/import | Editor palette & export/import |
+| 57 | `js/core/main-loop-input.js` | 1,404 | Main loop boot init, rAF ticker & pointer/touch/key input helpers (`_C._mlParts` #1) | rAF loop & input |
+| 58 | `js/core/main-loop-screens.js` | 1,932 | Main loop screen renderers & interactive UI dispatchers (`_C._mlParts` #2) | Screen dispatch |
+| 59 | `js/core/main-loop-frame.js` | 1,411 | Main loop frame draw, HUD overlays & event bindings (`_C._mlParts` #3) | Frame draw & events |
+| 60 | `js/core/main-loop-api.js` | 1,081 | `window.GAME` public bridge API & main-loop `_C.e6` boot trigger (`_C._mlParts` #4) | `window.GAME` |
+| 61 | `js/core/dev-inspect.js` | 1,131 | Dev test levels 21–42 runner, dev pack test, Holo Viewer, 3D Card Inspect, Tap Flipper | `v123L20Play`, `hvOpen`, `ciYaw`, `ciPitch`, `ciDraw` |
+| 62 | `js/core/pack-opening-v3.js` | 1,638 | v126 "Just One MORE!" v3 pack opening engine & environment | `window.V126JOM` |
+| 63 | `js/core/pc-dtb-desktop.js` | 1,121 | v126 DTB OS v1.0 desktop chrome, icons, scroll & Search Browser (`_C._dtbOs` #1) | `SB_*`, `dtbWindow`, `dsk*` |
+| 64 | `js/core/pc-dtb-sets.js` | 1,624 | v126 DTB OS Card Sets app (`_C._dtbOs` #2) | `cs*`, `fs*`, `dtbSets*` |
+| 65 | `js/core/pc-dtb-apps.js` | 1,095 | v126 DTB OS `dtb6Apps` (Paycheck, Bills, Ledger, Bank & Settings apps) (`_C._dtbOs` #3) | `dtb6Apps` |
+| 66 | `js/core/hand-game-boot.js` | 490 | v129 hand-game helpers/rules & `apartment-3d` bridge hooks | Hand-game & boot bridge |
 
 ### Tail Helpers
 | # | File | Lines | Owns | Key Globals |
 |---|------|------:|------|-------------|
-| 48 | `js/perf-predecode.js` | 59 | Background image pre-decoding for smooth card/UI frames | — |
-| 49 | `js/wip-fps.js` | 42 | WIP FPS + frame-time ms overlay (`#ydtb-wip-fps`) | — |
-| 50 | `js/eviction-tent.js` | 1,026 | Eviction tent scene & transition logic | `window.REAL_TENT` |
+| 67 | `js/perf-predecode.js` | 59 | Background image pre-decoding for smooth card/UI frames | — |
+| 68 | `js/wip-fps.js` | 42 | WIP FPS + frame-time ms overlay (`#ydtb-wip-fps`) | — |
+| 69 | `js/eviction-tent.js` | 1,026 | Eviction tent scene & transition logic | `window.REAL_TENT` |
 
 ---
 
@@ -102,25 +122,30 @@ Internal shared namespace: `window._YDTB_CORE`.
 
 | Feature / Task | Primary File(s) |
 |---|---|
-| **DTB rings (disappear after ball passes through)** | `js/core/physics-sim.js` (collision/scoring) & `js/core/physics-setup.js` (ring creation) |
-| **Card album flip-up prompt / album pages** | `js/core/album-packs.js` (`AVpage`, `AVflip`) & `js/apt/corkboard-album.js` (3D grab/open) |
-| **Monitor power button & first-launch monitor state** | `js/scene/room.js` (3D CRT bezel/LED), `js/apt/pc-desktop.js` (screen on/off), `js/core/pc-dtb-os.js` |
-| **Rent, early-pay prices, bills & economy** | `js/core/album-packs.js` & `js/apt/calendar.js` (`getCalendarBillsForDay`) |
+| **DTB rings (one-time trigger, drawing, reset)** | `js/core/dtb-obstacles-rings.js` (`updateBoardTriggers`, `drawBoardObjects`, `awardBonusMoney`) & `js/core/dtb-board-setup.js` (`resetBoardObjects`) |
+| **DTB physics tick, ball drop, cups, scoring & reveal flow** | `js/core/dtb-collision-sim.js` (`stepPhysicsFrame`, `rebuildLevelPhysics`, `startLevel`, `dropCurrentBall`, `payLevelDebt`) & `js/core/dtb-fx-hud.js` (`drawDtbHud`, `handleHudButton`) |
+| **DTB Boss AI & boss art** | `js/core/dtb-boss-ai.js` (`generateBossArt`, `drawBossHud`, `drawBossEntity`) |
+| **Card album flip-up prompt / album pages** | `js/core/album-viewer.js` (`AVpage`, `AVflip`) & `js/apt/corkboard-album.js` (3D grab/open) |
+| **Monitor power button & first-launch monitor state** | `js/scene/room.js` (3D CRT bezel/LED), `js/apt/pc-desktop.js` (screen on/off), `js/core/pc-dtb-desktop.js` |
+| **Rent, early-pay prices, bills, paycheck & economy** | `js/core/economy-rent.js` (`refreshRentStatus`, `getBillsForDate`, `payBillByKind`, `payElectricBill`, `drawPaycheckScreen`) & `js/apt/calendar.js` (`getCalendarBillsForDay`) |
 | **Wall calendar (past days X'd out, 24 month pictures)** | `js/apt/calendar.js` (`CALENDAR_MONTH_IMAGES`, `renderCalendarCanvas`, `drawSharpCalendar`) |
 | **Stool camera head-turn clamping** | `js/apt/state-camera.js` (`winCloseLook`) & `js/apt/input.js` (pointer drag) |
-| **3D Card Inspect (PC optimization & holo)** | `js/core/dev-inspect.js` (`ciYaw`/`ciPitch`) & `js/core/tradeup-holo.js` (`k1`) |
+| **3D Card Inspect (PC optimization & holo)** | `js/core/dev-inspect.js` (`ciYaw`/`ciPitch`, `ciDraw`) & `js/core/card-holo-fx.js` (`drawCardHoloOverlay`) |
 | **Dark stormy night, room lighting & lightning** | `js/apt/render-loop.js` (`draw`, `lightMix`), `js/apt-shaders.js` (`FRAG_INT_SRC`, `FRAG_EXT_SRC`), `js/apt-renderer.js` |
 | **Weather curtains & window glass raindrops** | `js/apt-shaders.js` (`FRAG_WEATHER_SRC`), `js/scene/door.js`, `js/apt-renderer.js` (`progWeather`) |
 | **Cat behavior, sill paws, petting view & coat** | `js/apt/cat-physics.js` (AI/physics), `js/cat-3d.js` (rig/pose), `js/scene/cat-album.js` (mesh wrapper) |
 | **Individual street vehicles** | `js/vehicles/<group>.js` (mesh) + `js/scene/traffic.js` (spawning/routing) |
 | **Pedestrians, breakdown & NYC bus stop** | `js/scene/pedestrians.js` & `js/scene/bus-stop.js` |
 | **Street traffic spatial audio & horns** | `js/scene/street-audio.js` |
-| **Bony Cards storefront & PC web stores** | `js/core/stores-bony.js` |
-| **Trade-Up & Wildcard picker** | `js/core/tradeup-holo.js` |
-| **Pack opening (v3)** | `js/core/pack-opening-v3.js` |
-| **Level editor & saved levels** | `js/core/menus-editor.js` |
+| **Bony Cards storefront & PC web stores** | `js/core/bony-cards-store.js` (`bcStore`, `bcCheckout`) & `js/core/store-screen-routing.js` (`renderActiveWebStore`, `handleWebStoreTap`) |
+| **PC DTB OS desktop, Card Sets & apps** | `js/core/pc-dtb-desktop.js`, `js/core/pc-dtb-sets.js`, `js/core/pc-dtb-apps.js` |
+| **Trade-Up, Wildcard picker & Data/Profile** | `js/core/tradeup-screen.js` (`v124Wild*`, `v123T*`, `drawDataProfileScreen`) |
+| **Pack opening (v3 & v122 vortex)** | `js/core/pack-opening-v3.js` & `js/core/pack-vortex-v122.js` |
+| **Casino (Plinko, Slots, Roulette, Gamble Lab)** | `js/core/casino-plinko-slots.js` & `js/core/casino-roulette-tut.js` |
+| **Level editor & saved levels** | `js/core/editor-ui.js` & `js/core/editor-objects-io.js` |
 | **Campaign & dev test level data** | `data/levels-campaign.js` & `data/levels-test20.js` |
-| **Saves / localStorage** | `js/core/state-audio.js` |
-| **Music synthesizer & SFX** | `js/music-worker.js` & `js/core/state-audio.js` |
+| **Saves / localStorage** | `js/core/audio-items.js` (`buildSaveSnapshot`, `loadSavedRun`, `restoreSaveSnapshot`, `flushAllSaves`) & `js/core/dtb-save-packlab.js` (`scheduleEconomySave`) |
+| **Music synthesizer & SFX** | `js/music-worker.js` & `js/core/audio-items.js` (`playSfxCue`, `playSampledSfx`, `ensureAudioContext`) |
+| **Main rAF loop & `window.GAME` bridge** | `js/core/main-loop-input.js`, `js/core/main-loop-screens.js`, `js/core/main-loop-frame.js`, `js/core/main-loop-api.js` |
 | **Eviction tent** | `js/eviction-tent.js` |
 | **Single-file Google Drive backup packer** | `/workspace/pack_ydtb_single.mjs` |

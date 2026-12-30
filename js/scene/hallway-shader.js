@@ -67,6 +67,7 @@ float eastWindowBeam(vec3 p, vec3 N, vec3 lightDir, float z0, float z1) {
   return mY * mZ * ndl * exp(-dx * 0.14);
 }
 
+` + (window.YDTB_HALL_WINDOW_SKY || "vec3 hallWindowSky(){ return vec3(0.3,0.5,0.8); }") + `
 void main() {
   vec3 N = normalize(vNorm);
   vec3 V = normalize(uCamPos - vPos);
@@ -79,90 +80,8 @@ void main() {
 
 ` + (window.YDTB_DTB_ROOM_SHADER || "") + `
   if (m == 5) {
-    // Stage B High Window Clear Glass: live sky, clouds, weather, lightning, raindrops;
-    // sun & moon ONLY in east-facing (+X) windows (vExtra.x > 0.5: win_se, win_ne).
-    vec3 dir = normalize(vPos - uCamPos);
-    float elev = clamp(dir.y, -0.25, 0.99);
-    float eastWin = step(0.5, vExtra.x);
-    float stormCloud = clamp(max(max(uRainMix * 0.72, uFogMix * 0.78), max(uSnowMix * 0.75, uStormMix * 0.96)), 0.0, 1.0);
-
-    // Sky gradient matching apartment exterior
-    vec3 dayHor = vec3(0.62, 0.77, 0.92), dayZen = vec3(0.24, 0.46, 0.78);
-    vec3 duskHor = vec3(0.94, 0.48, 0.24), duskZen = vec3(0.20, 0.16, 0.36);
-    vec3 niteHor = vec3(0.055, 0.075, 0.135), niteZen = vec3(0.015, 0.022, 0.045);
-    float gT = pow(clamp(elev * 1.45 + 0.12, 0.0, 1.0), 0.72);
-    vec3 skyDay = mix(dayHor, dayZen, gT);
-    vec3 skyDusk = mix(duskHor, duskZen, gT);
-    vec3 skyNite = mix(niteHor, niteZen, gT);
-    vec3 col = mix(skyNite, skyDay, clamp(uDayMix, 0.0, 1.0));
-    col = mix(col, skyDusk, clamp(uDuskMix, 0.0, 1.0) * 0.80);
-    // Stormy overcast darkening
-    vec3 ovCol = mix(vec3(0.03, 0.038, 0.052), vec3(0.32, 0.36, 0.42), clamp(uDayMix, 0.0, 1.0));
-    col = mix(col, ovCol, stormCloud * 0.85);
-
-    // Sun & Moon discs ONLY on east-facing (+X) windows (same orientation as apartment window)
-    if (eastWin > 0.5) {
-      vec3 sDir = normalize(uSunDir);
-      vec3 mDir = normalize(uMoonDir.x > 0.05 ? uMoonDir : vec3(0.76, 0.56, -0.18));
-      // Sun disc + warm halo by day/dusk (blocked by heavy storm clouds)
-      float sunVis = clamp(uDayMix + uDuskMix * 0.8, 0.0, 1.0) * (1.0 - stormCloud * 0.92);
-      if (sunVis > 0.01) {
-        float cosS = dot(dir, sDir);
-        float sunGlow = pow(max(cosS, 0.0), 18.0) * 0.75 + pow(max(cosS, 0.0), 180.0) * 2.2;
-        float sunDisc = smoothstep(0.9965, 0.9988, cosS);
-        vec3 sCol = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.62, 0.28), uDuskMix);
-        col += sCol * (sunGlow + sunDisc * 3.0) * sunVis;
-      }
-      // Moon disc + silver halo at night (blocked by storm clouds)
-      float moonVis = (1.0 - smoothstep(0.18, 0.52, uDayMix)) * (1.0 - stormCloud * 0.92);
-      if (moonVis > 0.01) {
-        float cosM = dot(dir, mDir);
-        float moonHalo = pow(max(cosM, 0.0), 28.0) * 0.55 + pow(max(cosM, 0.0), 160.0) * 0.85;
-        float moonDisc = smoothstep(0.9972, 0.9989, cosM);
-        col += vec3(0.76, 0.84, 0.98) * moonHalo * moonVis;
-        col = mix(col, vec3(0.92, 0.95, 1.0), moonDisc * moonVis);
-      }
-    }
-
-    // Drifting multi-layer clouds matching apartment weather
-    vec2 cProj = dir.zy / max(elev + 0.22, 0.14);
-    float c1 = hFbm(cProj * vec2(0.9, 1.2) + vec2(uTime * 0.014, 0.0));
-    float c2 = hFbm(cProj * vec2(2.0, 2.4) + vec2(uTime * 0.026 + 4.3, 1.7));
-    float cNoise = c1 * 0.66 + c2 * 0.34;
-    float cMask = mix(smoothstep(0.48, 0.74, cNoise) * mix(0.36, 0.72, uDayMix), smoothstep(0.24, 0.72, cNoise) * 0.92, stormCloud);
-    float cTop = smoothstep(0.40, 0.78, c2);
-    vec3 clDay = mix(vec3(0.68, 0.74, 0.84), vec3(1.00, 0.98, 0.94), cTop);
-    vec3 clDusk = mix(vec3(0.42, 0.28, 0.40), vec3(1.02, 0.60, 0.36), cTop);
-    vec3 clNite = mix(vec3(0.035, 0.05, 0.095), vec3(0.14, 0.20, 0.32), cTop);
-    vec3 clCol = mix(clNite, clDay, clamp(uDayMix, 0.0, 1.0));
-    clCol = mix(clCol, clDusk, clamp(uDuskMix, 0.0, 1.0) * 0.72);
-    if (stormCloud > 0.01) {
-      vec3 stCol = mix(vec3(0.10, 0.12, 0.16), vec3(0.26, 0.29, 0.35), cTop) * (0.18 + 0.82 * uDayMix);
-      clCol = mix(clCol, stCol, stormCloud * 0.88);
-    }
-    col = mix(col, clCol, clamp(cMask, 0.0, 0.94));
-
-    // Synced storm lightning sky flash
-    col += vec3(0.68, 0.80, 1.0) * uLightning * 1.15;
-
-    // Cheap procedural raindrops on clear glass when raining / storming
-    if (uRainMix > 0.05) {
-      vec2 gv = vUv * vec2(18.0, 9.0);
-      vec2 gid = floor(gv);
-      vec2 gf = fract(gv);
-      float dropPhase = fract(uTime * (0.35 + 0.45 * hHash12(gid)) + hHash12(gid + 7.3));
-      float dropY = 1.0 - dropPhase;
-      float dropX = 0.2 + 0.6 * hHash12(gid + 3.1);
-      float dDrop = length((gf - vec2(dropX, dropY)) * vec2(1.0, 0.55));
-      float drop = smoothstep(0.16, 0.04, dDrop) * clamp(uRainMix, 0.0, 1.0);
-      col += vec3(0.35, 0.42, 0.52) * drop * (0.35 + 0.65 * uDayMix + uLightning * 0.9);
-    }
-
-    // Subtle glass dust/vignette at recessed frame edges
-    vec2 edgeV = min(vUv, 1.0 - vUv);
-    float edgeDust = 1.0 - smoothstep(0.0, 0.10, min(edgeV.x, edgeV.y));
-    col = mix(col, col * 0.58 + vec3(0.03), edgeDust * 0.55);
-
+    // cp60: clear glass sky, clouds, stars, sun/moon, weather - see js/scene/hallway-window-sky.js
+    vec3 col = hallWindowSky();
     col = col / (col + vec3(0.85)) * 1.55;
     col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.1));
     fragColor = vec4(col, 1.0);

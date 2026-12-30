@@ -213,7 +213,6 @@ function rangeAABB(data, start, count) {
 }
 let vaoStatic = null, vboStatic = null, countStatic = 0;
 let vaoDoor = null, vboDoor = null, countDoor = 0;
-let vaoHallFace = null, countHallFace = 0; // cp56
 let vaoBeams = null, vboBeams = null, countBeams = 0;
 let vaoWeather = null, vboWeather = null, countWeather = 0;
 let vaoWindowGlass = null, vboWindowGlass = null, countWindowGlass = 0;
@@ -755,10 +754,6 @@ function init() {
 
     const dr = createStaticMesh(S.buildDoorMesh());
     vaoDoor = dr.vao; vboDoor = dr.vbo; countDoor = dr.count;
-    if (S.buildApartmentHallFaceMesh) {
-      const hf = createStaticMesh(S.buildApartmentHallFaceMesh());
-      vaoHallFace = hf.vao; countHallFace = hf.count;
-    }
     if (window.YDTB_HALL_RENDER) window.YDTB_HALL_RENDER.buildHallMeshes(S, createStaticMesh);
     if (S.buildAlbumMesh) {
       const al = createStaticMesh(S.buildAlbumMesh());
@@ -1097,7 +1092,6 @@ function render(params) {
       gl.bindVertexArray(vaoDoor);
       gl.drawArrays(gl.TRIANGLES, 0, countDoor);
       cullStats.aptDoorDrawn = true;
-      if (vaoHallFace && countHallFace > 0) { gl.bindVertexArray(vaoHallFace); gl.drawArrays(gl.TRIANGLES, 0, countHallFace); }
     }
     gl.bindVertexArray(null);
     return canvas;
@@ -1226,7 +1220,7 @@ function render(params) {
   gl.uniformMatrix4fv(locs.uModel, false, dTr.M);
   gl.uniformMatrix3fv(locs.uNormMat, false, dTr.N);
   gl.bindVertexArray(vaoDoor);
-  if (aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) { gl.drawArrays(gl.TRIANGLES, 0, countDoor); cullStats.aptDoorDrawn = true; if (vaoHallFace && countHallFace > 0) { gl.bindVertexArray(vaoHallFace); gl.drawArrays(gl.TRIANGLES, 0, countHallFace); } }
+  if (aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) { gl.drawArrays(gl.TRIANGLES, 0, countDoor); cullStats.aptDoorDrawn = true; }
 
   // 1e. Dynamic 3D Crooked Painting + Protruding Nail + Floating/Held 3D Claw Hammer
   if (S.buildPaintingMiniGameMesh && vaoPaint) {

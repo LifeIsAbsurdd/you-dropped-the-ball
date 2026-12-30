@@ -319,7 +319,12 @@ function buildDoorMesh() {
       m.addBox(0.0275, sy - 0.0007, F - 0.0080, 0.0365, sy + 0.0007, F - 0.0072, HB, hingeRim);
     }
   }
-  return m.toFloat32();
+  const base = m.toFloat32();
+  // cp57: append the hallway-side face (js/scene/apt-door-hallway-face.js) so it shares the leaf transform
+  const hall = S.buildAptDoorHallwayFace ? S.buildAptDoorHallwayFace() : null;
+  if (!hall || !hall.length) return base;
+  const all = new Float32Array(base.length + hall.length); all.set(base, 0); all.set(hall, base.length);
+  return all;
 }
 
 // =========================================================================

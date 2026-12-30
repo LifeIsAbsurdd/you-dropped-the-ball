@@ -584,7 +584,7 @@ function renderMenuFrame() {
                                 : _C.currentScreen === "roulette"
                                   ? _C.F1()
                                   : _C.currentScreen === "howto" && _C.PS();
-    ((_C.pl = []), _C.K && !_C.He && _C.drawModalDialog(), _C.vb(), window.REAL_APT && REAL_APT.monitorBootFlicker && REAL_APT.monitorBootFlicker(), _C.Ut && _C.currentScreen ? _C.bk() : _C.qg(), _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0));
+    ((_C.pl = []), _C.K && !_C.He && _C.drawModalDialog(), _C.vb(), _C.Ut && _C.currentScreen ? _C.bk() : _C.qg(), _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0));
   }
 
 function handleMenuTap(t) {

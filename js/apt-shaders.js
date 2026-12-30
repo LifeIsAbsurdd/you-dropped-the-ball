@@ -81,6 +81,11 @@ uniform float uLightMix;
 uniform float uDayMix;
 uniform float uDuskMix;
 uniform float uPowerOn;
+uniform float uCrtV;
+uniform float uCrtH;
+uniform float uCrtLine;
+uniform float uCrtFlash;
+uniform float uMonLed;
 uniform float uDoorProg;
 uniform float uRainMix;
 uniform float uSnowMix; // Pass 17: snowfall
@@ -780,6 +785,22 @@ void main() {
 
     albedo = vec3(0.03, 0.07, 0.05);
     emissive = phos * inGlass * scan * vig * flicker * (0.10 + 1.15 * uPowerOn);
+    // Monitor power rebuild: the CRT glass (screen quad sits at x = -1.558) runs its own power animation.
+    // uCrtV / uCrtH = vertical / horizontal opening (1 = full picture), uCrtLine = bright collapse line, uCrtFlash = bloom.
+    if (vPos.x < -1.545) {
+      float vyC = abs(cuv.y - 0.5) * 2.0;
+      float vxC = abs(cuv.x - 0.5) * 2.0;
+      float inV = 1.0 - smoothstep(uCrtV - 0.012, uCrtV + 0.012, vyC);
+      float inH = 1.0 - smoothstep(uCrtH - 0.012, uCrtH + 0.012, vxC);
+      float band = exp(-vyC * vyC / 0.0016) * inH * step(0.002, uCrtH);
+      emissive = emissive * inV * inH * uPowerOn;
+      emissive += vec3(0.70, 1.0, 0.80) * band * uCrtLine * 2.2;
+      emissive += vec3(0.85, 1.0, 0.90) * inV * inH * uCrtFlash * 1.6;
+    } else if (vExtra.w > 3.5 && vExtra.w < 4.5) {
+      // Monitor power LED: the existing small square on the chin, glowing red (off) or green (on).
+      emissive = mix(vec3(1.55, 0.10, 0.06), vec3(0.18, 1.45, 0.30), step(0.5, uMonLed));
+      albedo = emissive * 0.18;
+    }
     rough = 0.12;
     metal = 0.08;
   } else if (mat == 7) {

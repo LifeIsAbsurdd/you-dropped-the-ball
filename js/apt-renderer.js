@@ -715,7 +715,7 @@ function init() {
 
     const uNames = [
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
-      "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg",
+      "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg", "uCrtV", "uCrtH", "uCrtLine", "uCrtFlash", "uMonLed",
       "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque", "uTexStaticAlbedo", "uTexStaticNorm", "uStaticBakeReady", "uTexWoodBake", "uWoodBakeReady", "uTexNoise", "uNoiseTexReady",
       "uCarPaint", "uCarLightPos", "uCarLightDir", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
@@ -946,7 +946,15 @@ function render(params) {
     gl.uniform1f(locs.uDayMix, dayMix);
     if (locs.uCarPaint) gl.uniform3f(locs.uCarPaint, 1.0, 1.0, 1.0);
     gl.uniform1f(locs.uDuskMix, duskMix);
-    gl.uniform1f(locs.uPowerOn, powerOn ? 1.0 : 0.0);
+    gl.uniform1f(locs.uPowerOn, typeof powerOn === "number" ? powerOn : (powerOn ? 1.0 : 0.0));
+    {
+      const mf = (window.REAL_APT && REAL_APT.monitorFx) ? REAL_APT.monitorFx() : null;
+      if (locs.uCrtV) gl.uniform1f(locs.uCrtV, mf ? mf.v : 1.0);
+      if (locs.uCrtH) gl.uniform1f(locs.uCrtH, mf ? mf.h : 1.0);
+      if (locs.uCrtLine) gl.uniform1f(locs.uCrtLine, mf ? mf.line : 0.0);
+      if (locs.uCrtFlash) gl.uniform1f(locs.uCrtFlash, mf ? mf.flash : 0.0);
+      if (locs.uMonLed) gl.uniform1f(locs.uMonLed, mf ? mf.led : (powerOn ? 1.0 : 0.0));
+    }
     gl.uniform1f(locs.uDoorProg, doorProg);
     gl.uniform1f(locs.uRainMix, rainMix);
     if (locs.uSnowMix) gl.uniform1f(locs.uSnowMix, snowMix);

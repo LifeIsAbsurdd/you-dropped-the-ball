@@ -102,7 +102,7 @@ function osTri(img, s0, s1, s2, d0, d1, d2) {
 
 function drawPcOsOnGlass(alpha) {
   A.osHits = null; A.osGlassQuad = null;
-  if (!monitorPowerOn) return; /* cp30: monitor switched off -> dark glass, no OS on the screen */
+  if (!monitorPowerOn || monAnim) return; /* monitor off or mid power animation -> glass overlay draws it */
   if (alpha <= 0.002) return;
   A.updateProj();
   const q = osGlassQuadScreen();
@@ -194,13 +194,17 @@ function drawPcDesktop(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOn
   }
   return ok;
 }
-/* v131 WIP cp30: working monitor power button.
-   The CRT chin already has a power button (bottom-right of the monitor) with a small LED beside it.
-   Clicking/tapping the button toggles the monitor. The LED is GREEN while the monitor is on and RED while it is off.
-   State lives in the NEW key "glassdrop.live121.monitorPower" ("1" on / "0" off); no existing save key or format changes.
-   Fresh save (no glassdrop.live121.* keys when this file loads, before the core writes any) -> monitor starts OFF and a
-   first-time pop-up tells the player to click the monitor's power button. Saves that existed before cp30 (no key yet) -> ON.
-   The only sound on the button is the existing recorded mouse click (played by the core tap router). */
+/* Monitor power button (cp30, rebuilt after cp30 frame review).
+   The monitor's own small square LED on the chin (right side, beside the grey power button) is the power button.
+   Its material glows RED while the monitor is off and GREEN while it is on, switching on the frame of the press.
+   Turn ON / OFF are classic CRT animations drawn only on the monitor glass (3D screen shader + the OS picture
+   projected on that glass). No full-screen 2D transition is used, so nothing in the room fades, tints or vignettes.
+   The green light the monitor casts into the room follows the glow: it fades in on turn-on and out on turn-off,
+   and is absent while the monitor is off. While off, the black glass shows green Matrix-style "STEP AWAY" text;
+   tapping it in the zoomed PC view steps back from the PC (same path as the desktop X).
+   State lives in "glassdrop.live121.monitorPower" ("1" on / "0" off) and "glassdrop.live121.monitorPowerHintDone".
+   Fresh save -> monitor starts OFF with the first-time pop-up. Saves from before cp30 -> ON.
+   The only sound on the button itself is the existing recorded mouse click. */
 const MON_PWR_KEY = "glassdrop.live121.monitorPower";
 const MON_PWR_POP_KEY = "glassdrop.live121.monitorPowerHintDone";
 let monPwrHadSave = false;
@@ -220,7 +224,9 @@ try {
 let monPwrPopDone = monPwrHadSave;
 try { if (localStorage.getItem(MON_PWR_POP_KEY) === "1") monPwrPopDone = true; } catch (_) {}
 let monPwrPopT0 = 0;
-let monPwrHit = null; // logical rect of the power button (+LED), refreshed every frame
+let monPwrHit = null; // logical rect of the power button, refreshed every frame
+let monStepHit = null; // logical rect of the "STEP AWAY" text while the monitor is off
+let monElecOn = true;  // apartment electricity as last passed to draw()
 
 function monPwrSave() {
   try { localStorage.setItem(MON_PWR_KEY, monitorPowerOn ? "1" : "0"); } catch (_) {}
@@ -230,8 +236,50 @@ function monPwrPopMarkDone() {
   monPwrPopDone = true;
   try { localStorage.setItem(MON_PWR_POP_KEY, "1"); } catch (_) {}
 }
+
+// ---- CRT power animation ----
+const MON_ON_MS = 720;   // line -> open -> bloom/flicker -> settle
+const MON_OFF_MS = 420;  // collapse to line -> shrink to dot -> dot fades
+let monAnim = null;      // { dir: "on"|"off", t0 }
+const monEase = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+const monLerp = (a, b, u) => a + (b - a) * u;
+// Returns picture state for the current moment:
+//  pic: desktop/terminal picture visible, v/h: vertical/horizontal opening, line: bright line strength,
+//  flash: bloom, glow: room green-light level (0..1), step: STEP AWAY text alpha
+function monFxNow() {
+  const settled = monitorPowerOn
+    ? { pic: 1, v: 1, h: 1, line: 0, flash: 0, glow: 1, step: 0 }
+    : { pic: 0, v: 0, h: 0, line: 0, flash: 0, glow: 0, step: 1 };
+  if (!monAnim) return settled;
+  const t = performance.now() - monAnim.t0;
+  const dur = monAnim.dir === "on" ? MON_ON_MS : MON_OFF_MS;
+  if (t >= dur) { monAnim = null; return settled; }
+  if (monAnim.dir === "on") {
+    let v = 0.035, pic = 0, line = 1, flash = 0, glow = 0;
+    if (t < 70) { line = monEase(t / 70); }
+    else if (t < 400) { const u = monEase((t - 70) / 330); v = monLerp(0.035, 1, u); pic = monEase((t - 110) / 250); line = 1 - monEase((t - 120) / 200); }
+    else if (t < 600) {
+      v = 1; pic = 1; line = 0;
+      const u = (t - 400) / 200;
+      const flick = (t < 430 || (t >= 470 && t < 490) || (t >= 520 && t < 535)) ? 1 : 0.25;
+      flash = flick * (1 - u * 0.6);
+    } else { v = 1; pic = 1; flash = 0.15 * (1 - (t - 600) / 120); }
+    glow = t < 70 ? 0 : monEase((t - 70) / 530);
+    return { pic, v, h: 1, line, flash: Math.max(0, flash), glow, step: 0 };
+  }
+  // off
+  let v = 1, h = 1, pic = 1, line = 0, glow = 1;
+  if (t < 190) { const u = monEase(t / 190); v = monLerp(1, 0.035, u); line = monEase(t / 120); glow = 1 - 0.55 * u; }
+  else if (t < 330) { const u = monEase((t - 190) / 140); v = 0.035; h = monLerp(1, 0.03, u); pic = 1 - monEase((t - 190) / 80); line = 1; glow = 0.45 * (1 - u); }
+  else { const u = (t - 330) / 90; v = 0.035; h = 0.03; pic = 0; line = 1 - u; glow = 0; }
+  return { pic, v, h, line: Math.max(0, line), flash: 0, glow, step: 0 };
+}
+A.monPwrAnimating = () => { monFxNow(); return !!monAnim; };
+A.monPwrGlow = () => (monElecOn ? monFxNow().glow : 0);
+
 // Effective screen power: the monitor switch AND the apartment electricity (_C.so passed in as powerOnFlag)
 function monPwrEffective(powerOnFlag) {
+  monElecOn = powerOnFlag !== false;
   return powerOnFlag !== false && monitorPowerOn;
 }
 A.monPwrEffective = monPwrEffective;
@@ -239,49 +287,22 @@ A.monPwrIsOn = () => monitorPowerOn;
 
 function monPwrButtonRect() {
   A.updateProj();
-  const xF = -A.XW + 0.521;            // front face of the button, facing +X into the room
+  const xF = -A.XW + 0.521;            // front face of the chin, facing +X into the room
   const yB = A.DESK.h + 0.118;
   const pts = [];
-  for (const y of [yB + 0.036, yB + 0.069]) for (const z of [2.928, 3.010]) {
+  // the existing small square LED: y by1+0.047..0.058, z 2.935..2.948 (plus a finger-friendly margin)
+  for (const y of [yB + 0.047, yB + 0.058]) for (const z of [2.935, 2.948]) {
     const c = A.camSpace([xF, y, z]);
     if (c[2] < A.NEAR) return null;
     pts.push(A.projC(c));
   }
   const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
   let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  // finger-friendly minimum target (logical px)
-  const padX = Math.max(2, (16 - (x1 - x0)) / 2), padY = Math.max(2, (14 - (y1 - y0)) / 2);
-  return { x: x0 - padX, y: y0 - padY, w: (x1 - x0) + 2 * padX, h: (y1 - y0) + 2 * padY };
+  const padX = Math.max(4, (22 - (x1 - x0)) / 2), padY = Math.max(4, (22 - (y1 - y0)) / 2);
+  return { x: x0 - padX, y: y0 - padY, w: (x1 - x0) + 2 * padX, h: (y1 - y0) + 2 * padY, sq: { x0, x1, y0, y1 } };
 }
 
-// cp30: powered-off glass. The shader keeps ~10% phosphor even with uPowerOn = 0, so lay a dark glass
-// quad (with a faint diagonal sheen) over the CRT glass whenever the monitor switch is off.
-function monPwrDrawDarkGlass() {
-  if (monitorPowerOn) return;
-  if (!(A.view === "room" || A.view === "pcZoom")) return;
-  A.updateProj();
-  const q = osGlassQuadScreen();
-  if (!q) return;
-  const g = A.ctx;
-  g.save();
-  g.beginPath();
-  g.moveTo(q.tl[0], q.tl[1]); g.lineTo(q.tr[0], q.tr[1]); g.lineTo(q.br[0], q.br[1]); g.lineTo(q.bl[0], q.bl[1]); g.closePath();
-  g.fillStyle = "rgb(9,11,13)";
-  g.fill();
-  g.clip();
-  const x0 = Math.min(q.tl[0], q.bl[0]), x1 = Math.max(q.tr[0], q.br[0]);
-  const y0 = Math.min(q.tl[1], q.tr[1]), y1 = Math.max(q.bl[1], q.br[1]);
-  const sheen = g.createLinearGradient(x0, y0, x1, y1);
-  sheen.addColorStop(0, "rgba(120,140,160,0.10)");
-  sheen.addColorStop(0.45, "rgba(120,140,160,0.02)");
-  sheen.addColorStop(0.55, "rgba(120,140,160,0.07)");
-  sheen.addColorStop(1, "rgba(120,140,160,0.0)");
-  g.fillStyle = sheen;
-  g.fillRect(x0 - 1, y0 - 1, (x1 - x0) + 2, (y1 - y0) + 2);
-  g.restore();
-}
-A.monPwrDrawDarkGlass = monPwrDrawDarkGlass;
-
+// Refresh the power-button hit rect (the LED itself is shaded in 3D; nothing is painted over it).
 function monPwrDrawLed(powerOnFlag) {
   monPwrHit = null;
   if (!(A.view === "room" || A.view === "pcZoom")) return;
@@ -289,32 +310,101 @@ function monPwrDrawLed(powerOnFlag) {
   if (!rect) return;
   if (rect.x + rect.w < 0 || rect.x > A.LW || rect.y + rect.h < 0 || rect.y > A.LH) return;
   monPwrHit = rect;
-  const xF = -A.XW + 0.5205;
-  const yB = A.DESK.h + 0.118;
-  const corners = [[xF, yB + 0.058, 2.935], [xF, yB + 0.058, 2.948], [xF, yB + 0.047, 2.948], [xF, yB + 0.047, 2.935]].map(p => A.projC(A.camSpace(p)));
-  const cx = corners.reduce((s, p) => s + p.x, 0) / 4, cy = corners.reduce((s, p) => s + p.y, 0) / 4;
-  const wLed = Math.max(...corners.map(p => p.x)) - Math.min(...corners.map(p => p.x));
-  const hLed = Math.max(...corners.map(p => p.y)) - Math.min(...corners.map(p => p.y));
-  const rad = Math.max(1.1, Math.max(wLed, hLed) * 0.62);
-  const on = monPwrEffective(powerOnFlag);
-  const g = A.ctx;
+}
+
+// Glass overlay: black backing while off / animating, the collapsing or opening picture, the bright CRT line,
+// the bloom flash, and the green "STEP AWAY" text while the monitor is off.
+function monGlassPath(g, q) {
+  g.beginPath();
+  g.moveTo(q.tl[0], q.tl[1]); g.lineTo(q.tr[0], q.tr[1]); g.lineTo(q.br[0], q.br[1]); g.lineTo(q.bl[0], q.bl[1]); g.closePath();
+}
+function monDrawPicture(g, q, fx) {
+  const img = osImg();
+  const cx = (q.tl[0] + q.tr[0] + q.br[0] + q.bl[0]) / 4, cy = (q.tl[1] + q.tr[1] + q.br[1] + q.bl[1]) / 4;
+  const gx0 = Math.min(q.tl[0], q.bl[0]), gx1 = Math.max(q.tr[0], q.br[0]);
+  const top = Math.min(q.tl[1], q.tr[1]), bot = Math.max(q.bl[1], q.br[1]);
+  const gw = Math.max(1, gx1 - gx0), gh = Math.max(1, bot - top);
   g.save();
-  // soft glow halo
-  const halo = g.createRadialGradient(cx, cy, rad * 0.4, cx, cy, rad * 2.4);
-  halo.addColorStop(0, on ? "rgba(90,255,120,0.55)" : "rgba(255,70,55,0.55)");
-  halo.addColorStop(1, on ? "rgba(90,255,120,0)" : "rgba(255,70,55,0)");
-  g.fillStyle = halo;
-  g.beginPath(); g.arc(cx, cy, rad * 2.4, 0, Math.PI * 2); g.fill();
-  // dark bezel ring + lit lens
-  g.fillStyle = "rgb(28,28,26)";
-  g.beginPath(); g.arc(cx, cy, rad * 1.25, 0, Math.PI * 2); g.fill();
-  const lens = g.createRadialGradient(cx - rad * 0.3, cy - rad * 0.3, rad * 0.1, cx, cy, rad);
-  if (on) { lens.addColorStop(0, "rgb(215,255,205)"); lens.addColorStop(0.45, "rgb(70,230,95)"); lens.addColorStop(1, "rgb(20,140,45)"); }
-  else { lens.addColorStop(0, "rgb(255,190,175)"); lens.addColorStop(0.45, "rgb(240,55,45)"); lens.addColorStop(1, "rgb(140,18,16)"); }
-  g.fillStyle = lens;
-  g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.fill();
+  g.globalAlpha = Math.max(0, Math.min(1, fx.pic));
+  g.translate(cx, cy); g.scale(Math.max(0.001, fx.h), Math.max(0.001, fx.v)); g.translate(-cx, -cy);
+  monGlassPath(g, q); g.clip();
+  if (img) {
+    g.imageSmoothingEnabled = true;
+    g.drawImage(img, gx0, top, gw, gh);
+    g.drawImage(getCrtOverlay(gw, gh), gx0, top, gw, gh);
+  } else { g.fillStyle = "rgb(16,20,44)"; g.fillRect(gx0, top, gw, gh); }
   g.restore();
 }
+function monDrawLine(g, q, fx) {
+  if (fx.line <= 0.002) return;
+  const cx = (q.tl[0] + q.tr[0] + q.br[0] + q.bl[0]) / 4, cy = (q.tl[1] + q.tr[1] + q.br[1] + q.bl[1]) / 4;
+  const gw = Math.hypot(q.tr[0] - q.tl[0], q.tr[1] - q.tl[1]), gh = Math.hypot(q.bl[0] - q.tl[0], q.bl[1] - q.tl[1]);
+  const ang = Math.atan2(q.tr[1] - q.tl[1], q.tr[0] - q.tl[0]);
+  const len = Math.max(1.5, gw * fx.h), th = Math.max(1.2, gh * 0.018);
+  g.save();
+  monGlassPath(g, q); g.clip();
+  g.translate(cx, cy); g.rotate(ang);
+  g.globalAlpha = Math.min(1, fx.line);
+  const halo = g.createLinearGradient(0, -th * 3, 0, th * 3);
+  halo.addColorStop(0, "rgba(150,255,180,0)"); halo.addColorStop(0.5, "rgba(170,255,195,0.55)"); halo.addColorStop(1, "rgba(150,255,180,0)");
+  g.fillStyle = halo; g.fillRect(-len / 2, -th * 3, len, th * 6);
+  g.fillStyle = "rgb(235,255,240)"; g.fillRect(-len / 2, -th / 2, len, th);
+  g.restore();
+}
+function monDrawStepAway(g, q, alpha) {
+  monStepHit = null;
+  if (alpha <= 0.002) return;
+  const cx = (q.tl[0] + q.tr[0] + q.br[0] + q.bl[0]) / 4, cy = (q.tl[1] + q.tr[1] + q.br[1] + q.bl[1]) / 4;
+  const gw = Math.hypot(q.tr[0] - q.tl[0], q.tr[1] - q.tl[1]);
+  const ang = Math.atan2(q.tr[1] - q.tl[1], q.tr[0] - q.tl[0]);
+  g.save();
+  monGlassPath(g, q); g.clip();
+  g.translate(cx, cy); g.rotate(ang);
+  g.globalAlpha = alpha;
+  let size = Math.max(6, gw * 0.085);
+  g.font = size.toFixed(1) + 'px "Silkscreen", monospace';
+  const txt = "STEP AWAY";
+  const tw = g.measureText(txt).width;
+  if (tw > gw * 0.8) { size *= (gw * 0.8) / tw; g.font = size.toFixed(1) + 'px "Silkscreen", monospace'; }
+  g.textAlign = "center"; g.textBaseline = "middle";
+  // soft green phosphor halo kept inside the glass, bright core
+  g.shadowColor = "rgba(40,255,110,0.85)"; g.shadowBlur = size * 0.55;
+  g.fillStyle = "rgb(60,255,120)";
+  g.fillText(txt, 0, 0);
+  g.shadowBlur = 0;
+  g.fillStyle = "rgb(170,255,190)";
+  g.fillText(txt, 0, 0);
+  // faint scanlines over the text for the Matrix-console look
+  g.fillStyle = "rgba(0,0,0,0.28)";
+  for (let y = -size; y < size; y += 3) g.fillRect(-gw / 2, y, gw, 1);
+  g.restore();
+  const w = Math.max(g.measureText(txt).width, gw * 0.5) + 16, h = size * 2.2;
+  monStepHit = { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+function monPwrDrawDarkGlass() {
+  monStepHit = null;
+  if (!(A.view === "room" || A.view === "pcZoom")) return;
+  const fx = monFxNow();
+  const settledOn = monitorPowerOn && !monAnim;
+  if (settledOn) return;
+  A.updateProj();
+  const q = osGlassQuadScreen();
+  if (!q) return;
+  const g = A.ctx;
+  const zoomed = A.pcUiAlpha() > 0.002;
+  g.save();
+  monGlassPath(g, q);
+  g.fillStyle = "rgb(2,4,3)";
+  g.fill();
+  g.restore();
+  if (monAnim && zoomed && fx.pic > 0.002) monDrawPicture(g, q, fx);
+  if (monAnim) monDrawLine(g, q, fx);
+  if (monAnim && fx.flash > 0.002) {
+    g.save(); monGlassPath(g, q); g.fillStyle = "rgba(225,255,235," + Math.min(0.85, fx.flash * 0.8).toFixed(3) + ")"; g.fill(); g.restore();
+  }
+  if (!monAnim && !monitorPowerOn) monDrawStepAway(g, q, fx.step);
+}
+A.monPwrDrawDarkGlass = monPwrDrawDarkGlass;
 
 function monPwrWrap(g, text, maxW) {
   const words = text.split(" "), lines = [];
@@ -365,19 +455,6 @@ function monPwrTap(p, screen) {
   if (!p) return false;
   if (!monPwrPopDone && !monitorPowerOn && A.view === "room" && !A.camAnim && screen === "main") {
     monPwrPopMarkDone();
-    if (monPwrHit && p.x >= monPwrHit.x && p.x <= monPwrHit.x + monPwrHit.w && p.y >= monPwrHit.y && p.y <= monPwrHit.y + monPwrHit.h) {
-      monitorPowerOn = true; monPwrSave();
-    }
-    return true;
-  }
-  if (!(screen === "main" || screen === "pc")) return false;
-  if (!(A.view === "room" || A.view === "pcZoom") || A.camAnim) return false;
-  const r = monPwrHit;
-  if (!r) return false;
-  if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) {
-    monitorPowerOn = !monitorPowerOn;
-    monPwrSave();
-    if (monitorPowerOn) monPwrPopMarkDone();
     return true;
   }
   return false;
@@ -385,50 +462,24 @@ function monPwrTap(p, screen) {
 A.monPwrTap = monPwrTap;
 A.monPwrDrawLed = monPwrDrawLed;
 A.monPwrDrawPopup = monPwrDrawPopup;
-A.monPwrState = () => ({ on: monitorPowerOn, hit: monPwrHit ? { ...monPwrHit } : null, popDone: monPwrPopDone, hadSave: monPwrHadSave });
+A.monPwrState = () => ({ on: monitorPowerOn, hit: monPwrHit ? { ...monPwrHit } : null, step: monStepHit ? { ...monStepHit } : null, anim: monAnim ? monAnim.dir : null, popDone: monPwrPopDone, hadSave: monPwrHadSave });
+A.monPwrFx = () => { const f = monFxNow(); return { v: f.v, h: f.h, line: f.line, flash: f.flash, led: (monitorPowerOn && monElecOn) ? 1 : 0 }; };
 
-// cp30: pointer routing for the power button + first-launch pop-up. Runs in the capture phase on pointerup so it
-// sees taps everywhere in the room (floor taps included) and can swallow the tap before the PC zoom / walk handlers.
-// cp30: turning ON replays the existing PC turn-on sequence (the "pc" screen "in" transition with the CRT
-// flicker segments _C.yy, timing _C.ol.flick/_C.ol.total, glass _C.Ai, plus the startup audio u6: click, static,
-// beep, fan hum). The 3D apartment normally drops that transition for main->pc, so it is replayed from the "pc"
-// screen itself. Turning OFF just goes dark and stops the PC hum through the existing stopAmbientLoop.
-let monPwrBoot = null; // { t0 } while the replayed turn-on transition runs
+// Power change: start the CRT animation on the glass, play the existing startup audio (u6: click, static, beep,
+// fan hum) on turn-on, stop the hum through the existing stopAmbientLoop on turn-off.
 function monPwrPowerChanged(on) {
+  monAnim = { dir: on ? "on" : "off", t0: performance.now() };
   const C = window._YDTB_CORE;
   if (!C) return;
   try {
-    if (on) {
-      if (C.currentScreen !== "pc") C.currentScreen = "pc";
-      if (typeof C.startScreenTransition === "function") {
-        C.startScreenTransition("pc", "pc", { dir: "in" });
-        if (C.ee && C.ee.flick) monPwrBoot = { t0: C.ee.t0 };
-      }
-    } else {
-      monPwrBoot = null;
-      if (C.ee && C.ee.flick) C.ee = null;
-      if (typeof C.stopAmbientLoop === "function") C.stopAmbientLoop();
-    }
+    if (on) { if (typeof C.u6 === "function") { C.ensureAudioContext && C.ensureAudioContext(); C.u6(); } }
+    else if (typeof C.stopAmbientLoop === "function") C.stopAmbientLoop();
   } catch (_) {}
 }
-// Called by the core right after the menu frame (which draws the transition overlay vb) so the CRT flicker
-// segments are painted over the live 3D monitor glass.
-function monPwrDrawBootFlicker() {
-  if (!monPwrBoot) return;
+function monStepAway() {
   const C = window._YDTB_CORE;
-  if (!C || !monitorPowerOn) { monPwrBoot = null; return; }
-  const total = (C.ol && C.ol.total) || 1663;
-  const t = performance.now() - monPwrBoot.t0;
-  if (t >= total) { monPwrBoot = null; return; }
-  if (C.ee) return; // core still owns the transition overlay and draws it itself
-  if (typeof C.vb === "function" && A.view === "pcZoom") {
-    // replay: drive vb() with a transient transition object identical to the pc "in" transition
-    C.ee = { kind: "pc", to: "pc", from: "pc", dir: "in", t0: monPwrBoot.t0, dur: total, snap: null, focus: C.id, focusIn: C.Ai, flick: true };
-    try { C.vb(); } finally { if (C.ee && C.ee.t0 === monPwrBoot.t0) C.ee = null; }
-  }
+  try { if (C && typeof C.transitionToScreen === "function") C.transitionToScreen("main"); else if (A.returnFromPc) A.returnFromPc(); } catch (_) {}
 }
-A.monPwrDrawBootFlicker = monPwrDrawBootFlicker;
-A.monPwrBooting = () => !!monPwrBoot;
 
 (function installMonPwrPointer() {
   let down = null;
@@ -452,11 +503,19 @@ A.monPwrBooting = () => !!monPwrBoot;
     // The power button is only interactive in the zoomed PC view
     if (A.view !== "pcZoom" || !(screen === "pc" || screen === "main")) return;
     if (inRect(monPwrHit, p)) {
+      if (monAnim) { ev.stopImmediatePropagation(); ev.stopPropagation(); if (ev.cancelable) ev.preventDefault(); return; }
       monitorPowerOn = !monitorPowerOn;
       monPwrSave();
       if (monitorPowerOn) monPwrPopMarkDone();
       click();
       monPwrPowerChanged(monitorPowerOn);
+      ev.stopImmediatePropagation(); ev.stopPropagation(); if (ev.cancelable) ev.preventDefault();
+      return;
+    }
+    // "STEP AWAY" on the off screen steps back from the PC, like the desktop X
+    if (!monitorPowerOn && !monAnim && inRect(monStepHit, p)) {
+      click();
+      monStepAway();
       ev.stopImmediatePropagation(); ev.stopPropagation(); if (ev.cancelable) ev.preventDefault();
     }
   }, { capture: true, passive: false });

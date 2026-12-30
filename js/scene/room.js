@@ -1475,7 +1475,7 @@ function buildStaticScene() {
   m.addBox(fX1 - 0.002, by1 + 0.044, 2.565, fX1 + 0.005, by1 + 0.064, 2.635, 5, [0.24, 0.23, 0.22, 0]); // Brand badge
   m.addCyl([fX1, by1 + 0.053, 2.86], [fX1 + 0.012, by1 + 0.053, 2.86], 0.010, 0.009, 8, 5, charcoal); // Brightness dial
   m.addCyl([fX1, by1 + 0.053, 2.895], [fX1 + 0.012, by1 + 0.053, 2.895], 0.010, 0.009, 8, 5, charcoal); // Contrast dial
-  m.addBox(fX1 - 0.002, by1 + 0.047, 2.935, fX1 + 0.006, by1 + 0.058, 2.948, 6, [1,1,1,0]); // Monitor power LED
+  m.addBox(fX1 - 0.002, by1 + 0.047, 2.935, fX1 + 0.006, by1 + 0.058, 2.948, 6, [1,1,1,4]); // Monitor power LED (w=4 tags it: glows red/green with the monitor switch)
   m.addBox(fX1 - 0.002, by1 + 0.040, 2.965, fX1 + 0.011, by1 + 0.065, 3.005, 3, keyGrey); // Monitor power button
   // Glowing green CRT screen recessed inside dark bezel, facing +X into room (exact natural 3D angle!)
   m.addQuad(

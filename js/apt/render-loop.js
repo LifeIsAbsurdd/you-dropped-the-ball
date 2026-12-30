@@ -519,6 +519,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   const staticCloseUpWebGL = !A.albumAnim && ( !!(
     glLayered &&
     (A.view === "calendar" || A.view === "corkboard" || A.view === "pcZoom") && !A.camAnim &&
+    !(A.monPwrAnimating && A.monPwrAnimating()) && /* monitor power animation needs live WebGL frames */
     !A.solarAnim && !A.doorMoving && !doorOpenFlag && A.doorProg <= 0.001 &&
     Math.abs(A.lightMix - (litFlag ? 1 : 0)) < 0.004
   ));
@@ -559,7 +560,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         lightMix: A.lightMix,
         dayMix: ti.dayMix,
         duskMix: ti.duskMix,
-        powerOn: powerOnFlag !== false,
+        powerOn: A.monPwrGlow ? A.monPwrGlow() : (powerOnFlag !== false ? 1 : 0), /* monitor glow fades with power animation */
         doorProg: A.doorProg,
         rainMix,
         snowMix,

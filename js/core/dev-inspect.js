@@ -392,7 +392,223 @@ function ciOpen() {
     (_C.R.menu = _C.R.menu || []).push("dev card inspect");
   }
 
-function ciDraw() {
+
+/* ===== cp35: card inspect optimization (idle frame cache, WebGL2 warp, static layer cache) ===== */
+const CP35 = {
+    gl: null, glCv: null, prog: null, tex: null, vbo: null, ibo: null, lost: false, failed: false,
+    texSrc: null, texVer: -1, flatVer: 0,
+    layers: {}, layerOwner: null,
+    frames: {}, stats: { draws: 0, skips: 0, gl: 0, c2d: 0, flatBuilds: 0 },
+    force2d: false,
+  };
+  function cp35ImgState(im) {
+    if (!im) return "0";
+    return (im.complete ? "1" : "0") + (im.naturalWidth || im.width || 0) + "x" + (im.naturalHeight || im.height || 0) + (im.src || "");
+  }
+  function cp35Fonts() {
+    try { return document.fonts ? document.fonts.status + document.fonts.size : ""; } catch (_) { return ""; }
+  }
+  /* static layers: base art (+holo border) for the front, card back for the back */
+  function cp35Layer(key, paint) {
+    let L = CP35.layers[key];
+    if (L) return L;
+    const cv = document.createElement("canvas");
+    cv.width = 496; cv.height = 744;
+    paint(cv.getContext("2d"));
+    CP35.layers[key] = cv;
+    return cv;
+  }
+  function cp35ReleaseLayers() { CP35.layers = {}; CP35.layerOwner = null; }
+  _C.cp35ReleaseLayers = cp35ReleaseLayers;
+
+  function cp35InitGL() {
+    if (CP35.gl || CP35.failed) return CP35.gl;
+    try {
+      const cv = document.createElement("canvas");
+      const gl = cv.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true, depth: false, stencil: false });
+      if (!gl) { CP35.failed = true; return null; }
+      const vs = "#version 300 es\nin vec2 aPos; in vec2 aUV; uniform vec2 uSize; out vec2 vUV; void main(){ vec2 c = vec2(aPos.x / uSize.x * 2.0 - 1.0, 1.0 - aPos.y / uSize.y * 2.0); gl_Position = vec4(c, 0.0, 1.0); vUV = aUV; }";
+      const fs = "#version 300 es\nprecision highp float; in vec2 vUV; uniform sampler2D uTex; out vec4 o; void main(){ vec4 t = texture(uTex, vUV); o = vec4(t.rgb * t.a, t.a); }";
+      const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error("cp35 shader"); return s; };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, mk(gl.VERTEX_SHADER, vs));
+      gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error("cp35 link");
+      const N = 10, idx = [];
+      for (let gy = 0; gy < N; gy++) for (let gx = 0; gx < N; gx++) {
+        const a = gy * (N + 1) + gx, b = a + 1, c = a + N + 1, d = c + 1;
+        idx.push(a, b, d, a, d, c);
+      }
+      const ibo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); CP35.lost = true; });
+      cv.addEventListener("webglcontextrestored", () => { CP35.gl = null; CP35.lost = false; CP35.texSrc = null; });
+      Object.assign(CP35, { gl, glCv: cv, prog: pr, tex, ibo, vbo: gl.createBuffer(),
+        aPos: gl.getAttribLocation(pr, "aPos"), aUV: gl.getAttribLocation(pr, "aUV"),
+        uSize: gl.getUniformLocation(pr, "uSize"), uTex: gl.getUniformLocation(pr, "uTex") });
+      return gl;
+    } catch (e) { CP35.failed = true; CP35.gl = null; return null; }
+  }
+
+  /* Warp _C.ciOff onto the main canvas. P maps card-local logical coords to logical screen coords.
+     Uses the same 10x10 grid as the Canvas2D path; each GL triangle is affine, like the 2D triangles. */
+  function cp35WarpGL(P, cw, ch, devScale) {
+    if (CP35.force2d || window.YDTB_CI_FORCE_CANVAS2D) return false;
+    const gl = cp35InitGL();
+    if (!gl || CP35.lost || gl.isContextLost()) return false;
+    try {
+      const W = _C.It.width, H = _C.It.height;
+      const cv = CP35.glCv;
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      const N = 10, OW = 496, OH = 744, verts = new Float32Array((N + 1) * (N + 1) * 4);
+      let k = 0;
+      for (let gy = 0; gy <= N; gy++) for (let gx = 0; gx <= N; gx++) {
+        const u = gx / N, v = gy / N;
+        const p = P(-cw / 2 + u * cw, -ch / 2 + v * ch);
+        verts[k++] = p.x; verts[k++] = p.y; verts[k++] = u; verts[k++] = v;
+      }
+      gl.viewport(0, 0, W, H);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(CP35.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, CP35.vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(CP35.aPos);
+      gl.vertexAttribPointer(CP35.aPos, 2, gl.FLOAT, false, 16, 0);
+      gl.enableVertexAttribArray(CP35.aUV);
+      gl.vertexAttribPointer(CP35.aUV, 2, gl.FLOAT, false, 16, 8);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, CP35.ibo);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, CP35.tex);
+      if (CP35.texSrc !== _C.ciOff || CP35.texVer !== CP35.flatVer) {
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, _C.ciOff);
+        CP35.texSrc = _C.ciOff; CP35.texVer = CP35.flatVer;
+      }
+      gl.uniform1i(CP35.uTex, 0);
+      gl.uniform2f(CP35.uSize, _C.S, _C.X);
+      gl.drawElements(gl.TRIANGLES, N * N * 6, gl.UNSIGNED_SHORT, 0);
+      const g = _C.ctx2d;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(cv, 0, 0);
+      g.restore();
+      CP35.stats.gl++;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function cp35Warp2D(tri, P, cw, ch, OW, OH) {
+    const N = 10;
+    for (let gy = 0; gy < N; gy++)
+      for (let gx = 0; gx < N; gx++) {
+        const u0 = gx / N, u1 = (gx + 1) / N, v0 = gy / N, v1 = (gy + 1) / N;
+        const a0 = { x: u0 * OW, y: v0 * OH }, a1 = { x: u1 * OW, y: v0 * OH }, a2 = { x: u1 * OW, y: v1 * OH }, a3 = { x: u0 * OW, y: v1 * OH };
+        const b0 = P(-cw / 2 + u0 * cw, -ch / 2 + v0 * ch), b1 = P(-cw / 2 + u1 * cw, -ch / 2 + v0 * ch), b2 = P(-cw / 2 + u1 * cw, -ch / 2 + v1 * ch), b3 = P(-cw / 2 + u0 * cw, -ch / 2 + v1 * ch);
+        tri(a0, a1, a2, b0, b1, b2);
+        tri(a0, a2, a3, b0, b2, b3);
+      }
+    CP35.stats.c2d++;
+  }
+  _C.cp35Warp = function (tri, P, cw, ch, OW, OH) {
+    if (!cp35WarpGL(P, cw, ch)) cp35Warp2D(tri, P, cw, ch, OW, OH);
+  };
+  _C.cp35Layer = cp35Layer;
+  _C.cp35FlatChanged = function () { CP35.flatVer++; };
+
+  /* idle frame cache */
+  function cp35OverlayBusy() { return !!(_C.K || _C.ee || _C.Ut || _C.He); }
+  _C.cp35IdleCheck = function (owner, key) {
+    const F = CP35.frames[owner];
+    if (F && F.valid && F.key === key && !cp35OverlayBusy() && F.canvas === _C.It && F.w === _C.It.width && F.h === _C.It.height && F.screen === _C.currentScreen) {
+      CP35.stats.skips++;
+      _C.uiHitboxes = F.hits;
+      return F;
+    }
+    return null;
+  };
+  _C.cp35FrameDone = function (owner, key) {
+    CP35.stats.draws++;
+    let F = CP35.frames[owner];
+    if (!F) F = CP35.frames[owner] = { cv: document.createElement("canvas") };
+    if (F.cv.width !== _C.It.width || F.cv.height !== _C.It.height) { F.cv.width = _C.It.width; F.cv.height = _C.It.height; }
+    const g = F.cv.getContext("2d");
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = "copy";
+    g.drawImage(_C.It, 0, 0);
+    g.globalCompositeOperation = "source-over";
+    F.valid = !cp35OverlayBusy();
+    F.key = key; F.canvas = _C.It; F.w = _C.It.width; F.h = _C.It.height; F.screen = _C.currentScreen;
+    F.hits = _C.uiHitboxes;
+  };
+  _C.cp35Blit = function (F) {
+    const g = _C.ctx2d;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = "copy";
+    g.drawImage(F.cv, 0, 0);
+    g.restore();
+  };
+  _C.cp35Invalidate = function () { for (const k in CP35.frames) CP35.frames[k].valid = false; };
+  /* called by renderMenuFrame: true when ciView is idle and the canvas still holds the cached frame.
+     Also releases the static layer caches once the album inspector is left. */
+  let cp35WasCi = false;
+  _C.cp35CiIdleSkip = function () {
+    const isCi = _C.currentScreen === "ciView";
+    if (!isCi) {
+      if (cp35WasCi) { cp35WasCi = false; cp35ReleaseLayers(); if (CP35.frames.ci) CP35.frames.ci.valid = false; }
+      return false;
+    }
+    cp35WasCi = true;
+    const F = CP35.frames.ci;
+    if (!F || !F.valid || cp35OverlayBusy() || F.canvas !== _C.It || F.w !== _C.It.width || F.h !== _C.It.height || F.screen !== "ciView") return false;
+    if (!cp35CiKeyFn || F.key !== cp35CiKeyFn()) return false;
+    CP35.stats.skips++;
+    return F;
+  };
+  let cp35CiKeyFn = null;
+  function cp35CiKey() { return cp35CiKeyFn ? cp35CiKeyFn() : null; }
+  _C.cp35SetCiKeyFn = (f) => { cp35CiKeyFn = f; };
+  _C.cp35Stats = CP35.stats;
+  _C.cp35SetForce2D = (v) => { CP35.force2d = !!v; CP35.cp35 = CP35; _C.cp35Invalidate(); };
+  _C.cp35ImgState = cp35ImgState;
+  _C.cp35Fonts = cp35Fonts;
+  _C.cp35State = CP35;
+
+function cp35CiKey() {
+    const c = _C.Ka.find((o) => o.id === ciCardId) || _C.Ka[0];
+    const isHolo = ciCardHolo != null ? !!ciCardHolo : ((_C.v122CardCounts(c.id) || {}).h || 0) > 0;
+    const img = c ? _C.g1(c.id) : null;
+    const hb = typeof _C.V122HB !== "undefined" ? _C.V122HB : null;
+    const back = _C.j && _C.j.cardBack;
+    return [
+      ciCardId, c && c.id, isHolo ? 1 : 0, _C.ciYaw, _C.ciPitch,
+      _C.cp35ImgState(img), _C.cp35ImgState(hb), _C.cp35ImgState(back),
+      c && c.name, c && (c.r || c.rarity), c && c.val, c && c.worth,
+      _C.It.width, _C.It.height, _C.S, _C.X, _C.cp35Fonts(),
+      _C.cp35State.force2d || window.YDTB_CI_FORCE_CANVAS2D ? 1 : 0,
+    ].join("|");
+  }
+  _C.cp35SetCiKeyFn(cp35CiKey);
+
+  function ciDraw() {
+    const cp35Key = cp35CiKey();
+    const cp35Hit = _C.cp35IdleCheck("ci", cp35Key);
+    if (cp35Hit) {
+      /* something redrew the background while idle - restore the cached finished frame */
+      _C.cp35Blit(cp35Hit);
+      return;
+    }
     ((_C.ctx2d.fillStyle = "rgb(6,8,12)"), _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8));
     _C.drawPixelText("CARD INSPECT", _C.S / 2, 12, 2, _C.We, 1);
     const c = _C.Ka.find((o) => o.id === ciCardId) || _C.Ka[0];
@@ -410,47 +626,53 @@ function ciDraw() {
     }
     const o = _C.ciOff.getContext("2d");
     const front = Math.cos(_C.ciYaw) * Math.cos(_C.ciPitch) >= 0;
+    /* cp35: static layers (front art + holo border, mirrored back) cached while this card is open */
+    const cp35Owner = "ci:" + ciCardId;
+    if (_C.cp35State.layerOwner !== cp35Owner) { _C.cp35ReleaseLayers(); _C.cp35State.layerOwner = cp35Owner; }
+    let base;
+    if (front) {
+      const img = _C.g1(c.id);
+      const hb = typeof _C.V122HB !== "undefined" ? _C.V122HB : null;
+      const lk = "front|" + _C.cp35ImgState(img) + "|" + (isHolo ? 1 : 0) + "|" + _C.cp35ImgState(hb);
+      base = _C.cp35Layer(lk, (g) => {
+        g.translate(OW / 2, OH / 2);
+        g.imageSmoothingEnabled = true;
+        g.imageSmoothingQuality = "high";
+        if (img && img.complete && img.naturalWidth) {
+          g.drawImage(img, 0, 0, img.width, img.height, -OW / 2, -OH / 2, OW, OH);
+          if (isHolo && hb && hb.complete && hb.naturalWidth)
+            g.drawImage(hb, 0, 0, hb.width, hb.height, -OW / 2, -OH / 2, OW, OH);
+        } else {
+          ((g.fillStyle = "rgb(8,13,27)"), g.fillRect(-OW / 2, -OH / 2, OW, OH));
+        }
+      });
+    } else {
+      const b = _C.j.cardBack;
+      const lk = "back|" + _C.cp35ImgState(b);
+      base = _C.cp35Layer(lk, (g) => {
+        g.translate(OW / 2, OH / 2);
+        g.scale(-1, 1);
+        if (b && b.width) {
+          g.imageSmoothingEnabled = true;
+          g.imageSmoothingQuality = "high";
+          g.drawImage(b, 0, 0, b.width, b.height, -OW / 2, -OH / 2, OW, OH);
+        } else {
+          ((g.fillStyle = "rgb(40,16,22)"), g.fillRect(-OW / 2, -OH / 2, OW, OH));
+        }
+      });
+    }
     o.setTransform(1, 0, 0, 1, 0, 0);
     o.globalCompositeOperation = "source-over";
     o.clearRect(0, 0, OW, OH);
-    o.save();
-    o.translate(OW / 2, OH / 2);
+    o.drawImage(base, 0, 0);
     if (front) {
-      const img = _C.g1(c.id);
-      o.imageSmoothingEnabled = true;
-      o.imageSmoothingQuality = "high";
-      if (img && img.complete && img.naturalWidth) {
-        o.drawImage(img, 0, 0, img.width, img.height, -OW / 2, -OH / 2, OW, OH);
-        if (isHolo && typeof _C.V122HB !== "undefined" && _C.V122HB && _C.V122HB.complete && _C.V122HB.naturalWidth)
-          o.drawImage(
-            _C.V122HB,
-            0,
-            0,
-            _C.V122HB.width,
-            _C.V122HB.height,
-            -OW / 2,
-            -OH / 2,
-            OW,
-            OH,
-          ); /* v125border: holo border only for holo cards */
-      } else {
-        ((o.fillStyle = "rgb(8,13,27)"), o.fillRect(-OW / 2, -OH / 2, OW, OH));
-      }
+      o.save();
+      o.translate(OW / 2, OH / 2);
       _C.drawCardHoloOverlay(OW, OH, o); /* v125shared: fronts are cleaned once in the shared pool Ag */
-    } else {
-      if (!front) {
-        o.scale(-1, 1);
-      }
-      const b = _C.j.cardBack;
-      if (b && b.width) {
-        o.imageSmoothingEnabled = true;
-        o.imageSmoothingQuality = "high";
-        o.drawImage(b, 0, 0, b.width, b.height, -OW / 2, -OH / 2, OW, OH);
-      } else {
-        ((o.fillStyle = "rgb(40,16,22)"), o.fillRect(-OW / 2, -OH / 2, OW, OH));
-      }
+      o.restore();
     }
-    o.restore();
+    _C.cp35FlatChanged();
+    _C.cp35Stats.flatBuilds++;
     /* project the 4 card corners: yaw around vertical axis, pitch around horizontal axis, simple perspective */
     const cy_ = Math.cos(_C.ciYaw),
       sy_ = Math.sin(_C.ciYaw),
@@ -465,7 +687,6 @@ function ciDraw() {
       const k = F / (F + z2);
       return { x: cx + x1 * k, y: cy + y2 * k };
     };
-    const C = [P(-cw / 2, -ch / 2), P(cw / 2, -ch / 2), P(cw / 2, ch / 2), P(-cw / 2, ch / 2)];
     const tri = (s0, s1, s2, d0, d1, d2) => {
       const den = s0.x * (s1.y - s2.y) + s1.x * (s2.y - s0.y) + s2.x * (s0.y - s1.y);
       if (Math.abs(den) < 1e-9) return;
@@ -504,24 +725,7 @@ function ciDraw() {
       _C.ctx2d.drawImage(_C.ciOff, 0, 0);
       _C.ctx2d.restore();
     };
-    const N = 10;
-    for (let gy = 0; gy < N; gy++)
-      for (let gx = 0; gx < N; gx++) {
-        const u0 = gx / N,
-          u1 = (gx + 1) / N,
-          v0 = gy / N,
-          v1 = (gy + 1) / N;
-        const a0 = { x: u0 * OW, y: v0 * OH },
-          a1 = { x: u1 * OW, y: v0 * OH },
-          a2 = { x: u1 * OW, y: v1 * OH },
-          a3 = { x: u0 * OW, y: v1 * OH };
-        const b0 = P(-cw / 2 + u0 * cw, -ch / 2 + v0 * ch),
-          b1 = P(-cw / 2 + u1 * cw, -ch / 2 + v0 * ch),
-          b2 = P(-cw / 2 + u1 * cw, -ch / 2 + v1 * ch),
-          b3 = P(-cw / 2 + u0 * cw, -ch / 2 + v1 * ch);
-        tri(a0, a1, a2, b0, b1, b2);
-        tri(a0, a2, a3, b0, b2, b3);
-      }
+    _C.cp35Warp(tri, P, cw, ch, OW, OH);
     _C.uiHitboxes.ciCardBox = { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch };
     const deg = (r) => Math.round(((((r * 180) / Math.PI) % 360) + 360) % 360);
     _C.drawPixelText(
@@ -540,6 +744,7 @@ function ciDraw() {
     _C.drawPixelText("DRAG THE CARD TO TURN IT", _C.S / 2, 446, 1.2, _C.he, 1, "S");
     hvBtn(_C.S / 2 - 70, 474, 140, 28, "BACK", "ciBack", !1, 0.8, 1);
     _C.uiHitboxes.ciBack = _C.uiHitboxes.ciBack || null;
+    _C.cp35FrameDone("ci", cp35Key);
   }
 
 function ciTap(t, e) {

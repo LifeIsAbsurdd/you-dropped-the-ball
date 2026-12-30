@@ -401,8 +401,21 @@ function renderMenuFrame() {
     (typeof _C.U0 == "function" && _C.U0(),
       window.REAL_APT &&
         REAL_APT.syncBackingStore &&
-        REAL_APT.syncBackingStore(_C.currentScreen, !!_C.Pi, _C.zn.cur !== "original" && !!_C.zn.own[_C.zn.cur]),
-      _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0),
+        REAL_APT.syncBackingStore(_C.currentScreen, !!_C.Pi, _C.zn.cur !== "original" && !!_C.zn.own[_C.zn.cur]));
+    /* cp35: album card inspect idle frame - canvas still holds the finished inspector; skip all drawing.
+       kx still runs its non-visual state updates (Jn clock, kt finish, shooting star). */
+    if (typeof _C.cp35CiIdleSkip == "function") {
+      const cp35F = _C.cp35CiIdleSkip();
+      if (cp35F) {
+        _C.kx(0, 0, 0, true);
+        /* blit the cached frame: covers a canvas reset (resize to same size clears it) or any other draw */
+        _C.cp35Blit(cp35F);
+        _C.uiHitboxes = cp35F.hits;
+        ((_C.pl = []), _C.Ut && _C.currentScreen ? _C.bk() : _C.qg(), _C.ctx2d.setTransform(1, 0, 0, 1, 0, 0));
+        return;
+      }
+    }
+    (_C.ctx2d.setTransform(1, 0, 0, 1, 0, 0),
       (_C.ctx2d.fillStyle = "rgb(14,18,22)"),
       _C.ctx2d.fillRect(0, 0, _C.It.width, _C.It.height));
     const n = _C.currentScreen === "roulette" && ((typeof _C.ja == "function" && _C.ja()) || (typeof _C.rr == "function" && _C.rr()));

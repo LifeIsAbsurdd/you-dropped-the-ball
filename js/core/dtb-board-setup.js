@@ -1356,7 +1356,21 @@ function D6() {
     _C.ctx2d.restore();
   }
 
-function kx(t, e, n) {
+function kx(t, e, n, cp35SkipDraw) {
+    if (!cp35SkipDraw) return kxBody(t, e, n);
+    /* cp35: card inspect idle frame - run kx's non-visual state updates only (Jn clock, kt finish, shooting star), no drawing */
+    const real = _C.ctx2d;
+    _C.ctx2d = CP35_NOOP_CTX;
+    try { return kxBody(t, e, n); } finally { _C.ctx2d = real; }
+  }
+  const CP35_NOOP_CTX = new Proxy({}, { get(t, k) {
+      if (k === "canvas") return _C.ctx2d.canvas;
+      if (k === "createRadialGradient" || k === "createLinearGradient") return () => ({ addColorStop() {} });
+      if (k === "measureText") return () => ({ width: 0 });
+      if (k === "getTransform") return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+      return typeof k === "string" ? function () {} : undefined;
+    }, set() { return true; } });
+  function kxBody(t, e, n) {
     if (!_C.La || !_C.La.width) return;
     const l = _C.mx(t);
     {

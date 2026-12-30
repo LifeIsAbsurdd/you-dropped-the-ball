@@ -303,6 +303,11 @@ window.REAL_APT = {
     const rPlay = A.polyBounds([[-0.58, 0, A.ZB - 0.01], [0.58, 0, A.ZB - 0.01], [0.58, 2.22, A.ZB - 0.01], [-0.58, 2.22, A.ZB - 0.01]]);
     return { cal: rCal, play: rPlay, sunCycle: A.sunCycleRect, stepBack: A.stepBackRect };
   },
+  enterHallway: (instant) => (A.enterHallway ? A.enterHallway(instant) : false),
+  exitHallway: (instant) => (A.exitHallway ? A.exitHallway(instant) : false),
+  walkToHallwaySpot: (spotId, instant) => (A.walkToHallwaySpot ? A.walkToHallwaySpot(spotId, instant) : false),
+  hallwayState: () => (A.hallwayState ? A.hallwayState() : null),
+  startDropTheBall: () => { try { const C = window._YDTB_CORE; if (C && typeof C.uy === "function") { C.uy(); return true; } } catch (_) {} return false; },
   catScreen: () => {
     A.updateProj();
     const b = A.catScreenBox();

@@ -2276,6 +2276,11 @@ addEventListener("keydown", (ev) => {
     ev.preventDefault();
     return;
   }
+  if (A.view === "hallway" && A.exitHallway) {
+    A.exitHallway();
+    ev.preventDefault();
+    return;
+  }
   if ((A.view === "window" || A.view === "windowClose" || A.view === "calendar" || A.view === "corkboard") && !A.camAnim) {
     A.stepBack();
     ev.preventDefault();

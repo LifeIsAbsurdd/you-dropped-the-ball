@@ -204,6 +204,18 @@ function onPointerDown(ev, p) {
     A.sndGrab();
     return true;
   }
+  // Hallway taps (floor stains, return to apartment door) + 360-degree drag-to-look
+  if (A.view === "hallway" && !A.hallWalk) {
+    if (A.sunCycleRect && A.hitRect(A.sunCycleRect, p)) return false;
+    const tap = A.hitHallwayTarget ? A.hitHallwayTarget(p) : null;
+    const cx = Number.isFinite(ev.clientX) ? ev.clientX : p.x;
+    const cy = Number.isFinite(ev.clientY) ? ev.clientY : p.y;
+    if (A.roomPanAllowed(ev) || tap) {
+      A.roomLookDrag = { id: ev.pointerId, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, clientStartX: cx, clientStartY: cy, dragging: false, tap, hostOwned: false };
+      return true;
+    }
+    return false;
+  }
   // v128 WIP: unified room taps (Album, Packs, Corkboard, Window, Cracked-Tile Spots) + 360-degree look-around drag
   if (A.view === "room" && !A.camAnim) {
     if (A.sunCycleRect && A.hitRect(A.sunCycleRect, p)) return false;
@@ -439,6 +451,8 @@ function onPointerUp(ev) {
       else if (d.tap.kind === "painting") A.zoomPainting();
       else if (d.tap.kind === "window") { if (!wlp || !wlp.fired) A.zoomWindow(); }
       else if (d.tap.kind === "spot") A.moveToSpot(d.tap.spotId);
+      else if (d.tap.kind === "hallSpot" && A.walkToHallwaySpot) A.walkToHallwaySpot(d.tap.spotId);
+      else if (d.tap.kind === "hallHomeDoor" && A.exitHallway) A.exitHallway();
     }
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;

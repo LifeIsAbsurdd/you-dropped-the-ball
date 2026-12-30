@@ -356,27 +356,7 @@ function buildStaticScene() {
     m.addBox(-DX + 0.002, 0.008, ZB - 0.006, DX - 0.002, 0.0105, ZB + 0.004, 5, [0.07, 0.055, 0.045, 0]); // rubber seal under door
   }
 
-  _cp8Mark("hallway");
-  // --- 10. Gritty 3B Indoor Hallway Behind Doorway ---
-  const HZ1 = ZB + 0.10, HZ2 = ZB + 2.30, HX = 1.65;
-  // Hallway tiled floor (MAT 3, w=1)
-  m.addQuad([-HX, 0, HZ1], [HX, 0, HZ1], [HX, 0, HZ2], [-HX, 0, HZ2],
-    [0,0],[3,0],[3,2],[0,2], 3, [0.44, 0.39, 0.31, 1], [0,1,0]);
-  // Hallway ceiling
-  m.addQuad([-HX, 2.75, HZ2], [HX, 2.75, HZ2], [HX, 2.75, HZ1], [-HX, 2.75, HZ1],
-    [0,0],[3,0],[3,2],[0,2], 3, [0.36, 0.32, 0.26, 0], [0,-1,0]);
-  // Hallway opposite wall
-  m.addQuad([-HX, 0, HZ2], [HX, 0, HZ2], [HX, 2.75, HZ2], [-HX, 2.75, HZ2],
-    [0,0],[3,0],[3,2.75],[0,2.75], 3, [0.48, 0.43, 0.34, 0], [0,0,-1]);
-  // Opposite apartment door + brass 3B plaque
-  m.addBox(-0.46, 0, HZ2 - 0.04, 0.46, 2.15, HZ2 - 0.005, 2, [0.34, 0.22, 0.13, 1]);
-  m.addQuad([-0.11, 1.56, HZ2 - 0.045], [0.11, 1.56, HZ2 - 0.045], [0.11, 1.72, HZ2 - 0.045], [-0.11, 1.72, HZ2 - 0.045],
-    [0.52, 0.98], [0.98, 0.98], [0.98, 0.52], [0.52, 0.52], 7, [1,1,1,0], [0,0,-1]);
-  // Hallway side walls
-  m.addQuad([-HX, 0, HZ1], [-HX, 0, HZ2], [-HX, 2.75, HZ2], [-HX, 2.75, HZ1],
-    [0,0],[2,0],[2,2.75],[0,2.75], 3, [0.42, 0.38, 0.30, 0], [1,0,0]);
-  m.addQuad([HX, 0, HZ2], [HX, 0, HZ1], [HX, 2.75, HZ1], [HX, 2.75, HZ2],
-    [0,0],[2,0],[2,2.75],[0,2.75], 3, [0.42, 0.38, 0.30, 0], [-1,0,0]);
+  // Old stub 3B hallway removed: full loop hallway now lives in js/scene/hallway.js
 
   _cp8Mark("windowFrameA");
   // --- 11. Pass 18: High-Detail PBR Recessed Double-Hung Window (Sill, Apron, Casing, Sashes, Beveled Mullions & Brass Hardware) ---

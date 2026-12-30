@@ -654,7 +654,8 @@ function handleMenuTap(t) {
           return;
         }
         if (e(_C.uiHitboxes.play, 2)) {
-          _C.uy();
+          if (window.REAL_APT && typeof REAL_APT.enterHallway === "function") REAL_APT.enterHallway();
+          else _C.uy();
           return;
         }
         if (e(_C.uiHitboxes.howto, 0)) {

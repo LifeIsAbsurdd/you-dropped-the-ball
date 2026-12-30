@@ -1430,6 +1430,9 @@ function drawCardZoom() {
     f.clearRect(0, 0, c, s);
     f.fillStyle = "rgba(4,5,9," + (0.78 * eased).toFixed(3) + ")";
     f.fillRect(0, 0, c, s);
+    const footTopPx = Math.floor((d - botBand - 4) * sy);
+    f.fillStyle = "rgba(4,5,9," + (0.98 * eased).toFixed(3) + ")";
+    f.fillRect(0, footTopPx, c, s - footTopPx);
 
     if (animating) {
       const scAnim = 0.92 + 0.08 * eased;

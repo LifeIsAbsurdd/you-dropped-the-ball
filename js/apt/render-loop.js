@@ -73,6 +73,8 @@ function camStep(dt) {
       A.cam.x = A.WIN_CAM.x; A.cam.y = A.WIN_CAM.y; A.cam.z = A.WIN_CAM.z;
       A.cam.yaw = A.WIN_CAM.yaw + S.yaw;
       A.cam.pitch = A.WIN_CAM.pitch;
+    } else if (A.view === "hallway" && A.stepHallwayCam) {
+      A.stepHallwayCam(dt);
     } else if (A.view === "room") {
       const s = A.currentSpot();
       const rate = (A.roomLookDrag && A.roomLookDrag.dragging) ? 16.0 : 10.0;
@@ -360,7 +362,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   A.cordV += (-A.cordJig * 64 - A.cordV * 4.6) * dt;
 
   // PLAY door swing animation
-  const targetDoor = doorOpenFlag ? 1 : 0;
+  const targetDoor = (doorOpenFlag || A.hallDoorHold > 0.5) ? 1 : 0;
   if (targetDoor > A.doorProg) {
     A.doorProg = Math.min(1, A.doorProg + dt / (A.DOOR_MS / 1000));
     A.doorMoving = A.doorProg < 1;
@@ -640,6 +642,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         dayMix: ti.dayMix,
         duskMix: ti.duskMix,
         powerOn: A.monPwrGlow ? A.monPwrGlow() : (powerOnFlag !== false ? 1 : 0), /* monitor glow fades with power animation */
+        elecOn: (window._YDTB_CORE && window._YDTB_CORE.so === false) ? 0 : 1, /* building electricity (_C.so) for hallway fixtures */
         doorProg: A.doorProg,
         rainMix,
         snowMix,

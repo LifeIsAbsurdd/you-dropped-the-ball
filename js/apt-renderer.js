@@ -60,6 +60,8 @@ let gl = null, canvas = null, prog = null, locs = {};
 let progInt = null, progExt = null, locsInt = {}, locsExt = {};
 // v131cp15: weather program (MAT 18 curtains + MAT 20 pane raindrops). Null only if it fails to compile/link.
 let progWeather = null, locsWeather = {};
+let progHall = null, locsHall = {};
+let vaoHall = null, vboHall = null, hallSections = [];
 let staticShellIntRanges = null, staticCityRanges = null;
 let progSwitchesLastFrame = 0;
 let glLayered = false, glVisible = false;
@@ -109,7 +111,7 @@ const CP8_CLOSED_OUTWARD = new Set([
 let staticRanges = null;
 let staticPropRanges = null;
 let staticShellRanges = null;
-const cullStats = { staticTrisDrawn: 0, staticTrisTotal: 0, staticDraws: 0, carDrawn: 0, carCulled: 0, pedDrawn: 0, pedCulled: 0, backfaceDraws: 0 };
+const cullStats = { staticTrisDrawn: 0, staticTrisTotal: 0, staticDraws: 0, carDrawn: 0, carCulled: 0, pedDrawn: 0, pedCulled: 0, backfaceDraws: 0, hallDrawnSections: [], hallCulledSections: [], hallDraws: 0, hallTris: 0, aptDrawn: true, cityDrawn: false };
 function aabbInFrustum(vp, b) {
   for (let i = 0; i < 6; i++) {
     const k = i >> 1;
@@ -711,6 +713,10 @@ function init() {
     if (!progInt) return false;
     progExt = (fsExt === fs) ? progInt : linkProgram(fsExt, "exterior");
     if (!progExt) return false;
+    if (SHD.FRAG_HALL_SRC) {
+      const fsHall = compileShader(gl.FRAGMENT_SHADER, SHD.FRAG_HALL_SRC);
+      if (fsHall) progHall = linkProgram(fsHall, "hallway");
+    }
     prog = progInt;
 
     const uNames = [
@@ -722,6 +728,7 @@ function init() {
     for (const u of uNames) locsInt[u] = gl.getUniformLocation(progInt, u);
     for (const u of uNames) locsExt[u] = gl.getUniformLocation(progExt, u);
     if (progWeather) for (const u of uNames) locsWeather[u] = gl.getUniformLocation(progWeather, u);
+    if (progHall) for (const u of uNames) locsHall[u] = gl.getUniformLocation(progHall, u);
     locs = locsInt;
 
     const S = window.REAL_APT_SCENE;
@@ -752,6 +759,14 @@ function init() {
 
     const dr = createStaticMesh(S.buildDoorMesh());
     vaoDoor = dr.vao; vboDoor = dr.vbo; countDoor = dr.count;
+    if (S.buildHallwayScene) {
+      const hw = S.buildHallwayScene();
+      if (hw && hw.verts && hw.verts.length) {
+        const hm = createStaticMesh(hw.verts);
+        vaoHall = hm.vao; vboHall = hm.vbo;
+        hallSections = hw.sections || [];
+      }
+    }
     if (S.buildAlbumMesh) {
       const al = createStaticMesh(S.buildAlbumMesh());
       vaoAlbum = al.vao; vboAlbum = al.vbo; countAlbum = al.count;
@@ -1048,11 +1063,75 @@ function render(params) {
   //   1. Dynamic foreground props (packs [CULL], album [CULL], cat, door, painting, bulb+cord)
   //   2. Static interior props (calendar/shelf/table [CULL], corkboard, desk, stool [CULL], windowFrameB [CULL], trim, canopy [CULL])
   //   3. Static room enclosure shell + hallway + city (Early-Z rejects hidden wall/floor pixels!)
-  const winOpenVis = windowOpeningVisible(vp);
+  const inHallway = params.view === "hallway";
   const doorClosed = !(doorProg > 0.001);
+  const aptDoorPortalVis = aabbInFrustum(vp, [-0.62, -0.05, 5.35, 0.62, 2.28, 5.60]);
+  const wantAptDraw = !inHallway || (!doorClosed && cam.z < 10.4 && aptDoorPortalVis);
+  const winOpenVis = wantAptDraw && !inHallway && windowOpeningVisible(vp);
   cullStats.staticTrisDrawn = 0;
   cullStats.staticTrisTotal = countStatic / 3;
   cullStats.staticDraws = 0;
+  cullStats.hallDrawnSections = [];
+  cullStats.hallCulledSections = [];
+  cullStats.hallDraws = 0;
+  cullStats.hallTris = 0;
+  cullStats.aptDrawn = wantAptDraw;
+  cullStats.cityDrawn = winOpenVis;
+
+  const drawHallwaySections = () => {
+    if (!vaoHall || !hallSections.length || !progHall) return;
+    const pvs = S.getVisibleHallSections ? S.getVisibleHallSections(cam.x, cam.z, inHallway, doorProg) : [];
+    if (!pvs.length) {
+      for (let i = 0; i < hallSections.length; i++) cullStats.hallCulledSections.push(hallSections[i].name);
+      return;
+    }
+    const pvsSet = new Set(pvs);
+    const prevProg = prog, prevLocs = locs;
+    prog = progHall; locs = locsHall;
+    gl.useProgram(progHall);
+    progSwitchesLastFrame++;
+    if (locs.uViewProj) gl.uniformMatrix4fv(locs.uViewProj, false, vp);
+    if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+    if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+    if (locs.uCamPos) gl.uniform3f(locs.uCamPos, cam.x, cam.y, cam.z);
+    if (locs.uTime) gl.uniform1f(locs.uTime, now * 0.001);
+    if (locs.uDayMix) gl.uniform1f(locs.uDayMix, dayMix);
+    if (locs.uDuskMix) gl.uniform1f(locs.uDuskMix, duskMix);
+    if (locs.uPowerOn) gl.uniform1f(locs.uPowerOn, params.elecOn != null ? params.elecOn : 1.0);
+    if (locs.uStormMix) gl.uniform1f(locs.uStormMix, stormMix);
+    if (locs.uLightning) gl.uniform1f(locs.uLightning, lightning);
+    gl.bindVertexArray(vaoHall);
+    for (let i = 0; i < hallSections.length; i++) {
+      const sec = hallSections[i];
+      if (!pvsSet.has(sec.name) || !aabbInFrustum(vp, sec.aabb)) {
+        cullStats.hallCulledSections.push(sec.name);
+        continue;
+      }
+      gl.drawArrays(gl.TRIANGLES, sec.start, sec.count);
+      cullStats.hallDrawnSections.push(sec.name);
+      cullStats.hallDraws++;
+      cullStats.hallTris += sec.count / 3;
+    }
+    prog = prevProg; locs = prevLocs;
+    gl.useProgram(prevProg);
+  };
+
+  // Standing Rule fast path: when in hallway and apartment is not visible through an open door,
+  // skip ALL apartment & street draws completely (0 apartment draws, 0 city/car/ped draws).
+  if (inHallway && !wantAptDraw) {
+    drawHallwaySections();
+    // Draw the apartment door leaf itself only if entry corridor is drawn and door is in view
+    if (cullStats.hallDrawnSections.includes("hall_entry") && aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) {
+      const swingAngle = -doorProg * 1.48;
+      const dTr = buildTransform(-0.55, 0, S.ZB + 0.02, swingAngle, 0, 0, 1);
+      gl.uniformMatrix4fv(locs.uModel, false, dTr.M);
+      gl.uniformMatrix3fv(locs.uNormMat, false, dTr.N);
+      gl.bindVertexArray(vaoDoor);
+      gl.drawArrays(gl.TRIANGLES, 0, countDoor);
+    }
+    gl.bindVertexArray(null);
+    return canvas;
+  }
 
   const drawStaticRangeList = (list) => {
     if (!list || !list.length) return;
@@ -1252,6 +1331,11 @@ function render(params) {
     gl.drawArrays(gl.TRIANGLES, 0, countStatic);
     cullStats.staticDraws = 1;
     cullStats.staticTrisDrawn = countStatic / 3;
+  }
+
+  // Hallway sections visible through the open apartment door (or while transitioning through doorway)
+  if (inHallway || !doorClosed) {
+    drawHallwaySections();
   }
 
   // v131cp14: switch ONCE to the exterior program for the city range + every street/vehicle/weather/glass pass.

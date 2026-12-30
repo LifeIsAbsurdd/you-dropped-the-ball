@@ -2799,6 +2799,177 @@ void main() {
 }
 `;
 
-window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC, FRAG_INT_SRC, FRAG_EXT_SRC, FRAG_WEATHER_SRC, BAKE_STATIC_VERT_SRC, BAKE_STATIC_FRAG_SRC, BAKE_WOOD_FRAG_SRC };
+
+// Stage A: Lightweight dedicated hallway shader (stained beige-green plaster, worn linoleum, dark wood, dim always-on fixtures)
+const FRAG_HALL_SRC = `#version 300 es
+precision highp float;
+
+in vec3 vPos;
+in vec3 vNorm;
+in vec2 vUv;
+in float vMat;
+in vec4 vExtra;
+
+uniform vec3 uCamPos;
+uniform float uTime;
+uniform float uDayMix;
+uniform float uDuskMix;
+uniform float uPowerOn;
+uniform float uStormMix;
+uniform float uLightning;
+
+out vec4 fragColor;
+
+float hHash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float hNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hHash12(i);
+  float b = hHash12(i + vec2(1.0, 0.0));
+  float c = hHash12(i + vec2(0.0, 1.0));
+  float d = hHash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float hFbm(vec2 p) {
+  return 0.62 * hNoise(p) + 0.28 * hNoise(p * 2.13 + vec2(17.1, 9.4)) + 0.10 * hNoise(p * 4.41 + vec2(3.7, 29.2));
+}
+
+void main() {
+  vec3 N = normalize(vNorm);
+  vec3 V = normalize(uCamPos - vPos);
+  int m = int(vMat + 0.5);
+
+  vec3 baseCol = vExtra.rgb;
+  float rough = 0.85;
+  float specAmt = 0.06;
+  vec3 emissive = vec3(0.0);
+
+  if (m == 0) {
+    // Stained beige-green plaster wall / ceiling
+    float isCeil = step(0.5, vExtra.w);
+    vec2 wp = isCeil > 0.5 ? vPos.xz : vec2(vPos.x + vPos.z, vPos.y);
+    float grime = hFbm(wp * 1.15);
+    float fine = hNoise(wp * 9.5);
+    float streak = hNoise(vec2(wp.x * 3.8, wp.y * 0.45));
+    baseCol *= (0.80 + 0.34 * grime) * (0.94 + 0.12 * fine);
+    if (isCeil < 0.5) {
+      float lowGrime = 1.0 - smoothstep(0.08, 0.95, vPos.y);
+      float hiStain = smoothstep(2.15, 2.75, vPos.y) * smoothstep(0.42, 0.82, streak);
+      baseCol *= mix(1.0, 0.72, lowGrime * 0.65);
+      baseCol = mix(baseCol, baseCol * vec3(0.74, 0.71, 0.58), hiStain * 0.55);
+    } else {
+      float stain = smoothstep(0.55, 0.88, hFbm(vPos.xz * 0.65 + vec2(4.2, 1.9)));
+      baseCol = mix(baseCol, baseCol * vec3(0.76, 0.72, 0.60), stain * 0.55);
+    }
+    rough = 0.92;
+  } else if (m == 1) {
+    // Worn mottled linoleum tile floor (+ walkable dirt/stain decals when vExtra.w > 0.5)
+    vec2 tp = vPos.xz / 0.40;
+    vec2 tid = floor(tp);
+    vec2 tf = fract(tp);
+    vec2 fw = max(fwidth(tp), vec2(0.004));
+    vec2 edge = smoothstep(vec2(0.0), fw * 1.6, tf) * smoothstep(vec2(0.0), fw * 1.6, 1.0 - tf);
+    float grout = edge.x * edge.y;
+    float checker = mod(tid.x + tid.y, 2.0);
+    float tileVar = 0.88 + 0.22 * hHash12(tid);
+    float scuff = hFbm(vPos.xz * 2.2);
+    if (vExtra.w > 0.5) {
+      float speck = hFbm(vPos.xz * 6.5);
+      baseCol *= (0.72 + 0.46 * speck);
+      baseCol *= mix(0.62, 1.0, grout);
+      rough = 0.94;
+      specAmt = 0.04;
+    } else {
+      baseCol *= mix(0.90, 1.06, checker) * tileVar * (0.84 + 0.30 * scuff);
+      baseCol = mix(baseCol * 0.42, baseCol, grout);
+      rough = 0.62;
+      specAmt = 0.14;
+    }
+  } else if (m == 2) {
+    // Dark weathered wood (baseboards, door frames, door leaves)
+    vec2 gp = abs(N.y) > 0.5 ? vPos.xz : vec2(vPos.x + vPos.z, vPos.y);
+    float grain = hNoise(vec2(gp.x * 16.0, gp.y * 2.4));
+    float wear = hFbm(gp * 3.0);
+    baseCol *= (0.80 + 0.32 * grain) * (0.88 + 0.22 * wear);
+    rough = 0.68;
+    specAmt = 0.12;
+  } else if (m == 3) {
+    // Brass hardware / brushed gray metal window frames
+    float brush = hNoise(vPos.xy * 24.0 + vPos.z * 18.0);
+    baseCol *= (0.88 + 0.24 * brush);
+    rough = 0.38;
+    specAmt = 0.38;
+  } else if (m == 4) {
+    // Dim warm ceiling fixture diffuser (always on unless power outage uPowerOn == 0)
+    float pwr = clamp(uPowerOn, 0.0, 1.0);
+    baseCol = mix(vec3(0.16, 0.15, 0.13), vec3(1.00, 0.88, 0.64), pwr);
+    emissive = vec3(1.05, 0.84, 0.52) * pwr * 0.95;
+  } else if (m == 5) {
+    // Stage A high window glass placeholder (Stage B adds live sky/clouds/sun/moon/rain)
+    vec3 skyDay = vec3(0.46, 0.62, 0.80);
+    vec3 skyDusk = vec3(0.68, 0.44, 0.30);
+    vec3 skyNight = mix(vec3(0.08, 0.11, 0.18), vec3(0.02, 0.025, 0.04), uStormMix);
+    vec3 sky = mix(skyNight, skyDay, clamp(uDayMix, 0.0, 1.0));
+    sky = mix(sky, skyDusk, clamp(uDuskMix, 0.0, 1.0) * 0.7);
+    sky += vec3(0.75, 0.84, 1.0) * uLightning * 0.95;
+    fragColor = vec4(sky, 1.0);
+    return;
+  }
+
+  // Dim always-on warm ceiling fixtures (9 fixtures along entry corridor + loop)
+  vec3 lights[9];
+  lights[0] = vec3( 0.00, 2.66,  6.95);
+  lights[1] = vec3(-5.90, 2.66,  9.35);
+  lights[2] = vec3( 0.00, 2.66,  9.35);
+  lights[3] = vec3( 5.90, 2.66,  9.35);
+  lights[4] = vec3(-5.90, 2.66, 15.25);
+  lights[5] = vec3( 5.90, 2.66, 15.25);
+  lights[6] = vec3(-5.90, 2.66, 21.15);
+  lights[7] = vec3( 0.00, 2.66, 21.15);
+  lights[8] = vec3( 5.90, 2.66, 21.15);
+
+  float pwr = clamp(uPowerOn, 0.0, 1.0);
+  vec3 lit = vec3(0.0);
+  if (pwr > 0.001) {
+    vec3 warmCol = vec3(1.00, 0.80, 0.52);
+    for (int i = 0; i < 9; i++) {
+      vec3 dL = lights[i] - vPos;
+      float d2 = dot(dL, dL);
+      if (d2 > 58.0) continue;
+      float dist = sqrt(d2);
+      vec3 L = dL / max(dist, 0.001);
+      float ndl = max(dot(N, L), 0.0);
+      float wrap = max(0.14, ndl * 0.86 + 0.14);
+      float att = 1.0 / (1.0 + 0.18 * dist + 0.085 * d2);
+      lit += warmCol * (wrap * att * 0.88 * pwr);
+      if (ndl > 0.0 && specAmt > 0.05) {
+        vec3 H = normalize(L + V);
+        float sp = pow(max(dot(N, H), 0.0), mix(12.0, 48.0, 1.0 - rough));
+        lit += warmCol * (sp * specAmt * att * 0.55 * pwr);
+      }
+    }
+  }
+
+  float ao = mix(0.68, 1.0, smoothstep(0.0, 0.35, vPos.y)) * mix(1.0, 0.78, smoothstep(2.40, 2.75, vPos.y));
+  vec3 amb = mix(vec3(0.025, 0.028, 0.036), vec3(0.075, 0.072, 0.064), clamp(uDayMix, 0.0, 1.0));
+  amb = mix(amb, amb * 0.35, uStormMix * (1.0 - uDayMix));
+  amb += vec3(0.035, 0.028, 0.018) * pwr;
+  vec3 flash = vec3(0.24, 0.28, 0.38) * uLightning;
+
+  vec3 col = baseCol * (lit + amb + flash) * ao + emissive;
+  col = col / (col + vec3(0.72)) * 1.48;
+  col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.05));
+  fragColor = vec4(col, 1.0);
+}
+`;
+
+window.REAL_APT_SHADERS = { VERT_SRC, FRAG_SRC, FRAG_INT_SRC, FRAG_EXT_SRC, FRAG_HALL_SRC, FRAG_WEATHER_SRC, BAKE_STATIC_VERT_SRC, BAKE_STATIC_FRAG_SRC, BAKE_WOOD_FRAG_SRC };
 })();
 

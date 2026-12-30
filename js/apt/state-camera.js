@@ -334,6 +334,7 @@ A.LW = 288;
 A.LH = 512;
 
 A.DOOR_MS = 760;
+A.HALL_DOOR_MS = 1520; // cp51: half-speed apartment door leaf swing when walking in/out of the hallway
 
 A.Qb = 1500;
 A.J1 = 0.6;

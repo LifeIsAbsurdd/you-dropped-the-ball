@@ -63,6 +63,7 @@ let progWeather = null, locsWeather = {};
 let progHall = null, locsHall = {};
 let vaoHall = null, vboHall = null, hallSections = [];
 let vaoHallKnob = null, vboHallKnob = null, countHallKnob = 0;
+let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null; // cp51
 let staticShellIntRanges = null, staticCityRanges = null;
 let progSwitchesLastFrame = 0;
 let glLayered = false, glVisible = false;
@@ -768,6 +769,11 @@ function init() {
         hallSections = hw.sections || [];
       }
     }
+    if (S.buildDtbDoorLeafMesh) {
+      const dl = S.buildDtbDoorLeafMesh();
+      const dm = createStaticMesh(dl.verts);
+      vaoDtbLeaf = dm.vao; vboDtbLeaf = dm.vbo; countDtbLeaf = dm.count; dtbLeafHinge = dl.hinge;
+    }
     if (S.buildHallKnobMesh) {
       const km = createStaticMesh(S.buildHallKnobMesh());
       vaoHallKnob = km.vao; vboHallKnob = km.vbo; countHallKnob = km.count;
@@ -1129,6 +1135,19 @@ function render(params) {
       cullStats.hallDrawnSections.push(sec.name);
       cullStats.hallDraws++;
       cullStats.hallTris += sec.count / 3;
+    }
+    // cp51: door_dtb leaf swings open into the dark room beyond (driven by js/apt/dtb-door-launch.js)
+    if (vaoDtbLeaf && countDtbLeaf > 0 && dtbLeafHinge && cullStats.hallDrawnSections.includes("hall_west")) {
+      const dp = Math.max(0, Math.min(1, params.dtbDoorProg || 0));
+      const ang = dp * 1.35;
+      const hg = dtbLeafHinge, cy = Math.cos(ang), sy = Math.sin(ang);
+      const lTr = buildTransform(hg[0] - (cy * hg[0] + sy * hg[2]), 0, hg[2] - (-sy * hg[0] + cy * hg[2]), ang, 0, 0, 1.0);
+      if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, lTr.M);
+      if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, lTr.N);
+      gl.bindVertexArray(vaoDtbLeaf);
+      gl.drawArrays(gl.TRIANGLES, 0, countDtbLeaf);
+      if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+      if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
     }
     if (params.hallRattle && vaoHallKnob && countHallKnob > 0) {
       const hr = params.hallRattle;

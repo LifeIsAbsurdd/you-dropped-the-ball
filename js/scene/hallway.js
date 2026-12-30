@@ -258,7 +258,7 @@
     };
 
     // Closed recessed-panel hallway door on an X-facing wall (nx = +1 or -1)
-    const addClosedDoorX = (x, cz, nx, w, h) => {
+    const addClosedDoorX = (x, cz, nx, w, h, skipLeaf) => {
       const hw = w * 0.5, cs = 0.095, csD = 0.045;
       const s = nx;
       const xFace = x + s * 0.015;
@@ -267,15 +267,15 @@
       m.addBox(xC0, 0, cz + hw, xC1, h + cs, cz + hw + cs, 2, C_TRIM);
       m.addBox(xC0, h, cz - hw - cs, xC1, h + cs, cz + hw + cs, 2, C_TRIM);
       const xD0 = Math.min(x, xFace), xD1 = Math.max(x, xFace);
-      m.addBox(xD0, 0.01, cz - hw + 0.01, xD1, h - 0.01, cz + hw - 0.01, 2, C_DOOR);
+      if (!skipLeaf) m.addBox(xD0, 0.01, cz - hw + 0.01, xD1, h - 0.01, cz + hw - 0.01, 2, C_DOOR);
       const xP0 = Math.min(xFace, xFace + s * 0.012), xP1 = Math.max(xFace, xFace + s * 0.012);
-      m.addBox(xP0, 1.18, cz - hw + 0.14, xP1, h - 0.18, cz + hw - 0.14, 2, C_PANEL);
-      m.addBox(xP0, 0.22, cz - hw + 0.14, xP1, 1.02, cz + hw - 0.14, 2, C_PANEL);
+      if (!skipLeaf) m.addBox(xP0, 1.18, cz - hw + 0.14, xP1, h - 0.18, cz + hw - 0.14, 2, C_PANEL);
+      if (!skipLeaf) m.addBox(xP0, 0.22, cz - hw + 0.14, xP1, 1.02, cz + hw - 0.14, 2, C_PANEL);
       const kz = cz - s * (hw - 0.13);
       const xK0 = Math.min(xFace, xFace + s * 0.065), xK1 = Math.max(xFace, xFace + s * 0.065);
-      m.addBox(xFace, 0.96, kz - 0.025, xFace + s * 0.010, 1.09, kz + 0.025, 3, C_BRASS);
-      m.addBox(xK0, 0.995, kz - 0.028, xK1, 1.051, kz + 0.028, 3, C_BRASS);
-      m.addBox(xFace, 1.54, cz - 0.014, xFace + s * 0.016, 1.568, cz + 0.014, 3, C_BRASS);
+      if (!skipLeaf) m.addBox(xFace, 0.96, kz - 0.025, xFace + s * 0.010, 1.09, kz + 0.025, 3, C_BRASS);
+      if (!skipLeaf) m.addBox(xK0, 0.995, kz - 0.028, xK1, 1.051, kz + 0.028, 3, C_BRASS);
+      if (!skipLeaf) m.addBox(xFace, 1.54, cz - 0.014, xFace + s * 0.016, 1.568, cz + 0.014, 3, C_BRASS);
     };
 
     // High small window on an X-facing outer wall (cuts wall around opening + recessed metal frame + placeholder pane)
@@ -384,19 +384,10 @@
     addWallX(Z_S1, Z_N0, 0, HY, X_W0, 1);
     addBaseboardX(Z_S1, CZ_M - 0.58, X_W0, 1);
     addBaseboardX(CZ_M + 0.58, Z_N0, X_W0, 1);
-    addClosedDoorX(X_W0, CZ_M, 1, 0.96, 2.16);
-    // Stage B: 3D aged brass "DTB" plaque mounted on upper panel of door_dtb (MAT 6 -> uTexPlaque)
-    {
-      const pz0 = CZ_M - 0.30, pz1 = CZ_M + 0.30, py0 = 1.56, py1 = 1.80;
-      const pxBack = X_W0 + 0.025, pxFront = X_W0 + 0.038;
-      m.addBox(pxBack, py0 - 0.008, pz0 - 0.008, pxFront - 0.005, py1 + 0.008, pz1 + 0.008, 2, [0.16, 0.10, 0.05, 0]);
-      m.addBox(pxBack, py0, pz0, pxFront, py1, pz1, 3, C_BRASS);
-      m.addQuad(
-        [pxFront + 0.001, py0, pz0], [pxFront + 0.001, py0, pz1],
-        [pxFront + 0.001, py1, pz1], [pxFront + 0.001, py1, pz0],
-        [0, 1], [1, 1], [1, 0], [0, 0], 6, [1, 1, 1, 0], [1, 0, 0]
-      );
-    }
+    // cp51: door_dtb leaf (slab, panels, knob, plaque) is its own mesh so it can swing open (buildDtbDoorLeafMesh)
+    addClosedDoorX(X_W0, CZ_M, 1, 0.96, 2.16, true);
+    // cp51: dark room beyond door_dtb, seen when its leaf swings open
+    m.addBox(X_W0 - 0.62, 0, CZ_M - 0.50, X_W0 - 0.004, 2.18, CZ_M + 0.50, 2, [0.025, 0.022, 0.02, 1]);
     // Central block west face
     addWallX(Z_S1, Z_N0, 0, HY, X_W1, -1);
     addBaseboardX(Z_S1, Z_N0, X_W1, -1);
@@ -471,9 +462,40 @@
     m.addBox(-0.018, -0.018, -0.044, 0.018, 0.018, 0.044, 3, C_HI);
     return new Float32Array(m.v);
   }
+  // cp51: door_dtb leaf in world space, closed pose (same shapes as addClosedDoorX + Stage B plaque).
+  // Hinge on the +Z jamb edge; the renderer rotates it about that hinge.
+  function buildDtbDoorLeafMesh() {
+    const m = new MeshBuilder();
+    const C_DOOR  = [0.28, 0.19, 0.12, 1];
+    const C_PANEL = [0.21, 0.14, 0.088, 1];
+    const C_BRASS = [0.68, 0.54, 0.25, 0];
+    const x = X_W0, cz = CZ_M, s = 1, w = 0.96, h = 2.16, hw = w * 0.5;
+    const xFace = x + s * 0.015;
+    const xD0 = Math.min(x, xFace), xD1 = Math.max(x, xFace);
+    m.addBox(xD0, 0.01, cz - hw + 0.01, xD1, h - 0.01, cz + hw - 0.01, 2, C_DOOR);
+    const xP0 = Math.min(xFace, xFace + s * 0.012), xP1 = Math.max(xFace, xFace + s * 0.012);
+    m.addBox(xP0, 1.18, cz - hw + 0.14, xP1, h - 0.18, cz + hw - 0.14, 2, C_PANEL);
+    m.addBox(xP0, 0.22, cz - hw + 0.14, xP1, 1.02, cz + hw - 0.14, 2, C_PANEL);
+    const kz = cz - s * (hw - 0.13);
+    const xK0 = Math.min(xFace, xFace + s * 0.065), xK1 = Math.max(xFace, xFace + s * 0.065);
+    m.addBox(xFace, 0.96, kz - 0.025, xFace + s * 0.010, 1.09, kz + 0.025, 3, C_BRASS);
+    m.addBox(xK0, 0.995, kz - 0.028, xK1, 1.051, kz + 0.028, 3, C_BRASS);
+    m.addBox(xFace, 1.54, cz - 0.014, xFace + s * 0.016, 1.568, cz + 0.014, 3, C_BRASS);
+    const pz0 = cz - 0.30, pz1 = cz + 0.30, py0 = 1.56, py1 = 1.80;
+    const pxBack = x + 0.025, pxFront = x + 0.038;
+    m.addBox(pxBack, py0 - 0.008, pz0 - 0.008, pxFront - 0.005, py1 + 0.008, pz1 + 0.008, 2, [0.16, 0.10, 0.05, 0]);
+    m.addBox(pxBack, py0, pz0, pxFront, py1, pz1, 3, C_BRASS);
+    m.addQuad(
+      [pxFront + 0.001, py0, pz0], [pxFront + 0.001, py0, pz1],
+      [pxFront + 0.001, py1, pz1], [pxFront + 0.001, py1, pz0],
+      [0, 1], [1, 1], [1, 0], [0, 0], 6, [1, 1, 1, 0], [1, 0, 0]
+    );
+    return { verts: new Float32Array(m.v), hinge: [x + 0.0075, 0, cz + hw - 0.01] };
+  }
+  S.buildDtbDoorLeafMesh = buildDtbDoorLeafMesh;
   S.buildHallKnobMesh = buildHallKnobMesh;
   S.buildHallwayScene = buildHallwayScene;
   if (window.REAL_APT_SCENE) {
-    Object.assign(window.REAL_APT_SCENE, { HALL_SPEC, HALL_SPOTS, HALL_DOORS, HALL_WINDOWS, HALL_LIGHTS, getVisibleHallSections, buildHallwayScene, buildHallKnobMesh });
+    Object.assign(window.REAL_APT_SCENE, { HALL_SPEC, HALL_SPOTS, HALL_DOORS, HALL_WINDOWS, HALL_LIGHTS, getVisibleHallSections, buildHallwayScene, buildHallKnobMesh, buildDtbDoorLeafMesh });
   }
 })();

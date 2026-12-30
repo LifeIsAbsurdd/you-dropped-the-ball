@@ -45,7 +45,7 @@
     return null;
   }
 
-  function startHallwayWaypoints(waypoints, onDone) {
+  function startHallwayWaypoints(waypoints, onDone, speedFactor = 1) {
     if (!waypoints || waypoints.length < 2) {
       if (onDone) onDone();
       return;
@@ -54,7 +54,7 @@
     for (let i = 0; i < waypoints.length - 1; i++) {
       const a = waypoints[i], b = waypoints[i + 1];
       const dist = Math.hypot(b.x - a.x, b.z - a.z);
-      const dur = Math.max(0.28, Math.min(1.45, dist / 3.2));
+      const dur = Math.max(0.28 / speedFactor, Math.min(1.45 / speedFactor, dist / (3.2 * speedFactor)));
       const travelYaw = dist > 0.05 ? Math.atan2(b.x - a.x, b.z - a.z) : b.yaw;
       segs.push({
         from: { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: a.pitch },
@@ -121,7 +121,7 @@
       A.hallSpotId = entry.id;
       A.hallDoorHold = 0; // door swings shut behind player -> apartment culled
       syncLookToCam();
-    });
+    }, 0.5);
     return true;
   }
 
@@ -196,7 +196,7 @@
         A.cam = { x: center.x, y: center.y, z: center.z, yaw: 0, pitch: -0.04 };
         syncLookToCam();
         A.hallDoorHold = 0; // door swings closed right in front of the player
-      });
+      }, 0.5);
     };
 
     if (A.view === "hallway" && A.hallSpotId !== "entry") {
@@ -216,6 +216,22 @@
         A.hallWalk = null;
         if (w.onDone) w.onDone();
         return true;
+      }
+      // cp51: doorway crossing leg walks toward the door and pauses just short of the door plane
+      // (on the side it approaches from) only while the apartment leaf is under 90% open.
+      if (A.hallDoorHold > 0.5 && (A.hallPhase === "entering" || A.hallPhase === "exiting")) {
+        const S = getScene();
+        const doorZ = (S && S.ZB) || 5.45;
+        const side = seg.from.z - doorZ;
+        if (side * (seg.to.z - doorZ) < 0) {
+          const stopZ = doorZ + (side > 0 ? 0.30 : -0.30);
+          const span = seg.to.z - seg.from.z;
+          const eStop = Math.max(0, Math.min(1, (stopZ - seg.from.z) / span));
+          const uStop = eStop < 0.5 ? Math.sqrt(eStop / 2) : 1 - Math.sqrt((1 - eStop) / 2);
+          const tStop = uStop * seg.dur;
+          if (A.doorProg < 0.9 && w.t >= tStop - 1e-6) return true; // paused just short of the door
+          if (A.doorProg < 0.9 && w.t + dt > tStop) dt = tStop - w.t; // stop exactly at the pause point
+        }
       }
       w.t += dt;
       const u = Math.min(1, w.t / seg.dur);
@@ -320,10 +336,10 @@
       if (sp.id === A.hallSpotId) continue;
       if (!vis.has(sp.section)) continue;
       const pr = A.proj([sp.x, 0.01, sp.z]);
-      if (!pr || pr.z <= 0.15) continue;
+      if (!pr || pr.d <= 0.15) continue;
       const dx = p.x - pr.x, dy = p.y - pr.y;
       const d = Math.hypot(dx, dy);
-      const hitR = Math.max(minHalfLog, Math.min(34, 48 / Math.max(1.0, pr.z)));
+      const hitR = Math.max(minHalfLog, Math.min(34, 48 / Math.max(1.0, pr.d)));
       if (d <= hitR && d < bestD) {
         bestD = d;
         best = { kind: "hallSpot", spotId: sp.id };
@@ -341,15 +357,8 @@
       return exitHallway();
     }
     if (dr.kind === "dtb") {
-      // Launch Drop The Ball game (_C.uy) from the DTB plaque door
-      try {
-        const C = window._YDTB_CORE;
-        if (C && typeof C.uy === "function") {
-          C.uy();
-          return true;
-        }
-      } catch (_) {}
-      return false;
+      // cp51: door_dtb launch owned by js/apt/dtb-door-launch.js
+      return A.startDtbDoorLaunch ? A.startDtbDoorLaunch() : false;
     }
     if (dr.kind === "locked") {
       const now = performance.now();

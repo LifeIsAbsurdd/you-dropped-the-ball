@@ -440,7 +440,7 @@ function renderMenuFrame() {
       _C.drawRoomOverlay(e);
     else if (_C.currentScreen === "profile") _C.k8();
     else if (_C.currentScreen === "pc") {
-      if (window.REAL_APT && REAL_APT.drawPcDesktop) REAL_APT.drawPcDesktop(_C.ctx2d, e, !_C.isDaytimeHours(), !!(_C.so && _C.ml), !!_C.Ae, !!_C.so, _C.uiHitboxes);
+      if (window.REAL_APT && REAL_APT.drawPcDesktop) REAL_APT.drawPcDesktop(_C.ctx2d, e, !_C.isDaytimeHours(), !!(_C.so && _C.ml), false, !!_C.so, _C.uiHitboxes);
       else _C.vk(e);
     } else if (_C.currentScreen === "furn") renderActiveWebStore("furn");
     else if (_C.currentScreen === "pet") renderActiveWebStore("pet");
@@ -655,7 +655,6 @@ function handleMenuTap(t) {
         }
         if (e(_C.uiHitboxes.play, 2)) {
           if (window.REAL_APT && typeof REAL_APT.enterHallway === "function") REAL_APT.enterHallway();
-          else _C.uy();
           return;
         }
         if (e(_C.uiHitboxes.howto, 0)) {

@@ -362,12 +362,12 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   A.cordV += (-A.cordJig * 64 - A.cordV * 4.6) * dt;
 
   // PLAY door swing animation
-  const targetDoor = (doorOpenFlag || A.hallDoorHold > 0.5) ? 1 : 0;
+  const targetDoor = A.hallDoorHold > 0.5 ? 1 : 0; // cp51: apartment leaf driven only by the hallway door hold
   if (targetDoor > A.doorProg) {
-    A.doorProg = Math.min(1, A.doorProg + dt / (A.DOOR_MS / 1000));
+    A.doorProg = Math.min(1, A.doorProg + dt / (A.HALL_DOOR_MS / 1000));
     A.doorMoving = A.doorProg < 1;
   } else if (targetDoor < A.doorProg) {
-    A.doorProg = Math.max(0, A.doorProg - dt / (A.DOOR_MS / 1000));
+    A.doorProg = Math.max(0, A.doorProg - dt / (A.HALL_DOOR_MS / 1000));
     A.doorMoving = A.doorProg > 0;
   } else {
     A.doorMoving = false;
@@ -662,6 +662,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         sunDir: ti.sunDir,
         moonDir: ti.moonDir,
         hallRattle: A.getHallRattleRenderState ? A.getHallRattleRenderState(now) : null,
+        dtbDoorProg: A.dtbDoorProg || 0,
         view: A.view
       });
       // Re-check layered after first init() inside render()
@@ -839,6 +840,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   // v128 WIP: 3D Card Album hover cue, live pack count badge, no-packs toast
   A.drawAlbumRoomOverlay(A.ctx);
   if (A.drawHallwayOverlay) A.drawHallwayOverlay(A.ctx);
+  if (A.stepDtbDoorLaunch) A.stepDtbDoorLaunch(dt);
+  if (A.drawDtbDoorFade) A.drawDtbDoorFade(A.ctx);
   A.ctx.restore();
   return true;
 }

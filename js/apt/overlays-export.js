@@ -308,7 +308,7 @@ window.REAL_APT = {
   walkToHallwaySpot: (spotId, instant) => (A.walkToHallwaySpot ? A.walkToHallwaySpot(spotId, instant) : false),
   hallwayState: () => (A.hallwayState ? A.hallwayState() : null),
   tapHallwayDoor: (id) => (A.tapHallwayDoor ? A.tapHallwayDoor(id) : false),
-  startDropTheBall: () => { try { const C = window._YDTB_CORE; if (C && typeof C.uy === "function") { C.uy(); return true; } } catch (_) {} return false; },
+  startDropTheBall: () => (A.startDtbDoorLaunch ? A.startDtbDoorLaunch() : false),
   catScreen: () => {
     A.updateProj();
     const b = A.catScreenBox();

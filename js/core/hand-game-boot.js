@@ -459,7 +459,7 @@ window.__ydtbDrawAlbumRoomScreen = function (t) {
     if (fo) {
       window.__ydtbInAlbumRoomScreen = true;
       try {
-        if (window.REAL_APT && REAL_APT.draw) REAL_APT.draw(_C.ctx2d, t, !_C.isDaytimeHours(), !!(_C.so && _C.ml), !!_C.Ae, !!_C.so);
+        if (window.REAL_APT && REAL_APT.draw) REAL_APT.draw(_C.ctx2d, t, !_C.isDaytimeHours(), !!(_C.so && _C.ml), false, !!_C.so);
       } catch (err) {
         console.error("album room backdrop", err);
       }

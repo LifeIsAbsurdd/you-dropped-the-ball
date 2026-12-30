@@ -1407,21 +1407,6 @@ function Tb() {
 
 function dy() {
     if (!_C.Ae) return;
-    if ((_C.uiHitboxes.aptArt === "day" || _C.uiHitboxes.aptArt === "night") && window.REAL_APT) {
-      const _dms = REAL_APT.DOOR_MS;
-      if (_C.Ae.irisAt < _dms + 380) _C.Ae.irisAt = _dms + 380;
-      const n = performance.now() - _C.Ae.t0;
-      if (n >= _C.Ae.irisAt) {
-        const l = n - _C.Ae.irisAt,
-          o = _C.uiHitboxes.play || _C.py;
-        if (!_C.Ae.irisSnap) {
-          const i = document.createElement("canvas");
-          ((i.width = _C.It.width), (i.height = _C.It.height), i.getContext("2d").drawImage(_C.It, 0, 0), (_C.Ae.irisSnap = i));
-        }
-        l < _C.yr.iris ? (_C.ctx2d.save(), wb(l, o, o, _C.Ae.irisSnap, !1), _C.ctx2d.restore()) : Ab();
-      }
-      return;
-    }
     const t = _C.Mb(),
       e = _C.uiHitboxes.play;
     if (e) {
@@ -2270,7 +2255,7 @@ function drawRoomOverlay(t) {
     ((_C.uiHitboxes._labels = []), (_C.ctx2d.fillStyle = "rgb(8,7,6)"), _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8));
     const l = _C.isDaytimeHours();
     try {
-      REAL_APT.draw(_C.ctx2d, t, !_C.isDaytimeHours(), !!(_C.so && _C.ml), !!_C.Ae, !!_C.so);
+      REAL_APT.draw(_C.ctx2d, t, !_C.isDaytimeHours(), !!(_C.so && _C.ml), false, !!_C.so); /* cp51: apartment leaf no longer opens for a DTB launch */
     } catch (err) {
       console.error("REAL_APT", err);
     }

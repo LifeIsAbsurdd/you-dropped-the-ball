@@ -17,7 +17,7 @@
     // Door face texture, mirrored in u? No: viewed from +z, local x=0 is on the viewer's right, and the
     // texture is laid out with u=0 at x=0, so the panel/planks map onto the same physical spots.
     m.addQuad([0, 0, B + 0.0012], [0, H, B + 0.0012], [W, H, B + 0.0012], [W, 0, B + 0.0012],
-      [0, 1], [0, 0], [1, 0], [1, 1], 13, [1, 1, 1, 0], [0, 0, 1]);
+      [0, 1], [0, 0], [1, 0], [1, 1], 13, [1, 1, 1, 3], [0, 0, 1]); // cp58: extra.w=3 marks the hallway face
 
     const brass = [0.80, 0.62, 0.28, 0], brassDk = [0.58, 0.43, 0.18, 0], brassHi = [0.95, 0.80, 0.42, 0];
     const brassMid = [0.72, 0.55, 0.24, 0];

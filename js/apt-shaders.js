@@ -884,6 +884,11 @@ void main() {
 
   vec3 Lo = vec3(0.0);
   float ao = computeRoomAO(vPos, N);
+  // cp58: the door leaf is not room shell. Floor/back-wall AO painted a dark band across the
+  // lower leaf once it swung open (mat 13 faces, mat 2 slab/edges, mat 15 hardware).
+  if (mat == 13) ao = 1.0;
+  bool hallDoorFace = (mat == 13 && vExtra.w > 2.5);
+  if (hallDoorFace) rough = 0.94; // cp58: hallway face stays matte, no specular hotspot
 
   // 1. Warm Edison Hanging Bulb Light (skip full PBR math when bulb is off)
   if (uLightMix > 0.002) {
@@ -914,7 +919,7 @@ void main() {
     if (vPos.y < 0.76 && vPos.x < -1.32 && vPos.z > 1.98 && vPos.z < 3.62) {
       bulbRad *= 0.18;
     }
-    if (vPos.z > 5.48) bulbRad *= (0.18 + 0.45 * uDoorProg);
+    if (vPos.z > 5.48 && mat != 13) bulbRad *= (0.18 + 0.45 * uDoorProg);
     Lo += pbrLight(N, V, Lb, bulbRad, albedo, rough, metal);
   }
 
@@ -965,7 +970,7 @@ void main() {
     float winAtt = 1.0 / (1.0 + 0.20 * winDist + 0.12 * winDist * winDist);
     vec3 skyFill = vec3(1.12, 1.24, 1.44) * daySkyVis;
     skyFill = mix(skyFill, vec3(2.20, 1.12, 0.40) * daySkyVis, uDuskMix * 0.95); // cp45: deeper golden-hour tint
-    if (vPos.z > 5.48) skyFill *= 0.12;
+    if (vPos.z > 5.48 && mat != 13) skyFill *= 0.12;
     // Rain dims & cools the sky; storm darkens it much further
     float skyDim = (1.0 - rainDim * 0.42) * (1.0 - uStormMix * 0.42) * (1.0 + uSnowMix * 0.16 * uDayMix);
     skyFill *= skyDim;

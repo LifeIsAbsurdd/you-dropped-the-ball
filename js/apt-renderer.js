@@ -1056,7 +1056,14 @@ function render(params) {
   const aptDoorPortalVis = aabbInFrustum(vp, [-0.62, -0.05, 5.35, 0.62, 2.28, 5.60]);
   let wantAptDraw = !inHallway || (!doorClosed && cam.z < 10.4 && aptDoorPortalVis);
   if (window.YDTB_HALL_RETURN && window.YDTB_HALL_RETURN.forceApartment()) wantAptDraw = true;
-  const winOpenVis = wantAptDraw && !inHallway && windowOpeningVisible(vp);
+  // cp58: leaving switches view to hallway while the camera is still inside, which used to
+  // stop the city immediately. Keep the apartment (and city) while the camera is still inside.
+  const camInsideApt = cam.z < 5.45;
+  const returnCity = !!(window._YDTB_APT && window._YDTB_APT.hallReturnCity);
+  if (inHallway && (camInsideApt || returnCity)) wantAptDraw = true;
+  // City stays on while the camera is still in the apartment, and from the return tap
+  // (before the door opens), as long as the window opening is in frustum.
+  const winOpenVis = wantAptDraw && (!inHallway || camInsideApt || !doorClosed || returnCity) && windowOpeningVisible(vp);
   cullStats.staticTrisDrawn = 0;
   cullStats.staticTrisTotal = countStatic / 3;
   cullStats.staticDraws = 0;

@@ -720,7 +720,10 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
 
     const fx = bloomFx || A.ctx;
     // Photoreal Edison bulb warm bloom halo
-    if (showBulb && A.lightMix > 0.04) {
+    // cp58: from the hallway, outside the closed apartment door, the bulb is behind the door.
+    // Its screen-space halo was painted on top of the hallway face as a fake warm blob.
+    const bulbHaloHidden = A.bulbHaloVisible ? !A.bulbHaloVisible() : false;
+    if (showBulb && A.lightMix > 0.04 && !bulbHaloHidden) {
       const pBulb = A.proj([A.BULB.x, A.BULB.y - 0.01, A.BULB.z]);
       if (pBulb.d > A.NEAR) {
         fx.save();

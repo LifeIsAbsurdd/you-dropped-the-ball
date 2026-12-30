@@ -108,6 +108,7 @@
     }
 
     // Animated exit from apartment into entry corridor
+    A.hallReturnCity = false;
     A.view = "hallway";
     A.hallPhase = "entering";
     A.hallDoorHold = 1;
@@ -164,6 +165,8 @@
   // Return to apartment, arriving inside FACING THE CLOSING APARTMENT DOOR (yaw = 0 -> +Z)
   function exitHallway(instant) {
     const center = A.getSpotById("center") || A.STANDING_SPOTS[1] || A.STANDING_SPOTS[0];
+    // cp58: the tap itself turns the outside view back on, before the door starts opening.
+    A.hallReturnCity = true;
     A.roomLookDrag = null;
     A.winLongPress = null;
     A.camAnim = null;

@@ -95,7 +95,7 @@ void main() {
     baseCol = hallPhotoWall(vPos, N, baseCol);
     rough = 0.94;
   } else if (m == 1 && vExtra.w < 0.5 && uHallPhotoReady.y > 0.5) {
-    // cp61: photo floor; dirt walk spots keep their original shader
+    // cp61: photo floor; cp64 walk spots are drawn by hallway-walk-tiles.js
     baseCol = hallPhotoFloor(vPos, baseCol);
     rough = 0.70;
     specAmt = 0.12;

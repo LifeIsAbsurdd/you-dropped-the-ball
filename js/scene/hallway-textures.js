@@ -21,9 +21,11 @@ vec3 hallPhotoWall(vec3 p, vec3 n, vec3 c) {
 vec3 hallPhotoFloor(vec3 p, vec3 c) {
   // Five photographed tiles per image; 2.0 m gives the existing 0.40 m tile size.
   float l = texture(uHallFloorPhoto, p.xz / 2.0).r;
+  float blood;
+  hallWalkTiles(p.xz, l, blood);
   float detail = clamp(1.0 + (l / 0.470 - 1.0) * 1.15, 0.35, 1.40);
   float age = hNoise(p.xz * 0.65);
-  return c * (0.88 * detail * (0.92 + 0.16 * age));
+  return c * (0.88 * detail * (0.92 + 0.16 * age)) * mix(vec3(1.0), vec3(0.76, 0.36, 0.29), blood);
 }
 `;
 
@@ -88,11 +90,12 @@ vec3 hallPhotoFloor(vec3 p, vec3 c) {
         gl.bindTexture(gl.TEXTURE_2D, textures[i]);
       }
     }
+    if (window.YDTB_HALL_WALK_TILES) window.YDTB_HALL_WALK_TILES.bind(gl, prog);
     gl.uniform1i(loc.wall, 10);
     gl.uniform1i(loc.floor, 11);
     gl.uniform2f(loc.ready, textures[0] ? 1 : 0, textures[1] ? 1 : 0);
     gl.activeTexture(previous);
   }
 
-  window.YDTB_HALL_TEXTURES = { GLSL, bind, ready, textures: gl => contexts.get(gl) || [] };
+  window.YDTB_HALL_TEXTURES = { GLSL: window.YDTB_HALL_WALK_TILES.GLSL + GLSL, bind, ready, textures: gl => contexts.get(gl) || [] };
 })();

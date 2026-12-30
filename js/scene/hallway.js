@@ -207,31 +207,6 @@
       m.addBox(fx - 0.008, HY - 0.092, fz - 0.125, fx + 0.008, HY - 0.080, fz + 0.125, 3, C_FIXM);
     };
 
-    // Walkable floor dirt / stain mark (organic layered irregular scuff/stain decals)
-    const addFloorStain = (sx, sz, seed) => {
-      let s = (seed * 9301 + 49297) % 233280;
-      const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-      const addBlob = (cx, cz, rx, rz, y, col, sides) => {
-        for (let i = 1; i < sides - 1; i++) {
-          const a0 = 0;
-          const a1 = (i / sides) * Math.PI * 2;
-          const a2 = ((i + 1) / sides) * Math.PI * 2;
-          const j = (a) => 0.78 + 0.34 * Math.sin(a * 3 + seed * 1.7) * Math.cos(a * 2 - seed);
-          const p0 = [cx + Math.cos(a0) * rx * j(a0), y, cz + Math.sin(a0) * rz * j(a0)];
-          const p1 = [cx + Math.cos(a1) * rx * j(a1), y, cz + Math.sin(a1) * rz * j(a1)];
-          const p2 = [cx + Math.cos(a2) * rx * j(a2), y, cz + Math.sin(a2) * rz * j(a2)];
-          m.pushVert(p0, [0, 1, 0], [p0[0], p0[2]], 1, col);
-          m.pushVert(p1, [0, 1, 0], [p1[0], p1[2]], 1, col);
-          m.pushVert(p2, [0, 1, 0], [p2[0], p2[2]], 1, col);
-        }
-      };
-      // Outer faded grime halo + darker organic central dirt stain + 2 satellite scuffs (readable walkable marks)
-      addBlob(sx, sz, 0.42 + rnd() * 0.06, 0.35 + rnd() * 0.06, 0.0025, [0.20, 0.17, 0.125, 1], 11);
-      addBlob(sx + (rnd() - 0.5) * 0.06, sz + (rnd() - 0.5) * 0.06, 0.25, 0.20, 0.0042, [0.105, 0.088, 0.065, 1], 10);
-      addBlob(sx + 0.20 * (rnd() > 0.5 ? 1 : -1), sz + 0.14 * (rnd() > 0.5 ? 1 : -1), 0.10, 0.08, 0.0032, [0.19, 0.16, 0.12, 1], 7);
-      addBlob(sx - 0.16 * (rnd() > 0.5 ? 1 : -1), sz + 0.18 * (rnd() > 0.5 ? 1 : -1), 0.08, 0.07, 0.0032, [0.17, 0.14, 0.10, 1], 7);
-    };
-
     // Closed recessed-panel hallway door on a Z-facing wall (nz = +1 or -1)
     const addClosedDoorZ = (cx, z, nz, w, h, replaceable = false) => {
       const hw = w * 0.5, cs = 0.095, csD = 0.045;
@@ -344,7 +319,6 @@
     addBaseboardX(ENTRY_Z0, ENTRY_Z1, -ENTRY_HW, 1);
     addBaseboardX(ENTRY_Z0, ENTRY_Z1, ENTRY_HW, -1);
     addFixture(0.00, 6.95);
-    addFloorStain(0.00, 7.10, 11);
     endSection();
 
     // =========================================================================
@@ -370,11 +344,6 @@
     addFixture(CX_W, CZ_S);
     addFixture(0.00, CZ_S);
     addFixture(CX_E, CZ_S);
-    addFloorStain(CX_W, CZ_S, 21);
-    addFloorStain(-3.20, CZ_S, 22);
-    addFloorStain(0.00, CZ_S, 23);
-    addFloorStain(3.20, CZ_S, 24);
-    addFloorStain(CX_E, CZ_S, 25);
     endSection();
 
     // =========================================================================
@@ -398,7 +367,6 @@
     addBaseboardX(Z_S1, Z_N0, X_W1, -1);
     // Fixtures & floor dirt stain
     addFixture(CX_W, CZ_M);
-    addFloorStain(CX_W, CZ_M, 31);
     endSection();
 
     // =========================================================================
@@ -417,7 +385,6 @@
     addBaseboardX(Z_S1, Z_N0, X_E0, 1);
     // Fixtures & floor dirt stain
     addFixture(CX_E, CZ_M);
-    addFloorStain(CX_E, CZ_M, 41);
     endSection();
 
     // =========================================================================
@@ -443,11 +410,6 @@
     addFixture(CX_W, CZ_N);
     addFixture(0.00, CZ_N);
     addFixture(CX_E, CZ_N);
-    addFloorStain(CX_W, CZ_N, 51);
-    addFloorStain(-3.20, CZ_N, 52);
-    addFloorStain(0.00, CZ_N, 53);
-    addFloorStain(3.20, CZ_N, 54);
-    addFloorStain(CX_E, CZ_N, 55);
     endSection();
 
     return { verts: new Float32Array(m.v), sections };

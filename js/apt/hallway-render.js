@@ -77,7 +77,10 @@ function drawHallwaySections(env) {
     cullStats.hallDoorD2Drawn = false;
   if (window.YDTB_HALL_RETURN && window.YDTB_HALL_RETURN.hideHallway()) return;
   if (!vaoHall || !hallSections.length || !progHall) return;
-  const pvs = S.getVisibleHallSections ? S.getVisibleHallSections(cam.x, cam.z, inHallway, doorProg) : [];
+  const basePvs = S.getVisibleHallSections ? S.getVisibleHallSections(cam.x, cam.z, inHallway, doorProg) : [];
+  const hallVis = window.YDTB_HALL_VISIBILITY;
+  const sectionInView = hallVis ? hallVis.boundsInView : aabbInFrustum;
+  const pvs = hallVis ? hallVis.sections(cam, inHallway, doorProg, vp, basePvs, params) : basePvs;
   const dtbProgEarly = Math.max(0, Math.min(1, params.dtbDoorProg || 0));
   const roomWanted = S.dtbRoomVisible ? (S.dtbRoomVisible(cam, dtbProgEarly) && (cam.x < -6.82 || (pvs.includes("hall_west") && aabbInFrustum(vp, [-11.4, 0, 13.7, -6.8, 2.75, 16.8])))) : false;
   if (!pvs.length && !roomWanted) {
@@ -116,7 +119,7 @@ function drawHallwaySections(env) {
   gl.bindVertexArray(vaoHall);
   for (let i = 0; i < hallSections.length; i++) {
     const sec = hallSections[i];
-    if (!pvsSet.has(sec.name) || !aabbInFrustum(vp, sec.aabb)) {
+    if (!pvsSet.has(sec.name) || !sectionInView(vp, sec.aabb)) {
       cullStats.hallCulledSections.push(sec.name);
       continue;
     }
@@ -125,7 +128,7 @@ function drawHallwaySections(env) {
     const cz = sec.aabb ? (sec.aabb[2] + sec.aabb[5]) * 0.5 : cam.z;
     setHallLights(gl, cx, cy, cz);
     const drawn = sec.name === "hall_south" && window.YDTB_DOOR_GLB
-      ? window.YDTB_DOOR_GLB.drawSection({ gl, vp, aabbInFrustum, params, ID_M, ID_N, cullStats, locs, progHall }, sec, vaoHall)
+      ? window.YDTB_DOOR_GLB.drawSection({ gl, vp, aabbInFrustum: sectionInView, params, ID_M, ID_N, cullStats, locs, progHall }, sec, vaoHall)
       : (gl.drawArrays(gl.TRIANGLES, sec.start, sec.count), sec.count);
     cullStats.hallDrawnSections.push(sec.name);
     cullStats.hallDraws++;

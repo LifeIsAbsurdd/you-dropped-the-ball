@@ -206,6 +206,7 @@
     if(!pending||mesh)return;
     let a=null,b=null,tx=[];
     const active=gl.getParameter(gl.ACTIVE_TEXTURE);
+    const previousVao=gl.getParameter(gl.VERTEX_ARRAY_BINDING);
     const flip=gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL),premul=gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
     try {
       a=createMesh(gl,pending.built.data.body);
@@ -234,12 +235,13 @@
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,flip);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,premul);
       gl.activeTexture(active);
-      gl.bindVertexArray(null);
+      gl.bindVertexArray(previousVao);
     }
   }
 
   function createMesh(gl,data) {
     const vao=gl.createVertexArray(),vbo=gl.createBuffer();
+    if(!vao||!vbo)throw new Error("Door model buffers could not be created");
     gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
     gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
     [[0,3,0],[1,3,3],[2,2,6],[3,1,8],[4,4,9]].forEach(([i,n,o])=>{
@@ -259,13 +261,21 @@
   function drawSection(env,sec,vao) {
     const gl=env.gl;
     if(sec.name!=="hall_south"||!oldRange) {gl.drawArrays(gl.TRIANGLES,sec.start,sec.count);return sec.count;}
-    if(pending)upload(gl);
-    if(!mesh||status!=="ready") {gl.drawArrays(gl.TRIANGLES,sec.start,sec.count);return sec.count;}
+    try {
+      if(pending)upload(gl);
+      if(status==="ready"&&(!mesh||!leverMesh||!textures||textures.length!==2||textures.some(t=>!t)||gl.isContextLost()))
+        throw new Error("Door model resources are not ready");
+    } catch(e) { fail(e); }
+    if(!mesh||status!=="ready"||context!==gl) {
+      gl.bindVertexArray(vao);
+      gl.drawArrays(gl.TRIANGLES,sec.start,sec.count);return sec.count;
+    }
     const a=oldRange.start,b=a+oldRange.count;
     gl.drawArrays(gl.TRIANGLES,sec.start,a-sec.start);
     gl.drawArrays(gl.TRIANGLES,b,sec.start+sec.count-b);
     let drawn=sec.count-oldRange.count;
     if(env.aabbInFrustum(env.vp,[-.49,0,WALL-.16,.49,2.17,WALL+.03])) {
+      try {
       const program=env.progHall;
       let u=uniforms.get(program);
       if(!u){u=[gl.getUniformLocation(program,"uDoorD2Color"),gl.getUniformLocation(program,"uDoorD2Normal")];uniforms.set(program,u);}
@@ -288,8 +298,22 @@
       drawn+=mesh.count+leverMesh.count;
       gl.bindVertexArray(vao);
       env.cullStats.hallDoorD2Drawn=true;
+      } catch(e) {
+        fail(e);
+        gl.bindVertexArray(vao);
+        gl.uniformMatrix4fv(env.locs.uModel,false,env.ID_M);
+        gl.uniformMatrix3fv(env.locs.uNormMat,false,env.ID_N);
+        gl.drawArrays(gl.TRIANGLES,a,oldRange.count);
+        drawn+=oldRange.count;
+        env.cullStats.hallDoorD2Drawn=false;
+      }
     }
+    gl.bindVertexArray(vao);
     return drawn;
+  }
+  function fail(e) {
+    status="fallback";error=String(e);pending=null;
+    console.warn("Hallway door model unavailable; using the original door.",e);
   }
 
   function handlesRattle(hr){return !!(hr&&hr.doorId===ID&&mesh&&status==="ready");}

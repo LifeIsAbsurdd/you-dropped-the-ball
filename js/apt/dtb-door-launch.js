@@ -4,6 +4,7 @@
   "use strict";
   const A = (window._YDTB_APT = window._YDTB_APT || {});
 
+  const ENTRY_S = 1.0;    // cp73: total time from tapping the DTB door to the mini-game cut
   const SWING_S = 0.75;   // door_dtb leaf open/close time
   const STEP_S = 0.65;    // approach toward the doorway
   const WALK_S = 1.35;    // cp54: walk through the doorway into the dark room
@@ -162,6 +163,7 @@
     const C = core();
     dt = Math.max(0, Math.min(0.14, dt || 0));
     if (L.phase === "launch") {
+      dt *= (SWING_S * 0.6 + STEP_S + WALK_S) / ENTRY_S;
       L.t += dt;
       L.prog = Math.min(1, L.t / SWING_S);
       const dr = doorDtb();

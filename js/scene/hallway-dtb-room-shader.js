@@ -28,7 +28,7 @@
     float edge = max(abs(e.y) - lid, abs(e.x) - 4.0);
     float aa = max(fwidth(e.y), 0.08);
     float eyeMask = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, edge);
-    // Track the camera: pupils aim at the camera and sit lower as the player gets closer.
+    // The eyes face the camera; cp73 centers the pupils vertically so they look straight at it.
     float eyeZ = vExtra.x;
     float side = vExtra.y;
     vec3 toCam = uCamPos - vec3(-10.30, 2.30, eyeZ);
@@ -37,7 +37,7 @@
     float worldDy = toCam.y / dist;
     float uSign = side < 0.0 ? 1.0 : -1.0; // +p.x follows +world z on the left eye
     float px = clamp(worldDz * uSign * 1.6, -1.15, 1.15);
-    float py = clamp(-0.55 + worldDy * 1.8, -1.25, -0.35);
+    float py = 0.0;
     const float outerX = -2.6;
     float intro = side < 0.0 ? uEyeIntro.x : uEyeIntro.y;
     px = mix(outerX, px, intro);

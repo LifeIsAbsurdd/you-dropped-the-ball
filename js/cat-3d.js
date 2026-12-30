@@ -2399,7 +2399,7 @@ const MAT9_GLSL = `  } else if (mat == 9) {
       rough = clamp(0.84 - 0.12 * furE, 0.66, 0.94);
       float ndvE = max(dot(N, V), 0.0);
       float velvetE = pow(1.0 - ndvE, 2.5);
-      emissive += (albedo * 0.22 + vec3(0.035, 0.040, 0.050)) * velvetE * (0.35 + 0.65 * uLightMix);
+      emissive += (albedo * 0.22 + vec3(0.035, 0.040, 0.050)) * velvetE * clamp(max(uLightMix, uDayMix) + 0.35 * smoothstep(0.30, 0.04, uDayMix) * (1.0 - uStormMix) * (1.0 - uRainMix * 0.80) + 0.8 * uLightning, 0.0, 1.0); // cp42: dark in the dark
     } else if (vExtra.w < -0.75) {
       // Razor-sharp per-pixel feline eye (eye-local coords interpolated exactly: linear in position)
       float ex = vUv.x;
@@ -2470,7 +2470,7 @@ const MAT9_GLSL = `  } else if (mat == 9) {
       albedo = vExtra.rgb * (0.93 + 0.14 * grain);
       rough = 0.42 + 0.08 * grain;
       float sheen = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-      emissive += albedo * sheen * 0.10 * (0.3 + 0.7 * uLightMix);
+      emissive += albedo * sheen * 0.10 * clamp(max(uLightMix, uDayMix) + 0.35 * smoothstep(0.30, 0.04, uDayMix) * (1.0 - uStormMix) * (1.0 - uRainMix * 0.80) + 0.8 * uLightning, 0.0, 1.0); // cp42
     } else {
       // Lightweight single-pass velvet fur: triplanar-like 3D grain blended with UV fur (eliminates pole stars!)
       float fur3D = vnoise2(vPos.xz * 95.0 + vec2(vPos.y * 68.0, -vPos.y * 52.0));
@@ -2504,13 +2504,13 @@ const MAT9_GLSL = `  } else if (mat == 9) {
         metal = 1.0;
         rough = 1.0;
         float wv = 0.86 + 0.14 * abs(dot(N, V));
-        emissive += furBase * furBase * 2.2 * wv * (0.62 + 0.38 * uLightMix);
+        emissive += furBase * furBase * 2.2 * wv * clamp(max(uLightMix, uDayMix) + 0.35 * smoothstep(0.30, 0.04, uDayMix) * (1.0 - uStormMix) * (1.0 - uRainMix * 0.80) + 0.8 * uLightning, 0.0, 1.0); // cp42
       }
       rough = clamp(0.84 - 0.12 * fur, 0.66, 0.94);
       // Soft velvet/anisotropic Fresnel rim-sheen (plush backlit fur feel)
       float ndv = max(dot(N, V), 0.0);
       float velvet = pow(1.0 - ndv, 2.5);
-      if (!isWhisker) emissive += (albedo * 0.24 + vec3(0.055, 0.062, 0.075)) * velvet * (0.35 + 0.65 * uLightMix);
+      if (!isWhisker) emissive += (albedo * 0.24 + vec3(0.055, 0.062, 0.075)) * velvet * clamp(max(uLightMix, uDayMix) + 0.35 * smoothstep(0.30, 0.04, uDayMix) * (1.0 - uStormMix) * (1.0 - uRainMix * 0.80) + 0.8 * uLightning, 0.0, 1.0); // cp42
       // Pass 5: subtle ~3-4 mm radial eye-glow spill onto the immediate socket / eyelid fur
       if (uEyeGlow > 0.001 && !isWhisker) {
         vec3 op = catObjPos(vPos);

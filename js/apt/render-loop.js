@@ -657,6 +657,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         albumPose: A.computeAlbumPose(now),
         paintState: A.getPaintingRenderState(),
         sunDir: ti.sunDir,
+        moonDir: ti.moonDir,
         view: A.view
       });
       // Re-check layered after first init() inside render()

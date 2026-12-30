@@ -716,7 +716,7 @@ function init() {
     const uNames = [
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg", "uCrtV", "uCrtH", "uCrtLine", "uCrtFlash", "uMonLed",
-      "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque", "uTexStaticAlbedo", "uTexStaticNorm", "uStaticBakeReady", "uTexWoodBake", "uWoodBakeReady", "uTexNoise", "uNoiseTexReady",
+      "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uMoonDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque", "uTexStaticAlbedo", "uTexStaticNorm", "uStaticBakeReady", "uTexWoodBake", "uWoodBakeReady", "uTexNoise", "uNoiseTexReady",
       "uCarPaint", "uCarLightPos", "uCarLightDir", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
     for (const u of uNames) locsInt[u] = gl.getUniformLocation(progInt, u);
@@ -972,6 +972,7 @@ function render(params) {
     gl.uniform3f(locs.uBulbPos, S.BULB.x, S.BULB.y, S.BULB.z);
     const sd = sunDir || [0.80, 0.58, -0.14];
     gl.uniform3f(locs.uSunDir, sd[0], sd[1], sd[2]);
+    if (locs.uMoonDir) { const md = params.moonDir || [0.76, 0.56, -0.18]; gl.uniform3f(locs.uMoonDir, md[0], md[1], md[2]); }
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texPainting);

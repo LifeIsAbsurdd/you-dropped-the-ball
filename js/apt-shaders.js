@@ -98,6 +98,7 @@ uniform float uLightningSeed; // v130cp23: per-strike azimuth/seed for jagged sk
 uniform vec3 uCatPos;
 uniform vec3 uBulbPos;
 uniform vec3 uSunDir;
+uniform vec3 uMoonDir; // cp42: moonrise arc direction (toward the moon)
 uniform vec3 uCarPaint;
 uniform vec4 uCarLightPos[6];
 uniform vec4 uCarLightDir[6];
@@ -937,14 +938,15 @@ void main() {
 
   // 2b. Cool Silver-Blue Night Moonlight through the Window (clear = strong, rain = dim, storm = 0)
   float moonWeather = (1.0 - uStormMix) * (1.0 - uRainMix * 0.80) * (1.0 - max(uSnowMix, max(uFogMix, uOverMix)) * 0.72);
-  float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.60) * clamp(moonWeather, 0.0, 1.0);
-  vec3 moonDir = normalize(vec3(0.76, 0.56, -0.18));
+  vec3 moonDir = normalize(uMoonDir.x > 0.05 ? uMoonDir : vec3(0.76, 0.56, -0.18));
+  float moonElevK = smoothstep(0.02, 0.30, moonDir.y); // cp42: fades in as the moon rises
+  float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.60) * clamp(moonWeather, 0.0, 1.0) * moonElevK;
   float mMask = 0.0;
   if (moonAmt > 0.005) {
     mMask = windowMoonMask(vPos, moonDir);
     if (mMask > 0.001) {
       // Crisp silver-blue directional moonlight pool with full crossbar shadows
-      vec3 moonBeamCol = vec3(0.58, 0.78, 1.24) * moonAmt;
+      vec3 moonBeamCol = vec3(1.05, 1.40, 2.20) * moonAmt;
       Lo += pbrLight(N, V, moonDir, moonBeamCol * mMask, albedo, rough, metal);
     }
   }
@@ -955,13 +957,13 @@ void main() {
   float winDist = length(toWin);
   vec3 Lw = toWin / max(winDist, 0.001);
   float winBounceAtt = 1.0 / (1.0 + 0.55 * winDist + 0.42 * winDist * winDist);
-  float daySkyVis = smoothstep(0.06, 0.95, uDayMix);
+  float daySkyVis = max(smoothstep(0.06, 0.95, uDayMix), uDuskMix * 0.95);
   if (daySkyVis > 0.002) {
     vec3 skySrc = vec3(2.05 + 1.55, 1.92, 3.24);
     float skyMask = windowApertureMask(vPos, skySrc, 0.24, 0.08);
     float winAtt = 1.0 / (1.0 + 0.20 * winDist + 0.12 * winDist * winDist);
     vec3 skyFill = vec3(1.12, 1.24, 1.44) * daySkyVis;
-    skyFill = mix(skyFill, vec3(1.22, 0.72, 0.46) * daySkyVis, uDuskMix * 0.65 * smoothstep(0.12, 0.48, uDayMix));
+    skyFill = mix(skyFill, vec3(1.45, 0.80, 0.46) * daySkyVis, uDuskMix * 0.85);
     if (vPos.z > 5.48) skyFill *= 0.12;
     // Rain dims & cools the sky; storm darkens it much further
     float skyDim = (1.0 - rainDim * 0.42) * (1.0 - uStormMix * 0.42) * (1.0 + uSnowMix * 0.16 * uDayMix);
@@ -976,7 +978,7 @@ void main() {
     vec3 moonSrc = vec3(2.05 + 2.2, 2.25, 3.05);
     float moonCone = windowApertureMask(vPos, moonSrc, 0.18, 0.06);
     float moonNearAtt = 1.0 / (1.0 + 0.42 * winDist + 0.38 * winDist * winDist);
-    vec3 moonScatter = vec3(0.26, 0.38, 0.66) * moonAmt;
+    vec3 moonScatter = vec3(0.40, 0.58, 1.00) * moonAmt;
     Lo += diffLight(N, Lw, moonScatter * moonNearAtt * moonCone, albedo);
     Lo += diffLight(N, Lw, moonScatter * winBounceAtt * 0.14, albedo);
   }
@@ -984,16 +986,17 @@ void main() {
   if (uLightning > 0.005 && vPos.x < 2.05 + 0.05 && vPos.z <= 5.65) {
     float boltAtt = 1.0 / (1.0 + 0.18 * winDist + 0.14 * winDist * winDist);
     float roomReach = clamp(1.0 - winDist * 0.16, 0.12, 1.0);
-    vec3 boltSrc = vec3(2.05 + 2.8, 2.25, 3.24 + clamp(uLightningSeed, -0.6, 0.6) * 2.2);
-    float coneMask = windowApertureMask(vPos, boltSrc, 0.09, 0.045);
+    // cp42: strike source outside and above the window so the patch projects down onto the floor and back wall
+    vec3 boltSrc = vec3(2.05 + 2.2, 4.30, 3.24 + clamp(uLightningSeed, -0.6, 0.6) * 2.2);
+    float coneMask = windowApertureMask(vPos, boltSrc, 0.05, 0.035);
     if (coneMask > 0.005) {
       vec3 boltDir = normalize(boltSrc - vPos);
-      vec3 boltSpillCol = vec3(2.60, 3.05, 4.10) * uLightning * boltAtt * coneMask;
+      vec3 boltSpillCol = vec3(4.20, 4.70, 5.80) * uLightning * boltAtt * coneMask;
       Lo += pbrLight(N, V, boltDir, boltSpillCol, albedo, rough, metal);
     }
-    // Quick dimmer room bounce from the window side so the room reacts to the flash without losing window directionality
-    Lo += diffLight(N, Lw, vec3(0.46, 0.56, 0.82) * uLightning * winBounceAtt, albedo);
-    Lo += albedo * vec3(0.055, 0.070, 0.115) * uLightning * roomReach;
+    // Faint cool bounce close to the window only (no room-wide grey haze)
+    float nearWin = 1.0 / (1.0 + 1.6 * winDist * winDist);
+    Lo += diffLight(N, Lw, vec3(0.10, 0.12, 0.17) * uLightning * nearWin, albedo);
   }
 
   // 4. Alive CRT Phosphor Bounce Spill (breathes & pulses in sync with retro screen pop-ups!)
@@ -1057,9 +1060,6 @@ void main() {
   }
   if (moonAmt > 0.005 && mMask > 0.01) {
     nightShade = mix(nightShade, 1.0, mMask * moonAmt * 0.75);
-  }
-  if (uLightning > 0.01) {
-    nightShade = mix(nightShade, 1.0, clamp(uLightning * 0.65, 0.0, 0.85));
   }
   vec3 color = (ambient + Lo * (0.30 + 0.70 * ao)) * mix(1.0, nightShade, nightAmt) + emissive;
   color *= 1.15;
@@ -1228,8 +1228,8 @@ void main() {
       topCol = mix(topCol, gTop * dayScale, stormMix);
       horCol = mix(horCol, gHor * dayScale, stormMix);
       if (lightning > 0.01) {
-        topCol += vec3(0.42, 0.48, 0.66) * lightning;
-        horCol += vec3(0.50, 0.56, 0.74) * lightning;
+        topCol += vec3(0.80, 0.88, 1.10) * lightning; // cp42: sky flashes first and brightest
+        horCol += vec3(0.95, 1.02, 1.25) * lightning;
       }
     }
 
@@ -2176,8 +2176,8 @@ void main() {
       topCol = mix(topCol, gTop * dayScale, stormMix);
       horCol = mix(horCol, gHor * dayScale, stormMix);
       if (lightning > 0.01) {
-        topCol += vec3(0.42, 0.48, 0.66) * lightning;
-        horCol += vec3(0.50, 0.56, 0.74) * lightning;
+        topCol += vec3(0.80, 0.88, 1.10) * lightning; // cp42: sky flashes first and brightest
+        horCol += vec3(0.95, 1.02, 1.25) * lightning;
       }
     }
 

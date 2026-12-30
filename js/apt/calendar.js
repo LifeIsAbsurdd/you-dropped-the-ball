@@ -1919,10 +1919,14 @@ function drawSharpCalendar(ti, lightMix) {
   const wStorm = A.clamp(ws.stormMix || 0, 0, 1);
   const wRain = A.clamp(ws.rainMix || 0, 0, 1);
   const wBolt = A.clamp(ws.lightning || 0, 0, 1);
-  // Real room brightness at calendar wall: bright by day or bulb, dark on clear night, near-black in stormy night
-  const dayBase = day * (1 - wRain * 0.25) * (1 - wStorm * 0.30);
-  const nightDarkBase = (1 - day) * A.lerp(0.11, 0.025, Math.min(1, wRain * 0.55 + wStorm * 0.85));
-  const roomVis = A.clamp(Math.max(dayBase, lit * 0.94, nightDarkBase) + wBolt * 0.52, 0.025, 1.0);
+  // cp42: no brightening of its own. Follow the room light at the calendar wall (left wall, away from the window):
+  // day sky, dusk, bulb, weather dimming, faint clear-night moon spill, lightning. Never lifts above the room.
+  const moonW = (1 - wStorm) * (1 - wRain * 0.80);
+  const moonN = A.clamp((0.30 - day) / 0.26, 0, 1) * (1 - dusk * 0.60) * moonW;
+  const dayBase = 0.92 * day * (1 - wRain * 0.30) * (1 - wStorm * 0.45) + 0.30 * dusk * (1 - day) ;
+  const bulbBase = lit * (0.62 + 0.30 * day);
+  const nightBase = (1 - day) * (0.018 + 0.030 * moonN);
+  const roomVis = A.clamp(Math.max(dayBase, bulbBase, nightBase) * (1 - wStorm * 0.25 * (1 - lit)) + wBolt * 0.10 * (1 - lit * 0.5), 0.012, 1.0);
   let tr = A.lerp(0.76, 1.0, Math.max(day, lit)), tg = A.lerp(0.72, 0.98, Math.max(day, lit)), tb = A.lerp(0.84, 0.94, Math.max(day, lit));
   if (lit > 0.05 && day < 0.8) {
     // Warm Edison tint when bulb lights the dark room

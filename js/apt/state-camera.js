@@ -713,8 +713,21 @@ function getTimeInfo(forceNightFlag) {
   // animation progress (solarU) instead of the raw clock hour, so the sweep never
   // sits in the dead night-hour plateau and keeps evolving until 100%.
   if (A.solarAnim && !(A.testOverride && typeof A.testOverride.hour === "number")) return solarCycleTime(base, weather);
+  base.moonDir = moonArcDir(hour);
   return base;
 }
+
+// cp42: moonrise arc. Moon rises ~19:30, peaks ~00:30, sets ~05:30; direction points toward the moon through the +x window.
+function moonArcDir(hour) {
+  let h = ((hour % 24) + 24) % 24;
+  let t = h >= 12 ? (h - 19.5) / 10.0 : (h + 4.5) / 10.0;
+  t = A.clamp(t, 0, 1);
+  const elev = 0.05 + 0.80 * Math.sin(Math.PI * t);
+  const azim = A.lerp(0.40, -0.40, t);
+  const len = Math.hypot(0.80, elev, azim) || 1;
+  return [0.80 / len, elev / len, azim / len];
+}
+A.moonArcDir = moonArcDir;
 
 A.DAY_END_MIX = 0.9864;
 
@@ -741,6 +754,6 @@ function solarCycleTime(base, weather) {
   const duskMix = A.lerp(F.duskMix, arc.duskMix, kw);
   const sd = [0, 1, 2].map(i => A.lerp(F.sunDir[i], arc.sunDir[i], kw));
   const sl = Math.hypot(sd[0], sd[1], sd[2]) || 1;
-  return { hour: arc.hour, dayMix, duskMix, isNight: dayMix < 0.35, weather, sunDir: [sd[0] / sl, sd[1] / sl, sd[2] / sl] };
+  return { hour: arc.hour, dayMix, duskMix, isNight: dayMix < 0.35, weather, sunDir: [sd[0] / sl, sd[1] / sl, sd[2] / sl], moonDir: moonArcDir(arc.hour) };
 }
 })();

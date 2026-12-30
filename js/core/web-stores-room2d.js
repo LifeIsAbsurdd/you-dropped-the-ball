@@ -7,7 +7,7 @@
   _C.ky = ky;
   _C.Z0 = Z0;
   _C.bl = bl;
-  _C.ud = ud;
+  _C.drawRoomNotice = c4;
   _C.vf = vf;
   _C.Xb = Xb;
   _C.kf = kf;
@@ -208,19 +208,8 @@ const Sy = {
         lightsw: [604, 600, 22, 36],
         floor: [70, 890, 620, 190],
       },
-    },
-    eM = { play: [560, 560, 140, 800], pack: [120, 920, 240, 220], domicile: [580, 1420, 120, 150] };
-
-_C.Pi = null;
-let fd = null;
-
-function ud() {
-    try {
-      return _C.N1().missed.length > 0;
-    } catch {
-      return !1;
     }
-  }
+
 
 function tc() {
     return _C.zn.cur !== "original" && !!_C.zn.own[_C.zn.cur];
@@ -1936,16 +1925,9 @@ function f4() {
       SM(),
       window.REAL_APT && _C.currentScreen === "main" && !_C.Pi && !tc() ? void 0 : bM(),
       !_C.Gl && Ja() && Date.now() >= _C.be.hatchAt && _C.currentScreen === "main" && !_C.ee && !_C.Ae && !_C.K && !_C.Pi && cM(),
-      fd && performance.now() - fd.t < 2600)
+      _C.tentState.hasWelcome())
     ) {
-      const t = fd.txt,
-        e = _C.Tn(t, _C.S - 40, 1.4, "S");
-      ((_C.ctx2d.fillStyle = "rgba(8,10,18,0.92)"),
-        _C.ctx2d.fillRect(14, _C.X / 2 - 18, _C.S - 28, 36),
-        (_C.ctx2d.strokeStyle = _C.tt),
-        _C.ctx2d.strokeRect(14.5, _C.X / 2 - 17.5, _C.S - 29, 35),
-        _C.drawPixelText(t, _C.S / 2, _C.X / 2 - 3.5 * e, e, _C.tt, 1, "S"),
-        (_C.uiHitboxes.evictNote = { txt: t }));
+      _C.tentState.drawWelcome();
     }
     (TM(), c4(), dM());
   }
@@ -2026,80 +2008,13 @@ function RM(t) {
     (_C.f4(), _C.dy(), _C.Pb(), (_C.uiHitboxes._home = !0), (_C.uiHitboxes._mainY0 = 0), (_C.uiHitboxes.owned = { ..._C.wa }));
   }
 
-function EM(t, e, n) {
-    (_C.ctx2d.save(),
-      _C.ctx2d.translate(t, e),
-      _C.ctx2d.rotate(-0.18),
-      (_C.ctx2d.fillStyle = "rgba(0,0,0,0.45)"),
-      _C.ctx2d.fillRect(-n * 0.5 + 1.5, -n + 2, n, n * 2),
-      (_C.ctx2d.fillStyle = "#1a1d22"),
-      _C.ctx2d.fillRect(-n * 0.5, -n, n, n * 2),
-      (_C.ctx2d.fillStyle = "#3a4048"),
-      _C.ctx2d.fillRect(-n * 0.5, -n, n, 1));
-    const l = 0.6 + 0.4 * Math.sin(performance.now() / 500);
-    ((_C.ctx2d.fillStyle = `rgba(127,227,255,${(0.55 + 0.35 * l).toFixed(3)})`),
-      _C.ctx2d.fillRect(-n * 0.5 + 1.5, -n + 3, n - 3, n * 2 - 7),
-      (_C.ctx2d.fillStyle = "#0d2630"),
-      _C.ctx2d.fillRect(-n * 0.5 + 3, -n + 6, n - 6, 2),
-      _C.ctx2d.fillRect(-n * 0.5 + 3, -n + 10, n - 8, 2),
-      _C.ctx2d.fillRect(-n * 0.5 + 3, -n + 14, n - 7, 2),
-      (_C.ctx2d.fillStyle = "#5a616b"),
-      _C.ctx2d.fillRect(-1.5, n - 3, 3, 1.5),
-      _C.ctx2d.restore());
-  }
-
-function PM(t) {
-    const r3d = !!(window.REAL_TENT && REAL_TENT.draw(_C.ctx2d, t, !_C.isDaytimeHours(), !!_C.Ae));
-    let o, i, c;
-    if (r3d) {
-      const hs = REAL_TENT.getHotspots() || {};
-      o = hs.play || { x: 150, y: 160, w: 110, h: 170 };
-      i = hs.pack || { x: 34, y: 240, w: 78, h: 96 };
-      c = hs.domicile || { x: 152, y: 348, w: 66, h: 70 };
-    } else {
-      const e = _C.j.v119eTent,
-        n = Z0(1056, 1888);
-      if (e && e.width) {
-        (_C.ctx2d.save(), (_C.ctx2d.imageSmoothingEnabled = !0));
-        const s = e.width / 1056;
-        (_C.ctx2d.drawImage(e, n.sx * s, n.sy * s, n.sw * s, n.sh * s, 0, 0, _C.S, _C.X), _C.ctx2d.restore());
-      }
-      const l = (s) => _C.bl(n, eM[s]);
-      o = l("play");
-      i = l("pack");
-      c = l("domicile");
-    }
-    _C.uiHitboxes.aptArt = "tent";
-    _C._l("play", o.x, o.y, o.w, o.h, "PLAY", { owned: !0, tent: !0 });
-    _C._l("pack", i.x, i.y, i.w, i.h, "ALBUMS", { owned: !0, tent: !0 });
-    _C._l("domicile", c.x, c.y, c.w, c.h, "PHONE", { owned: !0, tent: !0 });
-    if (!r3d) EM(c.x + c.w / 2, c.y + c.h / 2, 9);
-    {
-      const s = "EVICTED",
-        f = "RENT IS OVERDUE. USE THE PHONE TO PAY.";
-      ((_C.ctx2d.fillStyle = "rgba(8,8,12,0.82)"),
-        _C.ctx2d.fillRect(10, 10, _C.S - 20, 44),
-        (_C.ctx2d.strokeStyle = "#ff8a7a"),
-        (_C.ctx2d.lineWidth = 1),
-        _C.ctx2d.strokeRect(10.5, 10.5, _C.S - 21, 43),
-        _C.drawPixelText(s, _C.S / 2, 17, 1.6, "#ff8a7a", 1, "T"),
-        _C.drawPixelText(f, _C.S / 2, 37, _C.Tn(f, _C.S - 36, 1.1, "S"), _C.tt, 1, "S"),
-        (_C.uiHitboxes.evictBanner = { t1: s, t2: f }));
-    }
-    if (_C.Ae) {
-      const s = _C.uiHitboxes.play;
-      _C.dy();
-    }
-    (c4(), (_C.uiHitboxes._home = !0), (_C.uiHitboxes.tent = !0), (_C.uiHitboxes._mainY0 = 0));
-  }
 
 function OM(t) {
     return (
-      _C.Pi == null && (_C.Pi = _C.ud()),
-      _C.Pi && !_C.ud() && ((_C.Pi = !1), (fd = { txt: "RENT PAID - WELCOME HOME", t: performance.now() })),
+      _C.tentState.update(),
       typeof _C.refreshRentStatus == "function" && _C.refreshRentStatus(),
       _C.Pi
-        ? ((_C.uiHitboxes._labels = []), PM(t), !0)
+        ? ((_C.uiHitboxes._labels = []), _C.drawTentView(t), !0)
         : tc()
           ? ((_C.uiHitboxes._labels = []), (_C.ctx2d.fillStyle = "rgb(8,7,6)"), _C.ctx2d.fillRect(-4, -4, _C.S + 8, _C.X + 8), RM(t), !0)
           : !1
@@ -2114,21 +2029,7 @@ function CM(t, e) {
         : _C.mr
           ? ((e(_C.uiHitboxes.eggPop && _C.uiHitboxes.eggPop.close, 2) || !e(_C.uiHitboxes.eggPop, 0)) && ((_C.mr = null), _C.playSfxCue("tink", 0.4)), !0)
           : _C.Pi
-            ? _C.Ae
-              ? !0
-              : e(_C.uiHitboxes.domicile, 0)
-                ? ((_C.Le = null),
-                  _C.startScreenTransition("iris", "domicile", { dir: "in", focus: _C.uiHitboxes.domicile }),
-                  (_C.R.menu = _C.R.menu || []).push("tent>phone"),
-                  !0)
-                : e(_C.uiHitboxes.pack, 0)
-                  ? ((_C.Il = null),
-                    (_C.Ut = null),
-                    (_C.l0 = !0),
-                    _C.startScreenTransition("iris", "albums", { focus: _C.uiHitboxes.pack }),
-                    (_C.R.menu = _C.R.menu || []).push("tent>albums"),
-                    !0)
-                  : (e(_C.uiHitboxes.play, 0) && (_C.uy(), (_C.R.menu = _C.R.menu || []).push("tent>zipper")), !0)
+            ? _C.handleTentTap(t, e)
             : Ja() && e(_C.uiHitboxes.pet, 0) && (_C.kf(), Ja())
               ? ((_C.mr = { t: performance.now() }),
                 _C.ensureAudioContext(),

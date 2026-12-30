@@ -1248,7 +1248,7 @@ function startScreenTransition(t, e, n) {
     }),
       (_C.currentScreen = e),
       _C.ensureAudioContext(),
-      e !== "pc" ? _C.stopAmbientLoop() : o && l === "in" && _C.u6(),
+      e !== "pc" ? _C.stopAmbientLoop() : o && l === "in" && !(window.REAL_APT && REAL_APT.monitorPowerState && !REAL_APT.monitorPowerState().on) && _C.u6(), /* cp30: no startup audio while the monitor is switched off */
       l === "in" && e === "domicile" && _C.hh(),
       l === "in" && e === "profile" && _C.h6(),
       l === "in" &&

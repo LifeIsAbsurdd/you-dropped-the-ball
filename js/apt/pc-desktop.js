@@ -102,6 +102,7 @@ function osTri(img, s0, s1, s2, d0, d1, d2) {
 
 function drawPcOsOnGlass(alpha) {
   A.osHits = null; A.osGlassQuad = null;
+  if (!monitorPowerOn) return; /* cp30: monitor switched off -> dark glass, no OS on the screen */
   if (alpha <= 0.002) return;
   A.updateProj();
   const q = osGlassQuadScreen();
@@ -192,5 +193,278 @@ function drawPcDesktop(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOn
     wObj.d6 = { bank: wObj.pcBank, trader: wObj.pcTrader, sets: wObj.pcSets, stores: wObj.pcStores, net: wObj.pcNet, other: wObj.pcOther, close: wObj.pcClose };
   }
   return ok;
+}
+/* v131 WIP cp30: working monitor power button.
+   The CRT chin already has a power button (bottom-right of the monitor) with a small LED beside it.
+   Clicking/tapping the button toggles the monitor. The LED is GREEN while the monitor is on and RED while it is off.
+   State lives in the NEW key "glassdrop.live121.monitorPower" ("1" on / "0" off); no existing save key or format changes.
+   Fresh save (no glassdrop.live121.* keys when this file loads, before the core writes any) -> monitor starts OFF and a
+   first-time pop-up tells the player to click the monitor's power button. Saves that existed before cp30 (no key yet) -> ON.
+   The only sound on the button is the existing recorded mouse click (played by the core tap router). */
+const MON_PWR_KEY = "glassdrop.live121.monitorPower";
+const MON_PWR_POP_KEY = "glassdrop.live121.monitorPowerHintDone";
+let monPwrHadSave = false;
+try {
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.indexOf("glassdrop.live121.") === 0 && k !== MON_PWR_KEY && k !== MON_PWR_POP_KEY) { monPwrHadSave = true; break; }
+  }
+} catch (_) {}
+let monitorPowerOn = monPwrHadSave;
+try {
+  const v = localStorage.getItem(MON_PWR_KEY);
+  if (v === "1") monitorPowerOn = true;
+  else if (v === "0") monitorPowerOn = false;
+  else localStorage.setItem(MON_PWR_KEY, monitorPowerOn ? "1" : "0");
+} catch (_) {}
+let monPwrPopDone = monPwrHadSave;
+try { if (localStorage.getItem(MON_PWR_POP_KEY) === "1") monPwrPopDone = true; } catch (_) {}
+let monPwrPopT0 = 0;
+let monPwrHit = null; // logical rect of the power button (+LED), refreshed every frame
+
+function monPwrSave() {
+  try { localStorage.setItem(MON_PWR_KEY, monitorPowerOn ? "1" : "0"); } catch (_) {}
+}
+function monPwrPopMarkDone() {
+  if (monPwrPopDone) return;
+  monPwrPopDone = true;
+  try { localStorage.setItem(MON_PWR_POP_KEY, "1"); } catch (_) {}
+}
+// Effective screen power: the monitor switch AND the apartment electricity (_C.so passed in as powerOnFlag)
+function monPwrEffective(powerOnFlag) {
+  return powerOnFlag !== false && monitorPowerOn;
+}
+A.monPwrEffective = monPwrEffective;
+A.monPwrIsOn = () => monitorPowerOn;
+
+function monPwrButtonRect() {
+  A.updateProj();
+  const xF = -A.XW + 0.521;            // front face of the button, facing +X into the room
+  const yB = A.DESK.h + 0.118;
+  const pts = [];
+  for (const y of [yB + 0.036, yB + 0.069]) for (const z of [2.928, 3.010]) {
+    const c = A.camSpace([xF, y, z]);
+    if (c[2] < A.NEAR) return null;
+    pts.push(A.projC(c));
+  }
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  // finger-friendly minimum target (logical px)
+  const padX = Math.max(2, (16 - (x1 - x0)) / 2), padY = Math.max(2, (14 - (y1 - y0)) / 2);
+  return { x: x0 - padX, y: y0 - padY, w: (x1 - x0) + 2 * padX, h: (y1 - y0) + 2 * padY };
+}
+
+// cp30: powered-off glass. The shader keeps ~10% phosphor even with uPowerOn = 0, so lay a dark glass
+// quad (with a faint diagonal sheen) over the CRT glass whenever the monitor switch is off.
+function monPwrDrawDarkGlass() {
+  if (monitorPowerOn) return;
+  if (!(A.view === "room" || A.view === "pcZoom")) return;
+  A.updateProj();
+  const q = osGlassQuadScreen();
+  if (!q) return;
+  const g = A.ctx;
+  g.save();
+  g.beginPath();
+  g.moveTo(q.tl[0], q.tl[1]); g.lineTo(q.tr[0], q.tr[1]); g.lineTo(q.br[0], q.br[1]); g.lineTo(q.bl[0], q.bl[1]); g.closePath();
+  g.fillStyle = "rgb(9,11,13)";
+  g.fill();
+  g.clip();
+  const x0 = Math.min(q.tl[0], q.bl[0]), x1 = Math.max(q.tr[0], q.br[0]);
+  const y0 = Math.min(q.tl[1], q.tr[1]), y1 = Math.max(q.bl[1], q.br[1]);
+  const sheen = g.createLinearGradient(x0, y0, x1, y1);
+  sheen.addColorStop(0, "rgba(120,140,160,0.10)");
+  sheen.addColorStop(0.45, "rgba(120,140,160,0.02)");
+  sheen.addColorStop(0.55, "rgba(120,140,160,0.07)");
+  sheen.addColorStop(1, "rgba(120,140,160,0.0)");
+  g.fillStyle = sheen;
+  g.fillRect(x0 - 1, y0 - 1, (x1 - x0) + 2, (y1 - y0) + 2);
+  g.restore();
+}
+A.monPwrDrawDarkGlass = monPwrDrawDarkGlass;
+
+function monPwrDrawLed(powerOnFlag) {
+  monPwrHit = null;
+  if (!(A.view === "room" || A.view === "pcZoom")) return;
+  const rect = monPwrButtonRect();
+  if (!rect) return;
+  if (rect.x + rect.w < 0 || rect.x > A.LW || rect.y + rect.h < 0 || rect.y > A.LH) return;
+  monPwrHit = rect;
+  const xF = -A.XW + 0.5205;
+  const yB = A.DESK.h + 0.118;
+  const corners = [[xF, yB + 0.058, 2.935], [xF, yB + 0.058, 2.948], [xF, yB + 0.047, 2.948], [xF, yB + 0.047, 2.935]].map(p => A.projC(A.camSpace(p)));
+  const cx = corners.reduce((s, p) => s + p.x, 0) / 4, cy = corners.reduce((s, p) => s + p.y, 0) / 4;
+  const wLed = Math.max(...corners.map(p => p.x)) - Math.min(...corners.map(p => p.x));
+  const hLed = Math.max(...corners.map(p => p.y)) - Math.min(...corners.map(p => p.y));
+  const rad = Math.max(1.1, Math.max(wLed, hLed) * 0.62);
+  const on = monPwrEffective(powerOnFlag);
+  const g = A.ctx;
+  g.save();
+  // soft glow halo
+  const halo = g.createRadialGradient(cx, cy, rad * 0.4, cx, cy, rad * 2.4);
+  halo.addColorStop(0, on ? "rgba(90,255,120,0.55)" : "rgba(255,70,55,0.55)");
+  halo.addColorStop(1, on ? "rgba(90,255,120,0)" : "rgba(255,70,55,0)");
+  g.fillStyle = halo;
+  g.beginPath(); g.arc(cx, cy, rad * 2.4, 0, Math.PI * 2); g.fill();
+  // dark bezel ring + lit lens
+  g.fillStyle = "rgb(28,28,26)";
+  g.beginPath(); g.arc(cx, cy, rad * 1.25, 0, Math.PI * 2); g.fill();
+  const lens = g.createRadialGradient(cx - rad * 0.3, cy - rad * 0.3, rad * 0.1, cx, cy, rad);
+  if (on) { lens.addColorStop(0, "rgb(215,255,205)"); lens.addColorStop(0.45, "rgb(70,230,95)"); lens.addColorStop(1, "rgb(20,140,45)"); }
+  else { lens.addColorStop(0, "rgb(255,190,175)"); lens.addColorStop(0.45, "rgb(240,55,45)"); lens.addColorStop(1, "rgb(140,18,16)"); }
+  g.fillStyle = lens;
+  g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+
+function monPwrWrap(g, text, maxW) {
+  const words = text.split(" "), lines = [];
+  let cur = "";
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w;
+    if (cur && g.measureText(t).width > maxW) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function monPwrDrawPopup() {
+  if (monPwrPopDone || monitorPowerOn) return;
+  if (A.view !== "room" || A.camAnim) return;
+  const now = performance.now();
+  if (!monPwrPopT0) monPwrPopT0 = now;
+  const age = now - monPwrPopT0;
+  const a = Math.min(1, age / 350);
+  const g = A.ctx;
+  g.save();
+  g.font = '8px "Silkscreen", monospace';
+  const pw = Math.min(A.LW - 28, 236);
+  const lines = monPwrWrap(g, "ZOOM IN ON THE COMPUTER AND PRESS ITS POWER BUTTON TO TURN IT ON", pw - 20);
+  const lh = 12;
+  const ph = 14 + lines.length * lh + 14;
+  const px = (A.LW - pw) / 2, py = A.LH - 118 - ph;
+  g.globalAlpha = a;
+  g.fillStyle = "rgba(0,0,0,0.45)";
+  g.fillRect(px + 3, py + 4, pw, ph);
+  g.fillStyle = "rgba(8,10,18,0.95)";
+  g.fillRect(px, py, pw, ph);
+  g.strokeStyle = "rgba(236,229,212,0.85)";
+  g.lineWidth = 1.5;
+  g.strokeRect(px + 0.75, py + 0.75, pw - 1.5, ph - 1.5);
+  g.fillStyle = "#f2ead8";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  lines.forEach((ln, i) => g.fillText(ln, A.LW / 2, py + 14 + i * lh + lh / 2 - 3));
+  g.font = '6.5px "Silkscreen", monospace';
+  g.fillStyle = "rgba(242,234,216,0.7)";
+  g.fillText("TAP TO CLOSE", A.LW / 2, py + ph - 9);
+  g.restore();
+  A.monPwrPopRect = { x: px, y: py, w: pw, h: ph };
+}
+
+// Called by the core tap router. Returns true when the tap was consumed.
+function monPwrTap(p, screen) {
+  if (!p) return false;
+  if (!monPwrPopDone && !monitorPowerOn && A.view === "room" && !A.camAnim && screen === "main") {
+    monPwrPopMarkDone();
+    if (monPwrHit && p.x >= monPwrHit.x && p.x <= monPwrHit.x + monPwrHit.w && p.y >= monPwrHit.y && p.y <= monPwrHit.y + monPwrHit.h) {
+      monitorPowerOn = true; monPwrSave();
+    }
+    return true;
+  }
+  if (!(screen === "main" || screen === "pc")) return false;
+  if (!(A.view === "room" || A.view === "pcZoom") || A.camAnim) return false;
+  const r = monPwrHit;
+  if (!r) return false;
+  if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) {
+    monitorPowerOn = !monitorPowerOn;
+    monPwrSave();
+    if (monitorPowerOn) monPwrPopMarkDone();
+    return true;
+  }
+  return false;
+}
+A.monPwrTap = monPwrTap;
+A.monPwrDrawLed = monPwrDrawLed;
+A.monPwrDrawPopup = monPwrDrawPopup;
+A.monPwrState = () => ({ on: monitorPowerOn, hit: monPwrHit ? { ...monPwrHit } : null, popDone: monPwrPopDone, hadSave: monPwrHadSave });
+
+// cp30: pointer routing for the power button + first-launch pop-up. Runs in the capture phase on pointerup so it
+// sees taps everywhere in the room (floor taps included) and can swallow the tap before the PC zoom / walk handlers.
+// cp30: turning ON replays the existing PC turn-on sequence (the "pc" screen "in" transition with the CRT
+// flicker segments _C.yy, timing _C.ol.flick/_C.ol.total, glass _C.Ai, plus the startup audio u6: click, static,
+// beep, fan hum). The 3D apartment normally drops that transition for main->pc, so it is replayed from the "pc"
+// screen itself. Turning OFF just goes dark and stops the PC hum through the existing stopAmbientLoop.
+let monPwrBoot = null; // { t0 } while the replayed turn-on transition runs
+function monPwrPowerChanged(on) {
+  const C = window._YDTB_CORE;
+  if (!C) return;
+  try {
+    if (on) {
+      if (C.currentScreen !== "pc") C.currentScreen = "pc";
+      if (typeof C.startScreenTransition === "function") {
+        C.startScreenTransition("pc", "pc", { dir: "in" });
+        if (C.ee && C.ee.flick) monPwrBoot = { t0: C.ee.t0 };
+      }
+    } else {
+      monPwrBoot = null;
+      if (C.ee && C.ee.flick) C.ee = null;
+      if (typeof C.stopAmbientLoop === "function") C.stopAmbientLoop();
+    }
+  } catch (_) {}
+}
+// Called by the core right after the menu frame (which draws the transition overlay vb) so the CRT flicker
+// segments are painted over the live 3D monitor glass.
+function monPwrDrawBootFlicker() {
+  if (!monPwrBoot) return;
+  const C = window._YDTB_CORE;
+  if (!C || !monitorPowerOn) { monPwrBoot = null; return; }
+  const total = (C.ol && C.ol.total) || 1663;
+  const t = performance.now() - monPwrBoot.t0;
+  if (t >= total) { monPwrBoot = null; return; }
+  if (C.ee) return; // core still owns the transition overlay and draws it itself
+  if (typeof C.vb === "function" && A.view === "pcZoom") {
+    // replay: drive vb() with a transient transition object identical to the pc "in" transition
+    C.ee = { kind: "pc", to: "pc", from: "pc", dir: "in", t0: monPwrBoot.t0, dur: total, snap: null, focus: C.id, focusIn: C.Ai, flick: true };
+    try { C.vb(); } finally { if (C.ee && C.ee.t0 === monPwrBoot.t0) C.ee = null; }
+  }
+}
+A.monPwrDrawBootFlicker = monPwrDrawBootFlicker;
+A.monPwrBooting = () => !!monPwrBoot;
+
+(function installMonPwrPointer() {
+  let down = null;
+  const inRect = (r, p) => !!r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  const click = () => {
+    const C = window._YDTB_CORE;
+    try { if (C && C.ensureAudioContext) C.ensureAudioContext(); if (C && C.playSampledSfx) C.playSampledSfx("mouse", 0.9); } catch (_) {}
+  };
+  window.addEventListener("pointerdown", (ev) => { down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }; }, { capture: true, passive: true });
+  window.addEventListener("pointerup", (ev) => {
+    const d = down; down = null;
+    if (!A.isApartmentActive || !A.isApartmentActive()) return;
+    if (d && d.id === ev.pointerId && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) >= 16) return; // a drag, not a tap
+    const C = window._YDTB_CORE;
+    const screen = C ? C.currentScreen : "main";
+    if (C && C.K) return; // a modal dialog is open
+    if (A.camAnim) return;
+    const p = logicalFromClientSafe(ev.clientX, ev.clientY);
+    // First-launch pop-up in the room: any tap closes it (the tap still does its normal job, e.g. zooming into the PC)
+    if (!monPwrPopDone && !monitorPowerOn && A.view === "room" && screen === "main") monPwrPopMarkDone();
+    // The power button is only interactive in the zoomed PC view
+    if (A.view !== "pcZoom" || !(screen === "pc" || screen === "main")) return;
+    if (inRect(monPwrHit, p)) {
+      monitorPowerOn = !monitorPowerOn;
+      monPwrSave();
+      if (monitorPowerOn) monPwrPopMarkDone();
+      click();
+      monPwrPowerChanged(monitorPowerOn);
+      ev.stopImmediatePropagation(); ev.stopPropagation(); if (ev.cancelable) ev.preventDefault();
+    }
+  }, { capture: true, passive: false });
+})();
+function logicalFromClientSafe(cx, cy) {
+  const cv = document.getElementById("c");
+  if (!cv) return { x: cx, y: cy };
+  const r = cv.getBoundingClientRect();
+  return { x: (cx - r.left) / Math.max(1, r.width) * A.LW, y: (cy - r.top) / Math.max(1, r.height) * A.LH };
 }
 })();

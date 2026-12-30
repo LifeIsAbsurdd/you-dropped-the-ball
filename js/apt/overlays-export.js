@@ -204,6 +204,8 @@ window.REAL_APT = {
   placeCatOnDesk: () => { A.cat.x = A.DESK_X1 - 0.13; A.cat.z = 2.27; A.cat.y = A.DESK.h; A.cat.onDesk = true; A.cat.onStool = false; A.cat.st = "sit"; A.cat.air = false; A.cat.ap = null; A.cat.jump = null; A.cat.yaw = Math.PI * 0.45; A.cat.until = performance.now() + 60000; },
   projPoint: (x, y, z) => { A.updateProj(); return A.proj([x, y, z]); },
   zoomPc: A.zoomPc,
+  monitorBootFlicker: () => { if (A.monPwrDrawBootFlicker) A.monPwrDrawBootFlicker(); },
+  monitorPowerState: () => (A.monPwrState ? A.monPwrState() : null),
   returnFromPc: A.returnFromPc,
   armPcCloseGuard: A.armPcCloseGuard,
   pcCloseGuardActive: A.pcCloseGuardActive,

@@ -318,6 +318,7 @@ function hostInfo() {
 
 function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   A.ctx = g;
+  if (A.monPwrEffective) powerOnFlag = A.monPwrEffective(powerOnFlag); /* cp30: monitor power button */
   const now = performance.now();
   A.finishAlbumAnimIfDue(now);
   A.recoverAlbumZoomIfRoomScreen();
@@ -745,6 +746,10 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     const lbl = A.solarAnim ? "CYCLING" : (ti.isNight ? "TO DAY" : "TO NIGHT");
     A.sunCycleRect = A.drawCenteredButton(A.LW - 76, 10, 68, 22, lbl, true);
   }
+  // cp30: monitor power LED (green = on, red = off) + first-launch power-button pop-up
+  if (A.monPwrDrawDarkGlass) A.monPwrDrawDarkGlass();
+  if (A.monPwrDrawLed) A.monPwrDrawLed(powerOnFlag);
+  if (A.monPwrDrawPopup) A.monPwrDrawPopup();
   // v128 WIP: 3D Card Album hover cue, live pack count badge, no-packs toast
   A.drawAlbumRoomOverlay(A.ctx);
   A.ctx.restore();

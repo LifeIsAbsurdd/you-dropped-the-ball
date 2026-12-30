@@ -209,13 +209,13 @@ void evalPlasterAndBrick(vec3 pos, vec3 N0, vec2 wallUv, float patchMode, out ve
   vec3 plasterAged  = vec3(0.60, 0.47, 0.32);
   vec3 plasterDamp  = vec3(0.36, 0.25, 0.16);
 
-  // Sharp, well-defined damp stain islands with crisp mineral tide rings (not blurry clouds!)
-  float stainMask = smoothstep(0.54, 0.58, nStain);
-  float tideRing = exp(-pow((nStain - 0.56) * 42.0, 2.0));
+  // cp62: faded wall water stains with soft edges; preserve the original ceiling values
+  float stainMask = abs(N0.y) < 0.5 ? smoothstep(0.43, 0.73, nStain) : smoothstep(0.54, 0.58, nStain);
+  float tideRing = exp(-pow((nStain - 0.56) * (abs(N0.y) < 0.5 ? 10.0 : 42.0), 2.0));
 
   vec3 pCol = mix(plasterClean, plasterAged, smoothstep(0.34, 0.55, nStain) * 0.72 + (nTrowel - 0.5) * 0.25);
-  pCol = mix(pCol, plasterDamp, stainMask * 0.74);
-  pCol *= (1.0 - tideRing * 0.26);
+  pCol = mix(pCol, plasterDamp, stainMask * (abs(N0.y) < 0.5 ? 0.28 : 0.74));
+  pCol *= (1.0 - tideRing * (abs(N0.y) < 0.5 ? 0.04 : 0.26));
   // Crisp sand/plaster grain micro-contrast
   pCol *= (0.90 + 0.12 * nGrit + 0.08 * nMicro);
 
@@ -2460,13 +2460,13 @@ void evalPlasterAndBrick(vec3 pos, vec3 N0, vec2 wallUv, float patchMode, out ve
   vec3 plasterAged  = vec3(0.60, 0.47, 0.32);
   vec3 plasterDamp  = vec3(0.36, 0.25, 0.16);
 
-  // Sharp, well-defined damp stain islands with crisp mineral tide rings (not blurry clouds!)
-  float stainMask = smoothstep(0.54, 0.58, nStain);
-  float tideRing = exp(-pow((nStain - 0.56) * 42.0, 2.0));
+  // cp62: faded wall water stains with soft edges; preserve the original ceiling values
+  float stainMask = abs(N0.y) < 0.5 ? smoothstep(0.43, 0.73, nStain) : smoothstep(0.54, 0.58, nStain);
+  float tideRing = exp(-pow((nStain - 0.56) * (abs(N0.y) < 0.5 ? 10.0 : 42.0), 2.0));
 
   vec3 pCol = mix(plasterClean, plasterAged, smoothstep(0.34, 0.55, nStain) * 0.72 + (nTrowel - 0.5) * 0.25);
-  pCol = mix(pCol, plasterDamp, stainMask * 0.74);
-  pCol *= (1.0 - tideRing * 0.26);
+  pCol = mix(pCol, plasterDamp, stainMask * (abs(N0.y) < 0.5 ? 0.28 : 0.74));
+  pCol *= (1.0 - tideRing * (abs(N0.y) < 0.5 ? 0.04 : 0.26));
   // Crisp sand/plaster grain micro-contrast
   pCol *= (0.90 + 0.12 * nGrit + 0.08 * nMicro);
 

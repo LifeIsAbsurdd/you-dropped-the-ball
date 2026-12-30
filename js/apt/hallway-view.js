@@ -143,14 +143,18 @@
       if (onDone) onDone();
       return true;
     }
-    const path = findHallwayPath(A.hallSpotId, spotId);
-    if (!path || path.length < 2) {
+    const continuous = window.YDTB_HALL_PATH_WALK;
+    const useContinuous = !!continuous && A.hallPhase !== "entering" && A.hallPhase !== "exiting";
+    const previousWalk = A.hallWalk;
+    const redirecting = useContinuous && previousWalk && previousWalk.continuous;
+    const path = redirecting ? continuous.redirect(A, spotId, findHallwayPath) : findHallwayPath(A.hallSpotId, spotId);
+    if (!path || (path.length < 2 && !redirecting)) {
       if (onDone) onDone();
       return false;
     }
     try { A.sndTink(0.35); } catch (_) {}
     const wps = [{ x: A.cam.x, y: A.cam.y, z: A.cam.z, yaw: A.cam.yaw, pitch: A.cam.pitch, spotId: A.hallSpotId }];
-    for (let i = 1; i < path.length; i++) {
+    for (let i = redirecting && path.length === 1 ? 0 : 1; i < path.length; i++) {
       const sp = getHallSpot(path[i]);
       const prev = wps[wps.length - 1];
       const legYaw = Math.atan2(sp.x - prev.x, sp.z - prev.z);
@@ -161,6 +165,7 @@
       syncLookToCam();
       if (onDone) onDone();
     });
+    if (useContinuous) continuous.attach(A, previousWalk);
     return true;
   }
 
@@ -221,6 +226,7 @@
     if (gate) gate.update(dt);
     if (A.hallWalk) {
       const w = A.hallWalk;
+      if (w.continuous && window.YDTB_HALL_PATH_WALK) return window.YDTB_HALL_PATH_WALK.step(A, w, dt, syncLookToCam);
       const seg = w.segs[w.idx];
       if (!seg) {
         A.hallWalk = null;

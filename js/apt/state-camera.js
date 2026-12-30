@@ -730,13 +730,13 @@ function solarArcState(s, toDay) {
 }
 
 function solarCycleTime(base, weather) {
-  const A = A.solarAnim;
-  const u = A.clamp(A.t / A.T, 0, 1);
+  const S = A.solarAnim;
+  const u = A.clamp(S.t / S.T, 0, 1);
   const e = u; // linear progress: constant lighting velocity right up to 100% (no ease-out hang)
-  const arc = A.solarArcState(A.lerp(A.s0, A.s1, e), A.toDay);
+  const arc = A.solarArcState(A.lerp(S.s0, S.s1, e), S.toDay);
   // Cross-fade from the exact lighting at click time into the arc over the first 12%
   const k = A.clamp(u / 0.12, 0, 1), kw = k * k * (3 - 2 * k);
-  const F = A.from;
+  const F = S.from;
   const dayMix = A.lerp(F.dayMix, arc.dayMix, kw);
   const duskMix = A.lerp(F.duskMix, arc.duskMix, kw);
   const sd = [0, 1, 2].map(i => A.lerp(F.sunDir[i], arc.sunDir[i], kw));

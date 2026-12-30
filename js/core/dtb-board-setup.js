@@ -1360,11 +1360,13 @@ function kx(t, e, n, cp35SkipDraw) {
     if (!cp35SkipDraw) return kxBody(t, e, n);
     /* cp35: card inspect idle frame - run kx's non-visual state updates only (Jn clock, kt finish, shooting star), no drawing */
     const real = _C.ctx2d;
+    CP35_REAL_CANVAS = real && real.canvas;
     _C.ctx2d = CP35_NOOP_CTX;
     try { return kxBody(t, e, n); } finally { _C.ctx2d = real; }
   }
+  let CP35_REAL_CANVAS = null;
   const CP35_NOOP_CTX = new Proxy({}, { get(t, k) {
-      if (k === "canvas") return _C.ctx2d.canvas;
+      if (k === "canvas") return CP35_REAL_CANVAS;
       if (k === "createRadialGradient" || k === "createLinearGradient") return () => ({ addColorStop() {} });
       if (k === "measureText") return () => ({ width: 0 });
       if (k === "getTransform") return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });

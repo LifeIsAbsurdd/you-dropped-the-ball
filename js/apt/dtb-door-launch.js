@@ -4,7 +4,7 @@
   "use strict";
   const A = (window._YDTB_APT = window._YDTB_APT || {});
 
-  const ENTRY_S = 1.0;    // cp73: total time from tapping the DTB door to the mini-game cut
+  const ENTRY_S = 3.2;    // cp74: total time from tapping the DTB door to the mini-game cut
   const SWING_S = 0.75;   // door_dtb leaf open/close time
   const STEP_S = 0.65;    // approach toward the doorway
   const WALK_S = 1.35;    // cp54: walk through the doorway into the dark room

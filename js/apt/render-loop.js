@@ -65,6 +65,14 @@ function camStep(dt) {
       A.cam.z = A.clamp(A.WIN_CLOSE_CAM.z - A.winCloseLook.yaw * 0.16, A.WIN.z1 + 0.26, A.WIN.z2 - 0.26);
       A.cam.yaw = A.WIN_CLOSE_CAM.yaw + A.winCloseLook.yaw;
       A.cam.pitch = A.WIN_CLOSE_CAM.pitch + A.winCloseLook.pitch;
+    } else if (A.view === "window") {
+      const k = 1 - Math.exp(-dt * 10.5);
+      const S = A.winStoolLook;
+      S.yaw = A.lerp(S.yaw, A.clamp(S.tYaw, -A.STOOL_LOOK_LIMIT, A.STOOL_LOOK_LIMIT), k);
+      if (Math.abs(S.tYaw - S.yaw) < 1e-5) S.yaw = S.tYaw;
+      A.cam.x = A.WIN_CAM.x; A.cam.y = A.WIN_CAM.y; A.cam.z = A.WIN_CAM.z;
+      A.cam.yaw = A.WIN_CAM.yaw + S.yaw;
+      A.cam.pitch = A.WIN_CAM.pitch;
     } else if (A.view === "room") {
       const s = A.currentSpot();
       const rate = (A.roomLookDrag && A.roomLookDrag.dragging) ? 16.0 : 10.0;
@@ -147,7 +155,7 @@ let _windowStaticKey = "";
 
 const _cuSnap = { valid: false, view: "", w: 0, h: 0, lm: 0, dm: 0, dk: 0, pw: 0, wx: "", cx: 0, cy: 0, cz: 0, cyaw: 0, cpitch: 0, kind: "", a: null, b: null, c: null };
 
-const _winSnap = { valid: false, view: "", w: 0, h: 0, lm: 0, dm: 0, dk: 0, pw: 0, wx: "", cx: 0, cy: 0, cz: 0, cyaw: 0, cpitch: 0, lyaw: 0, lpitch: 0, drag: 0 };
+const _winSnap = { valid: false, view: "", w: 0, h: 0, lm: 0, dm: 0, dk: 0, pw: 0, wx: "", cx: 0, cy: 0, cz: 0, cyaw: 0, cpitch: 0, lyaw: 0, lpitch: 0, drag: 0, syaw: 0, sdrag: 0 };
 
 const _q4 = (v) => Math.round(v * 1e4);
 
@@ -384,6 +392,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     if (A.zoomWindowClose()) {
       A.winLookDrag = { id: lpId, lastX: lpX, lastY: lpY };
     }
+    A.winStoolPending = null;
   }
   const showBulb = !((A.view === "window" || A.view === "windowClose" || A.view === "calendar" || A.view === "corkboard") && !A.camAnim);
   const stormMix = ti.weather === "storm" ? 1.0 : 0.0;
@@ -544,7 +553,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   );
   const windowStaticKey = windowThrottleView;
   const windowStaticSame = !!(windowThrottleView && _winSnap.valid && _snapBaseMatches(_winSnap, cvHostForKey, ti, powerOnFlag) &&
-    _winSnap.lyaw === _q4(A.winCloseLook.yaw) && _winSnap.lpitch === _q4(A.winCloseLook.pitch) && _winSnap.drag === (A.winLookDrag ? 1 : 0));
+    _winSnap.lyaw === _q4(A.winCloseLook.yaw) && _winSnap.lpitch === _q4(A.winCloseLook.pitch) && _winSnap.drag === (A.winLookDrag ? 1 : 0) &&
+    _winSnap.syaw === _q4(A.winStoolLook.yaw) && _winSnap.sdrag === (A.winStoolDrag ? 1 : 0));
   if (!windowThrottleView) { _windowStaticKey = ""; _winSnap.valid = false; }
   if (window.REAL_APT_GL) {
     if (staticCloseUpWebGL && staticCloseUpSame && _staticCloseUpKey && window.REAL_APT_GL.getCanvas && window.REAL_APT_GL.getCanvas()) {
@@ -596,6 +606,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         _windowStaticKey = "1";
         _snapBaseStore(_winSnap, cvHostForKey, ti, powerOnFlag);
         _winSnap.lyaw = _q4(A.winCloseLook.yaw); _winSnap.lpitch = _q4(A.winCloseLook.pitch); _winSnap.drag = A.winLookDrag ? 1 : 0;
+        _winSnap.syaw = _q4(A.winStoolLook.yaw); _winSnap.sdrag = A.winStoolDrag ? 1 : 0;
         _winSnap.valid = true;
         _lastWindowGlRenderMs = now;
         A.aptPerfStats.windowLiveRenderCount++;

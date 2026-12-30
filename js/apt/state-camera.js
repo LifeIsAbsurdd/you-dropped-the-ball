@@ -363,6 +363,26 @@ A.winLookDrag = null;
 
 A.winLongPress = null;
 
+// Stool view ("window") head-look: horizontal-only, clamped, no idle drift.
+A.STOOL_LOOK_LIMIT = 0.3491; // exactly +-20 deg (user choice 9:11 PM)
+A.winStoolLook = { yaw: 0, tYaw: 0 };
+A.winStoolDrag = null;
+A.winStoolPending = null;
+A.resetStoolLook = function () {
+  A.winStoolLook.yaw = 0; A.winStoolLook.tYaw = 0;
+  A.winStoolDrag = null; A.winStoolPending = null;
+};
+A.applyStoolDrag = function (dx) {
+  const L = A.STOOL_LOOK_LIMIT, SOFT = 0.10;
+  let d = -dx * 0.0056;
+  const t = A.winStoolLook.tYaw;
+  if ((d > 0 && t > 0) || (d < 0 && t < 0)) {
+    const room = Math.max(0, L - Math.abs(t));
+    if (room < SOFT) { const f = room / SOFT; d *= f * f * (3 - 2 * f); }
+  }
+  A.winStoolLook.tYaw = A.clamp(t + d, -L, L);
+};
+
 A.currentSpotId = A.STANDING_SPOTS[0].id;
 
 function getSpotById(id) {

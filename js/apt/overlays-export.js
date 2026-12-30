@@ -96,6 +96,14 @@ window.REAL_APT = {
   resetInput: A.resetInput,
   zoomWindow: A.zoomWindow,
   zoomWindowClose: A.zoomWindowClose,
+  setStoolLook: (yawDeg) => {
+    const r = A.clamp((Number(yawDeg) || 0) * Math.PI / 180, -A.STOOL_LOOK_LIMIT, A.STOOL_LOOK_LIMIT);
+    A.winStoolLook.yaw = r; A.winStoolLook.tYaw = r;
+    if (A.view === "window" && !A.camAnim) { A.cam.yaw = A.WIN_CAM.yaw + r; A.cam.pitch = A.WIN_CAM.pitch; }
+    return r * 180 / Math.PI;
+  },
+  getStoolLook: () => ({ yawDeg: A.winStoolLook.yaw * 180 / Math.PI, tYawDeg: A.winStoolLook.tYaw * 180 / Math.PI, view: A.view, limitDeg: A.STOOL_LOOK_LIMIT * 180 / Math.PI, dragging: !!A.winStoolDrag, camAnim: !!A.camAnim }),
+  getStoolDebug: () => ({ view: A.view, camAnim: !!A.camAnim, cam: { ...A.cam }, stepBack: A.stepBackRect, weather: A.weatherBtnRect, sun: A.sunCycleRect, LW: A.LW, LH: A.LH, catOnStool: !!A.cat.onStool, catBox: A.catScreenBox(), petTarget: A.cat.petTarget, time: (() => { const t = A.getTimeInfo(false); return { hour: t.hour, weather: t.weather, isNight: t.isNight }; })(), solarAnim: !!A.solarAnim, longPress: !!A.winLongPress }),
   triggerStreetEvent: (id, seekSec) => {
     if (!window.LivingStreetDirector) return null;
     const st = window.LivingStreetDirector.trigger(id, seekSec);

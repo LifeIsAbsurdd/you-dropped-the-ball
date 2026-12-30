@@ -141,6 +141,8 @@ function onPointerDown(ev, p) {
     }
     if (!A.camAnim) {
       A.winLongPress = { id: ev.pointerId, from: "window", startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, t0: performance.now(), fired: false };
+      A.winStoolPending = { id: ev.pointerId, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y };
+      A.winStoolDrag = null;
       return true;
     }
     return false;
@@ -277,6 +279,28 @@ function onPointerMove(ev, p) {
     A.winCloseLook.tPitch = A.clamp(A.winCloseLook.tPitch + dy * 0.0054, -0.82, 0.74);
     return true;
   }
+  if (A.winStoolDrag && A.winStoolDrag.id === ev.pointerId) {
+    const dx = p.x - A.winStoolDrag.lastX;
+    A.winStoolDrag.lastX = p.x; A.winStoolDrag.lastY = p.y;
+    if (A.view === "window") A.applyStoolDrag(dx);
+    return true;
+  }
+  if (A.winStoolPending && A.winStoolPending.id === ev.pointerId && A.view === "window") {
+    const sp = A.winStoolPending;
+    const tdx = p.x - sp.startX, tdy = p.y - sp.startY;
+    const lpLive = A.winLongPress && A.winLongPress.id === ev.pointerId && !A.winLongPress.fired;
+    if (lpLive && Math.hypot(tdx, tdy) > 10) {
+      A.winLongPress = null;
+      A.winStoolPending = null;
+      if (Math.abs(tdx) > Math.abs(tdy)) {
+        A.winStoolDrag = { id: ev.pointerId, lastX: p.x, lastY: p.y };
+        A.applyStoolDrag(p.x - sp.lastX);
+      }
+      return true;
+    }
+    if (!lpLive) A.winStoolPending = null;
+    else { sp.lastX = p.x; sp.lastY = p.y; }
+  }
   if (A.winLongPress && A.winLongPress.id === ev.pointerId) {
     A.winLongPress.lastX = p.x; A.winLongPress.lastY = p.y;
     if (!A.winLongPress.fired && Math.hypot(p.x - A.winLongPress.startX, p.y - A.winLongPress.startY) > 18) {
@@ -381,8 +405,18 @@ function onPointerUp(ev) {
   if (A.winLookDrag && A.winLookDrag.id === ev.pointerId) {
     A.winLookDrag = null;
     A.winLongPress = null;
+    A.winStoolDrag = null; A.winStoolPending = null;
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;
+  }
+  if ((A.winStoolDrag && A.winStoolDrag.id === ev.pointerId) || (A.winStoolPending && A.winStoolPending.id === ev.pointerId)) {
+    const wasDrag = !!(A.winStoolDrag && A.winStoolDrag.id === ev.pointerId);
+    A.winStoolDrag = null; A.winStoolPending = null;
+    if (wasDrag) {
+      if (A.winLongPress && A.winLongPress.id === ev.pointerId) A.winLongPress = null;
+      try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
+      return true;
+    }
   }
   if (A.winLongPress && A.winLongPress.id === ev.pointerId) {
     const lp = A.winLongPress;
@@ -435,6 +469,7 @@ function onPointerUp(ev) {
 function resetInput() {
   A.winLongPress = null;
   A.winLookDrag = null;
+  A.winStoolDrag = null; A.winStoolPending = null;
   A.roomLookDrag = null;
   if (A.petGrab) {
     A.petGrab = null;
@@ -785,6 +820,7 @@ function zoomWindow(instant) {
     A.clearRoomPan();
     A.winTilt = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, hYaw: 0, hPitch: 0 };
     A.winLookDrag = null;
+    A.resetStoolLook();
     if (instant) { A.camAnim = null; A.view = "window"; A.cam = { ...A.WIN_CAM }; }
     else { A.sndTink(0.5); A.startCam(A.WIN_CAM, "window"); }
     return true;
@@ -797,6 +833,7 @@ function zoomWindowClose() {
     A.clearRoomPan();
     if (A.petGrab) { A.petGrab = null; A.stopRealPurrHook(); }
     A.winCloseLook = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, enteredAt: performance.now(), moved: false };
+    A.resetStoolLook();
     A.sndTink(0.55);
     A.startCam(A.WIN_CLOSE_CAM, "windowClose");
     return true;
@@ -837,6 +874,7 @@ function stepBack() {
     if (A.petGrab) { A.petGrab = null; A.stopRealPurrHook(); }
     A.winLookDrag = null;
     A.winLongPress = null;
+    A.resetStoolLook();
     A.corkHandPicker = null;
     A.corkNoteZoom = null;
     A.winTilt = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, hYaw: 0, hPitch: 0 };

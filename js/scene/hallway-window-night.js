@@ -1,5 +1,5 @@
-// cp76: only win_se, at the east end of the first right-hand hall, shows the moon.
-// Every hallway window has its own fixed star pattern.
+// cp76/cp77: only win_se, at the east end of the first right-hand hall, shows the moon.
+// Every hallway window has its own fixed pattern of 4 bright and 14 smaller, dimmer stars.
 (function () {
   "use strict";
   let seed = 0;
@@ -12,20 +12,30 @@
   const stars = [];
   for (let w = 0; w < 4; w++) {
     seed = 761 + w * 977;
-    for (let i = 0; i < 6; i++) {
-      let x = ((i % 3) + 0.18 + rnd() * 0.64) / 3;
-      let y = (Math.floor(i / 3) + 0.18 + rnd() * 0.64) / 2;
-      if (w === 1) {
-        // Keep the moon's area on the left of win_se clear.
-        x = 0.43 + ((i % 3) + 0.15 + rnd() * 0.65) * 0.18;
-        y = (Math.floor(i / 3) + 0.15 + rnd() * 0.70) / 2;
+    const placed = [];
+    for (let i = 0; i < 18; i++) {
+      const bright = i < 4;
+      const medium = !bright && i < 8;
+      const radius = bright ? 0.018 + rnd() * 0.006 : medium ? 0.010 + rnd() * 0.003 : 0.006 + rnd() * 0.004;
+      const brightness = bright ? 0.90 + rnd() * 0.10 : medium ? 0.55 + rnd() * 0.15 : 0.30 + rnd() * 0.20;
+      let best = null, bestScore = -1;
+      for (let attempt = 0; attempt < 80; attempt++) {
+        const x = 0.05 + rnd() * 0.90;
+        const y = 0.18 + rnd() * 0.74;
+        const moonD = Math.hypot((x - 0.23) * 2.08, y - 0.57);
+        if (w === 1 && moonD <= 0.19 + radius * 1.65 + 0.035) continue;
+        let score = Infinity;
+        for (const q of placed) score = Math.min(score, Math.hypot((x - q[0]) * 2.08, y - q[1]));
+        if (score > bestScore) { bestScore = score; best = [x, y]; }
+        if (score > 0.22) break;
       }
-      const radius = 0.010 + rnd() * 0.010;
-      stars.push("vec3(" + x.toFixed(4) + ", " + y.toFixed(4) + ", " + radius.toFixed(4) + ")");
+      if (!best) throw new Error("Could not place hallway window star");
+      placed.push(best);
+      stars.push("vec4(" + best[0].toFixed(4) + ", " + best[1].toFixed(4) + ", " + radius.toFixed(4) + ", " + brightness.toFixed(4) + ")");
     }
   }
   const lines = [
-    "const vec3 HW_STARS[24] = vec3[24](",
+    "const vec4 HW_STARS[72] = vec4[72](",
     stars.join(",\n"),
     ");",
     "vec3 hallWindowNight(vec3 col, float nightAmt, float moonVis) {",
@@ -42,10 +52,12 @@
     "  }",
     "  if (nightAmt > 0.01) {",
     "    float stars = 0.0;",
-    "    for (int i = 0; i < 6; i++) {",
-    "      vec3 s = HW_STARS[w * 6 + i];",
+    "    for (int i = 0; i < 18; i++) {",
+    "      vec4 s = HW_STARS[w * 18 + i];",
     "      vec2 d = vec2((uv.x - s.x) * 2.08, uv.y - s.y);",
-    "      stars = max(stars, 1.0 - smoothstep(s.z * 0.35, s.z * 1.65, length(d)));",
+    "      float r = s.z * 1.65;",
+    "      float dd = dot(d, d);",
+    "      if (dd < r * r) stars = max(stars, (1.0 - smoothstep(s.z * 0.35, r, sqrt(dd))) * s.w);",
     "    }",
     "    col += vec3(0.88, 0.91, 1.0) * stars * nightAmt;",
     "  }",

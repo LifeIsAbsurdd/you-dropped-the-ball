@@ -453,6 +453,7 @@ function onPointerUp(ev) {
       else if (d.tap.kind === "spot") A.moveToSpot(d.tap.spotId);
       else if (d.tap.kind === "hallSpot" && A.walkToHallwaySpot) A.walkToHallwaySpot(d.tap.spotId);
       else if (d.tap.kind === "hallHomeDoor" && A.exitHallway) A.exitHallway();
+      else if (d.tap.kind === "hallDoor" && A.tapHallwayDoor) A.tapHallwayDoor(d.tap.doorId);
     }
     try { ev.target && ev.target.releasePointerCapture && ev.target.releasePointerCapture(ev.pointerId); } catch (_) {}
     return true;

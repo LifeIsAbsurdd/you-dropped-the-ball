@@ -32,6 +32,7 @@
   _C.playSampledSfx = playSampledSfx;
   _C.n6 = n6;
   _C.playThunder = playThunder;
+  _C.playDoorRattle = playDoorRattle;
   _C.Uf = Uf;
   _C.r6 = r6;
   _C.s6 = s6;
@@ -749,7 +750,11 @@ const Mc = {
         hatchSnd: "./assets/snd_013_hatchSnd.ogg",
         btnGeneric: "./assets/snd_014_btnGeneric.ogg",
         albumOpen: "./assets/snd_015_albumOpen.ogg",
+        // CC0 1.0 audio attributions:
+        // thunder: "Heavy Thunder Strike - no Rain - QUADRO.wav" by BlueDelta (https://freesound.org/people/BlueDelta/sounds/446753/)
+        // doorRattle: "Locked_Door_Handle_Rattle_multiple.wav" by jcdecha (https://freesound.org/people/jcdecha/sounds/235473/)
         thunder: "./assets/snd_030_thunder.ogg",
+        doorRattle: "./assets/snd_031_door_rattle.ogg",
       },
       eng: window.YDTB_MUSIC_WORKER_ENG || "",
     };
@@ -829,6 +834,30 @@ function playSampledSfx(t, e) {
         (_C.R.v120snd = _C.R.v120snd || []).push(t),
         !0
       );
+    } catch {
+      return !1;
+    }
+  }
+
+function playDoorRattle(gain) {
+    if (!_C.Ot.sound) return !1;
+    try { _C.ensureAudioContext(); } catch {}
+    (_C.R.v120snd = _C.R.v120snd || []).push("doorRattle");
+    if (!_C.ut) return !0;
+    if (!_C.ai.doorRattle) {
+      if (_C.Ac.doorRattle !== "load" && typeof uh === "function") uh();
+      return !0;
+    }
+    try {
+      const sr = _C.ut.createBufferSource();
+      sr.buffer = _C.ai.doorRattle;
+      sr.playbackRate.value = 0.94 + Math.random() * 0.12;
+      const gn = _C.ut.createGain();
+      gn.gain.value = Math.max(0.08, Math.min(1.0, gain == null ? 0.85 : gain));
+      sr.connect(gn);
+      gn.connect(_C.ut.destination);
+      sr.start();
+      return !0;
     } catch {
       return !1;
     }

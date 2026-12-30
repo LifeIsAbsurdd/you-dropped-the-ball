@@ -53,12 +53,12 @@
 
   // Hallway doors (all closed; Stage B adds locked rattle/sound & DTB plaque/launch)
   const HALL_DOORS = [
-    { id: "apt_home",      section: "hall_entry", kind: "home",   x: 0.00, z: ENTRY_Z0, face: [0, 0, 1],  w: 1.10, h: 2.20, locked: false },
-    { id: "door_center_s", section: "hall_south", kind: "locked", x: 0.00, z: Z_S1,     face: [0, 0, -1], w: 0.96, h: 2.16, locked: true },
-    { id: "door_dtb",      section: "hall_west",  kind: "dtb",    x: X_W0, z: CZ_M,     face: [1, 0, 0],  w: 0.96, h: 2.16, locked: false },
-    { id: "door_north_mid",section: "hall_north", kind: "locked", x: 0.00, z: Z_N1,     face: [0, 0, -1], w: 0.96, h: 2.16, locked: true },
-    { id: "door_ne_corner",section: "hall_north", kind: "locked", x: CX_E, z: Z_N1,     face: [0, 0, -1], w: 0.96, h: 2.16, locked: true },
-    { id: "door_east_mid", section: "hall_east",  kind: "locked", x: X_E1, z: CZ_M,     face: [-1, 0, 0], w: 0.96, h: 2.16, locked: true },
+    { id: "apt_home",      section: "hall_entry", kind: "home",   x: 0.00, z: ENTRY_Z0, face: [0, 0, 1],  w: 1.10, h: 2.20, locked: false, knobPos: [-0.35, 1.023, ENTRY_Z0 + 0.04] },
+    { id: "door_center_s", section: "hall_south", kind: "locked", x: 0.00, z: Z_S1,     face: [0, 0, -1], w: 0.96, h: 2.16, locked: true,  knobPos: [-0.35, 1.023, Z_S1 - 0.04] },
+    { id: "door_dtb",      section: "hall_west",  kind: "dtb",    x: X_W0, z: CZ_M,     face: [1, 0, 0],  w: 0.96, h: 2.16, locked: false, knobPos: [X_W0 + 0.04, 1.023, CZ_M - 0.35] },
+    { id: "door_north_mid",section: "hall_north", kind: "locked", x: 0.00, z: Z_N1,     face: [0, 0, -1], w: 0.96, h: 2.16, locked: true,  knobPos: [-0.35, 1.023, Z_N1 - 0.04] },
+    { id: "door_ne_corner",section: "hall_north", kind: "locked", x: CX_E, z: Z_N1,     face: [0, 0, -1], w: 0.96, h: 2.16, locked: true,  knobPos: [CX_E - 0.35, 1.023, Z_N1 - 0.04] },
+    { id: "door_east_mid", section: "hall_east",  kind: "locked", x: X_E1, z: CZ_M,     face: [-1, 0, 0], w: 0.96, h: 2.16, locked: true,  knobPos: [X_E1 - 0.04, 1.023, CZ_M + 0.35] },
   ];
 
   // 4 small high windows (recessed metal frames, clear glass placeholder in Stage A)
@@ -224,9 +224,9 @@
           m.pushVert(p2, [0, 1, 0], [p2[0], p2[2]], 1, col);
         }
       };
-      // Outer faded grime halo + darker central stain + 2 small satellite dirt scuffs
-      addBlob(sx, sz, 0.34 + rnd() * 0.06, 0.28 + rnd() * 0.06, 0.0025, [0.24, 0.21, 0.16, 1], 10);
-      addBlob(sx + (rnd() - 0.5) * 0.07, sz + (rnd() - 0.5) * 0.07, 0.20, 0.16, 0.0040, [0.15, 0.125, 0.095, 1], 9);
+      // Outer faded grime halo + darker organic central dirt stain + 2 satellite scuffs (readable walkable marks)
+      addBlob(sx, sz, 0.42 + rnd() * 0.06, 0.35 + rnd() * 0.06, 0.0025, [0.20, 0.17, 0.125, 1], 11);
+      addBlob(sx + (rnd() - 0.5) * 0.06, sz + (rnd() - 0.5) * 0.06, 0.25, 0.20, 0.0042, [0.105, 0.088, 0.065, 1], 10);
       addBlob(sx + 0.20 * (rnd() > 0.5 ? 1 : -1), sz + 0.14 * (rnd() > 0.5 ? 1 : -1), 0.10, 0.08, 0.0032, [0.19, 0.16, 0.12, 1], 7);
       addBlob(sx - 0.16 * (rnd() > 0.5 ? 1 : -1), sz + 0.18 * (rnd() > 0.5 ? 1 : -1), 0.08, 0.07, 0.0032, [0.17, 0.14, 0.10, 1], 7);
     };
@@ -305,16 +305,17 @@
       m.addBox(sMin, win.y1 - ft - st, win.z0 + ft, sMax, win.y1 - ft, win.z1 - ft, 3, C_METAL);
       m.addBox(sMin, win.y0 + ft, win.z0 + ft, sMax, win.y1 - ft, win.z0 + ft + st, 3, C_METAL);
       m.addBox(sMin, win.y0 + ft, win.z1 - ft - st, sMax, win.y1 - ft, win.z1 - ft, 3, C_METAL);
-      // Stage A placeholder glass pane at outer recess plane
+      // Stage B clear glass pane showing live sky, clouds, weather & raindrops (eastFacing in vExtra.x)
       const xPane = xOut + nx * 0.01;
+      const winEx = [win.eastFacing ? 1.0 : 0.0, 0, 0, 0];
       if (nx > 0) {
         m.addQuad([xPane, win.y0 + ft, win.z1 - ft], [xPane, win.y0 + ft, win.z0 + ft],
           [xPane, win.y1 - ft, win.z0 + ft], [xPane, win.y1 - ft, win.z1 - ft],
-          [0, 0], [1, 0], [1, 1], [0, 1], 5, C_GLASS, [1, 0, 0]);
+          [0, 0], [1, 0], [1, 1], [0, 1], 5, winEx, [1, 0, 0]);
       } else {
         m.addQuad([xPane, win.y0 + ft, win.z0 + ft], [xPane, win.y0 + ft, win.z1 - ft],
           [xPane, win.y1 - ft, win.z1 - ft], [xPane, win.y1 - ft, win.z0 + ft],
-          [0, 0], [1, 0], [1, 1], [0, 1], 5, C_GLASS, [-1, 0, 0]);
+          [0, 0], [1, 0], [1, 1], [0, 1], 5, winEx, [-1, 0, 0]);
       }
     };
 
@@ -384,6 +385,18 @@
     addBaseboardX(Z_S1, CZ_M - 0.58, X_W0, 1);
     addBaseboardX(CZ_M + 0.58, Z_N0, X_W0, 1);
     addClosedDoorX(X_W0, CZ_M, 1, 0.96, 2.16);
+    // Stage B: 3D aged brass "DTB" plaque mounted on upper panel of door_dtb (MAT 6 -> uTexPlaque)
+    {
+      const pz0 = CZ_M - 0.30, pz1 = CZ_M + 0.30, py0 = 1.56, py1 = 1.80;
+      const pxBack = X_W0 + 0.025, pxFront = X_W0 + 0.038;
+      m.addBox(pxBack, py0 - 0.008, pz0 - 0.008, pxFront - 0.005, py1 + 0.008, pz1 + 0.008, 2, [0.16, 0.10, 0.05, 0]);
+      m.addBox(pxBack, py0, pz0, pxFront, py1, pz1, 3, C_BRASS);
+      m.addQuad(
+        [pxFront + 0.001, py0, pz0], [pxFront + 0.001, py0, pz1],
+        [pxFront + 0.001, py1, pz1], [pxFront + 0.001, py1, pz0],
+        [0, 1], [1, 1], [1, 0], [0, 0], 6, [1, 1, 1, 0], [1, 0, 0]
+      );
+    }
     // Central block west face
     addWallX(Z_S1, Z_N0, 0, HY, X_W1, -1);
     addBaseboardX(Z_S1, Z_N0, X_W1, -1);
@@ -450,8 +463,17 @@
   S.HALL_WINDOWS = HALL_WINDOWS;
   S.HALL_LIGHTS = HALL_LIGHTS;
   S.getVisibleHallSections = getVisibleHallSections;
+  function buildHallKnobMesh() {
+    const m = new MeshBuilder();
+    const C_BRASS = [0.76, 0.60, 0.28, 0];
+    const C_HI = [0.92, 0.78, 0.42, 0];
+    m.addBox(-0.032, -0.032, -0.032, 0.032, 0.032, 0.032, 3, C_BRASS);
+    m.addBox(-0.018, -0.018, -0.044, 0.018, 0.018, 0.044, 3, C_HI);
+    return new Float32Array(m.v);
+  }
+  S.buildHallKnobMesh = buildHallKnobMesh;
   S.buildHallwayScene = buildHallwayScene;
   if (window.REAL_APT_SCENE) {
-    Object.assign(window.REAL_APT_SCENE, { HALL_SPEC, HALL_SPOTS, HALL_DOORS, HALL_WINDOWS, HALL_LIGHTS, getVisibleHallSections, buildHallwayScene });
+    Object.assign(window.REAL_APT_SCENE, { HALL_SPEC, HALL_SPOTS, HALL_DOORS, HALL_WINDOWS, HALL_LIGHTS, getVisibleHallSections, buildHallwayScene, buildHallKnobMesh });
   }
 })();

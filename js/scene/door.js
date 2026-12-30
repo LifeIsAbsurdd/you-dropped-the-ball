@@ -214,7 +214,7 @@ function makePlayPlaqueCanvas() {
   }
   // Pass 12: centered engraved PLAY — heavy blocky sans strokes + wide tracking so it stays crisp
   // when the plaque shrinks to ~50-60 px wide at full-room distance (thin serifs vanished under mipmaps)
-  const word = "PLAY";
+  const word = "DTB";
   const spacing = 34;
   const fontPx = 236;
   g.font = fontPx + "px 'Archivo Black', 'Arial Black', 'Liberation Sans', sans-serif";
@@ -256,13 +256,7 @@ function buildDoorMesh() {
   m.addQuad([0, 0, F - 0.0012], [W, 0, F - 0.0012], [W, H, F - 0.0012], [0, H, F - 0.0012],
     [0, 1], [1, 1], [1, 0], [0, 0], 13, [1, 1, 1, 0], [0, 0, -1]);
 
-  // --- Crisp 3D PLAY nameplate: brass plate mounted proud of the door, razor-sharp centered lettering (MAT 14) ---
-  const px0 = 0.2018, px1 = 0.8982, py0 = 1.655, py1 = 1.935; // Pass 11: scaled with narrowed panel
-  const plateBack = F - 0.003, plateFront = F - 0.014;
-  m.addBox(px0 - 0.008, py0 - 0.008, plateFront + 0.006, px1 + 0.008, py1 + 0.008, plateBack, 3, [0.20, 0.13, 0.06, 0]);
-  m.addBox(px0, py0, plateFront, px1, py1, plateBack, 5, [0.62, 0.45, 0.20, 0]);
-  m.addQuad([px0, py0, plateFront - 0.0008], [px1, py0, plateFront - 0.0008], [px1, py1, plateFront - 0.0008], [px0, py1, plateFront - 0.0008],
-    [0, 1], [1, 1], [1, 0], [0, 0], 14, [1, 1, 1, 0], [0, 0, -1]);
+  // PLAY nameplate removed in cp50 (moved to hallway DTB door)
 
   // --- Brass hardware (Pass 11: centered on the solid right lock stile, crisp beveled metal) ---
   const brass = [0.80, 0.62, 0.28, 0], brassDk = [0.58, 0.43, 0.18, 0], brassHi = [0.95, 0.80, 0.42, 0];

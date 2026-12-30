@@ -661,6 +661,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         paintState: A.getPaintingRenderState(),
         sunDir: ti.sunDir,
         moonDir: ti.moonDir,
+        hallRattle: A.getHallRattleRenderState ? A.getHallRattleRenderState(now) : null,
         view: A.view
       });
       // Re-check layered after first init() inside render()
@@ -837,6 +838,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   if (A.monPwrDrawPopup) A.monPwrDrawPopup();
   // v128 WIP: 3D Card Album hover cue, live pack count badge, no-packs toast
   A.drawAlbumRoomOverlay(A.ctx);
+  if (A.drawHallwayOverlay) A.drawHallwayOverlay(A.ctx);
   A.ctx.restore();
   return true;
 }

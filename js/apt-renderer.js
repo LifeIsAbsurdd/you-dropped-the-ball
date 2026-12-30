@@ -62,6 +62,7 @@ let progInt = null, progExt = null, locsInt = {}, locsExt = {};
 let progWeather = null, locsWeather = {};
 let progHall = null, locsHall = {};
 let vaoHall = null, vboHall = null, hallSections = [];
+let vaoHallKnob = null, vboHallKnob = null, countHallKnob = 0;
 let staticShellIntRanges = null, staticCityRanges = null;
 let progSwitchesLastFrame = 0;
 let glLayered = false, glVisible = false;
@@ -767,6 +768,10 @@ function init() {
         hallSections = hw.sections || [];
       }
     }
+    if (S.buildHallKnobMesh) {
+      const km = createStaticMesh(S.buildHallKnobMesh());
+      vaoHallKnob = km.vao; vboHallKnob = km.vbo; countHallKnob = km.count;
+    }
     if (S.buildAlbumMesh) {
       const al = createStaticMesh(S.buildAlbumMesh());
       vaoAlbum = al.vao; vboAlbum = al.vbo; countAlbum = al.count;
@@ -1098,8 +1103,21 @@ function render(params) {
     if (locs.uDayMix) gl.uniform1f(locs.uDayMix, dayMix);
     if (locs.uDuskMix) gl.uniform1f(locs.uDuskMix, duskMix);
     if (locs.uPowerOn) gl.uniform1f(locs.uPowerOn, params.elecOn != null ? params.elecOn : 1.0);
+    if (locs.uRainMix) gl.uniform1f(locs.uRainMix, rainMix);
+    if (locs.uSnowMix) gl.uniform1f(locs.uSnowMix, snowMix);
+    if (locs.uFogMix) gl.uniform1f(locs.uFogMix, fogMix);
     if (locs.uStormMix) gl.uniform1f(locs.uStormMix, stormMix);
     if (locs.uLightning) gl.uniform1f(locs.uLightning, lightning);
+    if (locs.uLightningSeed) gl.uniform1f(locs.uLightningSeed, lightningSeed);
+    const hSun = params.sunDir || sunDir;
+    const hMoon = params.moonDir || [0.76, 0.56, -0.18];
+    if (locs.uSunDir) gl.uniform3f(locs.uSunDir, hSun[0], hSun[1], hSun[2]);
+    if (locs.uMoonDir) gl.uniform3f(locs.uMoonDir, hMoon[0], hMoon[1], hMoon[2]);
+    if (texPlaque && locs.uTexPlaque) {
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, texPlaque);
+      gl.uniform1i(locs.uTexPlaque, 5);
+    }
     gl.bindVertexArray(vaoHall);
     for (let i = 0; i < hallSections.length; i++) {
       const sec = hallSections[i];
@@ -1111,6 +1129,16 @@ function render(params) {
       cullStats.hallDrawnSections.push(sec.name);
       cullStats.hallDraws++;
       cullStats.hallTris += sec.count / 3;
+    }
+    if (params.hallRattle && vaoHallKnob && countHallKnob > 0) {
+      const hr = params.hallRattle;
+      const kTr = buildTransform(hr.x, hr.y, hr.z, hr.yaw || 0, hr.pitch || 0, hr.roll || 0, 1.0);
+      if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, kTr.M);
+      if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, kTr.N);
+      gl.bindVertexArray(vaoHallKnob);
+      gl.drawArrays(gl.TRIANGLES, 0, countHallKnob);
+      if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+      if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
     }
     prog = prevProg; locs = prevLocs;
     gl.useProgram(prevProg);

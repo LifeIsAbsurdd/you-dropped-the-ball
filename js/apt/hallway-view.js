@@ -7,6 +7,8 @@
   A.hallWalk = null;
   A.hallDoorHold = 0; // 1 while hallway entry/exit is holding the apartment door open
   A.hallPhase = null; // null | "entering" | "in" | "exiting"
+  A.hallRattle = null; // { doorId, pos, t0, dur }
+  A.hallToast = null;  // { txt, t0 }
 
   function getScene() {
     return window.REAL_APT_SCENE || window._YDTB_SCENE || null;
@@ -282,6 +284,35 @@
       }
     }
 
+    // 1b. Check visible hallway doors (locked doors & DTB door)
+    if (S.HALL_DOORS) {
+      for (const dr of S.HALL_DOORS) {
+        if (dr.kind === "home") continue;
+        if (!vis.has(dr.section)) continue;
+        const hw = dr.w * 0.5;
+        let corners;
+        if (Math.abs(dr.face[2]) > 0.5) {
+          corners = [
+            [dr.x - hw, 0.02, dr.z], [dr.x + hw, 0.02, dr.z],
+            [dr.x + hw, dr.h, dr.z], [dr.x - hw, dr.h, dr.z],
+          ];
+        } else {
+          corners = [
+            [dr.x, 0.02, dr.z - hw], [dr.x, 0.02, dr.z + hw],
+            [dr.x, dr.h, dr.z + hw], [dr.x, dr.h, dr.z - hw],
+          ];
+        }
+        const rb = A.polyBounds(corners);
+        if (!rb) continue;
+        const padX = Math.max(0, (minHalfLog * 2 - rb.w) * 0.5);
+        const padY = Math.max(0, (minHalfLog * 2 - rb.h) * 0.5);
+        if (p.x >= rb.x - padX && p.x <= rb.x + rb.w + padX &&
+            p.y >= rb.y - padY && p.y <= rb.y + rb.h + padY) {
+          return { kind: "hallDoor", doorId: dr.id };
+        }
+      }
+    }
+
     // 2. Check visible walkable floor stains (closest within >= 44 CSS px target)
     let best = null;
     let bestD = Infinity;
@@ -301,6 +332,87 @@
     return best;
   }
 
+  function tapHallwayDoor(doorId) {
+    const S = getScene();
+    if (!S || !S.HALL_DOORS) return false;
+    const dr = S.HALL_DOORS.find((d) => d.id === doorId);
+    if (!dr) return false;
+    if (dr.kind === "home") {
+      return exitHallway();
+    }
+    if (dr.kind === "dtb") {
+      // Launch Drop The Ball game (_C.uy) from the DTB plaque door
+      try {
+        const C = window._YDTB_CORE;
+        if (C && typeof C.uy === "function") {
+          C.uy();
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+    if (dr.kind === "locked") {
+      const now = performance.now();
+      A.hallRattle = { doorId: dr.id, pos: dr.knobPos || [dr.x, 1.023, dr.z], t0: now, dur: 480 };
+      A.hallToast = { txt: "Locked.", t0: now };
+      try {
+        const C = window._YDTB_CORE;
+        if (C && typeof C.playDoorRattle === "function") C.playDoorRattle(0.85);
+      } catch (_) {}
+      if (window.REAL_APT_GL && window.REAL_APT_GL.markDirty) window.REAL_APT_GL.markDirty();
+      return true;
+    }
+    return false;
+  }
+
+  function getHallRattleRenderState(now) {
+    if (!A.hallRattle) return null;
+    const dt = now - A.hallRattle.t0;
+    if (dt >= A.hallRattle.dur) {
+      A.hallRattle = null;
+      return null;
+    }
+    const u = dt / A.hallRattle.dur;
+    const env = Math.sin(Math.PI * Math.min(1, u * 1.15)) * (1 - u * 0.45);
+    const osc = Math.sin(dt * 0.068) * env;
+    const p = A.hallRattle.pos;
+    return {
+      x: p[0] + osc * 0.006,
+      y: p[1] + Math.abs(osc) * 0.004,
+      z: p[2] + osc * 0.006,
+      yaw: osc * 0.48,
+      pitch: osc * 0.25,
+      roll: osc * 0.55,
+    };
+  }
+
+  // Centered "Locked." message reusing the game's existing rounded-pill toast style (corkboard-album.js)
+  function drawHallwayOverlay(g) {
+    if (!g || A.view !== "hallway" || !A.hallToast) return;
+    const dtMs = performance.now() - A.hallToast.t0;
+    if (dtMs > 2200) {
+      A.hallToast = null;
+      return;
+    }
+    const alpha = dtMs > 1800 ? A.clamp(1 - (dtMs - 1800) / 400, 0, 1) : 1;
+    g.save();
+    g.globalAlpha = alpha;
+    g.font = 'bold 9px "Silkscreen", monospace';
+    const tw = g.measureText(A.hallToast.txt).width;
+    const pw = Math.max(88, Math.ceil(tw + 28));
+    const ph = 28;
+    const px = Math.round((A.LW - pw) * 0.5);
+    const py = Math.round((A.LH - ph) * 0.5);
+    g.fillStyle = "rgba(26,18,12,0.94)";
+    g.beginPath(); g.roundRect(px, py, pw, ph, 6); g.fill();
+    g.strokeStyle = "#e8c272"; g.lineWidth = 1.4;
+    g.stroke();
+    g.fillStyle = "#fff4dc";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(A.hallToast.txt, A.LW * 0.5, py + ph * 0.5 + 0.5);
+    g.restore();
+  }
+
   function hallwayState() {
     const S = getScene();
     const glStats = (window.REAL_APT_GL && window.REAL_APT_GL.perfStats) ? window.REAL_APT_GL.perfStats() : {};
@@ -309,6 +421,8 @@
       phase: A.hallPhase,
       spotId: A.hallSpotId,
       walking: !!A.hallWalk,
+      rattleActive: !!A.hallRattle,
+      toast: A.hallToast ? A.hallToast.txt : null,
       doorProg: +A.doorProg.toFixed(3),
       cam: {
         x: +A.cam.x.toFixed(3),
@@ -336,5 +450,8 @@
   A.exitHallway = exitHallway;
   A.stepHallwayCam = stepHallwayCam;
   A.hitHallwayTarget = hitHallwayTarget;
+  A.tapHallwayDoor = tapHallwayDoor;
+  A.getHallRattleRenderState = getHallRattleRenderState;
+  A.drawHallwayOverlay = drawHallwayOverlay;
   A.hallwayState = hallwayState;
 })();

@@ -703,7 +703,7 @@ function getTimeInfo(forceNightFlag) {
   const sunSin = Math.sin(A.clamp(sunPhase, 0, 1) * Math.PI);
   const dayMix = (hour >= 5.2 && hour <= 20.4) ? A.clamp((sunSin + 0.12) / 1.12, 0, 1) : 0;
   const duskMix = (hour > 5.0 && hour < 8.0) ? Math.sin(A.clamp((hour - 5.0) / 3.0, 0, 1) * Math.PI)
-                : (hour > 17.2 && hour < 20.8) ? Math.sin(A.clamp((hour - 17.2) / 3.6, 0, 1) * Math.PI) : 0;
+                : (hour > 17.2 && hour < 20.3) ? Math.sin(A.clamp((hour - 17.2) / 3.1, 0, 1) * Math.PI) : 0; // cp43: evening dusk ends 20:18 so early night is cool moonlight
   const elev = 0.16 + 0.56 * sunSin;
   const azim = A.lerp(0.28, -0.34, A.clamp(sunPhase, 0, 1));
   const sLen = Math.hypot(0.82, elev, azim) || 1;
@@ -722,7 +722,7 @@ function moonArcDir(hour) {
   let h = ((hour % 24) + 24) % 24;
   let t = h >= 12 ? (h - 19.5) / 10.0 : (h + 4.5) / 10.0;
   t = A.clamp(t, 0, 1);
-  const elev = 0.05 + 0.80 * Math.sin(Math.PI * t);
+  const elev = 0.05 + 0.80 * Math.pow(Math.sin(Math.PI * t), 1.3); // cp43: stays low longer after moonrise
   const azim = A.lerp(0.40, -0.40, t);
   const len = Math.hypot(0.80, elev, azim) || 1;
   return [0.80 / len, elev / len, azim / len];
@@ -754,6 +754,6 @@ function solarCycleTime(base, weather) {
   const duskMix = A.lerp(F.duskMix, arc.duskMix, kw);
   const sd = [0, 1, 2].map(i => A.lerp(F.sunDir[i], arc.sunDir[i], kw));
   const sl = Math.hypot(sd[0], sd[1], sd[2]) || 1;
-  return { hour: arc.hour, dayMix, duskMix, isNight: dayMix < 0.35, weather, sunDir: [sd[0] / sl, sd[1] / sl, sd[2] / sl], moonDir: moonArcDir(arc.hour) };
+  return { hour: arc.hour, dayMix, duskMix, isNight: dayMix < 0.35, weather, sunDir: [sd[0] / sl, sd[1] / sl, sd[2] / sl], moonDir: moonArcDir(A.lerp(S.fromH, S.toH, e)) }; // cp44: moon follows the cycle's real start->end hours so it lands exactly on the post-cycle moon (no end snap)
 }
 })();

@@ -2521,10 +2521,12 @@ const MAT9_GLSL = `  } else if (mat == 9) {
         float dL = length((op - (uEyeLPos + glowCtrOff)) * vec3(1.0, 1.0, 0.8));
         float sR = 1.0 - smoothstep(0.0115, 0.0175, dR);
         float sL = 1.0 - smoothstep(0.0115, 0.0175, dL);
-        float darkBoost = 1.30 * (1.0 - uLightMix);
+        float darkBoost = 1.30 * (1.0 - uLightMix); // cp44: eye glow kept at full strength in the dark (cp43 dimming undone)
         emissive += uEyeRColor * sR * sR * uEyeGlow * 0.32 * darkBoost;
         emissive += uEyeLColor * sL * sL * uEyeGlow * 0.32 * darkBoost;
       }
+      // cp43: in darkness the coat itself sinks toward a bare silhouette
+      albedo *= mix(0.30, 1.0, clamp(max(uLightMix, uDayMix) + 0.35 * smoothstep(0.30, 0.04, uDayMix) * (1.0 - uStormMix) * (1.0 - uRainMix * 0.80) + 0.8 * uLightning, 0.0, 1.0));
     }`;
 
 const COAT_HELPERS_GLSL = `

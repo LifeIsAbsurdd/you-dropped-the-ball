@@ -939,7 +939,7 @@ void main() {
   // 2b. Cool Silver-Blue Night Moonlight through the Window (clear = strong, rain = dim, storm = 0)
   float moonWeather = (1.0 - uStormMix) * (1.0 - uRainMix * 0.80) * (1.0 - max(uSnowMix, max(uFogMix, uOverMix)) * 0.72);
   vec3 moonDir = normalize(uMoonDir.x > 0.05 ? uMoonDir : vec3(0.76, 0.56, -0.18));
-  float moonElevK = smoothstep(0.02, 0.30, moonDir.y); // cp42: fades in as the moon rises
+  float moonElevK = 0.45 + 0.55 * smoothstep(0.0, 0.30, moonDir.y); // cp43: low moon still casts a faint long patch // cp42: fades in as the moon rises
   float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.60) * clamp(moonWeather, 0.0, 1.0) * moonElevK;
   float mMask = 0.0;
   if (moonAmt > 0.005) {
@@ -957,13 +957,13 @@ void main() {
   float winDist = length(toWin);
   vec3 Lw = toWin / max(winDist, 0.001);
   float winBounceAtt = 1.0 / (1.0 + 0.55 * winDist + 0.42 * winDist * winDist);
-  float daySkyVis = max(smoothstep(0.06, 0.95, uDayMix), uDuskMix * 0.95);
+  float daySkyVis = max(smoothstep(0.06, 0.95, uDayMix), uDuskMix * 1.25);
   if (daySkyVis > 0.002) {
     vec3 skySrc = vec3(2.05 + 1.55, 1.92, 3.24);
     float skyMask = windowApertureMask(vPos, skySrc, 0.24, 0.08);
     float winAtt = 1.0 / (1.0 + 0.20 * winDist + 0.12 * winDist * winDist);
     vec3 skyFill = vec3(1.12, 1.24, 1.44) * daySkyVis;
-    skyFill = mix(skyFill, vec3(1.45, 0.80, 0.46) * daySkyVis, uDuskMix * 0.85);
+    skyFill = mix(skyFill, vec3(1.70, 0.92, 0.48) * daySkyVis, uDuskMix * 0.90);
     if (vPos.z > 5.48) skyFill *= 0.12;
     // Rain dims & cools the sky; storm darkens it much further
     float skyDim = (1.0 - rainDim * 0.42) * (1.0 - uStormMix * 0.42) * (1.0 + uSnowMix * 0.16 * uDayMix);
@@ -997,6 +997,9 @@ void main() {
     // Faint cool bounce close to the window only (no room-wide grey haze)
     float nearWin = 1.0 / (1.0 + 1.6 * winDist * winDist);
     Lo += diffLight(N, Lw, vec3(0.10, 0.12, 0.17) * uLightning * nearWin, albedo);
+    // cp44: cool blue-white lightning bounce fills the whole room, strongest near the window, ~20% of the floor patch
+    float fillAtt = 1.0 / (1.0 + 0.30 * winDist + 0.16 * winDist * winDist);
+    Lo += diffLight(N, Lw, vec3(0.80, 0.92, 1.18) * uLightning * fillAtt, albedo);
   }
 
   // 4. Alive CRT Phosphor Bounce Spill (breathes & pulses in sync with retro screen pop-ups!)
@@ -1228,8 +1231,8 @@ void main() {
       topCol = mix(topCol, gTop * dayScale, stormMix);
       horCol = mix(horCol, gHor * dayScale, stormMix);
       if (lightning > 0.01) {
-        topCol += vec3(0.80, 0.88, 1.10) * lightning; // cp42: sky flashes first and brightest
-        horCol += vec3(0.95, 1.02, 1.25) * lightning;
+        topCol += vec3(1.10, 1.20, 1.50) * lightning; // cp42: sky flashes first and brightest
+        horCol += vec3(1.30, 1.40, 1.70) * lightning;
       }
     }
 
@@ -2176,8 +2179,8 @@ void main() {
       topCol = mix(topCol, gTop * dayScale, stormMix);
       horCol = mix(horCol, gHor * dayScale, stormMix);
       if (lightning > 0.01) {
-        topCol += vec3(0.80, 0.88, 1.10) * lightning; // cp42: sky flashes first and brightest
-        horCol += vec3(0.95, 1.02, 1.25) * lightning;
+        topCol += vec3(1.10, 1.20, 1.50) * lightning; // cp42: sky flashes first and brightest
+        horCol += vec3(1.30, 1.40, 1.70) * lightning;
       }
     }
 
@@ -2254,18 +2257,19 @@ void main() {
       dropCol = mix(dropCol, vec3(0.05, 0.08, 0.14) * (0.4 + 0.6 * uDayMix), rimDark * 0.58);
       dropCol += (skyTint * 1.35 + vec3(0.55) * uDayMix) * (specTop * 0.55 + specPin * 1.45);
       dropCol += warmStreet * (streetGlint * 1.25 + rimBright * 0.35);
-      dropCol += vec3(0.72, 0.82, 1.00) * lightning * (0.65 + specTop * 1.15);
+      dropCol += vec3(0.72, 0.82, 1.00) * lightning * (1.05 + specTop * 1.50);
 
       vec3 trailCol = mix(skyTint * 0.72 + warmStreet * 0.22, vec3(0.95, 0.97, 1.0), 0.35 * uDayMix)
-                    + vec3(0.58, 0.68, 0.92) * lightning * 0.55;
+                    + vec3(0.58, 0.68, 0.92) * lightning * 0.85;
       vec3 hazeCol = mix(vec3(0.30, 0.38, 0.50), vec3(0.76, 0.83, 0.90), uDayMix) + warmStreet * 0.10
-                   + vec3(0.40, 0.50, 0.72) * lightning * 0.35;
+                   + vec3(0.40, 0.50, 0.72) * lightning * 0.60;
 
       float aDrop = dropMask * (0.56 + 0.30 * specPin + 0.18 * rimDark);
       float aTrail = trailMask * (0.24 + 0.14 * stormAmt);
-      float aTotal = clamp((wetFilm + condHaze + aTrail * (1.0 - dropMask * 0.5) + aDrop) * edgeClip, 0.0, 0.88);
+      float flashFilm = lightning * 0.20; // cp43: window glass itself flashes bright during a strike
+      float aTotal = clamp((wetFilm + condHaze + flashFilm + aTrail * (1.0 - dropMask * 0.5) + aDrop) * edgeClip, 0.0, 0.92);
 
-      vec3 finalCol = hazeCol * (wetFilm + condHaze)
+      vec3 finalCol = hazeCol * (wetFilm + condHaze) + vec3(0.85, 0.92, 1.10) * flashFilm
                     + trailCol * aTrail * (1.0 - dropMask * 0.5)
                     + dropCol * aDrop;
       finalCol /= max(aTotal / max(edgeClip, 0.001), 0.08);

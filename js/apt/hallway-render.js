@@ -116,6 +116,7 @@ function drawHallwaySections(env) {
     gl.uniform1i(locs.uTexPlaque, 5);
   }
   if (window.YDTB_HALL_TEXTURES) window.YDTB_HALL_TEXTURES.bind(gl, progHall);
+  if (window.YDTB_HALL_DOOR_TEXTURES) window.YDTB_HALL_DOOR_TEXTURES.bind(gl, progHall);
   gl.bindVertexArray(vaoHall);
   for (let i = 0; i < hallSections.length; i++) {
     const sec = hallSections[i];
@@ -127,8 +128,9 @@ function drawHallwaySections(env) {
     const cy = sec.aabb ? (sec.aabb[1] + sec.aabb[4]) * 0.5 : cam.y;
     const cz = sec.aabb ? (sec.aabb[2] + sec.aabb[5]) * 0.5 : cam.z;
     setHallLights(gl, cx, cy, cz);
-    const drawn = sec.name === "hall_south" && window.YDTB_DOOR_GLB
-      ? window.YDTB_DOOR_GLB.drawSection({ gl, vp, aabbInFrustum: sectionInView, params, ID_M, ID_N, cullStats, locs, progHall }, sec, vaoHall)
+    const coded = window.YDTB_HALL_DOOR_CODED;
+    const drawn = coded && coded.handlesSection(sec.name)
+      ? coded.drawSection({ gl, vp, aabbInFrustum: sectionInView, params, ID_M, ID_N, cullStats, locs, progHall }, sec, vaoHall)
       : (gl.drawArrays(gl.TRIANGLES, sec.start, sec.count), sec.count);
     cullStats.hallDrawnSections.push(sec.name);
     cullStats.hallDraws++;
@@ -182,7 +184,7 @@ function drawHallwaySections(env) {
     gl.drawArrays(gl.TRIANGLES, 0, countDtbRoom);
     cullStats.hallDraws++;
   }
-  if (params.hallRattle && vaoHallKnob && countHallKnob > 0 && !(window.YDTB_DOOR_GLB && window.YDTB_DOOR_GLB.handlesRattle(params.hallRattle))) {
+  if (params.hallRattle && vaoHallKnob && countHallKnob > 0 && !(window.YDTB_HALL_DOOR_CODED && window.YDTB_HALL_DOOR_CODED.handlesRattle(params.hallRattle))) {
     const hr = params.hallRattle;
     const kTr = buildTransform(hr.x, hr.y, hr.z, hr.yaw || 0, hr.pitch || 0, hr.roll || 0, 1.0);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, kTr.M);

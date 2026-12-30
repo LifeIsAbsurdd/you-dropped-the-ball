@@ -218,7 +218,7 @@
       m.addBox(cx + hw, 0, zC0, cx + hw + cs, h + cs, zC1, 2, C_TRIM);
       m.addBox(cx - hw - cs, h, zC0, cx + hw + cs, h + cs, zC1, 2, C_TRIM);
       // Door slab
-      if (replaceable && window.YDTB_DOOR_GLB) window.YDTB_DOOR_GLB.mark(m, "start");
+      if (replaceable && window.YDTB_HALL_DOOR_CODED) window.YDTB_HALL_DOOR_CODED.mark(m, "start", replaceable === true ? "door_center_s" : replaceable);
       const zD0 = Math.min(z, zFace), zD1 = Math.max(z, zFace);
       m.addBox(cx - hw + 0.01, 0.01, zD0, cx + hw - 0.01, h - 0.01, zD1, 2, C_DOOR);
       // Two recessed decorative panels (upper & lower)
@@ -232,11 +232,11 @@
       m.addBox(kx - 0.028, 0.995, zK0, kx + 0.028, 1.051, zK1, 3, C_BRASS);
       // Peephole
       m.addBox(cx - 0.014, 1.54, zFace, cx + 0.014, 1.568, zFace + s * 0.016, 3, C_BRASS);
-      if (replaceable && window.YDTB_DOOR_GLB) window.YDTB_DOOR_GLB.mark(m, "end");
+      if (replaceable && window.YDTB_HALL_DOOR_CODED) window.YDTB_HALL_DOOR_CODED.mark(m, "end", replaceable === true ? "door_center_s" : replaceable);
     };
 
     // Closed recessed-panel hallway door on an X-facing wall (nx = +1 or -1)
-    const addClosedDoorX = (x, cz, nx, w, h, skipLeaf) => {
+    const addClosedDoorX = (x, cz, nx, w, h, skipLeaf, markId) => {
       const hw = w * 0.5, cs = 0.095, csD = 0.045;
       const s = nx;
       const xFace = x + s * 0.015;
@@ -245,6 +245,7 @@
       m.addBox(xC0, 0, cz + hw, xC1, h + cs, cz + hw + cs, 2, C_TRIM);
       m.addBox(xC0, h, cz - hw - cs, xC1, h + cs, cz + hw + cs, 2, C_TRIM);
       const xD0 = Math.min(x, xFace), xD1 = Math.max(x, xFace);
+      if (markId && window.YDTB_HALL_DOOR_CODED) window.YDTB_HALL_DOOR_CODED.mark(m, "start", markId);
       if (!skipLeaf) m.addBox(xD0, 0.01, cz - hw + 0.01, xD1, h - 0.01, cz + hw - 0.01, 2, C_DOOR);
       const xP0 = Math.min(xFace, xFace + s * 0.012), xP1 = Math.max(xFace, xFace + s * 0.012);
       if (!skipLeaf) m.addBox(xP0, 1.18, cz - hw + 0.14, xP1, h - 0.18, cz + hw - 0.14, 2, C_PANEL);
@@ -254,6 +255,7 @@
       if (!skipLeaf) m.addBox(xFace, 0.96, kz - 0.025, xFace + s * 0.010, 1.09, kz + 0.025, 3, C_BRASS);
       if (!skipLeaf) m.addBox(xK0, 0.995, kz - 0.028, xK1, 1.051, kz + 0.028, 3, C_BRASS);
       if (!skipLeaf) m.addBox(xFace, 1.54, cz - 0.014, xFace + s * 0.016, 1.568, cz + 0.014, 3, C_BRASS);
+      if (markId && window.YDTB_HALL_DOOR_CODED) window.YDTB_HALL_DOOR_CODED.mark(m, "end", markId);
     };
 
     // High small window on an X-facing outer wall (cuts wall around opening + recessed metal frame + placeholder pane)
@@ -379,7 +381,7 @@
     addWallX(Z_S1, Z_N0, 0, HY, X_E1, -1);
     addBaseboardX(Z_S1, CZ_M - 0.58, X_E1, -1);
     addBaseboardX(CZ_M + 0.58, Z_N0, X_E1, -1);
-    addClosedDoorX(X_E1, CZ_M, -1, 0.96, 2.16);
+    addClosedDoorX(X_E1, CZ_M, -1, 0.96, 2.16, false, "door_east_mid");
     // Central block east face
     addWallX(Z_S1, Z_N0, 0, HY, X_E0, 1);
     addBaseboardX(Z_S1, Z_N0, X_E0, 1);
@@ -398,8 +400,8 @@
     addBaseboardZ(X_W0, -0.58, Z_N1, -1);
     addBaseboardZ(0.58, CX_E - 0.58, Z_N1, -1);
     addBaseboardZ(CX_E + 0.58, X_E1, Z_N1, -1);
-    addClosedDoorZ(0.00, Z_N1, -1, 0.96, 2.16);
-    addClosedDoorZ(CX_E, Z_N1, -1, 0.96, 2.16);
+    addClosedDoorZ(0.00, Z_N1, -1, 0.96, 2.16, "door_north_mid");
+    addClosedDoorZ(CX_E, Z_N1, -1, 0.96, 2.16, "door_ne_corner");
     // Central block north face
     addWallZ(X_W1, X_E0, 0, HY, Z_N0, 1);
     addBaseboardZ(X_W1, X_E0, Z_N0, 1);

@@ -69,7 +69,7 @@ float eastWindowBeam(vec3 p, vec3 N, vec3 lightDir, float z0, float z1) {
 
 ` + (window.YDTB_HALL_WINDOW_SKY || "vec3 hallWindowSky(){ return vec3(0.3,0.5,0.8); }") + `
 ` + window.YDTB_HALL_TEXTURES.GLSL + `
-` + (window.YDTB_DOOR_GLB ? window.YDTB_DOOR_GLB.GLSL : "") + `
+` + (window.YDTB_HALL_DOOR_CODED ? window.YDTB_HALL_DOOR_CODED.GLSL : "") + `
 void main() {
   vec3 N = normalize(vNorm);
   vec3 V = normalize(uCamPos - vPos);
@@ -179,7 +179,7 @@ void main() {
     baseCol = mix(vec3(0.14, 0.13, 0.11), vec3(1.00, 0.86, 0.60), pwr);
     emissive = vec3(1.00, 0.78, 0.46) * pwr * 0.92;
   } else if (m == 21) {
-    doorD2Material(baseCol, N, rough, specAmt);
+    hallDoorCodedMaterial(baseCol, N, rough, specAmt);
   } else if (m == 6) {
     // 3D Brass "DTB" Plaque (uTexPlaque)
     vec3 pq = texture(uTexPlaque, vUv).rgb;

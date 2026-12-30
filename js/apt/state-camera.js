@@ -722,7 +722,10 @@ function moonArcDir(hour) {
   let h = ((hour % 24) + 24) % 24;
   let t = h >= 12 ? (h - 19.5) / 10.0 : (h + 4.5) / 10.0;
   t = A.clamp(t, 0, 1);
-  const elev = 0.05 + 0.80 * Math.pow(Math.sin(Math.PI * t), 1.3); // cp43: stays low longer after moonrise
+  const elevBase = 0.05 + 0.80 * Math.pow(Math.sin(Math.PI * t), 1.3); // cp43: stays low longer after moonrise
+  // cp45: lift the early moon just enough that its window beam reaches the floor as a long low patch, then rejoin the old arc by ~21:30
+  const earlyLift = 0.22 * (1.0 - A.clamp(t / 0.20, 0, 1)); // fades to 0 at t=0.20 (~21:30), later night unchanged
+  const elev = elevBase + earlyLift;
   const azim = A.lerp(0.40, -0.40, t);
   const len = Math.hypot(0.80, elev, azim) || 1;
   return [0.80 / len, elev / len, azim / len];

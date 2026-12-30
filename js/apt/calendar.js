@@ -1939,6 +1939,18 @@ function drawSharpCalendar(ti, lightMix) {
     tr = A.lerp(tr, 0.85, wBolt * 0.5); tg = A.lerp(tg, 0.92, wBolt * 0.5); tb = A.lerp(tb, 1.0, wBolt * 0.5);
   }
   tr *= roomVis; tg *= roomVis; tb *= roomVis;
+  // cp45: match the close-up to the calendar as lit in the room view (measured room/close-up per channel).
+  // Day close-up was ~1.9x too bright; clear night, bulb-lit night and lightning close-ups were too dark and missed the room tint.
+  {
+    const wDay = A.clamp(day, 0, 1);
+    const wLit = lit * (1 - day);
+    const wBoltK = wBolt * (1 - lit) * (1 - day);
+    const wNight = (1 - day) * (1 - lit) * (1 - wBolt) * (1 - dusk);
+    const gR = 1 + wDay * (0.51 - 1) + wLit * (0.94 - 1) + wBoltK * (1.28 - 1) + wNight * (1.40 - 1);
+    const gG = 1 + wDay * (0.56 - 1) + wLit * (0.80 - 1) + wBoltK * (1.38 - 1) + wNight * (1.80 - 1);
+    const gB = 1 + wDay * (0.63 - 1) + wLit * (0.65 - 1) + wBoltK * (1.47 - 1) + wNight * (2.38 - 1);
+    tr *= gR; tg *= gG; tb *= gB;
+  }
   const trI = Math.round(tr * 255), tgI = Math.round(tg * 255), tbI = Math.round(tb * 255);
 
   const m = A.ctx.getTransform();
@@ -2012,11 +2024,22 @@ function drawSharpCalendar(ti, lightMix) {
     sg.imageSmoothingQuality = "high";
     sg.clearRect(0, 0, SW, SH);
     sg.drawImage(calCanvas, 0, 0, SW, SH);
-    sg.save();
-    sg.globalCompositeOperation = "multiply";
-    sg.fillStyle = "rgb(" + trI + "," + tgI + "," + tbI + ")";
-    sg.fillRect(0, 0, SW, SH);
-    sg.restore();
+    if (tr <= 1 && tg <= 1 && tb <= 1) {
+      sg.save();
+      sg.globalCompositeOperation = "multiply";
+      sg.fillStyle = "rgb(" + trI + "," + tgI + "," + tbI + ")";
+      sg.fillRect(0, 0, SW, SH);
+      sg.restore();
+    } else {
+      // cp45: a channel above 1 brightens past the source art, which a multiply fill cannot do
+      const im = sg.getImageData(0, 0, SW, SH), px = im.data;
+      for (let i = 0; i < px.length; i += 4) {
+        px[i] = Math.min(255, px[i] * tr);
+        px[i + 1] = Math.min(255, px[i + 1] * tg);
+        px[i + 2] = Math.min(255, px[i + 2] * tb);
+      }
+      sg.putImageData(im, 0, 0);
+    }
     calLastSharpKey = sharpKey;
   }
 
@@ -2066,6 +2089,11 @@ function drawSharpCalendar(ti, lightMix) {
   // 5. Pass 12 fix #6: crisp metallic wire-O rings, each loop passing exactly through its punched hole pair
   const { u0, u1 } = A.CAL;
   A.ctx.save();
+  // cp45: binding rings get the same light tint as the pages (they were drawn untinted and glowed white at night)
+  const ringRGB = (r, g, b, a) => {
+    const R = Math.min(255, Math.round(r * tr)), G = Math.min(255, Math.round(g * tg)), B = Math.min(255, Math.round(b * tb));
+    return a == null ? "rgb(" + R + "," + G + "," + B + ")" : "rgba(" + R + "," + G + "," + B + "," + a + ")";
+  };
   A.ctx.lineCap = "round";
   A.ctx.lineJoin = "round";
   const holeU = (i) => u0 + (u1 - u0) * ((46 + (CAL_W - 92) * (i / 13)) / CAL_W);
@@ -2097,26 +2125,26 @@ function drawSharpCalendar(ti, lightMix) {
     };
     const wire = Math.max(2.2, holeR * 0.95);
     // soft drop shadow on paper
-    A.ctx.strokeStyle = "rgba(28,22,16,0.38)";
+    A.ctx.strokeStyle = ringRGB(28, 22, 16, 0.38);
     A.ctx.lineWidth = wire * 1.15;
     strokePts(wire * 0.35, wire * 0.45);
     // dark steel edge (cylinder silhouette)
-    A.ctx.strokeStyle = "rgb(58,61,66)";
+    A.ctx.strokeStyle = ringRGB(58, 61, 66);
     A.ctx.lineWidth = wire;
     strokePts(0, 0);
     // mid steel body
-    A.ctx.strokeStyle = "rgb(132,137,144)";
+    A.ctx.strokeStyle = ringRGB(132, 137, 144);
     A.ctx.lineWidth = wire * 0.72;
     strokePts(0, 0);
     // cylindrical specular highlight offset toward the upper-left light
-    A.ctx.strokeStyle = "rgba(236,240,246,0.95)";
+    A.ctx.strokeStyle = ringRGB(236, 240, 246, 0.95);
     A.ctx.lineWidth = wire * 0.26;
     strokePts(-wire * 0.18, -wire * 0.16);
     // punched-hole shadow where the wire enters the paper (keeps ring seated in its hole)
     for (const hp of [hT, hB]) {
-      A.ctx.fillStyle = "rgba(24,19,14,0.55)";
+      A.ctx.fillStyle = ringRGB(24, 19, 14, 0.55);
       A.ctx.beginPath(); A.ctx.ellipse(hp.x, hp.y, holeR * 0.62, holeR * 0.42, 0, 0, Math.PI * 2); A.ctx.fill();
-      A.ctx.strokeStyle = "rgb(120,124,130)";
+      A.ctx.strokeStyle = ringRGB(120, 124, 130);
       A.ctx.lineWidth = wire * 0.7;
       A.ctx.beginPath(); A.ctx.moveTo(hp.x, hp.y - holeR * 0.1); A.ctx.lineTo(pts[hp === hT ? 1 : pts.length - 2][0], pts[hp === hT ? 1 : pts.length - 2][1]); A.ctx.stroke();
     }

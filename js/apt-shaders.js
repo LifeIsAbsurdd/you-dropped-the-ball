@@ -940,7 +940,8 @@ void main() {
   float moonWeather = (1.0 - uStormMix) * (1.0 - uRainMix * 0.80) * (1.0 - max(uSnowMix, max(uFogMix, uOverMix)) * 0.72);
   vec3 moonDir = normalize(uMoonDir.x > 0.05 ? uMoonDir : vec3(0.76, 0.56, -0.18));
   float moonElevK = 0.45 + 0.55 * smoothstep(0.0, 0.30, moonDir.y); // cp43: low moon still casts a faint long patch // cp42: fades in as the moon rises
-  float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.60) * clamp(moonWeather, 0.0, 1.0) * moonElevK;
+  float moonLowK = 1.0 + 2.4 * (1.0 - smoothstep(0.12, 0.42, moonDir.y)); // cp45: stronger beam while the moon is still low
+  float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.25) * clamp(moonWeather, 0.0, 1.0) * moonElevK * moonLowK; // cp45: dusk no longer smothers the rising moon
   float mMask = 0.0;
   if (moonAmt > 0.005) {
     mMask = windowMoonMask(vPos, moonDir);
@@ -957,13 +958,13 @@ void main() {
   float winDist = length(toWin);
   vec3 Lw = toWin / max(winDist, 0.001);
   float winBounceAtt = 1.0 / (1.0 + 0.55 * winDist + 0.42 * winDist * winDist);
-  float daySkyVis = max(smoothstep(0.06, 0.95, uDayMix), uDuskMix * 1.25);
+  float daySkyVis = max(smoothstep(0.06, 0.95, uDayMix), uDuskMix * 1.85); // cp45: brighter golden dusk
   if (daySkyVis > 0.002) {
     vec3 skySrc = vec3(2.05 + 1.55, 1.92, 3.24);
     float skyMask = windowApertureMask(vPos, skySrc, 0.24, 0.08);
     float winAtt = 1.0 / (1.0 + 0.20 * winDist + 0.12 * winDist * winDist);
     vec3 skyFill = vec3(1.12, 1.24, 1.44) * daySkyVis;
-    skyFill = mix(skyFill, vec3(1.70, 0.92, 0.48) * daySkyVis, uDuskMix * 0.90);
+    skyFill = mix(skyFill, vec3(2.20, 1.12, 0.40) * daySkyVis, uDuskMix * 0.95); // cp45: deeper golden-hour tint
     if (vPos.z > 5.48) skyFill *= 0.12;
     // Rain dims & cools the sky; storm darkens it much further
     float skyDim = (1.0 - rainDim * 0.42) * (1.0 - uStormMix * 0.42) * (1.0 + uSnowMix * 0.16 * uDayMix);
@@ -1231,8 +1232,8 @@ void main() {
       topCol = mix(topCol, gTop * dayScale, stormMix);
       horCol = mix(horCol, gHor * dayScale, stormMix);
       if (lightning > 0.01) {
-        topCol += vec3(1.10, 1.20, 1.50) * lightning; // cp42: sky flashes first and brightest
-        horCol += vec3(1.30, 1.40, 1.70) * lightning;
+        topCol += vec3(0.30, 0.34, 0.46) * lightning; // cp45: bright flash that keeps the street readable
+        horCol += vec3(0.36, 0.40, 0.52) * lightning;
       }
     }
 
@@ -2179,8 +2180,8 @@ void main() {
       topCol = mix(topCol, gTop * dayScale, stormMix);
       horCol = mix(horCol, gHor * dayScale, stormMix);
       if (lightning > 0.01) {
-        topCol += vec3(1.10, 1.20, 1.50) * lightning; // cp42: sky flashes first and brightest
-        horCol += vec3(1.30, 1.40, 1.70) * lightning;
+        topCol += vec3(0.30, 0.34, 0.46) * lightning; // cp45: bright flash that keeps the street readable
+        horCol += vec3(0.36, 0.40, 0.52) * lightning;
       }
     }
 
@@ -2257,16 +2258,16 @@ void main() {
       dropCol = mix(dropCol, vec3(0.05, 0.08, 0.14) * (0.4 + 0.6 * uDayMix), rimDark * 0.58);
       dropCol += (skyTint * 1.35 + vec3(0.55) * uDayMix) * (specTop * 0.55 + specPin * 1.45);
       dropCol += warmStreet * (streetGlint * 1.25 + rimBright * 0.35);
-      dropCol += vec3(0.72, 0.82, 1.00) * lightning * (1.05 + specTop * 1.50);
+      dropCol += vec3(0.72, 0.82, 1.00) * lightning * (0.55 + specTop * 0.90);
 
       vec3 trailCol = mix(skyTint * 0.72 + warmStreet * 0.22, vec3(0.95, 0.97, 1.0), 0.35 * uDayMix)
-                    + vec3(0.58, 0.68, 0.92) * lightning * 0.85;
+                    + vec3(0.58, 0.68, 0.92) * lightning * 0.40;
       vec3 hazeCol = mix(vec3(0.30, 0.38, 0.50), vec3(0.76, 0.83, 0.90), uDayMix) + warmStreet * 0.10
-                   + vec3(0.40, 0.50, 0.72) * lightning * 0.60;
+                   + vec3(0.40, 0.50, 0.72) * lightning * 0.28;
 
       float aDrop = dropMask * (0.56 + 0.30 * specPin + 0.18 * rimDark);
       float aTrail = trailMask * (0.24 + 0.14 * stormAmt);
-      float flashFilm = lightning * 0.20; // cp43: window glass itself flashes bright during a strike
+      float flashFilm = lightning * 0.02; // cp45: lighter glass flash so buildings stay readable
       float aTotal = clamp((wetFilm + condHaze + flashFilm + aTrail * (1.0 - dropMask * 0.5) + aDrop) * edgeClip, 0.0, 0.92);
 
       vec3 finalCol = hazeCol * (wetFilm + condHaze) + vec3(0.85, 0.92, 1.10) * flashFilm

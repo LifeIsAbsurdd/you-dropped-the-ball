@@ -1076,8 +1076,10 @@ function render(params) {
   cullStats.aptDrawn = wantAptDraw;
   cullStats.cityDrawn = winOpenVis;
 
+  const leaveGate = window._YDTB_APT && window._YDTB_APT.leaveDoorGate;
+  const hideLeaveHall = !!(leaveGate && leaveGate.hideHallway(doorProg));
   const drawHallwaySections = () => {
-    if (!window.YDTB_HALL_RENDER) return;
+    if (!window.YDTB_HALL_RENDER || hideLeaveHall) return;
     window.YDTB_HALL_RENDER.drawHallwaySections({
       gl, S, cam, inHallway, doorProg, vp, now, dayMix, duskMix,
       rainMix, snowMix, fogMix, stormMix, lightning, lightningSeed, sunDir,
@@ -1123,7 +1125,7 @@ function render(params) {
     for (let ri = 0; ri < list.length; ri++) {
       const rg = list[ri];
       let show = true;
-      if (rg.name === "hallway" && doorClosed) show = false;
+      if (rg.name === "hallway" && (doorClosed || hideLeaveHall)) show = false;
       else if (rg.name === "city" && !winOpenVis) show = false;
       else if (!aabbInFrustum(vp, rg.aabb)) show = false;
       if (!show) { flushRun(); continue; }
@@ -1898,6 +1900,7 @@ function prepareExternal() {
 
 window.REAL_APT_GL = { render, prepareExternal, updateCalendarTexture, updateCorkboardTexture, isReady: () => ready,
   size: () => ({ w: RW, h: RH, scale: resScale, avgMs: +perfAvg.toFixed(2), steps: perfSteps }),
+  windowVisible: (c) => windowOpeningVisible(buildViewProj(c)),
   markDirty, setVisible, isLayered: () => glLayered, getCanvas: () => canvas,
   perfStats: () => ({ ...glPerfStats, ...cullStats, streetCarDrawCalls: streetCarDrawCallsLastFrame, streetCarLightDrawCalls: streetCarLightDrawCallsLastFrame, streetCarStaticCount: streetCarStatic.length, streetCarZ: Array.from(streetCarZLastFrame) }) };
 })();

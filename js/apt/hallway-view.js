@@ -74,6 +74,7 @@
   function enterHallway(instant) {
     const entry = getHallSpot("entry");
     if (!entry) return false;
+    if (A.leaveDoorGate) A.leaveDoorGate.cancel();
     A.roomLookDrag = null;
     A.winLongPress = null;
     A.camAnim = null;
@@ -123,6 +124,7 @@
       A.hallDoorHold = 0; // door swings shut behind player -> apartment culled
       syncLookToCam();
     }, 0.5);
+    if (A.leaveDoorGate) A.leaveDoorGate.begin();
     return true;
   }
 
@@ -215,6 +217,8 @@
 
   function stepHallwayCam(dt) {
     if (A.view !== "hallway") return false;
+    const gate = A.leaveDoorGate;
+    if (gate) gate.update(dt);
     if (A.hallWalk) {
       const w = A.hallWalk;
       const seg = w.segs[w.idx];
@@ -225,7 +229,7 @@
       }
       // cp51: doorway crossing leg walks toward the door and pauses just short of the door plane
       // (on the side it approaches from) only while the apartment leaf is under 90% open.
-      if (A.hallDoorHold > 0.5 && (A.hallPhase === "entering" || A.hallPhase === "exiting")) {
+      if ((A.hallDoorHold > 0.5 || (gate && gate.waiting())) && (A.hallPhase === "entering" || A.hallPhase === "exiting")) {
         const S = getScene();
         const doorZ = (S && S.ZB) || 5.45;
         const side = seg.from.z - doorZ;
@@ -246,7 +250,9 @@
       A.cam.y = A.lerp(seg.from.y, seg.to.y, e);
       A.cam.z = A.lerp(seg.from.z, seg.to.z, e);
       const dYaw = A.wrapAngle(seg.to.yaw - seg.from.yaw);
-      A.cam.yaw = A.wrapAngle(seg.from.yaw + dYaw * e);
+      const yawE = gate ? gate.turn(w, seg, e) : e;
+      A.cam.yaw = A.wrapAngle(seg.from.yaw + dYaw * yawE);
+      if (gate) gate.afterCamera();
       A.cam.pitch = A.lerp(seg.from.pitch, seg.to.pitch, e);
       if (u >= 1) {
         if (seg.spotId) A.hallSpotId = seg.spotId;

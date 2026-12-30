@@ -50,7 +50,7 @@ function setHallLights(gl, x, y, z) {
       }
     }
     if (S.buildDtbDoorLeafMesh) {
-      const dl = S.buildDtbDoorLeafMesh();
+      const dl = window.YDTB_DTB_DOOR_FINISH ? window.YDTB_DTB_DOOR_FINISH.sealLeaf(S.buildDtbDoorLeafMesh()) : S.buildDtbDoorLeafMesh();
       const dm = createStaticMesh(dl.verts);
       vaoDtbLeaf = dm.vao; vboDtbLeaf = dm.vbo; countDtbLeaf = dm.count; dtbLeafHinge = dl.hinge;
     }
@@ -157,6 +157,7 @@ function drawHallwaySections(env) {
     const ang = dp * 1.92; // cp55: about 110 degrees, clears the opening
     const hg = dtbLeafHinge, cy = Math.cos(ang), sy = Math.sin(ang);
     const lTr = buildTransform(hg[0] - (cy * hg[0] + sy * hg[2]), 0, hg[2] - (-sy * hg[0] + cy * hg[2]), ang, 0, 0, 1.0);
+    if (window.YDTB_DTB_DOOR_FINISH) window.YDTB_DTB_DOOR_FINISH.lightLeaf(gl, hallSections, setHallLights);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, lTr.M);
     if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, lTr.N);
     gl.bindVertexArray(vaoDtbLeaf);

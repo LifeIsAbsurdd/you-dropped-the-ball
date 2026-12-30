@@ -130,7 +130,7 @@ function drawHallwaySections(env) {
     setHallLights(gl, cx, cy, cz);
     const coded = window.YDTB_HALL_DOOR_CODED;
     const drawn = coded && coded.handlesSection(sec.name)
-      ? coded.drawSection({ gl, vp, aabbInFrustum: sectionInView, params, ID_M, ID_N, cullStats, locs, progHall }, sec, vaoHall)
+      ? coded.drawSection({ gl, vp, sections: hallSections, setHallLights, aabbInFrustum: sectionInView, params, ID_M, ID_N, cullStats, locs, progHall }, sec, vaoHall)
       : (gl.drawArrays(gl.TRIANGLES, sec.start, sec.count), sec.count);
     cullStats.hallDrawnSections.push(sec.name);
     cullStats.hallDraws++;

@@ -198,6 +198,7 @@
       rampIn, rampOut, v0, cruise, dIn, dOut,
       first, last, at, yawAt, speed: v0, s: 0
     };
+    if (window.YDTB_HALL_WALK_END_FACING) window.YDTB_HALL_WALK_END_FACING.attach(w.continuous, corners, previous);
   }
 
   function step(A, w, dt, syncLook) {
@@ -224,7 +225,7 @@
     const p = c.at(s);
     A.cam.x = p.x; A.cam.z = p.z;
     A.cam.y = mix(c.first.y, c.last.y, s / c.length);
-    A.cam.yaw = A.wrapAngle(c.yawAt(s));
+    A.cam.yaw = A.wrapAngle(c.endYaw ? c.endYaw(s, t) : c.yawAt(s));
     A.cam.pitch = mix(c.first.pitch, c.last.pitch, smooth(s / c.length));
     while (c.mark < c.marks.length && s + 1e-8 >= c.marks[c.mark].s) {
       const m = c.marks[c.mark++];

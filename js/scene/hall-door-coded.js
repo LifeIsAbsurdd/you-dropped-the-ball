@@ -244,6 +244,7 @@
       if (door.section !== sec.name) continue;
       if (!env.aabbInFrustum(env.vp, doorBox(door))) continue;
       const mesh = meshes[door.id];
+      if (window.YDTB_HALL_DOOR_LIGHTS) window.YDTB_HALL_DOOR_LIGHTS.lightDoor(env, door);
       try {
         gl.bindVertexArray(mesh.body.vao);
         gl.drawArrays(gl.TRIANGLES, 0, mesh.body.count);

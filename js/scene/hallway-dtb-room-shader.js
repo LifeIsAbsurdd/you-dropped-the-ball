@@ -28,7 +28,17 @@
     float edge = max(abs(e.y) - lid, abs(e.x) - 4.0);
     float aa = max(fwidth(e.y), 0.08);
     float eyeMask = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, edge);
-    float pd = length((e - vec2(0.0, -0.62)) / vec2(0.95, 1.05));
+    // Track the camera: pupils aim at the camera and sit lower as the player gets closer.
+    float eyeZ = vExtra.x;
+    float side = vExtra.y;
+    vec3 toCam = uCamPos - vec3(-10.30, 2.30, eyeZ);
+    float dist = max(length(toCam), 0.35);
+    float worldDz = toCam.z / dist;
+    float worldDy = toCam.y / dist;
+    float uSign = side < 0.0 ? 1.0 : -1.0; // +p.x follows +world z on the left eye
+    float px = clamp(worldDz * uSign * 1.6, -1.15, 1.15);
+    float py = clamp(-0.55 + worldDy * 1.8, -1.25, -0.35);
+    float pd = length((e - vec2(px, py)) / vec2(0.95, 1.05));
     float pa = max(fwidth(pd), 0.04);
     float pupil = 1.0 - smoothstep(1.0 - pa, 1.0 + pa, pd);
     vec2 hq = e / vec2(8.0, 3.8);

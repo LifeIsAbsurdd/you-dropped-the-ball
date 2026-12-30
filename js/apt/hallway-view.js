@@ -187,7 +187,7 @@
       A.hallDoorHold = 1;
       try { A.sndTink(0.42); } catch (_) {}
       const from = { x: A.cam.x, y: A.cam.y, z: A.cam.z, yaw: A.cam.yaw, pitch: A.cam.pitch };
-      const faceIn = { x: 0, y: 1.48, z: 5.85, yaw: Math.PI, pitch: -0.04 }; // cp54: face into the apartment before the doorway
+      const faceIn = { x: 0, y: 1.48, z: 6.95, yaw: Math.PI, pitch: -0.04 }; // cp55: wait outside the outward swing of the apartment door
       const thresh = { x: 0, y: 1.48, z: 5.05, yaw: Math.PI, pitch: -0.04 };
       const inside = { x: center.x, y: center.y, z: center.z, yaw: Math.PI, pitch: -0.04 }; // cp54: walk in facing into the apartment
       startHallwayWaypoints([from, faceIn, thresh, inside], () => {
@@ -227,13 +227,13 @@
         const doorZ = (S && S.ZB) || 5.45;
         const side = seg.from.z - doorZ;
         if (side * (seg.to.z - doorZ) < 0) {
-          const stopZ = doorZ + (side > 0 ? 0.30 : -0.30);
+          const stopZ = doorZ + (side > 0 ? (A.hallPhase === "exiting" ? 1.50 : 0.30) : -0.30);
           const span = seg.to.z - seg.from.z;
           const eStop = Math.max(0, Math.min(1, (stopZ - seg.from.z) / span));
           const uStop = eStop < 0.5 ? Math.sqrt(eStop / 2) : 1 - Math.sqrt((1 - eStop) / 2);
           const tStop = uStop * seg.dur;
-          if (A.doorProg < 0.9 && w.t >= tStop - 1e-6) return true; // paused just short of the door
-          if (A.doorProg < 0.9 && w.t + dt > tStop) dt = tStop - w.t; // stop exactly at the pause point
+          if (A.doorProg < 0.999 && w.t >= tStop - 1e-6) return true; // cp55: wait until the leaf is fully open
+          if (A.doorProg < 0.999 && w.t + dt > tStop) dt = tStop - w.t; // stop exactly at the pause point
         }
       }
       w.t += dt;

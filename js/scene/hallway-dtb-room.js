@@ -39,7 +39,7 @@
       const uA = s > 0 ? 1 : 0, uB = 1 - uA;
       const za = cz - HALO_HW, zb = cz + HALO_HW, ya = EYE_Y - HALO_HH, yb = EYE_Y + HALO_HH;
       m.addQuad([EYE_X, ya, za], [EYE_X, ya, zb], [EYE_X, yb, zb], [EYE_X, yb, za],
-        [uA, 0], [uB, 0], [uB, 1], [uA, 1], 8, [1, 1, 1, 1], [1, 0, 0]);
+        [uA, 0], [uB, 0], [uB, 1], [uA, 1], 8, [cz, s, 0, 1], [1, 0, 0]);
     }
     return new Float32Array(m.v);
   }
@@ -50,7 +50,50 @@
     return !!(open || inside);
   }
 
+
+  // cp55: turn each eye quad to face the camera, keeping its size. Eye vertices are the last 12.
+  const EYE_VERTS = 12;
+  const EYE_FLOATS = EYE_VERTS * 13;
+  function faceDtbEyes(base, cam) {
+    if (!base || !cam) return base;
+    const out = new Float32Array(base);
+    const start = (out.length / 13) - EYE_VERTS;
+    for (let e = 0; e < 2; e++) {
+      const i0 = (start + e * 6) * 13;
+      const cz = out[i0 + 9];
+      const cx = EYE_X, cy = EYE_Y;
+      let nx = cam.x - cx, ny = cam.y - cy, nz = cam.z - cz;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      // right = normalize(cross(worldUp, normal)), up = cross(normal, right)
+      let rx = -nz, ry = 0, rz = nx; // cross(normal, worldUp): +Z when facing +X
+      const rl = Math.hypot(rx, rz) || 1;
+      rx /= rl; rz /= rl;
+      const ux = ry * nz - rz * ny;
+      const uy = rz * nx - rx * nz;
+      const uz = rx * ny - ry * nx; // cross(right, normal)
+      for (let k = 0; k < 6; k++) {
+        const b = i0 + k * 13;
+        const u = out[b + 6], v = out[b + 7];
+        const side = out[b + 10];
+        // u = 1 is the inner side. Local +u points toward inner corner.
+        const su = (u * 2 - 1) * HALO_HW * (side > 0 ? -1 : 1); // world-ish along right? rebuilt from corners below
+        const sv = (v * 2 - 1) * HALO_HH;
+        // Use the original corner offsets along z and y, independent of stored positions.
+        const lz = (u - 0.5) * 2 * HALO_HW * (side > 0 ? -1 : 1);
+        const ly = (v - 0.5) * 2 * HALO_HH;
+        // Map local horizontal (along the eye width, + toward increasing z for the left eye) onto the billboard right.
+        const along = (side > 0 ? -1 : 1) * (u - 0.5) * 2 * HALO_HW;
+        out[b] = cx + rx * along + ux * ly;
+        out[b + 1] = cy + ry * along + uy * ly;
+        out[b + 2] = cz + rz * along + uz * ly;
+        out[b + 3] = nx; out[b + 4] = ny; out[b + 5] = nz;
+      }
+    }
+    return out;
+  }
+
   const DTB_ROOM = { X_DOOR, X_BACK, CZ, DEPTH, HALF_W, EYE_X, EYE_Y };
-  Object.assign(S, { buildDtbRoomMesh, dtbRoomVisible, DTB_ROOM });
-  if (window.REAL_APT_SCENE) Object.assign(window.REAL_APT_SCENE, { buildDtbRoomMesh, dtbRoomVisible, DTB_ROOM });
+  Object.assign(S, { buildDtbRoomMesh, dtbRoomVisible, faceDtbEyes, DTB_ROOM });
+  if (window.REAL_APT_SCENE) Object.assign(window.REAL_APT_SCENE, { buildDtbRoomMesh, dtbRoomVisible, faceDtbEyes, DTB_ROOM });
 })();

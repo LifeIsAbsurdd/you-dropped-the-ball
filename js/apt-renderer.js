@@ -109,7 +109,7 @@ const CP8_CLOSED_OUTWARD = new Set([
 let staticRanges = null;
 let staticPropRanges = null;
 let staticShellRanges = null;
-const cullStats = { staticTrisDrawn: 0, staticTrisTotal: 0, staticDraws: 0, carDrawn: 0, carCulled: 0, pedDrawn: 0, pedCulled: 0, backfaceDraws: 0, hallDrawnSections: [], hallCulledSections: [], hallDraws: 0, hallTris: 0, aptDrawn: true, cityDrawn: false };
+const cullStats = { staticTrisDrawn: 0, staticTrisTotal: 0, staticDraws: 0, carDrawn: 0, carCulled: 0, pedDrawn: 0, pedCulled: 0, backfaceDraws: 0, hallDrawnSections: [], hallCulledSections: [], hallDraws: 0, hallTris: 0, aptDrawn: true, cityDrawn: false, aptDoorDrawn: false, dtbLeafDrawn: false };
 function aabbInFrustum(vp, b) {
   for (let i = 0; i < 6; i++) {
     const k = i >> 1;
@@ -1063,6 +1063,8 @@ function render(params) {
   cullStats.hallDrawnSections = [];
   cullStats.hallCulledSections = [];
   cullStats.hallDraws = 0;
+  cullStats.aptDoorDrawn = false;
+  cullStats.dtbLeafDrawn = false;
   cullStats.hallTris = 0;
   cullStats.aptDrawn = wantAptDraw;
   cullStats.cityDrawn = winOpenVis;
@@ -1089,6 +1091,7 @@ function render(params) {
       gl.uniformMatrix3fv(locs.uNormMat, false, dTr.N);
       gl.bindVertexArray(vaoDoor);
       gl.drawArrays(gl.TRIANGLES, 0, countDoor);
+      cullStats.aptDoorDrawn = true;
     }
     gl.bindVertexArray(null);
     return canvas;
@@ -1217,7 +1220,7 @@ function render(params) {
   gl.uniformMatrix4fv(locs.uModel, false, dTr.M);
   gl.uniformMatrix3fv(locs.uNormMat, false, dTr.N);
   gl.bindVertexArray(vaoDoor);
-  if (aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) gl.drawArrays(gl.TRIANGLES, 0, countDoor);
+  if (aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) { gl.drawArrays(gl.TRIANGLES, 0, countDoor); cullStats.aptDoorDrawn = true; }
 
   // 1e. Dynamic 3D Crooked Painting + Protruding Nail + Floating/Held 3D Claw Hammer
   if (S.buildPaintingMiniGameMesh && vaoPaint) {

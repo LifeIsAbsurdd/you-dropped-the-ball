@@ -115,6 +115,7 @@
     resetInputBlock();
     blocking();
     L.t = 0;
+    L.walkHold = 0;
     L.stepT = 0;
     L.fade = 0;
     L.camFrom = { x: A.cam.x, y: A.cam.y, z: A.cam.z, yaw: A.cam.yaw, pitch: A.cam.pitch };
@@ -175,13 +176,19 @@
           const e = ease(L.stepT / STEP_S);
           A.cam.x = L.camFrom.x + ux * STEP_M * e;
           A.cam.z = L.camFrom.z + uz * STEP_M * e;
+        } else if (L.prog < 0.999) {
+          // cp55: stay at the approach point until the leaf is fully open.
+          A.cam.x = L.camFrom.x + ux * STEP_M;
+          A.cam.z = L.camFrom.z + uz * STEP_M;
+          L.walkU = 0;
+          L.walkHold = (L.walkHold || 0) + dt;
         } else {
           // Walk from the approach point through the doorway and about 1.8 m into the dark room.
           const startX = L.camFrom.x + ux * STEP_M;
           const startZ = L.camFrom.z + uz * STEP_M;
           const endX = dr.x + ux * WALK_M;
           const endZ = dr.z + uz * WALK_M;
-          const u = Math.min(1, (L.t - approachEnd) / WALK_S);
+          const u = Math.min(1, (L.t - approachEnd - (L.walkHold || 0)) / WALK_S);
           const e = ease(u);
           A.cam.x = startX + (endX - startX) * e;
           A.cam.z = startZ + (endZ - startZ) * e;
@@ -195,7 +202,7 @@
         const fadeU = Math.min(1, Math.max(0, (L.walkU || 0) - 0.35) / 0.65);
         L.fade = fadeU;
       }
-      if (L.t >= walkStart + WALK_S) {
+      if (L.t >= walkStart + WALK_S + (L.walkHold || 0) && L.prog >= 0.999) {
         L.fade = 1;
         L.fade = 1;
         L.fromDtbDoor = true;

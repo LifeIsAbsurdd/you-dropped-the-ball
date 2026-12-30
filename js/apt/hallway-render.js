@@ -6,6 +6,7 @@ let vaoHall = null, vboHall = null, hallSections = [];
 let vaoHallKnob = null, vboHallKnob = null, countHallKnob = 0;
 let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null; // cp51
 let vaoDtbRoom = null, vboDtbRoom = null, countDtbRoom = 0; // cp54
+let dtbRoomBase = null; // cp55: rest pose, eyes turned to face the camera each frame
 const HALL_LIGHTS = [
   [0.00, 2.66, 6.95], [-5.90, 2.66, 9.35], [0.00, 2.66, 9.35], [5.90, 2.66, 9.35],
   [-5.90, 2.66, 15.25], [5.90, 2.66, 15.25], [-5.90, 2.66, 21.15], [0.00, 2.66, 21.15], [5.90, 2.66, 21.15],
@@ -54,7 +55,8 @@ function setHallLights(gl, x, y, z) {
       vaoDtbLeaf = dm.vao; vboDtbLeaf = dm.vbo; countDtbLeaf = dm.count; dtbLeafHinge = dl.hinge;
     }
     if (S.buildDtbRoomMesh) {
-      const rm = createStaticMesh(S.buildDtbRoomMesh());
+      dtbRoomBase = S.buildDtbRoomMesh();
+      const rm = createStaticMesh(dtbRoomBase);
       vaoDtbRoom = rm.vao; vboDtbRoom = rm.vbo; countDtbRoom = rm.count;
     }
     if (S.buildHallKnobMesh) {
@@ -126,15 +128,33 @@ function drawHallwaySections(env) {
     cullStats.hallTris += sec.count / 3;
   }
   // cp51: door_dtb leaf swings open into the dark room beyond (driven by js/apt/dtb-door-launch.js)
-  if (vaoDtbLeaf && countDtbLeaf > 0 && dtbLeafHinge && cullStats.hallDrawnSections.includes("hall_west")) {
+  // cp55: draw the leaf from its own swung bounds, so it stays while any part is in view
+  // even after the west hallway section falls behind the camera.
+  const dtbLeafAng = Math.max(0, Math.min(1, params.dtbDoorProg || 0)) * 1.92;
+  const dtbLeafBox = (() => {
+    if (!dtbLeafHinge) return null;
+    const hg = dtbLeafHinge, cy = Math.cos(dtbLeafAng), sy = Math.sin(dtbLeafAng);
+    const corners = [[-6.80, 0, 15.25 - 0.48], [-6.80, 2.16, 15.25 - 0.48], [-6.80, 0, 15.25 + 0.48], [-6.80, 2.16, 15.25 + 0.48], [-6.74, 1.8, 15.25]];
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+    for (const c of corners) {
+      const dx = c[0]-hg[0], dz = c[2]-hg[2];
+      const x = hg[0] + cy*dx + sy*dz;
+      const z = hg[2] - sy*dx + cy*dz;
+      x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,c[1]); y1=Math.max(y1,c[1]); z0=Math.min(z0,z); z1=Math.max(z1,z);
+    }
+    return [x0-0.06, y0-0.04, z0-0.06, x1+0.06, y1+0.04, z1+0.06];
+  })();
+  const dtbLeafVis = !!(dtbLeafBox && aabbInFrustum(vp, dtbLeafBox) && (params.dtbDoorProg || 0) >= 0);
+  if (vaoDtbLeaf && countDtbLeaf > 0 && dtbLeafHinge && dtbLeafVis && (cullStats.hallDrawnSections.includes("hall_west") || cam.x < -6.55)) {
     const dp = Math.max(0, Math.min(1, params.dtbDoorProg || 0));
-    const ang = dp * 1.35;
+    const ang = dp * 1.92; // cp55: about 110 degrees, clears the opening
     const hg = dtbLeafHinge, cy = Math.cos(ang), sy = Math.sin(ang);
     const lTr = buildTransform(hg[0] - (cy * hg[0] + sy * hg[2]), 0, hg[2] - (-sy * hg[0] + cy * hg[2]), ang, 0, 0, 1.0);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, lTr.M);
     if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, lTr.N);
     gl.bindVertexArray(vaoDtbLeaf);
     gl.drawArrays(gl.TRIANGLES, 0, countDtbLeaf);
+    cullStats.dtbLeafDrawn = true;
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
   }
@@ -145,6 +165,11 @@ function drawHallwaySections(env) {
     setHallLights(gl, -7.6, 1.4, 15.25);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+    if (S.faceDtbEyes && dtbRoomBase) {
+      const posed = S.faceDtbEyes(dtbRoomBase, cam);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboDtbRoom);
+      gl.bufferSubData(gl.ARRAY_BUFFER, (countDtbRoom - 12) * 13 * 4, posed.subarray(posed.length - 12 * 13));
+    }
     gl.bindVertexArray(vaoDtbRoom);
     gl.drawArrays(gl.TRIANGLES, 0, countDtbRoom);
     cullStats.hallDraws++;

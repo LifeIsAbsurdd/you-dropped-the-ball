@@ -4,7 +4,7 @@
   "use strict";
   const A = (window._YDTB_APT = window._YDTB_APT || {});
   const DOOR_Z = 5.45;
-  const TURN_S = 0.9;
+  const TURN_S = 1.0; // cp55: about 1 s, eased, shorter way
   let slammed = false;
   let slamCount = 0;
   let shut = false;

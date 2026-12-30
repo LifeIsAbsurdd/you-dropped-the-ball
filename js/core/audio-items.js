@@ -31,6 +31,7 @@
   _C.Kf = Kf;
   _C.playSampledSfx = playSampledSfx;
   _C.n6 = n6;
+  _C.playThunder = playThunder;
   _C.Uf = Uf;
   _C.r6 = r6;
   _C.s6 = s6;
@@ -748,6 +749,7 @@ const Mc = {
         hatchSnd: "./assets/snd_013_hatchSnd.ogg",
         btnGeneric: "./assets/snd_014_btnGeneric.ogg",
         albumOpen: "./assets/snd_015_albumOpen.ogg",
+        thunder: "./assets/snd_030_thunder.ogg",
       },
       eng: window.YDTB_MUSIC_WORKER_ENG || "",
     };
@@ -827,6 +829,33 @@ function playSampledSfx(t, e) {
         (_C.R.v120snd = _C.R.v120snd || []).push(t),
         !0
       );
+    } catch {
+      return !1;
+    }
+  }
+
+function playThunder(gain, rate, lowpassHz) {
+    if (!_C.ut || !_C.Ot.sound) return !1;
+    if (!_C.ai.thunder) {
+      if (_C.Ac.thunder !== "load" && typeof uh === "function") uh();
+      return !1;
+    }
+    try {
+      _C.ut.state === "suspended" && _C.ut.resume().catch(() => {});
+      const sr = _C.ut.createBufferSource();
+      sr.buffer = _C.ai.thunder;
+      sr.playbackRate.value = Math.max(0.5, Math.min(1.4, rate || 1));
+      const flt = _C.ut.createBiquadFilter();
+      flt.type = "lowpass";
+      flt.frequency.value = Math.max(250, Math.min(12000, lowpassHz || 3600));
+      const g = _C.ut.createGain();
+      g.gain.value = Math.max(0.05, Math.min(1.0, gain ?? 0.55));
+      sr.connect(flt);
+      flt.connect(g);
+      g.connect(_C.$l);
+      sr.start();
+      (_C.R.v120snd = _C.R.v120snd || []).push("thunder");
+      return !0;
     } catch {
       return !1;
     }

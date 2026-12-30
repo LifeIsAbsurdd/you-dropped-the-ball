@@ -153,25 +153,31 @@ let _staticCloseUpKey = "";
 
 let _windowStaticKey = "";
 
-const _cuSnap = { valid: false, view: "", w: 0, h: 0, lm: 0, dm: 0, dk: 0, pw: 0, wx: "", cx: 0, cy: 0, cz: 0, cyaw: 0, cpitch: 0, kind: "", a: null, b: null, c: null };
+const _cuSnap = { valid: false, view: "", w: 0, h: 0, lm: 0, dm: 0, dk: 0, pw: 0, wx: "", lt: 0, sm: 0, rm: 0, snm: 0, fm: 0, cx: 0, cy: 0, cz: 0, cyaw: 0, cpitch: 0, kind: "", a: null, b: null, c: null };
 
-const _winSnap = { valid: false, view: "", w: 0, h: 0, lm: 0, dm: 0, dk: 0, pw: 0, wx: "", cx: 0, cy: 0, cz: 0, cyaw: 0, cpitch: 0, lyaw: 0, lpitch: 0, drag: 0, syaw: 0, sdrag: 0 };
+const _winSnap = { valid: false, view: "", w: 0, h: 0, lm: 0, dm: 0, dk: 0, pw: 0, wx: "", lt: 0, sm: 0, rm: 0, snm: 0, fm: 0, cx: 0, cy: 0, cz: 0, cyaw: 0, cpitch: 0, lyaw: 0, lpitch: 0, drag: 0, syaw: 0, sdrag: 0 };
 
 const _q4 = (v) => Math.round(v * 1e4);
 
-function _snapBaseMatches(s, cvHost, ti, powerOnFlag) {
+function _snapBaseMatches(s, cvHost, ti, powerOnFlag, wx) {
   return s.view === A.view &&
     s.w === (cvHost ? cvHost.width : 0) && s.h === (cvHost ? cvHost.height : 0) &&
     s.lm === Math.round(A.lightMix * 100) && s.dm === Math.round(ti.dayMix * 100) && s.dk === Math.round((ti.duskMix || 0) * 100) &&
     s.pw === (powerOnFlag !== false ? 1 : 0) && s.wx === (ti.weather || "") &&
+    s.lt === Math.round((wx ? wx.lt : 0) * 50) &&
+    s.sm === Math.round((wx ? wx.sm : 0) * 50) && s.rm === Math.round((wx ? wx.rm : 0) * 50) &&
+    s.snm === Math.round((wx ? wx.snm : 0) * 50) && s.fm === Math.round((wx ? wx.fm : 0) * 50) &&
     s.cx === _q4(A.cam.x) && s.cy === _q4(A.cam.y) && s.cz === _q4(A.cam.z) && s.cyaw === _q4(A.cam.yaw) && s.cpitch === _q4(A.cam.pitch);
 }
 
-function _snapBaseStore(s, cvHost, ti, powerOnFlag) {
+function _snapBaseStore(s, cvHost, ti, powerOnFlag, wx) {
   s.view = A.view;
   s.w = cvHost ? cvHost.width : 0; s.h = cvHost ? cvHost.height : 0;
   s.lm = Math.round(A.lightMix * 100); s.dm = Math.round(ti.dayMix * 100); s.dk = Math.round((ti.duskMix || 0) * 100);
   s.pw = powerOnFlag !== false ? 1 : 0; s.wx = ti.weather || "";
+  s.lt = Math.round((wx ? wx.lt : 0) * 50);
+  s.sm = Math.round((wx ? wx.sm : 0) * 50); s.rm = Math.round((wx ? wx.rm : 0) * 50);
+  s.snm = Math.round((wx ? wx.snm : 0) * 50); s.fm = Math.round((wx ? wx.fm : 0) * 50);
   s.cx = _q4(A.cam.x); s.cy = _q4(A.cam.y); s.cz = _q4(A.cam.z); s.cyaw = _q4(A.cam.yaw); s.cpitch = _q4(A.cam.pitch);
 }
 
@@ -243,9 +249,9 @@ function _cachedMoteGrad(c, i, rad, aStr) {
 
 function _cachedVignetteGrad(c, lm) {
   if (_vigGradC.g && _vigGradC.ctx === c && _vigGradC.lm === lm && _vigGradC.lw === A.LW && _vigGradC.lh === A.LH) return _vigGradC.g;
-  const g = c.createRadialGradient(A.LW / 2, A.LH / 2, A.LH * 0.24, A.LW / 2, A.LH / 2, A.LH * 0.72);
-  g.addColorStop(0, "rgba(0,0,18,0)");
-  g.addColorStop(1, "rgba(0,0,18," + (0.36 * (1 - lm)).toFixed(3) + ")");
+  const g = c.createRadialGradient(A.LW / 2, A.LH / 2, A.LH * 0.22, A.LW / 2, A.LH / 2, A.LH * 0.74);
+  g.addColorStop(0, "rgba(2,2,4,0)");
+  g.addColorStop(1, "rgba(2,2,4," + (0.48 * (1 - lm)).toFixed(3) + ")");
   _vigGradC.ctx = c; _vigGradC.lm = lm; _vigGradC.lw = A.LW; _vigGradC.lh = A.LH; _vigGradC.g = g;
   return g;
 }
@@ -395,10 +401,24 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     A.winStoolPending = null;
   }
   const showBulb = !((A.view === "window" || A.view === "windowClose" || A.view === "calendar" || A.view === "corkboard") && !A.camAnim);
-  const stormMix = ti.weather === "storm" ? 1.0 : 0.0;
-  const rainMix = (ti.weather === "rain" || ti.weather === "storm") ? 1.0 : 0.0;
-  const snowMix = ti.weather === "snow" ? 1.0 : 0.0;
-  const fogMix = ti.weather === "fog" ? 1.0 : 0.0;
+  const tStorm = ti.weather === "storm" ? 1.0 : 0.0;
+  const tRain = (ti.weather === "rain" || ti.weather === "storm") ? 1.0 : 0.0;
+  const tSnow = ti.weather === "snow" ? 1.0 : 0.0;
+  const tFog = ti.weather === "fog" ? 1.0 : 0.0;
+  if (!A._wxMix || (A.testOverride && A.testOverride.weather != null)) {
+    A._wxMix = { storm: tStorm, rain: tRain, snow: tSnow, fog: tFog };
+  } else {
+    const step = dt > 0.5 ? 1.0 : Math.min(1.0, dt / 2.0);
+    const moveToward = (cur, tgt) => Math.abs(tgt - cur) <= step ? tgt : cur + Math.sign(tgt - cur) * step;
+    A._wxMix.storm = moveToward(A._wxMix.storm, tStorm);
+    A._wxMix.rain = moveToward(A._wxMix.rain, tRain);
+    A._wxMix.snow = moveToward(A._wxMix.snow, tSnow);
+    A._wxMix.fog = moveToward(A._wxMix.fog, tFog);
+  }
+  const stormMix = A._wxMix.storm;
+  const rainMix = A._wxMix.rain;
+  const snowMix = A._wxMix.snow;
+  const fogMix = A._wxMix.fog;
   const overMix = fogMix;
   const stormy = rainMix > 0.5 || snowMix > 0.5 || stormMix > 0.5 || fogMix > 0.5;
   // v130cp23: Smooth soaking (22s storm / 34s rain) & slow drying (52s) + periodic double-flicker storm lightning
@@ -433,16 +453,28 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       window.__ydtbStrikeStart = now;
       const roll = Math.random();
       let pat = 1, dur = 0.28;
-      if (roll < 0.45) {
-        pat = 1; dur = 0.20 + Math.random() * 0.14;          // Quick Crisp Crack 0.20-0.34s
-      } else if (roll < 0.80) {
+      if (roll < 0.22) {
+        pat = 4; dur = 0.14 + Math.random() * 0.08;          // Single Sharp Flash 0.14-0.22s
+      } else if (roll < 0.44) {
+        pat = 1; dur = 0.20 + Math.random() * 0.14;          // Quick Crisp Double-Crack 0.20-0.34s
+      } else if (roll < 0.68) {
         pat = 2; dur = 0.70 + Math.random() * 0.65;          // Rolling Multi-Pulse Sheet 0.70-1.35s
+      } else if (roll < 0.84) {
+        pat = 3; dur = 1.45 + Math.random() * 0.70;          // Long Super-Strike 1.45-2.15s
       } else {
-        pat = 3; dur = 1.45 + Math.random() * 0.70;          // Rare Long Super-Strike 1.45-2.15s
+        pat = 5; dur = 1.85 + Math.random() * 1.15;          // Long Rolling Flicker 1.85-3.00s
       }
       window.__ydtbStrikePattern = pat;
       window.__ydtbStrikeDur = dur;
-      window.__ydtbStrikePulses = (pat === 2) ? (Math.random() < 0.5 ? 3 : 4) : (pat === 3 ? (Math.random() < 0.45 ? 2 : 3) : 2);
+      window.__ydtbStrikePulses = (pat === 5) ? (5 + Math.floor(Math.random() * 3)) : ((pat === 2) ? (Math.random() < 0.5 ? 3 : 4) : (pat === 3 ? (Math.random() < 0.45 ? 2 : 3) : 2));
+      // Queue real recorded thunder sound after a randomized distance delay (0.3-2.5s)
+      if (!window.__ydtbPendingThunders) window.__ydtbPendingThunders = [];
+      const bigStrike = (pat === 3 || pat === 5 || (pat === 4 && Math.random() < 0.55));
+      const tDelayMs = bigStrike ? (300 + Math.random() * 850) : (950 + Math.random() * 1550);
+      const tGain = bigStrike ? (0.58 + Math.random() * 0.26) : (0.24 + Math.random() * 0.24);
+      const tRate = bigStrike ? (0.88 + Math.random() * 0.16) : (0.72 + Math.random() * 0.18);
+      const tLp = bigStrike ? (2600 + Math.random() * 3200) : (480 + Math.random() * 750);
+      window.__ydtbPendingThunders.push({ at: now + tDelayMs, gain: tGain, rate: tRate, lp: tLp });
       const prevSeed = (typeof window.__ydtbStrikeSeed === "number") ? window.__ydtbStrikeSeed : 0.14;
       if (follow) {
         // Follow-up strike: slightly different azimuth from the strike it answers
@@ -493,7 +525,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
         const u = ageS / strikeDur;
         const bed = 0.20 * (0.55 + 0.45 * Math.sin(u * Math.PI * (nPulse + 0.5))) * Math.sin(Math.min(1, u) * Math.PI);
         env = pulses + Math.max(0, bed);
-      } else {
+      } else if (pat === 3) {
         // Blazing primary bolt, 2-3 rapid restrike stutters, lingering cloud-glow fade-out tail
         const primary = g(0.050, 0.048);
         const rTimes = nPulse === 2 ? [0.20, 0.36] : [0.18, 0.32, 0.47];
@@ -509,8 +541,44 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
           tail = 0.34 * Math.pow(Math.max(0, 1 - k), 1.35);
         }
         env = Math.max(primary, restrikes, tail);
+      } else if (pat === 4) {
+        // Single sharp bolt flash with crisp fast decay
+        const spike = 1.0 * g(0.022, 0.024);
+        const tail = 0.22 * Math.exp(-Math.max(0, ageS - 0.03) * 18.0);
+        env = Math.max(spike, tail);
+      } else {
+        // Long rolling flicker: 5-7 irregular undulating pulses over a glowing storm-cloud bed
+        const u = ageS / strikeDur;
+        let pulses = 0;
+        const cnt = Math.max(5, Math.min(7, nPulse));
+        for (let i = 0; i < cnt; i++) {
+          const fr = (i + 0.35 + 0.25 * Math.sin(i * 2.17)) / (cnt + 0.2);
+          const am = (i === 1 || i === Math.floor(cnt * 0.6)) ? 0.95 : (0.52 + 0.26 * Math.abs(Math.sin(i * 1.73)));
+          const w = strikeDur * (0.042 + 0.016 * (i % 3));
+          pulses = Math.max(pulses, am * g(strikeDur * fr, w));
+        }
+        const bed = 0.28 * Math.pow(Math.sin(Math.min(1, u) * Math.PI), 0.75) * (0.65 + 0.35 * Math.sin(u * Math.PI * (cnt + 1.5)));
+        env = Math.max(pulses, bed);
       }
       lightningIntensity = A.clamp(env, 0, 1) * stormMix;
+    }
+  }
+  // Fire due thunder sounds during storms
+  if (window.__ydtbPendingThunders && window.__ydtbPendingThunders.length) {
+    if (stormMix <= 0.05) {
+      window.__ydtbPendingThunders.length = 0;
+    } else {
+      const rem = [];
+      for (let i = 0; i < window.__ydtbPendingThunders.length; i++) {
+        const th = window.__ydtbPendingThunders[i];
+        if (now >= th.at) {
+          const C = window._YDTB_CORE;
+          if (C && typeof C.playThunder === "function") C.playThunder(th.gain, th.rate, th.lp);
+        } else {
+          rem.push(th);
+        }
+      }
+      window.__ydtbPendingThunders = rem;
     }
   }
   const lightningSeed = (A.testOverride && typeof A.testOverride.lightningSeed === "number") ? A.testOverride.lightningSeed : ((typeof window.__ydtbStrikeSeed === "number") ? window.__ydtbStrikeSeed : 0.14);
@@ -540,7 +608,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     else if (A.view === "calendar") { cuA = A.calVer; cuB = A.calMonth; cuC = A.calYear; }
     else { cuA = A.pcDesktopOn ? 1 : 0; }
   }
-  const staticCloseUpSame = !!(staticCloseUpKey && _cuSnap.valid && _snapBaseMatches(_cuSnap, cvHostForKey, ti, powerOnFlag) &&
+  const _wxSnap = { lt: lightningIntensity, sm: stormMix, rm: rainMix, snm: snowMix, fm: fogMix };
+  const staticCloseUpSame = !!(staticCloseUpKey && _cuSnap.valid && _snapBaseMatches(_cuSnap, cvHostForKey, ti, powerOnFlag, _wxSnap) &&
     _cuSnap.kind === A.view && _cuSnap.a === cuA && _cuSnap.b === cuB && _cuSnap.c === cuC);
   // Perf Pass 1c: settled Window views ("window" tap zoom and "windowClose" drag-look) keep slow cloud drift by
   // re-rendering the 3D backdrop at ~15 Hz (every 67 ms) instead of every frame. Any change to the key (camera
@@ -552,7 +621,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     Math.abs(A.lightMix - (litFlag ? 1 : 0)) < 0.004
   );
   const windowStaticKey = windowThrottleView;
-  const windowStaticSame = !!(windowThrottleView && _winSnap.valid && _snapBaseMatches(_winSnap, cvHostForKey, ti, powerOnFlag) &&
+  const windowStaticSame = !!(windowThrottleView && _winSnap.valid && _snapBaseMatches(_winSnap, cvHostForKey, ti, powerOnFlag, _wxSnap) &&
     _winSnap.lyaw === _q4(A.winCloseLook.yaw) && _winSnap.lpitch === _q4(A.winCloseLook.pitch) && _winSnap.drag === (A.winLookDrag ? 1 : 0) &&
     _winSnap.syaw === _q4(A.winStoolLook.yaw) && _winSnap.sdrag === (A.winStoolDrag ? 1 : 0));
   if (!windowThrottleView) { _windowStaticKey = ""; _winSnap.valid = false; }
@@ -594,7 +663,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       const nowLayered = !!(window.REAL_APT_GL.isLayered && window.REAL_APT_GL.isLayered());
       if (nowLayered && staticCloseUpWebGL && glCanvas) {
         _staticCloseUpKey = "1";
-        _snapBaseStore(_cuSnap, cvHostForKey, ti, powerOnFlag);
+        _snapBaseStore(_cuSnap, cvHostForKey, ti, powerOnFlag, _wxSnap);
         _cuSnap.kind = A.view; _cuSnap.a = cuA; _cuSnap.b = cuB; _cuSnap.c = cuC;
         _cuSnap.valid = true;
       } else {
@@ -604,7 +673,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       _pickerBackdropKey = _staticCloseUpKey;
       if (nowLayered && windowThrottleView && glCanvas) {
         _windowStaticKey = "1";
-        _snapBaseStore(_winSnap, cvHostForKey, ti, powerOnFlag);
+        _snapBaseStore(_winSnap, cvHostForKey, ti, powerOnFlag, _wxSnap);
         _winSnap.lyaw = _q4(A.winCloseLook.yaw); _winSnap.lpitch = _q4(A.winCloseLook.pitch); _winSnap.drag = A.winLookDrag ? 1 : 0;
         _winSnap.syaw = _q4(A.winStoolLook.yaw); _winSnap.sdrag = A.winStoolDrag ? 1 : 0;
         _winSnap.valid = true;

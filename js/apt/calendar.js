@@ -1913,12 +1913,28 @@ function drawSharpCalendar(ti, lightMix) {
   const loQ = calPageQuad(yBot, yMid - 0.005, A.CAL.offBot);
   if (!upQ || !loQ) return;
 
-  // 1 & 2. Compute lighting tint + device-pixel scale; check full projected close-up cache first (Perf Pass 1 Fix 3)
+  // 1 & 2. Compute lighting tint matching real room darkness (no artificial light-off floor) + lightning flash
   const day = A.clamp(ti.dayMix, 0, 1), dusk = A.clamp(ti.duskMix || 0, 0, 1), lit = A.clamp(lightMix, 0, 1);
-  let tr = A.lerp(0.80, 1.0, day), tg = A.lerp(0.72, 0.985, day), tb = A.lerp(0.62, 0.955, day);
-  tr = A.lerp(tr, 1.0, dusk * 0.5); tg = A.lerp(tg, 0.90, dusk * 0.5); tb = A.lerp(tb, 0.80, dusk * 0.5);
-  const dim = A.lerp(0.46, 1.0, lit);
-  tr *= dim; tg *= dim; tb *= dim;
+  const ws = window.__ydtbWeatherState || {};
+  const wStorm = A.clamp(ws.stormMix || 0, 0, 1);
+  const wRain = A.clamp(ws.rainMix || 0, 0, 1);
+  const wBolt = A.clamp(ws.lightning || 0, 0, 1);
+  // Real room brightness at calendar wall: bright by day or bulb, dark on clear night, near-black in stormy night
+  const dayBase = day * (1 - wRain * 0.25) * (1 - wStorm * 0.30);
+  const nightDarkBase = (1 - day) * A.lerp(0.11, 0.025, Math.min(1, wRain * 0.55 + wStorm * 0.85));
+  const roomVis = A.clamp(Math.max(dayBase, lit * 0.94, nightDarkBase) + wBolt * 0.52, 0.025, 1.0);
+  let tr = A.lerp(0.76, 1.0, Math.max(day, lit)), tg = A.lerp(0.72, 0.98, Math.max(day, lit)), tb = A.lerp(0.84, 0.94, Math.max(day, lit));
+  if (lit > 0.05 && day < 0.8) {
+    // Warm Edison tint when bulb lights the dark room
+    tr = A.lerp(tr, 1.0, lit * (1 - day) * 0.55);
+    tg = A.lerp(tg, 0.88, lit * (1 - day) * 0.55);
+    tb = A.lerp(tb, 0.72, lit * (1 - day) * 0.55);
+  }
+  tr = A.lerp(tr, 1.0, dusk * 0.45); tg = A.lerp(tg, 0.88, dusk * 0.45); tb = A.lerp(tb, 0.76, dusk * 0.45);
+  if (wBolt > 0.02) {
+    tr = A.lerp(tr, 0.85, wBolt * 0.5); tg = A.lerp(tg, 0.92, wBolt * 0.5); tb = A.lerp(tb, 1.0, wBolt * 0.5);
+  }
+  tr *= roomVis; tg *= roomVis; tb *= roomVis;
   const trI = Math.round(tr * 255), tgI = Math.round(tg * 255), tbI = Math.round(tb * 255);
 
   const m = A.ctx.getTransform();

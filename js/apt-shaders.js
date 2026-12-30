@@ -552,22 +552,45 @@ float windowSunMask(vec3 p) {
   return mask;
 }
 
-// --- Pass 18: Analytical Window Mullion Moonlight Mask (softer silver-blue night pool) ---
+// Lightweight Lambertian diffuse light (replaces full GGX pbrLight for soft/bounce window fills)
+vec3 diffLight(vec3 N, vec3 L, vec3 radiance, vec3 albedo) {
+  float NdotL = max(dot(N, L), 0.0);
+  return (albedo * 0.318309886) * radiance * NdotL;
+}
+
+// Window opening + crossbar aperture mask from point p toward a source outside x = 2.05
+float windowApertureMask(vec3 p, vec3 src, float soft, float barSoft) {
+  float denom = src.x - p.x;
+  if (denom <= 0.001) return 0.0;
+  float tHit = (2.05 - p.x) / denom;
+  if (tHit < -0.02 || tHit > 1.02) return 0.0;
+  float yHit = mix(p.y, src.y, tHit);
+  float zHit = mix(p.z, src.z, tHit);
+  float inY = smoothstep(1.02 - soft, 1.02 + soft, yHit) * smoothstep(2.38 + soft, 2.38 - soft, yHit);
+  float inZ = smoothstep(2.40 - soft, 2.40 + soft, zHit) * smoothstep(4.08 + soft, 4.08 - soft, zHit);
+  float mask = inY * inZ;
+  if (mask <= 0.001) return 0.0;
+  float barY = smoothstep(0.016, 0.016 + barSoft, abs(yHit - 1.70));
+  float barZ = smoothstep(0.016, 0.016 + barSoft, abs(zHit - 3.24));
+  return mask * barY * barZ;
+}
+
+// --- Analytical Window Mullion Moonlight Mask (crossbars fully block moonlight) ---
 float windowMoonMask(vec3 p, vec3 moonDir) {
   if (p.x > 2.045) return 0.0;
   float t = (2.05 - p.x) / max(moonDir.x, 0.001);
   if (t <= 0.0) return 0.0;
   vec3 hit = p + moonDir * t;
 
-  float soft = 0.085;
-  float inY = smoothstep(1.00, 1.00 + soft, hit.y) * smoothstep(2.40, 2.40 - soft, hit.y);
-  float inZ = smoothstep(2.38, 2.38 + soft, hit.z) * smoothstep(4.10, 4.10 - soft, hit.z);
+  float soft = 0.068;
+  float inY = smoothstep(1.02, 1.02 + soft, hit.y) * smoothstep(2.38, 2.38 - soft, hit.y);
+  float inZ = smoothstep(2.40, 2.40 + soft, hit.z) * smoothstep(4.08, 4.08 - soft, hit.z);
   float mask = inY * inZ;
   if (mask <= 0.001) return 0.0;
 
-  // Soft mullion crossbar shadows across the moonlit floor/stool pool
-  float barY = mix(0.28, 1.0, smoothstep(0.018, 0.068, abs(hit.y - 1.70)));
-  float barZ = mix(0.28, 1.0, smoothstep(0.018, 0.068, abs(hit.z - 3.24)));
+  // Mullion crossbars fully block moonlight just like sunlight
+  float barY = smoothstep(0.018, 0.064, abs(hit.y - 1.70));
+  float barZ = smoothstep(0.018, 0.064, abs(hit.z - 3.24));
   mask *= barY * barZ;
   return mask;
 }
@@ -861,110 +884,116 @@ void main() {
   vec3 Lo = vec3(0.0);
   float ao = computeRoomAO(vPos, N);
 
-  // 1. Warm Edison Hanging Bulb Light (accurate 3D point light + desk occlusion + warm ceiling pool at night)
-  vec3 toBulb = uBulbPos - vPos;
-  float bulbDist = length(toBulb);
-  vec3 Lb = toBulb / max(bulbDist, 0.001);
-  // YDTB-302: Lb.y > 0 means the surface sits below the bulb; Lb.y < 0 means it sits above (ceiling).
-  float belowBulb = smoothstep(-0.18, 0.62, Lb.y);
-  float aboveBulb = smoothstep(0.00, 0.72, -Lb.y);
-  float nightBulb = 1.0 - uDayMix;
-  // Push the ceiling hotspot farther away in the falloff so the plaster keeps a warm glow without blowing out.
-  float shapedDist = bulbDist + aboveBulb * mix(0.22, 0.72, nightBulb);
-  // Gentler quadratic falloff so the tiled floor (~2.2 m under the bulb) still gets a real warm pool.
-  float bulbAtt = 1.0 / (1.0 + 0.36 * shapedDist + 0.36 * shapedDist * shapedDist);
-  float nightWarmth = mix(2.35, 0.96, uDayMix);
-  vec3 bulbRad = vec3(3.25, 2.10, 1.00) * uLightMix * bulbAtt * nightWarmth * (0.985 + 0.015 * sin(uTime * 19.0));
-  // Milder night distance shaping than Pass 5, and mostly spared on downward rays so the floor is not sunk.
-  float nightFall = 1.22 / (1.0 + 0.20 * bulbDist * bulbDist);
-  bulbRad *= mix(1.0, nightFall, nightBulb * mix(0.85, 0.55, belowBulb));
-  // Tame upward light and downward-facing ceiling normals; keep a natural warm ceiling glow.
-  float ceilFace = smoothstep(0.05, 0.80, -N.y);
-  float ceilTame = mix(1.0, mix(0.74, 0.46, nightBulb), clamp(max(aboveBulb, ceilFace * 0.90), 0.0, 1.0));
-  bulbRad *= ceilTame;
-  // Exchange some of that top intensity downward and sideways onto floor, lower walls, door, desk and stool.
-  float sideBulb = (1.0 - aboveBulb) * (1.0 - belowBulb);
-  float downBoost = 1.0 + belowBulb * mix(0.12, 0.38, nightBulb) + sideBulb * mix(0.04, 0.16, nightBulb);
-  bulbRad *= downBoost;
-  if (vPos.y < 0.76 && vPos.x < -1.32 && vPos.z > 1.98 && vPos.z < 3.62) {
-    bulbRad *= 0.18;
+  // 1. Warm Edison Hanging Bulb Light (skip full PBR math when bulb is off)
+  if (uLightMix > 0.002) {
+    vec3 toBulb = uBulbPos - vPos;
+    float bulbDist = length(toBulb);
+    vec3 Lb = toBulb / max(bulbDist, 0.001);
+    // YDTB-302: Lb.y > 0 means the surface sits below the bulb; Lb.y < 0 means it sits above (ceiling).
+    float belowBulb = smoothstep(-0.18, 0.62, Lb.y);
+    float aboveBulb = smoothstep(0.00, 0.72, -Lb.y);
+    float nightBulb = 1.0 - uDayMix;
+    // Push the ceiling hotspot farther away in the falloff so the plaster keeps a warm glow without blowing out.
+    float shapedDist = bulbDist + aboveBulb * mix(0.22, 0.72, nightBulb);
+    // Gentler quadratic falloff so the tiled floor (~2.2 m under the bulb) still gets a real warm pool.
+    float bulbAtt = 1.0 / (1.0 + 0.36 * shapedDist + 0.36 * shapedDist * shapedDist);
+    float nightWarmth = mix(2.35, 0.96, uDayMix);
+    vec3 bulbRad = vec3(3.25, 2.10, 1.00) * uLightMix * bulbAtt * nightWarmth * (0.985 + 0.015 * sin(uTime * 19.0));
+    // Milder night distance shaping than Pass 5, and mostly spared on downward rays so the floor is not sunk.
+    float nightFall = 1.22 / (1.0 + 0.20 * bulbDist * bulbDist);
+    bulbRad *= mix(1.0, nightFall, nightBulb * mix(0.85, 0.55, belowBulb));
+    // Tame upward light and downward-facing ceiling normals; keep a natural warm ceiling glow.
+    float ceilFace = smoothstep(0.05, 0.80, -N.y);
+    float ceilTame = mix(1.0, mix(0.74, 0.46, nightBulb), clamp(max(aboveBulb, ceilFace * 0.90), 0.0, 1.0));
+    bulbRad *= ceilTame;
+    // Exchange some of that top intensity downward and sideways onto floor, lower walls, door, desk and stool.
+    float sideBulb = (1.0 - aboveBulb) * (1.0 - belowBulb);
+    float downBoost = 1.0 + belowBulb * mix(0.12, 0.38, nightBulb) + sideBulb * mix(0.04, 0.16, nightBulb);
+    bulbRad *= downBoost;
+    if (vPos.y < 0.76 && vPos.x < -1.32 && vPos.z > 1.98 && vPos.z < 3.62) {
+      bulbRad *= 0.18;
+    }
+    if (vPos.z > 5.48) bulbRad *= (0.18 + 0.45 * uDoorProg);
+    Lo += pbrLight(N, V, Lb, bulbRad, albedo, rough, metal);
   }
-  if (vPos.z > 5.48) bulbRad *= (0.18 + 0.45 * uDoorProg);
-  Lo += pbrLight(N, V, Lb, bulbRad, albedo, rough, metal);
 
-  // 2. Direct Window Sunlight (Pass 23: fades cleanly to EXACT 0.0 before moonlight rises — zero daytime wall glow at night!)
-  float stormMix = clamp(max(uRainMix, max(uSnowMix * 0.92, max(uStormMix, max(uFogMix * 0.88, uOverMix * 0.85)))), 0.0, 1.0);
+  // Separate rain/overcast dimming from heavy storm cloud cover so storm is distinctly darker than rain
+  float rainDim = clamp(max(uRainMix * 0.70, max(uSnowMix * 0.62, max(uFogMix * 0.62, uOverMix * 0.56))), 0.0, 1.0);
+  float cloudBlock = clamp(max(rainDim, uStormMix * 0.96), 0.0, 1.0);
+
+  // 2. Direct Window Sunlight (fades cleanly to EXACT 0.0 before moonlight rises)
   float sunVis = smoothstep(0.28, 0.68, uDayMix);
   if (sunVis > 0.001) {
     vec3 sunDir = normalize(uSunDir);
     float sMask = windowSunMask(vPos);
-    vec3 sunCol = vec3(3.35, 2.85, 2.15);
-    sunCol = mix(sunCol, vec3(3.65, 1.88, 0.82), uDuskMix * 0.75);
-    // Pass 17: diffuse storm/overcast/snow light — no hard directional sun patch through the window
-    sunCol *= (1.0 - stormMix * 0.94);
-    sunCol = mix(sunCol, vec3(dot(sunCol, vec3(0.33))) * vec3(0.86, 0.92, 1.06), stormMix);
-    Lo += pbrLight(N, V, sunDir, sunCol * sMask * sunVis, albedo, rough, metal);
+    if (sMask > 0.001) {
+      vec3 sunCol = vec3(3.35, 2.85, 2.15);
+      sunCol = mix(sunCol, vec3(3.65, 1.88, 0.82), uDuskMix * 0.75);
+      sunCol *= (1.0 - cloudBlock * 0.94);
+      sunCol = mix(sunCol, vec3(dot(sunCol, vec3(0.33))) * vec3(0.84, 0.90, 1.06), cloudBlock);
+      Lo += pbrLight(N, V, sunDir, sunCol * sMask * sunVis, albedo, rough, metal);
+    }
   }
 
-  // 2b. Pass 18/23: Cool Silver-Blue Night Moonlight through the Window (cleanly handed off after sunlight reaches 0)
-  float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.60) * mix(1.0, 0.28, stormMix);
+  // 2b. Cool Silver-Blue Night Moonlight through the Window (clear = strong, rain = dim, storm = 0)
+  float moonWeather = (1.0 - uStormMix) * (1.0 - uRainMix * 0.80) * (1.0 - max(uSnowMix, max(uFogMix, uOverMix)) * 0.72);
+  float moonAmt = smoothstep(0.30, 0.04, uDayMix) * (1.0 - uDuskMix * 0.60) * clamp(moonWeather, 0.0, 1.0);
   vec3 moonDir = normalize(vec3(0.76, 0.56, -0.18));
   float mMask = 0.0;
   if (moonAmt > 0.005) {
     mMask = windowMoonMask(vPos, moonDir);
-    // Crisp-yet-soft silver-blue directional pool on floor tiles, stool top & lower wall
-    vec3 moonBeamCol = vec3(0.42, 0.58, 0.95) * moonAmt;
-    Lo += pbrLight(N, V, moonDir, moonBeamCol * mMask, albedo, rough, metal);
+    if (mMask > 0.001) {
+      // Crisp silver-blue directional moonlight pool with full crossbar shadows
+      vec3 moonBeamCol = vec3(0.58, 0.78, 1.24) * moonAmt;
+      Lo += pbrLight(N, V, moonDir, moonBeamCol * mMask, albedo, rough, metal);
+    }
   }
 
-  // 3. Soft Window Skylight Fill (+ cool silver-blue moonlight spill on sill, stool & right wall)
+  // 3. Window-Shaped Skylight Fill + Distance-Fading Room Bounce (diffuse-only for FPS, zero night-vision wash)
   vec3 winCenter = vec3(2.05, 1.70, 3.24);
   vec3 toWin = winCenter - vPos;
   float winDist = length(toWin);
   vec3 Lw = toWin / max(winDist, 0.001);
-  float winAtt = 1.0 / (1.0 + 0.22 * winDist + 0.12 * winDist * winDist);
-  vec3 skyFill = mix(vec3(0.018, 0.032, 0.082), vec3(0.95, 1.08, 1.28), smoothstep(0.08, 0.95, uDayMix));
-  skyFill = mix(skyFill, vec3(1.15, 0.68, 0.44), uDuskMix * 0.65 * smoothstep(0.14, 0.48, uDayMix));
-  if (vPos.z > 5.48) skyFill *= 0.15;
-  // Pass 17: storm light is dimmer & cooler; snow bounce is slightly brighter/cooler
-  skyFill *= (1.0 - stormMix * 0.42) * (1.0 + uSnowMix * 0.18 * uDayMix);
-  skyFill = mix(skyFill, vec3(dot(skyFill, vec3(0.33))) * vec3(0.84, 0.92, 1.10), stormMix * 0.8);
-  Lo += pbrLight(N, V, Lw, skyFill * winAtt, albedo, rough, metal);
-  if (moonAmt > 0.005 && vPos.z <= 5.48) {
-    float moonSpillAtt = 1.0 / (1.0 + 0.36 * winDist + 0.32 * winDist * winDist);
-    // Extra gentle grazing catch on window sill, sash bars & stool top near the glass
-    vec3 moonSpillCol = vec3(0.28, 0.40, 0.72) * moonAmt * moonSpillAtt;
-    Lo += pbrLight(N, V, Lw, moonSpillCol, albedo, rough, metal);
+  float winBounceAtt = 1.0 / (1.0 + 0.55 * winDist + 0.42 * winDist * winDist);
+  float daySkyVis = smoothstep(0.06, 0.95, uDayMix);
+  if (daySkyVis > 0.002) {
+    vec3 skySrc = vec3(2.05 + 1.55, 1.92, 3.24);
+    float skyMask = windowApertureMask(vPos, skySrc, 0.24, 0.08);
+    float winAtt = 1.0 / (1.0 + 0.20 * winDist + 0.12 * winDist * winDist);
+    vec3 skyFill = vec3(1.12, 1.24, 1.44) * daySkyVis;
+    skyFill = mix(skyFill, vec3(1.22, 0.72, 0.46) * daySkyVis, uDuskMix * 0.65 * smoothstep(0.12, 0.48, uDayMix));
+    if (vPos.z > 5.48) skyFill *= 0.12;
+    // Rain dims & cools the sky; storm darkens it much further
+    float skyDim = (1.0 - rainDim * 0.42) * (1.0 - uStormMix * 0.42) * (1.0 + uSnowMix * 0.16 * uDayMix);
+    skyFill *= skyDim;
+    skyFill = mix(skyFill, vec3(dot(skyFill, vec3(0.33))) * vec3(0.82, 0.90, 1.08), cloudBlock * 0.85);
+    // Window-shaped direct sky cone + weak distance-fading indirect bounce
+    Lo += diffLight(N, Lw, skyFill * winAtt * skyMask, albedo);
+    Lo += diffLight(N, Lw, skyFill * winBounceAtt * 0.30, albedo);
   }
-  // v130cp25: Storm lightning enters only through the window opening — a window-aperture projection cone.
-  // The solid window wall blocks the direct beam beside the opening; outside the cone only a faint bounce remains.
+  if (moonAmt > 0.005 && vPos.z <= 5.48) {
+    // Window-shaped moonlight scatter near the sill/stool + faint distance-fading cool bounce (not even room fill)
+    vec3 moonSrc = vec3(2.05 + 2.2, 2.25, 3.05);
+    float moonCone = windowApertureMask(vPos, moonSrc, 0.18, 0.06);
+    float moonNearAtt = 1.0 / (1.0 + 0.42 * winDist + 0.38 * winDist * winDist);
+    vec3 moonScatter = vec3(0.26, 0.38, 0.66) * moonAmt;
+    Lo += diffLight(N, Lw, moonScatter * moonNearAtt * moonCone, albedo);
+    Lo += diffLight(N, Lw, moonScatter * winBounceAtt * 0.14, albedo);
+  }
+  // Storm lightning enters through the window opening with crossbar shadows, then a quick dimmer room bounce
   if (uLightning > 0.005 && vPos.x < 2.05 + 0.05 && vPos.z <= 5.65) {
-    float boltAtt = 1.0 / (1.0 + 0.22 * winDist + 0.16 * winDist * winDist);
-    float roomReach = clamp(1.0 - winDist * 0.14, 0.15, 1.0);
-    // Actual window opening on the window wall x = 2.05 (WIN: y 1.02..2.38, z 2.40..4.08)
-    float winYMin = 1.02, winYMax = 2.38;
-    float winZMin = 2.40, winZMax = 4.08;
-    float winMidY = 0.5 * (winYMin + winYMax);
-    float winMidZ = 0.5 * (winZMin + winZMax);
-    vec3 boltSrc = vec3(2.05 + 2.8, winMidY + 0.55, winMidZ + clamp(uLightningSeed, -0.6, 0.6) * 2.2);
-    float coneMask = 0.0;
-    float denom = boltSrc.x - vPos.x;
-    if (denom > 0.001) {
-      float tHit = (2.05 - vPos.x) / denom;
-      if (tHit >= -0.02 && tHit <= 1.02) {
-        float yHit = mix(vPos.y, boltSrc.y, tHit);
-        float zHit = mix(vPos.z, boltSrc.z, tHit);
-        float soft = 0.10;
-        float inY = smoothstep(winYMin - soft, winYMin + soft, yHit) * smoothstep(winYMax + soft, winYMax - soft, yHit);
-        float inZ = smoothstep(winZMin - soft, winZMin + soft, zHit) * smoothstep(winZMax + soft, winZMax - soft, zHit);
-        coneMask = inY * inZ;
-      }
+    float boltAtt = 1.0 / (1.0 + 0.18 * winDist + 0.14 * winDist * winDist);
+    float roomReach = clamp(1.0 - winDist * 0.16, 0.12, 1.0);
+    vec3 boltSrc = vec3(2.05 + 2.8, 2.25, 3.24 + clamp(uLightningSeed, -0.6, 0.6) * 2.2);
+    float coneMask = windowApertureMask(vPos, boltSrc, 0.09, 0.045);
+    if (coneMask > 0.005) {
+      vec3 boltDir = normalize(boltSrc - vPos);
+      vec3 boltSpillCol = vec3(2.60, 3.05, 4.10) * uLightning * boltAtt * coneMask;
+      Lo += pbrLight(N, V, boltDir, boltSpillCol, albedo, rough, metal);
     }
-    vec3 boltDir = normalize(boltSrc - vPos);
-    vec3 boltSpillCol = vec3(1.85, 2.20, 3.00) * uLightning * boltAtt * coneMask;
-    Lo += pbrLight(N, V, boltDir, boltSpillCol, albedo, rough, metal);
-    // Very subtle cool ambient bounce so blocked walls still react faintly without filling the room
-    Lo += albedo * vec3(0.05, 0.07, 0.12) * uLightning * roomReach;
+    // Quick dimmer room bounce from the window side so the room reacts to the flash without losing window directionality
+    Lo += diffLight(N, Lw, vec3(0.46, 0.56, 0.82) * uLightning * winBounceAtt, albedo);
+    Lo += albedo * vec3(0.055, 0.070, 0.115) * uLightning * roomReach;
   }
 
   // 4. Alive CRT Phosphor Bounce Spill (breathes & pulses in sync with retro screen pop-ups!)
@@ -1001,38 +1030,36 @@ void main() {
   }
 
   float nightAmt = 1.0 - uDayMix;
-  vec3 ambWarm = vec3(0.18, 0.13, 0.08) * (0.24 + 0.76 * uLightMix) * mix(1.0, 0.08, nightAmt);
-  vec3 ambDay  = vec3(0.135, 0.142, 0.155) * (0.15 + 0.85 * uDayMix) * mix(1.0, 0.30, nightAmt);
-  vec3 ambNight = vec3(0.016, 0.022, 0.046) * nightAmt; // Pass 5: lower cool night fill
+  // Zero leftover warm/day ambient when bulb is off or at night; night ambient goes nearly black (darkest in storm)
+  vec3 ambWarm = vec3(0.16, 0.115, 0.07) * uLightMix * mix(1.0, 0.10, nightAmt);
+  vec3 ambDay  = vec3(0.115, 0.122, 0.134) * uDayMix * (1.0 - rainDim * 0.42) * (1.0 - uStormMix * 0.36);
+  float nightAmbWeather = (1.0 - uStormMix * 0.78) * (1.0 - uRainMix * 0.40);
+  vec3 ambNight = vec3(0.0024, 0.0028, 0.0046) * nightAmt * clamp(nightAmbWeather, 0.12, 1.0);
   vec3 ambient = (ambWarm + ambDay + ambNight) * albedo * ao;
-  // Pass 4: slightly deeper night floor so the Edison pool, moonlit window & CRT spill read moodier
-  if (mat == 1 && vPos.y < 0.05) ambient *= mix(1.0, mix(0.50, 0.56, uLightMix), nightAmt);
-  ambient *= mix(1.0, mix(0.55, 0.58, uLightMix), nightAmt); // night ambient stays deeper when the bulb is off
-  // YDTB-302: subtle warm room bounce from the hanging bulb, strongest on the lower room, off when the bulb is off.
-  float bounceLow = 1.0 - smoothstep(0.15, 2.55, vPos.y);
-  ambient += vec3(0.040, 0.026, 0.014) * albedo * uLightMix * nightAmt * (0.25 + 0.75 * bounceLow) * ao;
+  if (mat == 1 && vPos.y < 0.05) ambient *= mix(1.0, mix(0.45, 0.56, uLightMix), nightAmt);
+  ambient *= mix(1.0, mix(0.42, 0.58, uLightMix), nightAmt);
+  // Subtle warm room bounce from the hanging bulb, strongest on the lower room, off when the bulb is off.
+  if (uLightMix > 0.002) {
+    float bounceLow = 1.0 - smoothstep(0.15, 2.55, vPos.y);
+    ambient += vec3(0.042, 0.027, 0.015) * albedo * uLightMix * nightAmt * (0.25 + 0.75 * bounceLow) * ao;
+  }
 
-  // Pass 5: night mood - deepen shadows in room corners, along baseboards, and under the desk (scaled by nightAmt only)
+  // Night mood - deepen shadows in room corners, along baseboards, and under the desk
   float nightShade = 1.0;
   if (nightAmt > 0.001) {
     float dWX = 2.05 - abs(vPos.x);
     float dZE = min(vPos.z, 5.45 - vPos.z);
     float cornerD = min(dWX, dZE);
-    nightShade *= mix(0.42, 1.0, smoothstep(0.0, 0.95, cornerD));
-    nightShade *= mix(mix(0.50, 0.58, uLightMix), 1.0, smoothstep(0.0, 0.38, vPos.y));
+    nightShade *= mix(mix(0.24, 0.42, uLightMix), 1.0, smoothstep(0.0, 0.95, cornerD));
+    nightShade *= mix(mix(0.35, 0.58, uLightMix), 1.0, smoothstep(0.0, 0.38, vPos.y));
     float dDeskN = length(vec2(max(0.0, vPos.x - (-1.36)), max(0.0, max(2.02 - vPos.z, vPos.z - 3.58))));
-    if (vPos.x < -1.30 || dDeskN < 0.6) nightShade *= mix(0.55, 1.0, smoothstep(0.0, 0.55, dDeskN + (vPos.y > 0.80 ? 1.0 : 0.0)));
+    if (vPos.x < -1.30 || dDeskN < 0.6) nightShade *= mix(0.45, 1.0, smoothstep(0.0, 0.55, dDeskN + (vPos.y > 0.80 ? 1.0 : 0.0)));
   }
   if (moonAmt > 0.005 && mMask > 0.01) {
-    nightShade = mix(nightShade, 1.0, mMask * moonAmt * 0.62);
+    nightShade = mix(nightShade, 1.0, mMask * moonAmt * 0.75);
   }
-  // Corkboard Phase 1: subtle indirect room-bounce lift on the 3D corkboard so paper notes & Polaroid stay crisp in day and night
-  if (mat == 12) {
-    ambient += vec3(0.085, 0.082, 0.076) * albedo * uDayMix;
-    if (nightAmt > 0.001) {
-      nightShade = mix(nightShade, 1.0, 0.80);
-      ambient += vec3(0.125, 0.108, 0.088) * albedo * (0.44 + 0.56 * uLightMix) * nightAmt;
-    }
+  if (uLightning > 0.01) {
+    nightShade = mix(nightShade, 1.0, clamp(uLightning * 0.65, 0.0, 0.85));
   }
   vec3 color = (ambient + Lo * (0.30 + 0.70 * ao)) * mix(1.0, nightShade, nightAmt) + emissive;
   color *= 1.15;

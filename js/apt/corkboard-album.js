@@ -264,7 +264,7 @@ function albumScreenOpen() {
 
 function packScreenOpen() {
   try {
-    if (typeof Hy === "function") Hy("apartment");
+    if (window._YDTB_CORE && typeof window._YDTB_CORE.Hy === "function") window._YDTB_CORE.Hy("apartment");
   } catch (e) { console.warn("pack open", e); }
 }
 

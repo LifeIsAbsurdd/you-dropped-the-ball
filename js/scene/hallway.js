@@ -233,7 +233,7 @@
     };
 
     // Closed recessed-panel hallway door on a Z-facing wall (nz = +1 or -1)
-    const addClosedDoorZ = (cx, z, nz, w, h) => {
+    const addClosedDoorZ = (cx, z, nz, w, h, replaceable = false) => {
       const hw = w * 0.5, cs = 0.095, csD = 0.045;
       const s = nz; // +1 faces +Z, -1 faces -Z
       const zFace = z + s * 0.015;
@@ -243,6 +243,7 @@
       m.addBox(cx + hw, 0, zC0, cx + hw + cs, h + cs, zC1, 2, C_TRIM);
       m.addBox(cx - hw - cs, h, zC0, cx + hw + cs, h + cs, zC1, 2, C_TRIM);
       // Door slab
+      if (replaceable && window.YDTB_DOOR_GLB) window.YDTB_DOOR_GLB.mark(m, "start");
       const zD0 = Math.min(z, zFace), zD1 = Math.max(z, zFace);
       m.addBox(cx - hw + 0.01, 0.01, zD0, cx + hw - 0.01, h - 0.01, zD1, 2, C_DOOR);
       // Two recessed decorative panels (upper & lower)
@@ -256,6 +257,7 @@
       m.addBox(kx - 0.028, 0.995, zK0, kx + 0.028, 1.051, zK1, 3, C_BRASS);
       // Peephole
       m.addBox(cx - 0.014, 1.54, zFace, cx + 0.014, 1.568, zFace + s * 0.016, 3, C_BRASS);
+      if (replaceable && window.YDTB_DOOR_GLB) window.YDTB_DOOR_GLB.mark(m, "end");
     };
 
     // Closed recessed-panel hallway door on an X-facing wall (nx = +1 or -1)
@@ -360,7 +362,7 @@
     addWallZ(X_W1, X_E0, 0, HY, Z_S1, -1);
     addBaseboardZ(X_W1, -0.58, Z_S1, -1);
     addBaseboardZ(0.58, X_E0, Z_S1, -1);
-    addClosedDoorZ(0.00, Z_S1, -1, 0.96, 2.16);
+    addClosedDoorZ(0.00, Z_S1, -1, 0.96, 2.16, true);
     // West & East end walls with high windows (SW & SE)
     addOuterWallXWithHighWindow(Z_S0, Z_S1, X_W0, 1, HALL_WINDOWS[0]);
     addOuterWallXWithHighWindow(Z_S0, Z_S1, X_E1, -1, HALL_WINDOWS[1]);

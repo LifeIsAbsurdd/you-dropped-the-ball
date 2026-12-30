@@ -396,6 +396,7 @@
     const sx = -face[2], sz = face[0];
     const side = osc * 0.028;
     return {
+      doorId: A.hallRattle.doorId,
       x: p[0] + sx * side,
       y: p[1],
       z: p[2] + sz * side,

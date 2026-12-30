@@ -74,6 +74,7 @@ function drawHallwaySections(env) {
     const ID_M = env.ID_M, ID_N = env.ID_N, aabbInFrustum = env.aabbInFrustum, buildTransform = env.buildTransform;
     const prog = env.prog;
     const progSwitchesLastFrame = env.progSwitchesLastFrame;
+    cullStats.hallDoorD2Drawn = false;
   if (window.YDTB_HALL_RETURN && window.YDTB_HALL_RETURN.hideHallway()) return;
   if (!vaoHall || !hallSections.length || !progHall) return;
   const pvs = S.getVisibleHallSections ? S.getVisibleHallSections(cam.x, cam.z, inHallway, doorProg) : [];
@@ -123,10 +124,12 @@ function drawHallwaySections(env) {
     const cy = sec.aabb ? (sec.aabb[1] + sec.aabb[4]) * 0.5 : cam.y;
     const cz = sec.aabb ? (sec.aabb[2] + sec.aabb[5]) * 0.5 : cam.z;
     setHallLights(gl, cx, cy, cz);
-    gl.drawArrays(gl.TRIANGLES, sec.start, sec.count);
+    const drawn = sec.name === "hall_south" && window.YDTB_DOOR_GLB
+      ? window.YDTB_DOOR_GLB.drawSection({ gl, vp, aabbInFrustum, params, ID_M, ID_N, cullStats, locs, progHall }, sec, vaoHall)
+      : (gl.drawArrays(gl.TRIANGLES, sec.start, sec.count), sec.count);
     cullStats.hallDrawnSections.push(sec.name);
     cullStats.hallDraws++;
-    cullStats.hallTris += sec.count / 3;
+    cullStats.hallTris += drawn / 3;
   }
   // cp51: door_dtb leaf swings open into the dark room beyond (driven by js/apt/dtb-door-launch.js)
   // cp55: draw the leaf from its own swung bounds, so it stays while any part is in view
@@ -175,7 +178,7 @@ function drawHallwaySections(env) {
     gl.drawArrays(gl.TRIANGLES, 0, countDtbRoom);
     cullStats.hallDraws++;
   }
-  if (params.hallRattle && vaoHallKnob && countHallKnob > 0) {
+  if (params.hallRattle && vaoHallKnob && countHallKnob > 0 && !(window.YDTB_DOOR_GLB && window.YDTB_DOOR_GLB.handlesRattle(params.hallRattle))) {
     const hr = params.hallRattle;
     const kTr = buildTransform(hr.x, hr.y, hr.z, hr.yaw || 0, hr.pitch || 0, hr.roll || 0, 1.0);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, kTr.M);

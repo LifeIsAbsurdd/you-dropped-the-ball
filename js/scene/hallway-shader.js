@@ -163,6 +163,7 @@ void main() {
     float edgeDust = 1.0 - smoothstep(0.0, 0.10, min(edgeV.x, edgeV.y));
     col = mix(col, col * 0.58 + vec3(0.03), edgeDust * 0.55);
 
+` + (window.YDTB_HALL_SKY_SHADER || "") + `
     col = col / (col + vec3(0.85)) * 1.55;
     col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.1));
     fragColor = vec4(col, 1.0);
@@ -191,10 +192,10 @@ void main() {
       baseCol = mix(baseCol, baseCol * vec3(0.62, 0.58, 0.46), drip * 0.72);
       // Crisp mineral damp-stain islands
       float patchN = hFbm(wp * 1.45 + vec2(9.2, 2.3));
-      float stainFill = smoothstep(0.62, 0.74, patchN);
-      float stainRing = smoothstep(0.59, 0.63, patchN) * (1.0 - smoothstep(0.64, 0.69, patchN));
+      float stainFill = smoothstep(0.54, 0.80, patchN);
+      float stainRing = smoothstep(0.50, 0.60, patchN) * (1.0 - smoothstep(0.62, 0.74, patchN));
       baseCol = mix(baseCol, baseCol * vec3(0.70, 0.66, 0.54), stainFill * 0.65);
-      baseCol *= (1.0 - stainRing * 0.28);
+      baseCol *= (1.0 - stainRing * 0.12);
     } else {
       float patchC = hFbm(vPos.xz * 0.72 + vec2(4.2, 1.9));
       float ringC = smoothstep(0.58, 0.63, patchC) * (1.0 - smoothstep(0.64, 0.70, patchC));

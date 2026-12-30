@@ -6,7 +6,8 @@ let vaoHall = null, vboHall = null, hallSections = [];
 let vaoHallKnob = null, vboHallKnob = null, countHallKnob = 0;
 let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null; // cp51
 let vaoDtbRoom = null, vboDtbRoom = null, countDtbRoom = 0; // cp54
-let dtbRoomBase = null; // cp55: rest pose, eyes turned to face the camera each frame
+let dtbRoomBase = null;
+let vaoHallFace = null, countHallFace = 0, vaoLockHw = null, countLockHw = 0; // cp56 // cp55: rest pose, eyes turned to face the camera each frame
 const HALL_LIGHTS = [
   [0.00, 2.66, 6.95], [-5.90, 2.66, 9.35], [0.00, 2.66, 9.35], [5.90, 2.66, 9.35],
   [-5.90, 2.66, 15.25], [5.90, 2.66, 15.25], [-5.90, 2.66, 21.15], [0.00, 2.66, 21.15], [5.90, 2.66, 21.15],
@@ -58,6 +59,10 @@ function setHallLights(gl, x, y, z) {
       dtbRoomBase = S.buildDtbRoomMesh();
       const rm = createStaticMesh(dtbRoomBase);
       vaoDtbRoom = rm.vao; vboDtbRoom = rm.vbo; countDtbRoom = rm.count;
+    }
+    if (S.buildLockedDoorHardwareMesh) {
+      const hw2 = createStaticMesh(S.buildLockedDoorHardwareMesh());
+      vaoLockHw = hw2.vao; countLockHw = hw2.count;
     }
     if (S.buildHallKnobMesh) {
       const km = createStaticMesh(S.buildHallKnobMesh());
@@ -183,6 +188,12 @@ function drawHallwaySections(env) {
     gl.drawArrays(gl.TRIANGLES, 0, countHallKnob);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+  }
+  if (vaoLockHw && countLockHw > 0 && cullStats.hallDrawnSections.length) {
+    if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+    if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+    gl.bindVertexArray(vaoLockHw);
+    gl.drawArrays(gl.TRIANGLES, 0, countLockHw);
   }
   gl.useProgram(prevProg);
 }

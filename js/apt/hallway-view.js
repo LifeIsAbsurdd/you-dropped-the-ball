@@ -244,6 +244,10 @@
       A.cam.z = A.lerp(seg.from.z, seg.to.z, e);
       const dYaw = A.wrapAngle(seg.to.yaw - seg.from.yaw);
       A.cam.yaw = A.wrapAngle(seg.from.yaw + dYaw * e);
+      if (A.hallPhase === "in" && window.YDTB_HALL_TURNS) {
+        if (w.turnSeg !== w.idx) { w.turnSeg = w.idx; A.beginHallTurn(seg.from.yaw, seg.to.yaw); }
+        A.stepHallTurns(dt);
+      }
       A.cam.pitch = A.lerp(seg.from.pitch, seg.to.pitch, e);
       if (u >= 1) {
         if (seg.spotId) A.hallSpotId = seg.spotId;

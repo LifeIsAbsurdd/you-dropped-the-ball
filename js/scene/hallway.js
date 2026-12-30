@@ -252,10 +252,11 @@
       // Brass doorknob + escutcheon plate on right side (facing the door)
       const kx = cx + s * (hw - 0.13);
       const zK0 = Math.min(zFace, zFace + s * 0.065), zK1 = Math.max(zFace, zFace + s * 0.065);
+      if (!window.YDTB_HALL_ROUND_HARDWARE) {
       m.addBox(kx - 0.025, 0.96, zFace, kx + 0.025, 1.09, zFace + s * 0.010, 3, C_BRASS);
       m.addBox(kx - 0.028, 0.995, zK0, kx + 0.028, 1.051, zK1, 3, C_BRASS);
-      // Peephole
       m.addBox(cx - 0.014, 1.54, zFace, cx + 0.014, 1.568, zFace + s * 0.016, 3, C_BRASS);
+      }
     };
 
     // Closed recessed-panel hallway door on an X-facing wall (nx = +1 or -1)
@@ -274,9 +275,9 @@
       if (!skipLeaf) m.addBox(xP0, 0.22, cz - hw + 0.14, xP1, 1.02, cz + hw - 0.14, 2, C_PANEL);
       const kz = cz - s * (hw - 0.13);
       const xK0 = Math.min(xFace, xFace + s * 0.065), xK1 = Math.max(xFace, xFace + s * 0.065);
-      if (!skipLeaf) m.addBox(xFace, 0.96, kz - 0.025, xFace + s * 0.010, 1.09, kz + 0.025, 3, C_BRASS);
-      if (!skipLeaf) m.addBox(xK0, 0.995, kz - 0.028, xK1, 1.051, kz + 0.028, 3, C_BRASS);
-      if (!skipLeaf) m.addBox(xFace, 1.54, cz - 0.014, xFace + s * 0.016, 1.568, cz + 0.014, 3, C_BRASS);
+      if (!skipLeaf && !window.YDTB_HALL_ROUND_HARDWARE) m.addBox(xFace, 0.96, kz - 0.025, xFace + s * 0.010, 1.09, kz + 0.025, 3, C_BRASS);
+      if (!skipLeaf && !window.YDTB_HALL_ROUND_HARDWARE) m.addBox(xK0, 0.995, kz - 0.028, xK1, 1.051, kz + 0.028, 3, C_BRASS);
+      if (!skipLeaf && !window.YDTB_HALL_ROUND_HARDWARE) m.addBox(xFace, 1.54, cz - 0.014, xFace + s * 0.016, 1.568, cz + 0.014, 3, C_BRASS);
     };
 
     // High small window on an X-facing outer wall (cuts wall around opening + recessed metal frame + placeholder pane)
@@ -499,6 +500,6 @@
   S.buildHallKnobMesh = buildHallKnobMesh;
   S.buildHallwayScene = buildHallwayScene;
   if (window.REAL_APT_SCENE) {
-    Object.assign(window.REAL_APT_SCENE, { HALL_SPEC, HALL_SPOTS, HALL_DOORS, HALL_WINDOWS, HALL_LIGHTS, getVisibleHallSections, buildHallwayScene, buildHallKnobMesh, buildDtbDoorLeafMesh });
+    Object.assign(window.REAL_APT_SCENE, { HALL_SPEC, HALL_SPOTS, HALL_DOORS, HALL_WINDOWS, HALL_LIGHTS, getVisibleHallSections, buildHallwayScene, buildHallKnobMesh, buildDtbDoorLeafMesh, buildApartmentHallFaceMesh: window._YDTB_SCENE.buildApartmentHallFaceMesh, buildLockedDoorHardwareMesh: window._YDTB_SCENE.buildLockedDoorHardwareMesh });
   }
 })();

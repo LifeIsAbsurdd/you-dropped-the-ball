@@ -1190,6 +1190,8 @@ vec3 acesFilm(vec3 x) {
 
 void main() {
   int mat = int(floor(vMat + 0.5));
+  // v131cp46: facade pixel footprint, taken before any divergent branch
+  vec2 fwUv = fwidth(vUv);
   vec3 N = normalize(vNorm);
   vec3 V = normalize(uCamPos - vPos);
 
@@ -1502,7 +1504,10 @@ void main() {
         bCell.x += mod(row, 2.0) * 0.5;
         vec2 bf = fract(bCell);
         vec2 bid = floor(bCell);
-        float mortar = step(0.07, bf.x) * step(0.11, bf.y);
+        vec2 fwB = max(fwUv * vec2(4.2, 10.5), vec2(1e-4));
+        vec2 bAA = smoothstep(vec2(0.07, 0.11) - fwB, vec2(0.07, 0.11) + fwB, bf)
+                 * (vec2(1.0) - smoothstep(vec2(1.0) - fwB, vec2(1.0) + fwB, bf));
+        float mortar = bAA.x * bAA.y;
         float bVar = 0.82 + 0.34 * hash12(bid + floor(vPos.x * 0.5));
         float grime = 0.86 + 0.24 * fbm2(fUv * 0.45);
         baseCol = mix(baseCol * 0.42, baseCol * bVar, mortar) * grime;
@@ -1528,7 +1533,13 @@ void main() {
         float xPad = (style == 0) ? 0.21 : 0.14;
         float yBot = (style == 0) ? 0.20 : 0.22;
         float yTop = (style == 0) ? 0.82 : 0.84;
-        float inWin = step(xPad, wF.x) * step(wF.x, 1.0 - xPad) * step(yBot, wF.y) * step(wF.y, yTop);
+        vec2 fwG = fwUv * gridScale; // pixel footprint in window-cell units
+        vec2 fwL = fwG / vec2(1.0 - 2.0 * xPad, yTop - yBot); // footprint in localW units
+        vec2 fwW = max(fwG, vec2(1e-4));
+        vec2 wLo = smoothstep(vec2(xPad, yBot) - fwW, vec2(xPad, yBot) + fwW, wF);
+        vec2 wHi = smoothstep(vec2(1.0 - xPad, yTop) - fwW, vec2(1.0 - xPad, yTop) + fwW, wF);
+        vec2 wAA = wLo * (vec2(1.0) - wHi);
+        float inWin = wAA.x * wAA.y;
         // v130cp11: drop ground-floor procedural windows on the right-side grey storefront front (-X) facade
         // so blue apartment glass cannot poke through or sit glued behind the shopfront.
         if (N.x < -0.5 && vPos.x > 12.45 && vPos.x < 12.85 && vPos.z > -9.05 && vPos.z < -2.15 && wId.y < 0.5) inWin = 0.0;
@@ -1544,12 +1555,18 @@ void main() {
         }
 
         // Subtle stone header lintel & protruding sill shadow around each window
-        float lintel = step(xPad - 0.04, wF.x) * step(wF.x, 1.0 - xPad + 0.04) * step(yTop, wF.y) * step(wF.y, yTop + 0.07);
-        float sillShadow = step(xPad - 0.04, wF.x) * step(wF.x, 1.0 - xPad + 0.04) * step(yBot - 0.06, wF.y) * step(wF.y, yBot);
+        float trimX = smoothstep(xPad - 0.04 - fwW.x, xPad - 0.04 + fwW.x, wF.x)
+                    * (1.0 - smoothstep(1.0 - xPad + 0.04 - fwW.x, 1.0 - xPad + 0.04 + fwW.x, wF.x));
+        float lintel = trimX * smoothstep(yTop - fwW.y, yTop + fwW.y, wF.y)
+                     * (1.0 - smoothstep(yTop + 0.07 - fwW.y, yTop + 0.07 + fwW.y, wF.y));
+        float sillShadow = trimX * smoothstep(yBot - 0.06 - fwW.y, yBot - 0.06 + fwW.y, wF.y)
+                         * (1.0 - smoothstep(yBot - fwW.y, yBot + fwW.y, wF.y));
         baseCol = mix(baseCol, baseCol * 1.24 + vec3(0.05), lintel * 0.65);
         baseCol *= (1.0 - sillShadow * 0.38);
 
-        if (inWin > 0.5) {
+        vec3 wallCol = baseCol;
+        float wallRough = extRough;
+        if (inWin > 0.001) {
           vec2 localW = vec2((wF.x - xPad) / (1.0 - 2.0 * xPad), (wF.y - yBot) / (yTop - yBot));
           // Pass 23: use ONLY the wall-normal plane coordinate so bSeed is 100% constant across the entire wall face
           // (fixes Pass 21/22 bug where floor(vPos.z * 0.12) changed mid-window and split windows half-lit / half-dark!)
@@ -1559,10 +1576,14 @@ void main() {
           float rnd2 = hash12(wId + vec2(bSeed + 9.1, 7.3));
 
           // Crisp window muntin crossbars
-          float muntin = max(
-            smoothstep(0.055, 0.018, abs(localW.y - 0.50)),
-            smoothstep(0.048, 0.015, abs(localW.x - 0.50)) * (style == 0 ? 1.0 : 0.45)
-          );
+          float mY = smoothstep(0.055 + fwL.y, 0.018, abs(localW.y - 0.50));
+          float mX = smoothstep(0.048 + fwL.x, 0.015, abs(localW.x - 0.50)) * (style == 0 ? 1.0 : 0.45);
+          // Fade thin muntins toward their average coverage when they shrink below a pixel
+          float fadeY = clamp(0.073 / max(0.073, fwL.y * 1.5), 0.0, 1.0);
+          float fadeX = clamp(0.063 / max(0.063, fwL.x * 1.5), 0.0, 1.0);
+          float avgY = 0.073;
+          float avgX = 0.063 * (style == 0 ? 1.0 : 0.45);
+          float muntin = max(mix(avgY, mY, fadeY), mix(avgX, mX, fadeX));
 
           // Dark reflective exterior glass by day (reflects subtle sky tint!)
           vec3 glassDay = mix(vec3(0.07, 0.10, 0.15), horCol * 0.48, 0.45 + 0.35 * localW.y);
@@ -1598,6 +1619,9 @@ void main() {
           // Darken window sash/muntins cleanly over glass
           baseCol = mix(baseCol, vec3(0.06, 0.06, 0.07) * (0.3 + 0.7 * uDayMix), muntin * 0.88);
         }
+        baseCol = mix(wallCol, baseCol, inWin);
+        extEmissive *= inWin;
+        extRough = mix(wallRough, extRough, inWin);
       }
     } else if (style == 4) {
       // v130 Pass 3: Crisp city street asphalt, dashed yellow center line, white crosswalk stripes & warm streetlamp pools

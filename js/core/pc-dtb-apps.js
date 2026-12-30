@@ -707,7 +707,7 @@
           );
           _OS.csT(u, L0 + 14, y + 19, 6.6, s.overdue ? "#ff9a8a" : BK_CREAM, "left", _OS.F_PX, false, 0.8, 140);
           _OS.csT(
-            (s.iso || "").slice(5) + (s.overdue ? "  OVERDUE" : s.early ? "  EARLY" : ""),
+            (s.iso || "").slice(5) + (s.overdue ? "  OVERDUE" : (s.early && s.kind !== "elec") ? "  EARLY" : ""),
             L0 + 14,
             y + 36,
             5.4,

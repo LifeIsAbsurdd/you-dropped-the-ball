@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const A = (window._YDTB_APT = window._YDTB_APT || {});
+  const _C = (window._YDTB_CORE = window._YDTB_CORE || {});
 
   A.setCalendarMonthImage = setCalendarMonthImage;
   A.setCalendarNote = setCalendarNote;
@@ -423,7 +424,7 @@ function renderCalendarCanvas() {
   // Compute real calendar layout for (calYear, calMonth) using game clock xo() when available
   const firstDow = new Date(A.calYear, A.calMonth, 1).getDay();
   const daysInMonth = new Date(A.calYear, A.calMonth + 1, 0).getDate();
-  const nowD = (typeof xo === "function") ? xo() : new Date();
+  const nowD = (typeof _C.xo === "function") ? _C.xo() : new Date();
   const isRealMonth = (A.calYear === nowD.getFullYear() && A.calMonth === nowD.getMonth());
   const todayNum = nowD.getDate();
 
@@ -508,6 +509,29 @@ function renderCalendarCanvas() {
       g.fillStyle = "#b85c28";
       g.beginPath(); g.arc(cx + colW / 2, cy + rowH - 10, 4.5, 0, Math.PI * 2); g.fill();
     }
+    // Past days: semi-transparent red marker X, drawn only onto the calendar image
+    const gameToday = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate());
+    if (new Date(A.calYear, A.calMonth, d) < gameToday) {
+      g.save();
+      g.strokeStyle = "#c42b23";
+      g.globalAlpha = 0.48;
+      g.lineWidth = 3.2;
+      g.lineCap = "round";
+      g.lineJoin = "round";
+      const v1 = Math.sin(d * 12.9898 + A.calMonth * 4.1) * 1.6;
+      const v2 = Math.cos(d * 7.233 + A.calYear * 0.7) * 1.6;
+      const l = cx + 17, rgt = cx + colW - 17;
+      const top = cy + 9, bot = cy + rowH - 9;
+      g.beginPath();
+      g.moveTo(l + v1, top + v2);
+      g.quadraticCurveTo(cx + colW * 0.52 + v2, cy + rowH * 0.46 - v1, rgt - v2, bot + v1 * 0.5);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(rgt + v2 * 0.5, top - v1 * 0.5);
+      g.quadraticCurveTo(cx + colW * 0.46 - v1, cy + rowH * 0.55 + v2, l - v1 * 0.5, bot - v2 * 0.5);
+      g.stroke();
+      g.restore();
+    }
   }
 
   // Crisp grid lines
@@ -522,8 +546,8 @@ function renderCalendarCanvas() {
   }
 
   // Cleanly centered plated Footer Bar (shows exact tapped Rent/Electric bill amount & status, or month billing legend)
-  const rentAmt = (typeof z0 === "number") ? z0 : 100;
-  const elecAmt = (typeof H1 === "number") ? H1 : 10;
+  const rentAmt = (typeof _C.z0 === "number") ? _C.z0 : 100;
+  const elecAmt = (typeof _C.H1 === "number") ? _C.H1 : 10;
   let footTxt = "RENT (SUN) $" + rentAmt + "   ·   ELEC (WED/SAT) $" + elecAmt + "   ·   TAP DAY";
   let footBg = "#e7dec9", footFg = "#4a3c2d";
   if (A.calSelected && A.calSelected.y === A.calYear && A.calSelected.m === A.calMonth) {
@@ -537,7 +561,7 @@ function renderCalendarCanvas() {
         if (b.free) return name + " FREE";
         if (b.paid) return name + " PAID ($" + (b.full || b.price || 0) + ")";
         if (b.overdue) return name + " OVERDUE $" + b.price;
-        if (b.early) return name + " DUE $" + (b.full || b.price) + " (EARLY $" + b.price + ")";
+        if (b.early && b.kind === "rent") return name + " DUE $" + (b.full || b.price) + " (EARLY $" + b.price + ")";
         return name + " DUE $" + b.price;
       });
       footTxt = dateHdr + "  •  " + parts.join(" / ");
@@ -579,20 +603,20 @@ let calLastSig = "";
 function getCalendarBillsForDay(y, m, d) {
   const iso = y + "-" + String(m + 1).padStart(2, "0") + "-" + String(d).padStart(2, "0");
   try {
-    if (typeof X2 === "function") {
-      const info = X2(iso);
+    if (typeof _C.getBillsForDate === "function") {
+      const info = _C.getBillsForDate(iso);
       if (info && Array.isArray(info.items) && info.items.length > 0) return info.items;
       // For dates strictly before move-in (wi) or first rent (hf) when browsing past months, show standard cycle preview
       const dtObj = new Date(y, m, d);
       const dow = dtObj.getDay();
-      const moveIn = (typeof wi === "function") ? wi() : null;
-      const firstRent = (typeof hf === "function") ? hf() : null;
+      const moveIn = (typeof _C.wi === "function") ? _C.wi() : null;
+      const firstRent = (typeof _C.hf === "function") ? _C.hf() : null;
       if (dow === 0 && firstRent && dtObj < firstRent) {
-        const rentAmt = (typeof z0 === "number") ? z0 : 100;
+        const rentAmt = (typeof _C.z0 === "number") ? _C.z0 : 100;
         return [{ kind: "rent", iso, paid: false, early: false, overdue: false, due: false, price: rentAmt, full: rentAmt, free: false, label: "RENT CYCLE" }];
       }
       if ((dow === 3 || dow === 6) && moveIn && dtObj < moveIn) {
-        const elecAmt = (typeof H1 === "number") ? H1 : 10;
+        const elecAmt = (typeof _C.H1 === "number") ? _C.H1 : 10;
         return [{ kind: "elec", iso, paid: false, early: false, overdue: false, due: false, price: elecAmt, full: elecAmt, free: false, label: "ELECTRIC CYCLE" }];
       }
       return [];
@@ -600,18 +624,18 @@ function getCalendarBillsForDay(y, m, d) {
   } catch (_) {}
   const dow = new Date(y, m, d).getDay();
   if (dow === 0) return [{ kind: "rent", iso, paid: false, early: true, overdue: false, due: false, price: 100, full: 100, free: false, label: "RENT DUE" }];
-  if (dow === 3 || dow === 6) return [{ kind: "elec", iso, paid: false, early: true, overdue: false, due: false, price: 10, full: 10, free: false, label: "PAY ELECTRIC" }];
+  if (dow === 3 || dow === 6) return [{ kind: "elec", iso, paid: false, early: false, overdue: false, due: false, price: 10, full: 10, free: false, label: "PAY ELECTRIC" }];
   return [];
 }
 
 function calStateSig() {
   let rp = 0, ep = 0, td = "";
   try {
-    if (typeof ao === "object" && ao) {
-      rp = Array.isArray(ao.rentPaid) ? ao.rentPaid.length : 0;
-      ep = Array.isArray(ao.elecPaid) ? ao.elecPaid.length : 0;
+    if (typeof _C.ao === "object" && _C.ao) {
+      rp = Array.isArray(_C.ao.rentPaid) ? _C.ao.rentPaid.length : 0;
+      ep = Array.isArray(_C.ao.elecPaid) ? _C.ao.elecPaid.length : 0;
     }
-    if (typeof xo === "function" && typeof we === "function") td = we(xo());
+    if (typeof _C.xo === "function" && typeof _C.we === "function") td = _C.we(_C.xo());
   } catch (_) {}
   const sel = A.calSelected ? (A.calSelected.y + "-" + A.calSelected.m + "-" + A.calSelected.d) : "";
   return A.calYear + "|" + A.calMonth + "|" + sel + "|" + rp + "|" + ep + "|" + td;

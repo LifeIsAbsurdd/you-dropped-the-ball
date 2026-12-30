@@ -1290,6 +1290,17 @@ function Ah() {
     const n = _C.kt.cm,
       l = (n + _C.X) * (1 - e),
       o = _C.at(l - _C.X * 0.25, 0, n);
+    const rc = window.__V126RC;
+    if (rc && rc.kt === _C.kt && rc.lock != null && rc.wipeStop) {
+      const stop = rc.wipeStop,
+        sweepStart = _C.kt.f0 + _C.Ia.hold,
+        from = Math.max(stop.time, sweepStart),
+        end = sweepStart + _C.Ia.sw * _C.kt.swK,
+        p = Math.min(1, Math.max(0, (_C.Jn - from) / (end - from))),
+        smooth = p * (1.5 - 0.5 * p),
+        exitEdge = Math.min(stop.edge, -2);
+      return { e: t, ee: e, edge: stop.edge + (exitEdge - stop.edge) * smooth, cam: o, wE: l };
+    }
     return { e: t, ee: e, edge: l - o, cam: o, wE: l };
   }
 

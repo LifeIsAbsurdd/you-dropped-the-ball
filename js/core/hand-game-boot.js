@@ -162,6 +162,14 @@ function v126BallFont(txt, x, y, col, maxw) {
           if (RC.lock != null) return;
           RC.lock = _C.vt;
           RC.clicks++;
+          RC.wipeStop = null;
+          {
+            const wipeEdge = _C.L6();
+            if (_C.kt.lng && !_C.kt.quiet) {
+              const sweepEnd = _C.kt.f0 + _C.Ia.hold + _C.Ia.sw * _C.kt.swK;
+              if (_C.Jn < sweepEnd) RC.wipeStop = { time: _C.Jn, edge: wipeEdge };
+            }
+          }
           const p = _C.lc(ev);
           RC.click = { x: +p.x.toFixed(1), y: +p.y.toFixed(1), worldY: +(p.y + _C.vt).toFixed(1), cam: +_C.vt.toFixed(1) };
         } catch (e) {

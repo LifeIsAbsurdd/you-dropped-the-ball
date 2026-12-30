@@ -38,6 +38,10 @@
     float uSign = side < 0.0 ? 1.0 : -1.0; // +p.x follows +world z on the left eye
     float px = clamp(worldDz * uSign * 1.6, -1.15, 1.15);
     float py = clamp(-0.55 + worldDy * 1.8, -1.25, -0.35);
+    const float outerX = -2.6;
+    float intro = side < 0.0 ? uEyeIntro.x : uEyeIntro.y;
+    px = mix(outerX, px, intro);
+    py = mix(0.0, py, intro);
     float pd = length((e - vec2(px, py)) / vec2(0.95, 1.05));
     float pa = max(fwidth(pd), 0.04);
     float pupil = 1.0 - smoothstep(1.0 - pa, 1.0 + pa, pd);

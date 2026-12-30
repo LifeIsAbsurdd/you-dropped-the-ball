@@ -26,7 +26,7 @@ function setHallLights(gl, x, y, z) {
 
   function compileHallProgram(gl, compileShader, linkProgram, SHD) {
     if (SHD.FRAG_HALL_SRC) {
-      const fsHall = compileShader(gl.FRAGMENT_SHADER, SHD.FRAG_HALL_SRC);
+      const fsHall = compileShader(gl.FRAGMENT_SHADER, window.YDTB_DTB_EYES_INTRO ? window.YDTB_DTB_EYES_INTRO.shader(SHD.FRAG_HALL_SRC) : SHD.FRAG_HALL_SRC);
       if (fsHall) progHall = linkProgram(fsHall, "hallway");
     }
   }
@@ -35,6 +35,7 @@ function setHallLights(gl, x, y, z) {
     if (progHall) for (const u of uNames) locsHall[u] = gl.getUniformLocation(progHall, u);
     if (progHall) {
       locHallL0 = gl.getUniformLocation(progHall, "uHallLight0");
+      locsHall.uEyeIntro = gl.getUniformLocation(progHall, "uEyeIntro");
       locHallL1 = gl.getUniformLocation(progHall, "uHallLight1");
       locHallL2 = gl.getUniformLocation(progHall, "uHallLight2");
     }
@@ -75,6 +76,7 @@ function drawHallwaySections(env) {
     const prog = env.prog;
     const progSwitchesLastFrame = env.progSwitchesLastFrame;
     cullStats.hallDoorD2Drawn = false;
+  const eyeIntro = window.YDTB_DTB_EYES_INTRO ? window.YDTB_DTB_EYES_INTRO.update(params.dtbDoorProg || 0) : null;
   if (window.YDTB_HALL_RETURN && window.YDTB_HALL_RETURN.hideHallway()) return;
   if (!vaoHall || !hallSections.length || !progHall) return;
   const basePvs = S.getVisibleHallSections ? S.getVisibleHallSections(cam.x, cam.z, inHallway, doorProg) : [];
@@ -172,6 +174,7 @@ function drawHallwaySections(env) {
   const dtbProg = Math.max(0, Math.min(1, params.dtbDoorProg || 0));
   const roomVis = roomWanted;
   if (roomVis && vaoDtbRoom && countDtbRoom > 0) {
+    if (locs.uEyeIntro && eyeIntro) gl.uniform2f(locs.uEyeIntro, eyeIntro[0], eyeIntro[1]);
     setHallLights(gl, -7.6, 1.4, 15.25);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);

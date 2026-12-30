@@ -281,8 +281,6 @@ function Bk(t) {
       return;
     }
     if (_C.currentScreen === "packLab") {
-      if (_C.Ut)
-        return e(_C.uiHitboxes.labPick, 0) ? (_C.Gg(_C.Ut.card), (_C.Ut = null), _C.playSfxCue("tink", 0.45), !0) : ((_C.Ut = null), _C.playSfxCue("tink", 0.4), !0);
       if (e(_C.uiHitboxes.back, 0)) return (_C.Ug(), (_C.en = "btn"), _C.playSfxCue("tink", 0.5), (_C.en = null), !0);
       if (e(_C.uiHitboxes.labOpen, 0)) return (_C.Kg(), !0);
       if (e(_C.uiHitboxes.labClear, 0)) return ((_C.Ie.picks = []), _C.playSfxCue("tink", 0.4), !0);
@@ -296,7 +294,26 @@ function Bk(t) {
       }
       for (const n of _C.uiHitboxes.labTray || []) if (e(n, 0)) return (_C.Ie.picks.splice(n.i, 1), _C.playSfxCue("tink", 0.4), !0);
       for (const n of _C.uiHitboxes.cards || [])
-        if (e(n, 0)) return (_C.S1({ ...(n.src || _C.Kr(n.id) || {}), id: n.id, holo: !!n.holo, face: 1, r: n.r }), !0);
+        if (e(n, 0)) {
+          const cardObj = { ...(n.src || _C.Kr(n.id) || {}), id: n.id, holo: !!n.holo, face: 1, r: n.r };
+          const actions =
+            typeof _C.v1 === "function"
+              ? [
+                  {
+                    id: "labPick",
+                    label: () => (_C.v1(_C.Ut ? _C.Ut.card : cardObj) >= 0 ? "REMOVE FROM PACK" : "ADD TO PACK"),
+                    style: () => (_C.v1(_C.Ut ? _C.Ut.card : cardObj) >= 0 ? "gold" : "dark"),
+                    onPress: () => {
+                      const cur = _C.Ut && _C.Ut.card;
+                      if (cur) _C.Gg(cur);
+                      _C.closeCardZoom("action", !0);
+                      _C.playSfxCue("tink", 0.45);
+                    },
+                  },
+                ]
+              : [];
+          return (_C.openCardZoom(cardObj, { source: "packLab", actions }), !0);
+        }
       return !0;
     }
     if (_C.currentScreen === "pack") {
@@ -328,7 +345,6 @@ function Bk(t) {
       return !0;
     }
     if (_C.currentScreen === "albums" || _C.currentScreen === "albumView") {
-      if (_C.Ut) return ((_C.Ut = null), _C.playSfxCue("tink", 0.4), !0);
       if (e(_C.uiHitboxes.albumPacks, 0)) return (_C.Hy("albums"), !0);
       if (e(_C.uiHitboxes.back, 0)) {
         const c1aPc = _C.Le === "pc";
@@ -356,7 +372,6 @@ function Bk(t) {
       return e(_C.uiHitboxes.prev, 0) ? (_C.tf(-1), !0) : (e(_C.uiHitboxes.next, 0) && _C.tf(1), !0);
     }
     if (_C.currentScreen === "packOpen") {
-      if (_C.Ut) return ((_C.Ut = null), _C.playSfxCue("tink", 0.4), !0);
       const n = _C.ye;
       if (n && n.phase === "clip") return (_C.Lg(!0), !0);
       if (n && n.phase === "wait") return (_C.dk(), !0);
@@ -373,7 +388,7 @@ function Bk(t) {
         for (const l of _C.uiHitboxes.slots || [])
           if (e(l, 2)) {
             const o = n.cards[l.i];
-            return (o.face ? _C.S1(o) : _C.Qg(l.i), !0);
+            return (o.face ? _C.openCardZoom(o, { source: "packOpen" }) : _C.Qg(l.i), !0);
           }
       }
       return (e(_C.uiHitboxes.back, 0) && (_C.Yg(), (_C.en = "btn"), _C.playSfxCue("tink", 0.5), (_C.en = null)), !0);

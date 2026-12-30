@@ -1138,7 +1138,6 @@ function nA(t) {
     const e = _C.Vl;
     if (!e) return !0;
     const n = (l, o) => l && t.x >= l.x - o && t.x <= l.x + l.w + o && t.y >= l.y - o && t.y <= l.y + l.h + o;
-    if (_C.Ut) return ((_C.Ut = null), _C.playSfxCue("tink", 0.4), !0);
     if (n(_C.uiHitboxes.ps && _C.uiHitboxes.ps.back, 2)) {
       _C._0();
       try {
@@ -1178,7 +1177,7 @@ function nA(t) {
     for (const l of _C.uiHitboxes.slots || [])
       if (n(l, 1)) {
         const o = e.groups[l.g][l.i];
-        return (o.face ? _C.S1(o) : _C.eA(l.g, l.i), !0);
+        return (o.face ? _C.openCardZoom(o, { source: "packSec" }) : _C.eA(l.g, l.i), !0);
       }
     return !0;
   }
@@ -1186,7 +1185,7 @@ function nA(t) {
 addEventListener(
     "pointerdown",
     (ev) => {
-      if (_C.currentScreen !== "packSec" || !_C.Vl || !_C.uiHitboxes.ps || !_C.uiHitboxes.ps.tray) return;
+      if ((_C.isCardZoomOpen && _C.isCardZoomOpen()) || _C.currentScreen !== "packSec" || !_C.Vl || !_C.uiHitboxes.ps || !_C.uiHitboxes.ps.tray) return;
       const p = _C.lc(ev),
         r = _C.uiHitboxes.ps.tray;
       p.x < r.x ||
@@ -1202,7 +1201,7 @@ addEventListener(
     "pointermove",
     (ev) => {
       const d = _C.Vl && _C.Vl.drag;
-      if (!d || d.id !== ev.pointerId || _C.currentScreen !== "packSec") return;
+      if ((_C.isCardZoomOpen && _C.isCardZoomOpen()) || !d || d.id !== ev.pointerId || _C.currentScreen !== "packSec") return;
       const p = _C.lc(ev),
         now = performance.now(),
         dtm = Math.max(1, now - d.lt);

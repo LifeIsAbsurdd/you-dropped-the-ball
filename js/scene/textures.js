@@ -435,18 +435,38 @@ function drawCorkPerkCard(g, w, h, slotIdx) {
   g.fillText("LOCKED", bx, by + 20);
   g.restore();
 
-  // Right copy block
+  // Right copy block (auto-fit width with 18px right margin so mobile never clips)
   const tx = -w * 0.5 + 142;
+  const maxCopyW = Math.max(80, w * 0.5 - 18 - tx);
   g.textAlign = "left"; g.textBaseline = "middle";
   g.fillStyle = "#2b160a";
-  g.font = "700 22px " + fKalam;
-  g.fillText("PERKS COMING SOON", tx, -20);
+  let titleSz = 22;
+  g.font = "700 " + titleSz + "px " + fKalam;
+  const titleText = "PERKS COMING SOON";
+  const titleW = g.measureText(titleText).width;
+  if (titleW > maxCopyW && titleW > 0) {
+    titleSz = Math.max(12, Math.floor((titleSz * (maxCopyW / titleW)) * 10) / 10);
+    g.font = "700 " + titleSz + "px " + fKalam;
+  }
+  g.fillText(titleText, tx, -20, maxCopyW);
 
   g.fillStyle = "#4d3522";
-  g.font = "700 16.5px " + fPat;
-  g.fillText("Unlock perks in a future", tx, 14);
-  g.fillText("update to equip passive", tx, 36);
-  g.fillText("bonuses for your runs.", tx, 58);
+  const bodyLines = [
+    "Unlock perks in a future",
+    "update to equip passive",
+    "bonuses for your runs.",
+  ];
+  let bodySz = 16.5;
+  g.font = "700 " + bodySz + "px " + fPat;
+  let maxBodyW = 0;
+  for (const bl of bodyLines) maxBodyW = Math.max(maxBodyW, g.measureText(bl).width);
+  if (maxBodyW > maxCopyW && maxBodyW > 0) {
+    bodySz = Math.max(11, Math.floor((bodySz * (maxCopyW / maxBodyW)) * 10) / 10);
+    g.font = "700 " + bodySz + "px " + fPat;
+  }
+  g.fillText(bodyLines[0], tx, 14, maxCopyW);
+  g.fillText(bodyLines[1], tx, 36, maxCopyW);
+  g.fillText(bodyLines[2], tx, 58, maxCopyW);
 
   // Subtle bottom footer
   g.textAlign = "center"; g.fillStyle = "#6a4c32";

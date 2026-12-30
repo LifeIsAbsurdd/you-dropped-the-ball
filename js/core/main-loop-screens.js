@@ -503,7 +503,7 @@ function W(r, p) {
             ((_C.hn = r || []), _C.scheduleEconomySave());
           },
           show(r) {
-            return (_C.S1(r), _C.renderDtbFrame(), !!_C.Ut);
+            return (_C.openCardZoom(r, { source: "debug" }), _C.renderDtbFrame(), _C.isCardZoomOpen());
           },
           pop() {
             return _C.Ut
@@ -511,7 +511,7 @@ function W(r, p) {
               : null;
           },
           closePop() {
-            ((_C.Ut = null), _C.renderDtbFrame());
+            (_C.closeCardZoom("debug", !0), _C.renderDtbFrame());
           },
           goShop() {
             return ((_C.currentScreen = "pack"), (_C.Ut = null), _C.renderDtbFrame(), _C.currentScreen);

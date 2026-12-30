@@ -596,7 +596,7 @@ function setsData() {
       "pointerdown",
       (ev) => {
         if (_C.currentScreen === "pcsets" && _C.ee) _OS.perfSkip();
-        if (_C.currentScreen !== "pcsets" || _C.ee) return;
+        if ((_C.isCardZoomOpen && _C.isCardZoomOpen()) || _C.currentScreen !== "pcsets" || _C.ee) return;
         dtbDown = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
         ev.stopImmediatePropagation();
         ev.preventDefault();
@@ -606,7 +606,7 @@ function setsData() {
     addEventListener(
       "pointerup",
       (ev) => {
-        if (_C.currentScreen !== "pcsets") {
+        if ((_C.isCardZoomOpen && _C.isCardZoomOpen()) || _C.currentScreen !== "pcsets") {
           dtbDown = null;
           return;
         }
@@ -1508,8 +1508,10 @@ function setsData() {
     }
     function dtbSetsDraw() {
       const sets = setsData();
-      if (FS.view === "inspect") fsInspect(sets);
-      else if (FS.view === "detail") fsDetail(sets);
+      if (FS.view === "inspect") {
+        FS.view = "detail";
+        fsDetail(sets);
+      } else if (FS.view === "detail") fsDetail(sets);
       else fsOverview(sets);
       if (FS.popup) dtbPopup(sets);
       window.__DTB.last = {
@@ -1582,18 +1584,55 @@ function setsData() {
           return;
         }
         if (h.act === "card") {
-          const sets = setsData();
-          const s = sets[FS.set] || sets[0];
-          const c = s.cards.find((q) => q.id === h.id);
-          if (!c || !c.owned) return;
-          FS.view = "inspect";
-          FS.inspect = h.id;
-          FS.flipped = false;
-          FS.flipT = 0;
-          FS.holo = false;
-          _C.dt += 1;
-          _C.playSampledSfx("mouse", 0.9);
-          (_C.R.v121snd = _C.R.v121snd || []).push("mouse:pc-inside");
+          const openSetCardZoom = (setIdx, cardId, isReplace) => {
+            const sets = setsData();
+            const s = sets[setIdx] || sets[0];
+            const owned = fsOwnedInSet(s);
+            const k = owned.findIndex((q) => q.id === cardId);
+            if (k < 0) return;
+            const c = owned[k];
+            const def = _C.Kr(c.id) || {};
+            const rn = _C.Gs[def.r | 0] || "";
+            let qual = c.quality || def.quality || "";
+            if (!qual) {
+              try {
+                const eRow = _C.hn.find((q) => q && q.id === c.id && q.quality);
+                if (eRow) qual = eRow.quality;
+              } catch (_) {}
+            }
+            qual = String(qual || "PERFECT").toUpperCase();
+            const infoLine = [
+              { text: rn, color: _C.v2[rn] || "#ffffff" },
+              { text: " • ", color: "#8c96be" },
+              { text: "x" + c.total + (c.h > 0 ? " (" + c.h + " HOLO)" : ""), color: c.total > 1 ? "#FFE68C" : "#ffffff" },
+              { text: " • ", color: "#8c96be" },
+              { text: qual, color: qual === "PERFECT" ? "#5fdc7a" : qual === "WORN" ? "#f6c453" : "#ff9a8a" },
+            ];
+            const nav =
+              owned.length > 1
+                ? {
+                    index: k,
+                    total: owned.length,
+                    prev: () => openSetCardZoom(setIdx, owned[(k - 1 + owned.length) % owned.length].id, true),
+                    next: () => openSetCardZoom(setIdx, owned[(k + 1) % owned.length].id, true),
+                  }
+                : null;
+            FS.inspect = c.id;
+            _C.dt += 1;
+            _C.openCardZoom(
+              { ...def, id: c.id, holo: c.h > 0 && c.n === 0 },
+              {
+                source: "pcsets",
+                replace: !!isReplace,
+                infoLine,
+                nav,
+                onClose: () => {
+                  FS.inspect = null;
+                },
+              },
+            );
+          };
+          openSetCardZoom(FS.set, h.id, false);
           return;
         }
         if (h.act === "prevCard" || h.act === "nextCard") {

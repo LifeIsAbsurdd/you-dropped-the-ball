@@ -285,7 +285,7 @@ const V124WP = {
   };
 
 function v124WPInspectOn() {
-    return !!(_C.v122Tr.wildOpen && _C.v122Tr.wpInspect != null);
+    return !!(_C.v122Tr.wildOpen && (_C.v122Tr.wpInspect != null || (_C.isCardZoomOpen && _C.isCardZoomOpen() && _C.Ut && _C.Ut.opts && _C.Ut.opts.source === "tradeup-wildcard")));
   }
 
 function v124WPList() {
@@ -613,8 +613,7 @@ function v124WPDrawInspect() {
   }
 
 function v122TrDrawWild() {
-    if (_C.v124WPInspectOn()) v124WPDrawInspect();
-    else v124WPDrawGrid();
+    v124WPDrawGrid();
   }
 
 const V123B_IMG = (() => {
@@ -2234,11 +2233,49 @@ function v122TrTap(t, e) {
         for (const c of _C.uiHitboxes.trWildCards || [])
           if (e(c, 0)) {
             mc();
-            _C.v122Tr.wildPick = c.id;
-            _C.v122Tr.wpInspect = c.id;
-            _C.ciYaw = 0;
-            _C.ciPitch = 0;
-            _C.ciDrag = null;
+            const cardId = c.id;
+            const cardDef = _C.Ka.find((o) => o.id === cardId) || (_C.Kr && _C.Kr(cardId)) || { id: cardId };
+            let confirmed = !1;
+            _C.v122Tr.wildPick = cardId;
+            _C.v122Tr.wpInspect = cardId;
+            _C.openCardZoom(
+              { ...cardDef, id: cardId, holo: !0 },
+              {
+                source: "tradeup-wildcard",
+                holoBorder: !0,
+                silentOpen: !0,
+                actions: [
+                  {
+                    id: "wpThis",
+                    label: "THIS ONE!",
+                    style: "green",
+                    onPress: () => {
+                      confirmed = !0;
+                      _C.v122Tr.wildPick = cardId;
+                      _C.v122Tr.wpInspect = null;
+                      _C.closeCardZoom("action", !0);
+                      mc();
+                      if (_C.v122Tr.anim && _C.v122Tr.anim.wildSeq === "intro") v124WildChoose(cardId);
+                      else v122TrRun(cardId);
+                    },
+                  },
+                  {
+                    id: "wpRepick",
+                    label: "REPICK",
+                    style: "blue",
+                    onPress: () => {
+                      _C.closeCardZoom("repick");
+                    },
+                  },
+                ],
+                onClose: () => {
+                  if (!confirmed) {
+                    _C.v122Tr.wpInspect = null;
+                    _C.v122Tr.wildPick = null;
+                  }
+                },
+              },
+            );
             return !0;
           }
       }

@@ -210,10 +210,6 @@ function v122DPODraw() {
   }
 
 function v122DPOTap(t, e) {
-    if (_C.Ut) {
-      ((_C.Ut = null), _C.playSfxCue("tink", 0.4));
-      return;
-    }
     v122DPOC || (v122DPOC = v122DPOMk());
     for (const c of _C.uiHitboxes.dpoCards || [])
       if (e(c, 2)) {
@@ -371,24 +367,35 @@ _C.ciOff = null;
 let ciCardId = 47;
 let ciCardHolo = null;
 let ciReturn = null;
+let ciAlbumAuthorized = false;
 
 function ciHoloPhase() {
     return 3.0 + _C.ciYaw * 1.15 + _C.ciPitch * 0.8;
   }
 
 function ciOpenCard(id, holo, ret) {
-    ciCardId = id != null ? id : 47;
+    // 360-degree card inspection is exclusively for owned cards opened from the album
+    if ((_C.currentScreen !== "albums" && _C.currentScreen !== "albumView") || !ret || ret.from !== "albums") return !1;
+    if (id == null) return !1;
+    const cc = typeof _C.v122CardCounts === "function" ? _C.v122CardCounts(id) : null;
+    if (!cc || cc.total <= 0) return !1;
+    if (holo === !0 && cc.h <= 0) return !1;
+    ciCardId = id;
     ciCardHolo = holo == null ? null : !!holo;
-    ciReturn = ret || null;
+    ciReturn = ret;
+    ciAlbumAuthorized = !0;
+    if (typeof _C.closeCardZoom === "function") _C.closeCardZoom("screenChange", !0);
     ((_C.K = null), (_C.currentScreen = "ciView"), (_C.Ut = null), (_C.ye = null), (_C.Vl = null), (_C.ciYaw = 0), (_C.ciPitch = 0), (_C.ciDrag = null));
     try {
       _C.playSfxCue("tink", 0.45);
     } catch (_) {}
     (_C.R.menu = _C.R.menu || []).push("card inspect:" + ciCardId);
+    return !0;
   }
 
 function ciOpen() {
-    _C.ciOpenCard(47, null, null);
+    const c = (_C.Kr && _C.Kr(47)) || { id: 47 };
+    if (typeof _C.openCardZoom === "function") _C.openCardZoom({ ...c, id: 47, face: 1 }, { source: "devmenu" });
     (_C.R.menu = _C.R.menu || []).push("dev card inspect");
   }
 
@@ -602,6 +609,10 @@ function cp35CiKey() {
   _C.cp35SetCiKeyFn(cp35CiKey);
 
   function ciDraw() {
+    if (!ciAlbumAuthorized) {
+      _C.currentScreen = "main";
+      return;
+    }
     const cp35Key = cp35CiKey();
     const cp35Hit = _C.cp35IdleCheck("ci", cp35Key);
     if (cp35Hit) {
@@ -749,6 +760,7 @@ function cp35CiKey() {
 
 function ciTap(t, e) {
     if (e(_C.uiHitboxes.ciBack, 0)) {
+      ciAlbumAuthorized = !1;
       if (ciReturn && ciReturn.from === "albums") {
         _C.Nn = ciReturn.page | 0;
         ((_C.currentScreen = "albums"), (_C.K = null), (_C.Ut = null), (ciReturn = null), (_C.en = "btn"), _C.playSfxCue("tink", 0.45), (_C.en = null));
@@ -761,16 +773,12 @@ function ciTap(t, e) {
 
 (function () {
     const dn = (ev) => {
-      if (_C.currentScreen !== "ciView" && !(_C.currentScreen === "pctrader" && _C.v124WPInspectOn())) return;
-      if (_C.currentScreen === "pctrader") {
-        const q = _C.lc(ev);
-        if ((_C.uiHitboxes.wpThis && q.y >= _C.uiHitboxes.wpThis.y - 2) || (_C.uiHitboxes.wpRepick && q.y >= _C.uiHitboxes.wpRepick.y - 2)) return;
-      }
+      if (_C.currentScreen !== "ciView") return;
       const p = _C.lc(ev);
       _C.ciDrag = { id: ev.pointerId, x: p.x, y: p.y };
     };
     const mv = (ev) => {
-      if (!_C.ciDrag || _C.ciDrag.id !== ev.pointerId || (_C.currentScreen !== "ciView" && !(_C.currentScreen === "pctrader" && _C.v124WPInspectOn()))) return;
+      if (!_C.ciDrag || _C.ciDrag.id !== ev.pointerId || _C.currentScreen !== "ciView") return;
       const p = _C.lc(ev);
       _C.ciYaw += (p.x - _C.ciDrag.x) * 0.012;
       _C.ciPitch = Math.max(-1.15, Math.min(1.15, _C.ciPitch + (p.y - _C.ciDrag.y) * 0.009));

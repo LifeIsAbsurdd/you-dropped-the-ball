@@ -4,6 +4,7 @@
   const S = window._YDTB_SCENE;
   const { XW, WIN, BULB, v3Norm, MeshBuilder } = S;
 function makeDoorCanvas() {
+  if (S.makeAptDoorSlabCanvas) return S.makeAptDoorSlabCanvas(); // cp59: flat-slab grain, old panel texture kept below unused
   const W = 1024, H = 2048;
   const cv = document.createElement("canvas");
   cv.width = W; cv.height = H;
@@ -247,6 +248,7 @@ function makePlayPlaqueCanvas() {
 // Dynamic Swinging 3D PLAY Door Mesh (in Door Local Space, Hinge at (0,0,0))
 // =========================================================================
 function buildDoorMesh() {
+  if (S.buildAptDoorModel) return S.buildAptDoorModel(); // cp59: one shared flat-slab model for both faces
   const m = new MeshBuilder();
   const W = 1.10, H = 2.20, T = 0.055;
   const F = -T / 2; // front face z (toward room)

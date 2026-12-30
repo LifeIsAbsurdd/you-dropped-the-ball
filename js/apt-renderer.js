@@ -1106,6 +1106,11 @@ function render(params) {
     return canvas;
   }
 
+  const enterHandoff = !!(window.YDTB_ENTER_DOOR_HANDOFF && window.YDTB_ENTER_DOOR_HANDOFF.begin({
+    gl, params, wantAptDraw, drawHallway: drawHallwaySections, cullStats, aabbInFrustum, vp, buildTransform,
+    doorZ: S.ZB, locs, vaoDoor, countDoor
+  }));
+
   const drawStaticRangeList = (list) => {
     if (!list || !list.length) return;
     gl.uniformMatrix4fv(locs.uModel, false, ID_M);
@@ -1229,7 +1234,7 @@ function render(params) {
   gl.uniformMatrix4fv(locs.uModel, false, dTr.M);
   gl.uniformMatrix3fv(locs.uNormMat, false, dTr.N);
   gl.bindVertexArray(vaoDoor);
-  if (aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) { gl.drawArrays(gl.TRIANGLES, 0, countDoor); cullStats.aptDoorDrawn = true; }
+  if (!enterHandoff && aabbInFrustum(vp, [-0.85, -0.05, 5.15, 0.85, 2.35, 7.15])) { gl.drawArrays(gl.TRIANGLES, 0, countDoor); cullStats.aptDoorDrawn = true; }
 
   // 1e. Dynamic 3D Crooked Painting + Protruding Nail + Floating/Held 3D Claw Hammer
   if (S.buildPaintingMiniGameMesh && vaoPaint) {
@@ -1307,7 +1312,7 @@ function render(params) {
   }
 
   // Hallway sections visible through the open apartment door (or while transitioning through doorway)
-  if (inHallway || !doorClosed) {
+  if (!enterHandoff && (inHallway || !doorClosed)) {
     drawHallwaySections();
   }
 
@@ -1852,6 +1857,7 @@ function render(params) {
     gl.disable(gl.BLEND);
   }
 
+  if (enterHandoff) window.YDTB_ENTER_DOOR_HANDOFF.end(gl, true);
   gl.bindVertexArray(null);
   return canvas;
 }

@@ -2,7 +2,7 @@
 // Exposes window.YDTB_HALL_WINDOW_SKY (GLSL function hallWindowSky), inserted by js/scene/hallway-shader.js.
 (function () {
   "use strict";
-  window.YDTB_HALL_WINDOW_SKY = `
+  window.YDTB_HALL_WINDOW_SKY = (window.YDTB_HALL_WINDOW_NIGHT || "") + `
 // Undo the window branch tonemap (x/(x+0.85)*1.55, gamma 1/2.1) so authored display colors come out as written.
 vec3 hwSkyLinear(vec3 d) {
   vec3 g = pow(clamp(d, 0.0, 0.985), vec3(2.1));
@@ -27,21 +27,13 @@ vec3 hallWindowSky() {
   vec3 ovCol = mix(vec3(0.05, 0.06, 0.09), vec3(0.46, 0.49, 0.54), day);
   col = mix(col, ovCol, stormCloud * 0.85);
 
-  // Stars at night (clear weather), small sharp points
   float nightAmt = (1.0 - smoothstep(0.10, 0.40, day)) * (1.0 - dusk) * (1.0 - stormCloud);
-  if (nightAmt > 0.01) {
-    vec2 sp = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0))) * 38.0;
-    vec2 sid = floor(sp);
-    vec2 sf = fract(sp) - 0.5;
-    vec2 off = (vec2(hHash12(sid), hHash12(sid + 5.7)) - 0.5) * 0.6;
-    float star = step(0.93, hHash12(sid + 11.3)) * smoothstep(0.16, 0.03, length(sf - off));
-    col += vec3(0.85, 0.90, 1.0) * star * nightAmt * 0.9;
-  }
+  float moonVis = (1.0 - smoothstep(0.18, 0.52, day)) * (1.0 - stormCloud * 0.92);
+  col = hallWindowNight(col, nightAmt, moonVis);
 
-  // Sun & moon ONLY on east-facing (+X) windows (same orientation as apartment window)
+  // Sun ONLY on east-facing (+X) windows (same orientation as apartment window)
   if (eastWin > 0.5) {
     vec3 sDir = normalize(uSunDir);
-    vec3 mDir = normalize(uMoonDir.x > 0.05 ? uMoonDir : vec3(0.76, 0.56, -0.18));
     float sunVis = clamp(day + dusk * 0.8, 0.0, 1.0) * (1.0 - stormCloud * 0.92);
     if (sunVis > 0.01) {
       float cosS = dot(dir, sDir);
@@ -49,14 +41,6 @@ vec3 hallWindowSky() {
       float sunDisc = smoothstep(0.9965, 0.9988, cosS);
       vec3 sCol = mix(vec3(1.0, 0.96, 0.84), vec3(1.0, 0.64, 0.30), dusk);
       col += sCol * (sunGlow + sunDisc * 1.5) * sunVis;
-    }
-    float moonVis = (1.0 - smoothstep(0.18, 0.52, day)) * (1.0 - stormCloud * 0.92);
-    if (moonVis > 0.01) {
-      float cosM = dot(dir, mDir);
-      float moonHalo = pow(max(cosM, 0.0), 120.0) * 0.30;
-      float moonDisc = smoothstep(0.9972, 0.9989, cosM);
-      col += vec3(0.70, 0.78, 0.95) * moonHalo * moonVis;
-      col = mix(col, vec3(0.94, 0.96, 1.0), moonDisc * moonVis);
     }
   }
 

@@ -17,6 +17,7 @@
   function cancel() {
     active = false;
     walk = null;
+    if (A.leaveTapQueue) A.leaveTapQueue.clear();
   }
   function release(force) {
     if (force) {

@@ -31,6 +31,25 @@
     return c.length - 0.5 * (c.cruise / c.rampOut) * rem * rem;
   }
 
+  function doorAt(p) {
+    const S = window.REAL_APT_SCENE || window._YDTB_SCENE;
+    if (!S || !S.HALL_DOORS || !S.HALL_SPOTS) return null;
+    const spot = S.HALL_SPOTS.find(s => Math.hypot(s.x - p.x, s.z - p.z) < 0.05);
+    if (!spot) return null;
+    let best = null, bestD = 2.0;
+    // Each door's floor spot is the nearest hallway spot in front of it, in the same section.
+    for (const door of S.HALL_DOORS) {
+      let nearest = null, nd = Infinity;
+      for (const s of S.HALL_SPOTS) {
+        if (s.section !== door.section) continue;
+        const d = Math.hypot(s.x - door.x, s.z - door.z);
+        if (d < nd) { nd = d; nearest = s; }
+      }
+      if (nearest === spot && nd < bestD) { best = door; bestD = nd; }
+    }
+    return best;
+  }
+
   function attach(c, corners, previous) {
     const prev = previous && previous.continuous;
     const userYaw = prev && Number.isFinite(prev.userYaw) ? prev.userYaw : c.first.yaw;
@@ -57,6 +76,9 @@
         if (choices.length) target = choices[0].a;
       }
     }
+    // A destination directly in front of a door ends facing that door.
+    const door = doorAt(p);
+    if (door) target = Math.atan2(door.x - p.x, door.z - p.z);
     const delta = wrap(target - arrival);
     if (Math.abs(delta) < 1e-4) return;
     // Begin only after the initial turn and the final corner turn have finished.

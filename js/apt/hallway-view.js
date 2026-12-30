@@ -123,6 +123,7 @@
       A.hallSpotId = entry.id;
       A.hallDoorHold = 0; // door swings shut behind player -> apartment culled
       syncLookToCam();
+      if (A.leaveTapQueue) A.leaveTapQueue.finish();
     }, 0.5);
     if (A.leaveDoorGate) A.leaveDoorGate.begin();
     return true;
@@ -132,6 +133,7 @@
     if (A.view !== "hallway") return false;
     const dest = getHallSpot(spotId);
     if (!dest) return false;
+    if (instant !== true && A.leaveTapQueue && A.leaveTapQueue.defer(spotId, onDone)) return true;
     A.roomLookDrag = null;
     if (instant === true) {
       A.hallWalk = null;
@@ -171,6 +173,7 @@
 
   // Return to apartment, arriving inside FACING THE CLOSING APARTMENT DOOR (yaw = 0 -> +Z)
   function exitHallway(instant) {
+    if (A.leaveTapQueue) A.leaveTapQueue.clear();
     const center = A.getSpotById("center") || A.STANDING_SPOTS[1] || A.STANDING_SPOTS[0];
     // cp58: the tap itself turns the outside view back on, before the door starts opening.
     A.hallReturnCity = true;
@@ -284,6 +287,7 @@
 
   // Hit-testing in hallway view (minimum 44 CSS px tap targets, visibility-aware)
   function hitHallwayTarget(p) {
+    if (A.leaveTapQueue && A.leaveTapQueue.leaving()) return A.leaveTapQueue.hit(p);
     if (A.view !== "hallway" || A.hallWalk) return null;
     const S = getScene();
     if (!S || !S.HALL_SPOTS || !S.getVisibleHallSections) return null;

@@ -204,6 +204,15 @@ function onPointerDown(ev, p) {
     A.sndGrab();
     return true;
   }
+  // cp72: floor taps during the leave transition are queued by walkToHallwaySpot.
+  if (A.leaveTapQueue && A.leaveTapQueue.leaving()) {
+    const tap = A.hitHallwayTarget(p);
+    if (!tap) return false;
+    const cx = Number.isFinite(ev.clientX) ? ev.clientX : p.x;
+    const cy = Number.isFinite(ev.clientY) ? ev.clientY : p.y;
+    A.roomLookDrag = { id: ev.pointerId, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, clientStartX: cx, clientStartY: cy, dragging: false, tap, hostOwned: false };
+    return true;
+  }
   // Hallway taps (floor stains, return to apartment door) + 360-degree drag-to-look
   if (A.view === "hallway" && !A.hallWalk) {
     if (A.sunCycleRect && A.hitRect(A.sunCycleRect, p)) return false;

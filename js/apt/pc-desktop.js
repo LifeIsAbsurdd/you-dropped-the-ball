@@ -200,11 +200,12 @@ function drawPcDesktop(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOn
    Turn ON / OFF are classic CRT animations drawn only on the monitor glass (3D screen shader + the OS picture
    projected on that glass). No full-screen 2D transition is used, so nothing in the room fades, tints or vignettes.
    The green light the monitor casts into the room follows the glow: it fades in on turn-on and out on turn-off,
-   and is absent while the monitor is off. While off, the black glass shows green Matrix-style "STEP AWAY" text;
-   tapping it in the zoomed PC view steps back from the PC (same path as the desktop X).
+   and is absent while the monitor is off. While off, the black glass shows green Matrix-style "STEP AWAY" text
+   only after the camera has finished zooming into the PC. Outside that view the glass is plain black.
+   Tapping the text in the zoomed PC view steps back from the PC (same path as the desktop X).
    State lives in "glassdrop.live121.monitorPower" ("1" on / "0" off) and "glassdrop.live121.monitorPowerHintDone".
    Fresh save -> monitor starts OFF with the first-time pop-up. Saves from before cp30 -> ON.
-   The only sound on the button itself is the existing recorded mouse click. */
+   Pressing the button plays the same existing PC startup click for both on and off, with no mouse click. */
 const MON_PWR_KEY = "glassdrop.live121.monitorPower";
 const MON_PWR_POP_KEY = "glassdrop.live121.monitorPowerHintDone";
 let monPwrHadSave = false;
@@ -351,8 +352,12 @@ function monDrawLine(g, q, fx) {
   g.fillStyle = "rgb(235,255,240)"; g.fillRect(-len / 2, -th / 2, len, th);
   g.restore();
 }
+function monStepAwayVisible() {
+  return A.view === "pcZoom" && !A.camAnim;
+}
 function monDrawStepAway(g, q, alpha) {
   monStepHit = null;
+  if (!monStepAwayVisible()) return;
   if (alpha <= 0.002) return;
   const cx = (q.tl[0] + q.tr[0] + q.br[0] + q.bl[0]) / 4, cy = (q.tl[1] + q.tr[1] + q.br[1] + q.bl[1]) / 4;
   const gw = Math.hypot(q.tr[0] - q.tl[0], q.tr[1] - q.tl[1]);
@@ -402,7 +407,7 @@ function monPwrDrawDarkGlass() {
   if (monAnim && fx.flash > 0.002) {
     g.save(); monGlassPath(g, q); g.fillStyle = "rgba(225,255,235," + Math.min(0.85, fx.flash * 0.8).toFixed(3) + ")"; g.fill(); g.restore();
   }
-  if (!monAnim && !monitorPowerOn) monDrawStepAway(g, q, fx.step);
+  if (!monAnim && !monitorPowerOn && monStepAwayVisible()) monDrawStepAway(g, q, fx.step);
 }
 A.monPwrDrawDarkGlass = monPwrDrawDarkGlass;
 
@@ -466,14 +471,17 @@ A.monPwrState = () => ({ on: monitorPowerOn, hit: monPwrHit ? { ...monPwrHit } :
 A.monPwrFx = () => { const f = monFxNow(); return { v: f.v, h: f.h, line: f.line, flash: f.flash, led: (monitorPowerOn && monElecOn) ? 1 : 0 }; };
 
 // Power change: start the CRT animation on the glass, play the existing startup audio (u6: click, static, beep,
-// fan hum) on turn-on, stop the hum through the existing stopAmbientLoop on turn-off.
+// fan hum) on turn-on; on turn-off, stop the hum and play only the same startup click.
 function monPwrPowerChanged(on) {
   monAnim = { dir: on ? "on" : "off", t0: performance.now() };
   const C = window._YDTB_CORE;
   if (!C) return;
   try {
     if (on) { if (typeof C.u6 === "function") { C.ensureAudioContext && C.ensureAudioContext(); C.u6(); } }
-    else if (typeof C.stopAmbientLoop === "function") C.stopAmbientLoop();
+    else {
+      if (typeof C.stopAmbientLoop === "function") C.stopAmbientLoop();
+      if (typeof C.playPcPowerClick === "function") { C.ensureAudioContext && C.ensureAudioContext(); C.playPcPowerClick(); }
+    }
   } catch (_) {}
 }
 function monStepAway() {
@@ -507,14 +515,14 @@ function monStepAway() {
       monitorPowerOn = !monitorPowerOn;
       monPwrSave();
       if (monitorPowerOn) monPwrPopMarkDone();
-      click();
       monPwrPowerChanged(monitorPowerOn);
       ev.stopImmediatePropagation(); ev.stopPropagation(); if (ev.cancelable) ev.preventDefault();
       return;
     }
     // "STEP AWAY" on the off screen steps back from the PC, like the desktop X
-    if (!monitorPowerOn && !monAnim && inRect(monStepHit, p)) {
+    if (!monitorPowerOn && !monAnim && monStepAwayVisible() && inRect(monStepHit, p)) {
       click();
+      monStepHit = null;
       monStepAway();
       ev.stopImmediatePropagation(); ev.stopPropagation(); if (ev.cancelable) ev.preventDefault();
     }

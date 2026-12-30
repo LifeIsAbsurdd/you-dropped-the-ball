@@ -38,6 +38,7 @@
   _C.playSfxCue = playSfxCue;
   _C.stopAmbientLoop = stopAmbientLoop;
   _C.u6 = u6;
+  _C.playPcPowerClick = playPcPowerClick;
   _C.hh = hh;
   _C.h6 = h6;
   _C.Tc = Tc;
@@ -1116,6 +1117,38 @@ function stopAmbientLoop() {
     } catch {}
   }
 
+  // The click at the start of PC startup, shared by turning the monitor on and off.
+  function writePcPowerClick(dest, t, nodes) {
+      const u = _C.ut.createBufferSource();
+      u.buffer = Sc;
+      const d = _C.ut.createBiquadFilter();
+      ((d.type = "highpass"), (d.frequency.value = 800), (d.Q.value = 0.7));
+      const h = _C.ut.createGain();
+      (h.gain.setValueAtTime(0.7, t),
+        h.gain.exponentialRampToValueAtTime(8e-4, t + 0.08),
+        u.connect(d),
+        d.connect(h),
+        h.connect(dest),
+        u.start(t),
+        u.stop(t + 0.1),
+        nodes.push(u));
+      const y = _C.ut.createOscillator();
+      ((y.type = "sine"), (y.frequency.value = 160));
+      const x = _C.ut.createGain();
+      (x.gain.setValueAtTime(0.5, t),
+        x.gain.exponentialRampToValueAtTime(8e-4, t + 0.08),
+        y.connect(x),
+        x.connect(dest),
+        y.start(t),
+        y.stop(t + 0.1),
+        nodes.push(y));
+  }
+
+  function playPcPowerClick() {
+    if (!_C.ut || !_C.Ot.sound) return;
+    writePcPowerClick(_C.$l, _C.ut.currentTime, []);
+  }
+
 function u6() {
     if ((_C.stopAmbientLoop(), !_C.ut || !_C.Ot.sound)) return;
     const t = _C.ut.currentTime,
@@ -1126,31 +1159,7 @@ function u6() {
       i = [],
       c = _C.ut.createGain();
     ((c.gain.value = 1), c.connect(_C.$l));
-    {
-      const u = _C.ut.createBufferSource();
-      u.buffer = Sc;
-      const d = _C.ut.createBiquadFilter();
-      ((d.type = "highpass"), (d.frequency.value = 800), (d.Q.value = 0.7));
-      const h = _C.ut.createGain();
-      (h.gain.setValueAtTime(0.7, t),
-        h.gain.exponentialRampToValueAtTime(8e-4, t + 0.08),
-        u.connect(d),
-        d.connect(h),
-        h.connect(c),
-        u.start(t),
-        u.stop(t + 0.1),
-        i.push(u));
-      const y = _C.ut.createOscillator();
-      ((y.type = "sine"), (y.frequency.value = 160));
-      const x = _C.ut.createGain();
-      (x.gain.setValueAtTime(0.5, t),
-        x.gain.exponentialRampToValueAtTime(8e-4, t + 0.08),
-        y.connect(x),
-        x.connect(c),
-        y.start(t),
-        y.stop(t + 0.1),
-        i.push(y));
-    }
+    writePcPowerClick(c, t, i);
     {
       let b = function (m, k) {
         const v = _C.ut.createOscillator();

@@ -10,8 +10,7 @@ uniform vec2 uHallPhotoReady;
 
 vec3 hallPhotoWall(vec3 p, vec3 n, vec3 c) {
   float u = abs(n.x) > 0.5 ? p.z : p.x;
-  vec3 t = texture(uHallWallPhoto, vec2(u, p.y) / 2.0).rgb;
-  float l = dot(t, vec3(0.2126, 0.7152, 0.0722));
+  float l = texture(uHallWallPhoto, vec2(u, p.y) / 2.0).r;
   float detail = clamp(1.0 + (l / 0.496 - 1.0) * 2.1, 0.55, 1.35);
   float age = hNoise(vec2(u, p.y) * 0.43 + vec2(p.x, p.z) * 0.17);
   vec3 tint = mix(vec3(0.76, 0.80, 0.66), vec3(1.06, 0.98, 0.86), age);
@@ -21,8 +20,7 @@ vec3 hallPhotoWall(vec3 p, vec3 n, vec3 c) {
 
 vec3 hallPhotoFloor(vec3 p, vec3 c) {
   // Five photographed tiles per image; 2.0 m gives the existing 0.40 m tile size.
-  vec3 t = texture(uHallFloorPhoto, p.xz / 2.0).rgb;
-  float l = dot(t, vec3(0.2126, 0.7152, 0.0722));
+  float l = texture(uHallFloorPhoto, p.xz / 2.0).r;
   float detail = clamp(1.0 + (l / 0.470 - 1.0) * 1.15, 0.35, 1.40);
   float age = hNoise(p.xz * 0.65);
   return c * (0.88 * detail * (0.92 + 0.16 * age));
@@ -30,8 +28,8 @@ vec3 hallPhotoFloor(vec3 p, vec3 c) {
 `;
 
   const urls = [
-    "./assets/tex_hall_wall.jpg?v=131cp61",
-    "./assets/tex_hall_floor.jpg?v=131cp61"
+    "./assets/tex_hall_wall.webp?v=131cp61",
+    "./assets/tex_hall_floor.webp?v=131cp61"
   ];
   const images = [null, null];
   const contexts = new WeakMap();
@@ -71,7 +69,7 @@ vec3 hallPhotoFloor(vec3 p, vec3 c) {
           gl.bindTexture(gl.TEXTURE_2D, tex);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
           gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, images[i]);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, images[i]);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);

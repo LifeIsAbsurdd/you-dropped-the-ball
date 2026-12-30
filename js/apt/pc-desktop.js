@@ -181,8 +181,8 @@ function drawPcDesktop(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOn
   if (live) {
     wObj.pcGlass = A.osGlassQuad ? { x: Math.min(A.osGlassQuad.tl[0], A.osGlassQuad.bl[0]), y: Math.min(A.osGlassQuad.tl[1], A.osGlassQuad.tr[1]), w: Math.abs(A.osGlassQuad.tr[0] - A.osGlassQuad.tl[0]), h: Math.abs(A.osGlassQuad.bl[1] - A.osGlassQuad.tl[1]) } : null;
     let pressedFn = null, nlFn = null;
-    try { pressedFn = pressed; } catch (_) {}
-    try { nlFn = nl; } catch (_) {}
+    try { const C = window._YDTB_CORE; if (C) pressedFn = (key) => !!(C.Zr && C.Zr.key === key && performance.now() - C.Zr.t < 220); } catch (_) {}
+    try { const C = window._YDTB_CORE; if (C) nlFn = C.nl; } catch (_) {}
     A.ctx.save();
     for (const key of ["pcBank", "pcTrader", "pcSets", "pcStores", "pcNet", "pcOther", "pcClose"]) {
       const r = A.osHits[key];

@@ -119,11 +119,9 @@ window.REAL_APT = {
     A.winCloseLook.moved = true;
   },
   getWindowLook: () => ({ yaw: +A.winCloseLook.yaw.toFixed(3), pitch: +A.winCloseLook.pitch.toFixed(3), tYaw: +A.winCloseLook.tYaw.toFixed(3), tPitch: +A.winCloseLook.tPitch.toFixed(3) }),
-  getRoomPan: () => ({ yaw: +roomPan.yaw.toFixed(3), targetYaw: +roomPan.targetYaw.toFixed(3), holding: performance.now() < roomPan.holdUntil, holdRemainingMs: Math.max(0, Math.round(roomPan.holdUntil - performance.now())) }),
+  getRoomPan: () => ({ yaw: +A.roomLook.yaw.toFixed(3), targetYaw: +A.roomLook.targetYaw.toFixed(3), holding: false, holdRemainingMs: 0 }),
   setRoomPan: (yawOff, holdMs) => {
-    roomPan.targetYaw = A.clamp(yawOff || 0, -ROOM_PAN_MAX, ROOM_PAN_MAX);
-    roomPan.yaw = roomPan.targetYaw;
-    roomPan.holdUntil = performance.now() + (holdMs != null ? holdMs : ROOM_PAN_HOLD_MS);
+    A.roomLook.targetYaw = A.clamp(yawOff || 0, -0.44, 0.44);
   },
   openHandPicker: A.openHandPicker,
   closeHandPicker: A.closeHandPicker,

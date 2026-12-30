@@ -692,7 +692,7 @@ function getTimeInfo(forceNightFlag) {
     hour = ((A.solarHour % 24) + 24) % 24;
   } else {
     let dt = null;
-    try { if (typeof Q2 === "function") dt = Q2(); } catch (_) {}
+    try { const C = window._YDTB_CORE; if (C && typeof C.Q2 === "function") dt = C.Q2(); } catch (_) {}
     if (!dt) dt = new Date();
     hour = dt.getHours() + dt.getMinutes() / 60 + dt.getSeconds() / 3600;
     if (forceNightFlag === true && hour >= 7 && hour < 19) hour = 22.5;

@@ -2234,7 +2234,7 @@ addEventListener("keydown", (ev) => {
   if (A.view === "corkboard" && !A.camAnim && A.corkNoteZoom) {
     if (!A.corkNoteZoom.closing) { A.corkNoteZoom.closing = true; A.corkNoteZoom.closeT0 = performance.now(); }
     // Category 1 Pass A (C1-2): match the tap-to-close note sound (cardPlace), sndTink only as fallback
-    try { if (typeof nd === "function") nd("cardPlace"); else A.sndTink(0.45); } catch (_) { A.sndTink(0.45); }
+    try { const C = window._YDTB_CORE; if (C && typeof C.nd === "function") C.nd("cardPlace"); else A.sndTink(0.45); } catch (_) { A.sndTink(0.45); }
     ev.preventDefault();
     return;
   }
@@ -2244,12 +2244,13 @@ addEventListener("keydown", (ev) => {
     return;
   }
   let onPc = false;
-  try { onPc = (L === "pc" && !ee); } catch (_) { onPc = false; }
+  const C = window._YDTB_CORE;
+  try { onPc = !!(C && C.currentScreen === "pc" && !C.ee); } catch (_) { onPc = false; }
   if (!onPc || A.camAnim) return;
   try {
-    Zr = { key: "pcClose", t: performance.now() };
-    Le = null; gl("main"); Xn();
-    (R.menu = R.menu || []).push("pc>main (esc)");
+    C.Zr = { key: "pcClose", t: performance.now() };
+    C.Le = null; C.transitionToScreen("main"); C.Xn();
+    (C.R.menu = C.R.menu || []).push("pc>main (esc)");
     ev.preventDefault();
   } catch (err) { console.error("REAL_APT esc", err); }
 }, false);

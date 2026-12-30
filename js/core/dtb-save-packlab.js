@@ -38,6 +38,7 @@
   _C.qc = qc;
   _C.v1 = v1;
   _C.Gg = Gg;
+  _C.nk = nk;
   _C.Vg = Vg;
   _C.Kg = Kg;
   _C.dp = dp;

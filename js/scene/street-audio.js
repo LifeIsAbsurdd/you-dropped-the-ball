@@ -77,15 +77,17 @@ const _streetAudio = {
 function _streetSoundAllowed() {
   try {
     if (typeof document !== "undefined" && document.hidden) return false;
-    if (typeof Ot !== "undefined") {
-      if (!Ot.sound) return false;
+    const C = window._YDTB_CORE;
+    if (C && typeof C.Ot !== "undefined") {
+      if (!C.Ot.sound) return false;
     }
     return true;
   } catch (_) { return true; }
 }
 function _streetSoundVol() {
   try {
-    if (typeof Ot !== "undefined" && typeof Ot.vol === "number" && isFinite(Ot.vol)) return Math.max(0, Math.min(1, Ot.vol));
+    const C = window._YDTB_CORE;
+    if (C && typeof C.Ot !== "undefined" && typeof C.Ot.vol === "number" && isFinite(C.Ot.vol)) return Math.max(0, Math.min(1, C.Ot.vol));
   } catch (_) {}
   return 0.8;
 }

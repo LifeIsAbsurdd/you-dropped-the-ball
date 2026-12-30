@@ -466,6 +466,7 @@ function v124WPDrawInspect() {
     _C.uiHitboxes.wpGrid = null;
     _C.drawPixelText("CARD INSPECT", _C.S / 2, 12, 2, _C.We, 1);
     const c = _C.Ka.find((o) => o.id === _C.v122Tr.wpInspect) || _C.Ka[0];
+    const isHolo = true; /* v131 YDTB-353: wildcard inspect always shows the holo this card would become */
     const cw = 220,
       ch = 330,
       cx = _C.S / 2,

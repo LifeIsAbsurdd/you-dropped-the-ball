@@ -252,13 +252,14 @@ function albumScreenOpen() {
       window.__ydtbOpenAlbumScreen();
       return;
     }
-    if (typeof l0 !== "undefined") l0 = true;
-    if (typeof Il !== "undefined") Il = null;
-    if (typeof Nn !== "undefined") Nn = 0;
-    if (typeof Ut !== "undefined") Ut = null;
+    const C = window._YDTB_CORE;
+    if (C && typeof C.l0 !== "undefined") C.l0 = true;
+    if (C && typeof C.Il !== "undefined") C.Il = null;
+    if (C && typeof C.Nn !== "undefined") C.Nn = 0;
+    if (C && typeof C.Ut !== "undefined") C.Ut = null;
     window.__ydtbAlbumFadeInT0 = performance.now();
-    if (typeof Wl === "function") Wl("iris", "albums", { focus: null });
-    else if (typeof L !== "undefined") L = "albums";
+    if (C && typeof C.startScreenTransition === "function") C.startScreenTransition("iris", "albums", { focus: null });
+    else if (C && typeof C.currentScreen !== "undefined") C.currentScreen = "albums";
   } catch (e) { console.warn("album open", e); }
 }
 
@@ -273,7 +274,7 @@ function openAlbumFromRoom() {
   A.clearRoomPan();
   // v131 WIP cp9: every room open starts on the closed 2D front cover (Page 0), including the arrival crossfade
   try { if (typeof window.__ydtbAlbumCoverReset === "function") window.__ydtbAlbumCoverReset(); } catch (_) {}
-  try { if (typeof Cr === "function") { if (typeof dt === "number" && dt < 1) dt = 1; Cr("albumOpen", 0.85); } } catch (_) {}
+  try { const C = window._YDTB_CORE; if (C && typeof C.playSampledSfx === "function") { if (typeof C.dt === "number" && C.dt < 1) C.dt = 1; C.playSampledSfx("albumOpen", 0.85); } } catch (_) {}
   A.albumAnim = {
     dir: 1,
     t0: performance.now(),
@@ -435,27 +436,28 @@ function getCorkboardLiveState() {
   let tasks = [["BEAT LEVEL 1", false], ["COLLECT A CARD", false], ["BEAT A BOSS", false], ["SAVE 100 WORTH", false]];
   let getHandImg = () => null;
   let loadedHands = 0;
-  try { if (typeof Oo !== "undefined" && Array.isArray(Oo) && Oo.length) hands = Oo; } catch (_) {}
-  try { if (typeof xl !== "undefined" && xl) activeHandId = xl; } catch (_) {}
-  try { if (typeof Vn !== "undefined") { rank = Vn | 0; bosses = Vn | 0; } } catch (_) {}
-  try { if (typeof wc === "function") title = String(wc() || "ROOKIE"); } catch (_) {}
-  try { if (typeof Ke !== "undefined") checkpoint = (Ke | 0) + 1; } catch (_) {}
-  try { if (typeof ht !== "undefined" && typeof vn === "function") worthText = String(vn(ht)).replace(/₩/g, "W"); } catch (_) {}
-  try { if (typeof v8 === "function") goals = v8(); } catch (_) {}
-  try { if (typeof w8 === "function") tasks = w8(); } catch (_) {}
+  const C = window._YDTB_CORE || {};
+  try { if (typeof C.Oo !== "undefined" && Array.isArray(C.Oo) && C.Oo.length) hands = C.Oo; } catch (_) {}
+  try { if (typeof C.activeSkin !== "undefined" && C.activeSkin) activeHandId = C.activeSkin; } catch (_) {}
+  try { if (typeof C.Vn !== "undefined") { rank = C.Vn | 0; bosses = C.Vn | 0; } } catch (_) {}
+  try { if (typeof C.getCurrentBossTier === "function") title = String(C.getCurrentBossTier() || "ROOKIE"); } catch (_) {}
+  try { if (typeof C.Ke !== "undefined") checkpoint = (C.Ke | 0) + 1; } catch (_) {}
+  try { if (typeof C.ht !== "undefined" && typeof C.formatWorth === "function") worthText = String(C.formatWorth(C.ht)).replace(/₩/g, "W"); } catch (_) {}
+  try { if (typeof C.v8 === "function") goals = C.v8(); } catch (_) {}
+  try { if (typeof C.w8 === "function") tasks = C.w8(); } catch (_) {}
   try {
-    if (typeof yb === "function") {
+    if (typeof C.yb === "function") {
       getHandImg = (h) => {
         try {
           // Ensure recolored ramp cache H0 is warmed if B0 hasn't been called for this skin yet
-          if (h && h.ramp && typeof H0 !== "undefined" && !H0[h.id] && typeof nk === "function" && typeof j !== "undefined" && j && j.hand_held) {
-            const base = (typeof Ga !== "undefined" && Ga && Ga.hand_held) ? Ga.hand_held : j.hand_held;
+          if (h && h.ramp && typeof C.H0 !== "undefined" && !C.H0[h.id] && typeof C.nk === "function" && typeof C.j !== "undefined" && C.j && C.j.hand_held) {
+            const base = (typeof C.Ga !== "undefined" && C.Ga && C.Ga.hand_held) ? C.Ga.hand_held : C.j.hand_held;
             if (base && base.width) {
-              H0[h.id] = H0[h.id] || {};
-              H0[h.id].hand_held = nk(base, h.ramp);
+              C.H0[h.id] = C.H0[h.id] || {};
+              C.H0[h.id].hand_held = C.nk(base, h.ramp);
             }
           }
-          const im = yb(h);
+          const im = C.yb(h);
           return (im && im.width && im.height) ? im : null;
         } catch (_) { return null; }
       };
@@ -493,13 +495,13 @@ function selectCorkHand(id) {
   const h = st.hands.find((x) => x.id === id);
   if (!h) return false;
   try {
-    if (typeof B0 === "function") B0(id);
+    const C = window._YDTB_CORE; if (C && typeof C.setBallSkin === "function") C.setBallSkin(id);
   } catch (err) { console.error("cork B0", err); }
   try {
-    if (typeof nd === "function") nd("cardPlace", "coin");
+    const C2 = window._YDTB_CORE; if (C2 && typeof C2.nd === "function") C2.nd("cardPlace", "coin");
     else A.sndTink(0.65);
   } catch (_) { A.sndTink(0.65); }
-  try { if (typeof R !== "undefined" && R) (R.menu = R.menu || []).push("cork>hand:" + id); } catch (_) {}
+  try { const C3 = window._YDTB_CORE; if (C3 && typeof C3.R !== "undefined" && C3.R) (C3.R.menu = C3.R.menu || []).push("cork>hand:" + id); } catch (_) {}
   A.corkToast = { txt: "HAND: " + h.name, t0: performance.now() };
   A.ensureCorkboardTexture(true);
   return true;
@@ -582,7 +584,7 @@ function handleCorkboardTap(p) {
     if (!A.corkNoteZoom.closing) {
       A.corkNoteZoom.closing = true;
       A.corkNoteZoom.closeT0 = performance.now();
-      try { if (typeof nd === "function") nd("cardPlace"); else A.sndTink(0.45); } catch (_) { A.sndTink(0.45); }
+      try { const C = window._YDTB_CORE; if (C && typeof C.nd === "function") C.nd("cardPlace"); else A.sndTink(0.45); } catch (_) { A.sndTink(0.45); }
     }
     return true;
   }
@@ -611,7 +613,7 @@ function handleCorkboardTap(p) {
       A.ensureCorkboardTexture(false);
       A.corkNoteZoom = { id: n.id, label: n.label, rect: n, t0: performance.now(), srcCv: corkTexCv, eNow: 0 };
       A.corkToast = null;
-      try { if (typeof nd === "function") nd("cardPick"); else A.sndTink(0.55); } catch (_) { A.sndTink(0.55); }
+      try { const C = window._YDTB_CORE; if (C && typeof C.nd === "function") C.nd("cardPick"); else A.sndTink(0.55); } catch (_) { A.sndTink(0.55); }
       return true;
     }
   }
@@ -623,7 +625,7 @@ function openHandPicker() {
   const activeIdx = Math.max(0, st.hands.findIndex((x) => x.id === st.activeHandId));
   A.corkNoteZoom = null;
   A.corkHandPicker = { idx: activeIdx, t0: performance.now(), swipe: null };
-  try { if (typeof nd === "function") nd("cardPick"); else A.sndTink(0.55); } catch (_) { A.sndTink(0.55); }
+  try { const C = window._YDTB_CORE; if (C && typeof C.nd === "function") C.nd("cardPick"); else A.sndTink(0.55); } catch (_) { A.sndTink(0.55); }
   return true;
 }
 
@@ -631,7 +633,7 @@ function closeHandPicker() {
   if (!A.corkHandPicker) return false;
   A.corkHandPicker = null;
   A.corkHandHits = null;
-  try { if (typeof nd === "function") nd("cardPlace"); else A.sndTink(0.45); } catch (_) { A.sndTink(0.45); }
+  try { const C = window._YDTB_CORE; if (C && typeof C.nd === "function") C.nd("cardPlace"); else A.sndTink(0.45); } catch (_) { A.sndTink(0.45); }
   return true;
 }
 

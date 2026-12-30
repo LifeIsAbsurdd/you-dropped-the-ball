@@ -28,19 +28,20 @@
   A.settle = settle;
   A.airStep = airStep;
 
-function sndGrab() { try { if (typeof le === "function") le(); if (typeof nc === "function") nc("tap"); } catch (_) {} }
+function sndGrab() { try { const C = window._YDTB_CORE; if (!C) return; if (typeof C.ensureAudioContext === "function") C.ensureAudioContext(); if (typeof C.nc === "function") C.nc("tap"); } catch (_) {} }
 
-function sndThrow(v) { try { if (typeof nc === "function") nc("throw", v); } catch (_) {} }
+function sndThrow(v) { try { const C = window._YDTB_CORE; if (C && typeof C.nc === "function") C.nc("throw", v); } catch (_) {} }
 
-function sndIdle() { try { if (typeof nc === "function") nc("idle", 0, 0.15); } catch (_) {} }
+function sndIdle() { try { const C = window._YDTB_CORE; if (C && typeof C.nc === "function") C.nc("idle", 0, 0.15); } catch (_) {} }
 
 function sndTink(v) {
   try {
-    if (typeof Ot !== "undefined" && !Ot.sound) return;
+    const C = window._YDTB_CORE;
+    if (C && typeof C.Ot !== "undefined" && !C.Ot.sound) return;
     // Category 2 (C2-5): if the btnGeneric sample can't play (Cr returns false), fall back to U("tink")
-    if (typeof Cr === "function" && Cr("btnGeneric", Math.min(1, (v || 0.45) * 0.9))) return;
-    if (typeof dt === "number" && dt < 1) dt = 1;
-    if (typeof U === "function") U("tink", v || 0.45);
+    if (C && typeof C.playSampledSfx === "function" && C.playSampledSfx("btnGeneric", Math.min(1, (v || 0.45) * 0.9))) return;
+    if (C && typeof C.dt === "number" && C.dt < 1) C.dt = 1;
+    if (C && typeof C.playSfxCue === "function") C.playSfxCue("tink", v || 0.45);
   } catch (_) {}
 }
 
@@ -50,18 +51,20 @@ function sndAptImpact(v) {
 
 function sndCatBump(v) {
   try {
-    if (typeof Ot !== "undefined" && !Ot.sound) return;
-    if (typeof v122yP === "function") { v122yP("wood", Math.min(0.65, (v || 0.32) * 0.85)); return; }
+    const C = window._YDTB_CORE;
+    if (C && typeof C.Ot !== "undefined" && !C.Ot.sound) return;
+    if (C && typeof C.v122yP === "function") { C.v122yP("wood", Math.min(0.65, (v || 0.32) * 0.85)); return; }
     A.sndTink(v || 0.32);
   } catch (_) {}
 }
 
 function sndCordClick(on) {
   try {
-    if (typeof Ot !== "undefined" && !Ot.sound) return;
-    if (typeof Cr === "function") { Cr("btnGeneric", on ? 0.62 : 0.48); return; }
-    if (typeof dt === "number" && dt < 1) dt = 1;
-    if (typeof U === "function") U("tink", on ? 0.52 : 0.38);
+    const C = window._YDTB_CORE;
+    if (C && typeof C.Ot !== "undefined" && !C.Ot.sound) return;
+    if (C && typeof C.playSampledSfx === "function") { C.playSampledSfx("btnGeneric", on ? 0.62 : 0.48); return; }
+    if (C && typeof C.dt === "number" && C.dt < 1) C.dt = 1;
+    if (C && typeof C.playSfxCue === "function") C.playSfxCue("tink", on ? 0.52 : 0.38);
   } catch (_) {}
 }
 
@@ -111,9 +114,10 @@ function getPurrAudioElement() {
 
 function purrEffectiveMax() {
   if (typeof document !== "undefined" && document.hidden) return 0;
-  if (typeof Ot !== "undefined") {
-    if (!Ot.sound) return 0;
-    const v = typeof Ot.vol === "number" && isFinite(Ot.vol) ? A.clamp(Ot.vol, 0, 1) : 0.8;
+  const C = window._YDTB_CORE;
+  if (C && typeof C.Ot !== "undefined") {
+    if (!C.Ot.sound) return 0;
+    const v = typeof C.Ot.vol === "number" && isFinite(C.Ot.vol) ? A.clamp(C.Ot.vol, 0, 1) : 0.8;
     return PURR_MAX_VOL * v;
   }
   return PURR_MAX_VOL;
@@ -153,12 +157,13 @@ function stopRealPurrHook() {
 
 function tickRealPurrFade(dt) {
   try {
+    const C = window._YDTB_CORE;
     if (!A.purrAudioEl && !(window.YDTB_CAT_PURR_AUDIO instanceof HTMLAudioElement)) return;
     const el = (window.YDTB_CAT_PURR_AUDIO instanceof HTMLAudioElement) ? window.YDTB_CAT_PURR_AUDIO : A.purrAudioEl;
     if (!el) return;
     const maxV = purrEffectiveMax();
     const effTarget = A.purrTargetVol > 0 ? maxV : 0;
-    if (effTarget <= 0.001 && (typeof document !== "undefined" && document.hidden || (typeof Ot !== "undefined" && !Ot.sound))) {
+    if (effTarget <= 0.001 && (typeof document !== "undefined" && document.hidden || (C && typeof C.Ot !== "undefined" && !C.Ot.sound))) {
       A.purrVol = 0;
       if (!el.paused) { el.volume = 0; el.pause(); }
       return;

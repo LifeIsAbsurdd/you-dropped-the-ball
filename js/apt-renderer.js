@@ -1054,7 +1054,8 @@ function render(params) {
   const inHallway = params.view === "hallway";
   const doorClosed = !(doorProg > 0.001);
   const aptDoorPortalVis = aabbInFrustum(vp, [-0.62, -0.05, 5.35, 0.62, 2.28, 5.60]);
-  const wantAptDraw = !inHallway || (!doorClosed && cam.z < 10.4 && aptDoorPortalVis);
+  let wantAptDraw = !inHallway || (!doorClosed && cam.z < 10.4 && aptDoorPortalVis);
+  if (window.YDTB_HALL_RETURN && window.YDTB_HALL_RETURN.forceApartment()) wantAptDraw = true;
   const winOpenVis = wantAptDraw && !inHallway && windowOpeningVisible(vp);
   cullStats.staticTrisDrawn = 0;
   cullStats.staticTrisTotal = countStatic / 3;

@@ -187,15 +187,18 @@
       A.hallDoorHold = 1;
       try { A.sndTink(0.42); } catch (_) {}
       const from = { x: A.cam.x, y: A.cam.y, z: A.cam.z, yaw: A.cam.yaw, pitch: A.cam.pitch };
+      const faceIn = { x: 0, y: 1.48, z: 5.85, yaw: Math.PI, pitch: -0.04 }; // cp54: face into the apartment before the doorway
       const thresh = { x: 0, y: 1.48, z: 5.05, yaw: Math.PI, pitch: -0.04 };
-      const inside = { x: center.x, y: center.y, z: center.z, yaw: 0, pitch: -0.04 }; // turn to face closing door!
-      startHallwayWaypoints([from, thresh, inside], () => {
+      const inside = { x: center.x, y: center.y, z: center.z, yaw: Math.PI, pitch: -0.04 }; // cp54: walk in facing into the apartment
+      startHallwayWaypoints([from, faceIn, thresh, inside], () => {
         A.view = "room";
         A.hallPhase = null;
         A.currentSpotId = center.id;
-        A.cam = { x: center.x, y: center.y, z: center.z, yaw: 0, pitch: -0.04 };
+        A.cam = { x: center.x, y: center.y, z: center.z, yaw: Math.PI, pitch: -0.04 };
         syncLookToCam();
-        A.hallDoorHold = 0; // door swings closed right in front of the player
+        A.hallDoorHold = 0;
+        if (A.beginHallReturnTurn) A.beginHallReturnTurn(); // cp54: door already slammed shut; turn to face it
+        else { A.cam.yaw = 0; syncLookToCam(); }
       }, 0.5);
     };
 
@@ -362,7 +365,7 @@
     }
     if (dr.kind === "locked") {
       const now = performance.now();
-      A.hallRattle = { doorId: dr.id, pos: dr.knobPos || [dr.x, 1.023, dr.z], t0: now, dur: 480 };
+      A.hallRattle = { doorId: dr.id, pos: dr.knobPos || [dr.x, 1.023, dr.z], t0: now, dur: 520, face: dr.face || [0, 0, 1] };
       A.hallToast = { txt: "Locked.", t0: now };
       try {
         const C = window._YDTB_CORE;
@@ -385,10 +388,14 @@
     const env = Math.sin(Math.PI * Math.min(1, u * 1.15)) * (1 - u * 0.45);
     const osc = Math.sin(dt * 0.068) * env;
     const p = A.hallRattle.pos;
+    const face = A.hallRattle.face || [0, 0, 1];
+    // sideways along the door face (perpendicular to the outward normal)
+    const sx = -face[2], sz = face[0];
+    const side = osc * 0.028;
     return {
-      x: p[0] + osc * 0.006,
-      y: p[1] + Math.abs(osc) * 0.004,
-      z: p[2] + osc * 0.006,
+      x: p[0] + sx * side,
+      y: p[1],
+      z: p[2] + sz * side,
       yaw: osc * 0.48,
       pitch: osc * 0.25,
       roll: osc * 0.55,
@@ -399,21 +406,25 @@
   function drawHallwayOverlay(g) {
     if (!g || A.view !== "hallway" || !A.hallToast) return;
     const dtMs = performance.now() - A.hallToast.t0;
-    if (dtMs > 2200) {
+    if (dtMs > 1450) {
       A.hallToast = null;
       return;
     }
-    const alpha = dtMs > 1800 ? A.clamp(1 - (dtMs - 1800) / 400, 0, 1) : 1;
+    const alpha = dtMs > 1200 ? A.clamp(1 - (dtMs - 1200) / 250, 0, 1) : 1;
     g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const sx = g.canvas && A.LW ? g.canvas.width / A.LW : 1;
+    const sy = g.canvas && A.LH ? g.canvas.height / A.LH : 1;
+    g.scale(sx, sy);
     g.globalAlpha = alpha;
-    g.font = 'bold 9px "Silkscreen", monospace';
+    g.font = 'bold 14px "Silkscreen", monospace';
     const tw = g.measureText(A.hallToast.txt).width;
-    const pw = Math.max(88, Math.ceil(tw + 28));
-    const ph = 28;
+    const pw = Math.max(120, Math.ceil(tw + 40));
+    const ph = 36;
     const px = Math.round((A.LW - pw) * 0.5);
     const py = Math.round((A.LH - ph) * 0.5);
     g.fillStyle = "rgba(26,18,12,0.94)";
-    g.beginPath(); g.roundRect(px, py, pw, ph, 6); g.fill();
+    g.beginPath(); g.roundRect(px, py, pw, ph, ph / 2); g.fill();
     g.strokeStyle = "#e8c272"; g.lineWidth = 1.4;
     g.stroke();
     g.fillStyle = "#fff4dc";

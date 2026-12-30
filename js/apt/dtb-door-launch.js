@@ -5,11 +5,13 @@
   const A = (window._YDTB_APT = window._YDTB_APT || {});
 
   const SWING_S = 0.75;   // door_dtb leaf open/close time
-  const STEP_S = 0.65;    // short camera step toward the door
+  const STEP_S = 0.65;    // approach toward the doorway
+  const WALK_S = 1.35;    // cp54: walk through the doorway into the dark room
+  const WALK_M = 1.80;    // meters past the door plane
   const FADE_OUT_S = 0.45;
   const FADE_IN_S = 0.5;
   const MAX_BLOCK_MS = 2000; // safety: input is never blocked longer than this
-  const STEP_M = 0.55;    // how far the camera steps toward door_dtb
+  const STEP_M = 0.55;    // how far the camera steps toward door_dtb before the walk-in
 
   // Own state object
   const L = {
@@ -161,21 +163,40 @@
     if (L.phase === "launch") {
       L.t += dt;
       L.prog = Math.min(1, L.t / SWING_S);
-      if (L.t > SWING_S * 0.6) {
-        L.stepT = Math.min(STEP_S, L.stepT + dt);
-        const dr = doorDtb();
-        if (L.camFrom && dr) {
+      const dr = doorDtb();
+      if (L.t > SWING_S * 0.6 && dr && L.camFrom) {
+        const dx = dr.x - L.camFrom.x, dz = dr.z - L.camFrom.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const ux = dx / len, uz = dz / len;
+        A.cam.yaw = Math.atan2(dx, dz);
+        const approachEnd = SWING_S * 0.6 + STEP_S;
+        if (L.t <= approachEnd) {
+          L.stepT = Math.min(STEP_S, L.t - SWING_S * 0.6);
           const e = ease(L.stepT / STEP_S);
-          const dx = dr.x - L.camFrom.x, dz = dr.z - L.camFrom.z;
-          const len = Math.hypot(dx, dz) || 1;
-          A.cam.x = L.camFrom.x + (dx / len) * STEP_M * e;
-          A.cam.z = L.camFrom.z + (dz / len) * STEP_M * e;
-          A.cam.yaw = Math.atan2(dx, dz);
+          A.cam.x = L.camFrom.x + ux * STEP_M * e;
+          A.cam.z = L.camFrom.z + uz * STEP_M * e;
+        } else {
+          // Walk from the approach point through the doorway and about 1.8 m into the dark room.
+          const startX = L.camFrom.x + ux * STEP_M;
+          const startZ = L.camFrom.z + uz * STEP_M;
+          const endX = dr.x + ux * WALK_M;
+          const endZ = dr.z + uz * WALK_M;
+          const u = Math.min(1, (L.t - approachEnd) / WALK_S);
+          const e = ease(u);
+          A.cam.x = startX + (endX - startX) * e;
+          A.cam.z = startZ + (endZ - startZ) * e;
+          L.walkU = u;
         }
       }
-      const fadeStart = SWING_S * 0.6 + STEP_S;
-      if (L.t > fadeStart) L.fade = Math.min(1, (L.t - fadeStart) / FADE_OUT_S);
-      if (L.t >= fadeStart + FADE_OUT_S) {
+      const walkStart = SWING_S * 0.6 + STEP_S;
+      const doorX = dr ? dr.x : -6.8;
+      const inside = dr && ((A.cam.x - doorX) * (dr.x < 0 ? -1 : 1) > 0.15 || A.cam.x < doorX - 0.15);
+      if (L.t > walkStart && inside) {
+        const fadeU = Math.min(1, Math.max(0, (L.walkU || 0) - 0.35) / 0.65);
+        L.fade = fadeU;
+      }
+      if (L.t >= walkStart + WALK_S) {
+        L.fade = 1;
         L.fade = 1;
         L.fromDtbDoor = true;
         L.phase = "inGame";

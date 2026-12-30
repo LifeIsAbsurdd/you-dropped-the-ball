@@ -85,6 +85,7 @@
   // Deterministic solid-block occlusion visibility set (PVS) — enforces standing rule:
   // sections hidden behind the 10x10 central block or closed door are never submitted.
   function getVisibleHallSections(camX, camZ, inHallway, doorProg) {
+    if (inHallway && camX < X_W0 - 0.02 && Math.abs(camZ - CZ_M) < 1.85) return ["hall_west"];
     if (!inHallway) {
       if (!(doorProg > 0.001)) return [];
       return ["hall_entry", "hall_south"];
@@ -381,13 +382,15 @@
     addFloor(X_W0, X_W1, Z_S1, Z_N0);
     addCeil(X_W0, X_W1, Z_S1, Z_N0);
     // Outer west wall + DTB door at z = 15.25
-    addWallX(Z_S1, Z_N0, 0, HY, X_W0, 1);
+    // cp54: doorway opening for door_dtb so the dark room behind it is visible when the leaf opens
+    addWallX(Z_S1, CZ_M - 0.48, 0, HY, X_W0, 1);
+    addWallX(CZ_M + 0.48, Z_N0, 0, HY, X_W0, 1);
+    addWallX(CZ_M - 0.48, CZ_M + 0.48, 2.16, HY, X_W0, 1);
     addBaseboardX(Z_S1, CZ_M - 0.58, X_W0, 1);
     addBaseboardX(CZ_M + 0.58, Z_N0, X_W0, 1);
     // cp51: door_dtb leaf (slab, panels, knob, plaque) is its own mesh so it can swing open (buildDtbDoorLeafMesh)
     addClosedDoorX(X_W0, CZ_M, 1, 0.96, 2.16, true);
-    // cp51: dark room beyond door_dtb, seen when its leaf swings open
-    m.addBox(X_W0 - 0.62, 0, CZ_M - 0.50, X_W0 - 0.004, 2.18, CZ_M + 0.50, 2, [0.025, 0.022, 0.02, 1]);
+    // cp54: shallow dark box removed; the dark room is js/scene/hallway-dtb-room.js
     // Central block west face
     addWallX(Z_S1, Z_N0, 0, HY, X_W1, -1);
     addBaseboardX(Z_S1, Z_N0, X_W1, -1);

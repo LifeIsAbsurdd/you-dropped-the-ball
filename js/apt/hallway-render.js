@@ -5,6 +5,23 @@ let progHall = null, locsHall = {};
 let vaoHall = null, vboHall = null, hallSections = [];
 let vaoHallKnob = null, vboHallKnob = null, countHallKnob = 0;
 let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null; // cp51
+let vaoDtbRoom = null, vboDtbRoom = null, countDtbRoom = 0; // cp54
+const HALL_LIGHTS = [
+  [0.00, 2.66, 6.95], [-5.90, 2.66, 9.35], [0.00, 2.66, 9.35], [5.90, 2.66, 9.35],
+  [-5.90, 2.66, 15.25], [5.90, 2.66, 15.25], [-5.90, 2.66, 21.15], [0.00, 2.66, 21.15], [5.90, 2.66, 21.15],
+];
+let locHallL0 = null, locHallL1 = null, locHallL2 = null;
+function nearestHallLights(x, y, z) {
+  const scored = HALL_LIGHTS.map((p) => ({ p, d: (p[0]-x)*(p[0]-x) + (p[1]-y)*(p[1]-y) + (p[2]-z)*(p[2]-z) }));
+  scored.sort((a, b) => a.d - b.d);
+  return [scored[0].p, scored[1].p, scored[2].p];
+}
+function setHallLights(gl, x, y, z) {
+  const ls = nearestHallLights(x, y, z);
+  if (locHallL0) gl.uniform3f(locHallL0, ls[0][0], ls[0][1], ls[0][2]);
+  if (locHallL1) gl.uniform3f(locHallL1, ls[1][0], ls[1][1], ls[1][2]);
+  if (locHallL2) gl.uniform3f(locHallL2, ls[2][0], ls[2][1], ls[2][2]);
+}
 
   function compileHallProgram(gl, compileShader, linkProgram, SHD) {
     if (SHD.FRAG_HALL_SRC) {
@@ -15,6 +32,11 @@ let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null;
 
   function lookupHallLocs(gl, uNames) {
     if (progHall) for (const u of uNames) locsHall[u] = gl.getUniformLocation(progHall, u);
+    if (progHall) {
+      locHallL0 = gl.getUniformLocation(progHall, "uHallLight0");
+      locHallL1 = gl.getUniformLocation(progHall, "uHallLight1");
+      locHallL2 = gl.getUniformLocation(progHall, "uHallLight2");
+    }
   }
 
   function buildHallMeshes(S, createStaticMesh) {
@@ -31,6 +53,10 @@ let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null;
       const dm = createStaticMesh(dl.verts);
       vaoDtbLeaf = dm.vao; vboDtbLeaf = dm.vbo; countDtbLeaf = dm.count; dtbLeafHinge = dl.hinge;
     }
+    if (S.buildDtbRoomMesh) {
+      const rm = createStaticMesh(S.buildDtbRoomMesh());
+      vaoDtbRoom = rm.vao; vboDtbRoom = rm.vbo; countDtbRoom = rm.count;
+    }
     if (S.buildHallKnobMesh) {
       const km = createStaticMesh(S.buildHallKnobMesh());
       vaoHallKnob = km.vao; vboHallKnob = km.vbo; countHallKnob = km.count;
@@ -46,13 +72,16 @@ function drawHallwaySections(env) {
     const ID_M = env.ID_M, ID_N = env.ID_N, aabbInFrustum = env.aabbInFrustum, buildTransform = env.buildTransform;
     const prog = env.prog;
     const progSwitchesLastFrame = env.progSwitchesLastFrame;
+  if (window.YDTB_HALL_RETURN && window.YDTB_HALL_RETURN.hideHallway()) return;
   if (!vaoHall || !hallSections.length || !progHall) return;
   const pvs = S.getVisibleHallSections ? S.getVisibleHallSections(cam.x, cam.z, inHallway, doorProg) : [];
-  if (!pvs.length) {
+  const dtbProgEarly = Math.max(0, Math.min(1, params.dtbDoorProg || 0));
+  const roomWanted = S.dtbRoomVisible ? (S.dtbRoomVisible(cam, dtbProgEarly) && (cam.x < -6.82 || (pvs.includes("hall_west") && aabbInFrustum(vp, [-11.4, 0, 13.7, -6.8, 2.75, 16.8])))) : false;
+  if (!pvs.length && !roomWanted) {
     for (let i = 0; i < hallSections.length; i++) cullStats.hallCulledSections.push(hallSections[i].name);
     return;
   }
-  const pvsSet = new Set(pvs);
+  const pvsSet = new Set(pvs || []);
   const prevProg = prog;
   const locs = locsHall;
   gl.useProgram(progHall);
@@ -87,6 +116,10 @@ function drawHallwaySections(env) {
       cullStats.hallCulledSections.push(sec.name);
       continue;
     }
+    const cx = sec.aabb ? (sec.aabb[0] + sec.aabb[3]) * 0.5 : cam.x;
+    const cy = sec.aabb ? (sec.aabb[1] + sec.aabb[4]) * 0.5 : cam.y;
+    const cz = sec.aabb ? (sec.aabb[2] + sec.aabb[5]) * 0.5 : cam.z;
+    setHallLights(gl, cx, cy, cz);
     gl.drawArrays(gl.TRIANGLES, sec.start, sec.count);
     cullStats.hallDrawnSections.push(sec.name);
     cullStats.hallDraws++;
@@ -104,6 +137,17 @@ function drawHallwaySections(env) {
     gl.drawArrays(gl.TRIANGLES, 0, countDtbLeaf);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+  }
+  // cp54: dark room behind door_dtb, only while the door is open or the camera is inside
+  const dtbProg = Math.max(0, Math.min(1, params.dtbDoorProg || 0));
+  const roomVis = roomWanted;
+  if (roomVis && vaoDtbRoom && countDtbRoom > 0) {
+    setHallLights(gl, -7.6, 1.4, 15.25);
+    if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
+    if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
+    gl.bindVertexArray(vaoDtbRoom);
+    gl.drawArrays(gl.TRIANGLES, 0, countDtbRoom);
+    cullStats.hallDraws++;
   }
   if (params.hallRattle && vaoHallKnob && countHallKnob > 0) {
     const hr = params.hallRattle;

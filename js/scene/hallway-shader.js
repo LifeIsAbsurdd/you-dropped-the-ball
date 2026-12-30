@@ -25,6 +25,9 @@ uniform float uLightning;
 uniform float uLightningSeed;
 uniform vec3 uSunDir;
 uniform vec3 uMoonDir;
+uniform vec3 uHallLight0;
+uniform vec3 uHallLight1;
+uniform vec3 uHallLight2;
 uniform sampler2D uTexPlaque;
 
 out vec4 fragColor;
@@ -74,6 +77,7 @@ void main() {
   float specAmt = 0.06;
   vec3 emissive = vec3(0.0);
 
+` + (window.YDTB_DTB_ROOM_SHADER || "") + `
   if (m == 5) {
     // Stage B High Window Clear Glass: live sky, clouds, weather, lightning, raindrops;
     // sun & moon ONLY in east-facing (+X) windows (vExtra.x > 0.5: win_se, win_ne).
@@ -253,22 +257,17 @@ void main() {
   }
 
   // Always-on dim warm steady ceiling fixtures (off during building power outage uPowerOn == 0)
-  vec3 lights[9];
-  lights[0] = vec3( 0.00, 2.66,  6.95);
-  lights[1] = vec3(-5.90, 2.66,  9.35);
-  lights[2] = vec3( 0.00, 2.66,  9.35);
-  lights[3] = vec3( 5.90, 2.66,  9.35);
-  lights[4] = vec3(-5.90, 2.66, 15.25);
-  lights[5] = vec3( 5.90, 2.66, 15.25);
-  lights[6] = vec3(-5.90, 2.66, 21.15);
-  lights[7] = vec3( 0.00, 2.66, 21.15);
-  lights[8] = vec3( 5.90, 2.66, 21.15);
+  // cp54: 3 nearest ceiling lights, chosen per draw on the CPU (js/apt/hallway-render.js)
+  vec3 lights[3];
+  lights[0] = uHallLight0;
+  lights[1] = uHallLight1;
+  lights[2] = uHallLight2;
 
   float pwr = clamp(uPowerOn, 0.0, 1.0);
   vec3 lit = vec3(0.0);
   if (pwr > 0.001) {
     vec3 warmCol = vec3(1.00, 0.78, 0.48);
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 3; i++) {
       vec3 dL = lights[i] - vPos;
       float d2 = dot(dL, dL);
       if (d2 > 54.0) continue;

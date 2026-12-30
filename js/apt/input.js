@@ -170,7 +170,7 @@ function onPointerDown(ev, p) {
     }
   }
   if (A.view === "corkboard") {
-    if (!A.corkNoteZoom && !A.corkHandPicker && A.stepBackRect && A.hitRect(A.stepBackRect, p)) return false;
+    if (!A.corkNoteZoom && !A.corkHandPicker && !A.corkPerkCard && A.stepBackRect && A.hitRect(A.stepBackRect, p)) return false;
     if (A.corkHandPicker) {
       A.corkHandPicker.swipe = { id: ev.pointerId, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y };
       return true;
@@ -237,7 +237,7 @@ function onPointerDown(ev, p) {
 
 function onPointerMove(ev, p) {
   // v130 WIP Pass 1: hovered Hand Selection Polaroid on the corkboard brightens its glowing border
-  if (A.view === "corkboard" && !A.camAnim && !A.corkHandPicker && !A.corkNoteZoom && ev.pointerType !== "touch") {
+  if (A.view === "corkboard" && !A.camAnim && !A.corkHandPicker && !A.corkNoteZoom && !A.corkPerkCard && ev.pointerType !== "touch") {
     let hov = false;
     const hh = A.raycastCorkboard(p);
     if (hh) {
@@ -856,6 +856,7 @@ function zoomCorkboard() {
   if (A.view === "room" && !A.camAnim) {
     A.clearRoomPan();
     A.corkNoteZoom = null;
+    A.corkPerkCard = null;
     A.corkHandPicker = null;
     A.corkToast = null;
     A.ensureCorkboardTexture(true);
@@ -876,6 +877,7 @@ function stepBack() {
     A.winLongPress = null;
     A.resetStoolLook();
     A.corkHandPicker = null;
+    A.corkPerkCard = null;
     A.corkNoteZoom = null;
     A.winTilt = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, hYaw: 0, hPitch: 0 };
     A.winCloseLook = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, enteredAt: 0, moved: false };

@@ -404,6 +404,8 @@ function drawAlbumRoomOverlay(ctx) {
 
 A.corkNoteZoom = null;
 
+A.corkPerkCard = null;
+
 A.corkHandHover = false;
 
 function corkLiftHiddenId() {
@@ -439,8 +441,14 @@ function getCorkboardLiveState() {
   const C = window._YDTB_CORE || {};
   try { if (typeof C.Oo !== "undefined" && Array.isArray(C.Oo) && C.Oo.length) hands = C.Oo; } catch (_) {}
   try { if (typeof C.activeSkin !== "undefined" && C.activeSkin) activeHandId = C.activeSkin; } catch (_) {}
-  try { if (typeof C.Vn !== "undefined") { rank = C.Vn | 0; bosses = C.Vn | 0; } } catch (_) {}
-  try { if (typeof C.getCurrentBossTier === "function") title = String(C.getCurrentBossTier() || "ROOKIE"); } catch (_) {}
+  try {
+    const rawBosses = typeof C.bossesBeaten === "function" ? C.bossesBeaten() : C.Vn;
+    if (typeof rawBosses !== "undefined") {
+      bosses = Math.max(0, rawBosses | 0);
+      rank = Math.min(bosses, 12); // L5 rank tier index (0..12), separate from uncapped real boss count
+    }
+  } catch (_) {}
+  try { if (typeof C.getCurrentBossTier === "function") title = String(C.getCurrentBossTier() || "LAME"); } catch (_) {}
   try { if (typeof C.Ke !== "undefined") checkpoint = (C.Ke | 0) + 1; } catch (_) {}
   try { if (typeof C.ht !== "undefined" && typeof C.formatWorth === "function") worthText = String(C.formatWorth(C.ht)).replace(/₩/g, "W"); } catch (_) {}
   try { if (typeof C.v8 === "function") goals = C.v8(); } catch (_) {}
@@ -467,7 +475,7 @@ function getCorkboardLiveState() {
       }
     }
   } catch (_) {}
-  const sig = activeHandId + "|" + rank + "|" + title + "|" + checkpoint + "|" + worthText + "|" + loadedHands + "|" + tasks.map((t) => (t[1] ? "1" : "0")).join("") + "|" + goals.join(",");
+  const sig = activeHandId + "|" + rank + "|" + bosses + "|" + title + "|" + checkpoint + "|" + worthText + "|" + loadedHands + "|" + tasks.map((t) => (t[1] ? "1" : "0")).join("") + "|" + goals.join(",");
   return { hands, activeHandId, rank, title, bosses, checkpoint, worthText, goals, tasks, getHandImg, sig };
 }
 
@@ -547,7 +555,7 @@ function getCorkboardHits() {
     const n = L0.notes[k];
     notes[k] = { id: n.id, label: n.label, rect: corkBoardToScreenRect(n.x, n.y, n.w, n.h) };
   }
-  const perks = L0.perks.map((pk) => ({ i: pk.i, rect: corkBoardToScreenRect(pk.cx - pk.r, pk.cy - pk.r, pk.r * 2, pk.r * 2) }));
+  const perks = L0.perks.map((pk) => { const hr = pk.hitR || pk.r; return { i: pk.i, rect: corkBoardToScreenRect(pk.cx - hr, pk.cy - hr, hr * 2, hr * 2), visualRect: corkBoardToScreenRect(pk.cx - pk.r, pk.cy - pk.r, pk.r * 2, pk.r * 2) }; });
   return { quad: Q, hands, notes, perks, stepBack: A.stepBackRect ? { ...A.stepBackRect } : null };
 }
 
@@ -580,6 +588,14 @@ function raycastCorkboard(p) {
 
 function handleCorkboardTap(p) {
   if (A.view !== "corkboard" || A.camAnim) return false;
+  if (A.corkPerkCard) {
+    if (!A.corkPerkCard.closing) {
+      A.corkPerkCard.closing = true;
+      A.corkPerkCard.closeT0 = performance.now();
+      try { const C = window._YDTB_CORE; if (C && typeof C.nd === "function") C.nd("cardPlace"); else A.sndTink(0.45); } catch (_) { A.sndTink(0.45); }
+    }
+    return true;
+  }
   if (A.corkNoteZoom) {
     if (!A.corkNoteZoom.closing) {
       A.corkNoteZoom.closing = true;
@@ -598,13 +614,26 @@ function handleCorkboardTap(p) {
   if (stk && cx >= stk.x - 52 && cx <= stk.x + stk.w + 52 && cy >= stk.y - 16 && cy <= stk.y + stk.h + 10) {
     return A.openHandPicker();
   }
-  // 2. Perk slots 1..6
+  // 2. Perk slots 1..6 (2 rows of 3, nearest-badge within hitR opens Locked Perk Card)
+  let bestPk = null, bestDist = Infinity;
   for (const pk of L0.perks) {
-    if (Math.hypot(cx - pk.cx, cy - pk.cy) <= pk.r + 10) {
-      A.corkToast = { txt: "PERK SLOT " + (pk.i + 1) + ": LOCKED - PERKS COMING SOON", t0: performance.now() };
-      A.sndTink(0.5);
-      return true;
-    }
+    const hr = pk.hitR || (pk.r + 10);
+    const d = Math.hypot(cx - pk.cx, cy - pk.cy);
+    if (d <= hr && d < bestDist) { bestPk = pk; bestDist = d; }
+  }
+  if (bestPk) {
+    A.corkToast = null;
+    A.corkPerkCard = {
+      idx: bestPk.i,
+      slot: bestPk.i + 1,
+      rect: { x: bestPk.cx - bestPk.r, y: bestPk.cy - bestPk.r, w: bestPk.r * 2, h: bestPk.r * 2 },
+      t0: performance.now(),
+      closing: false,
+      closeT0: 0,
+      eNow: 0
+    };
+    try { const C = window._YDTB_CORE; if (C && typeof C.nd === "function") C.nd("cardPick"); else A.sndTink(0.55); } catch (_) { A.sndTink(0.55); }
+    return true;
   }
   // 3. Inspectable notes (Report Card, Tasks, Goals, Quests)
   for (const k in L0.notes) {
@@ -922,15 +951,16 @@ function drawSharpCorkboard(ti, lightMix) {
         A.ctx.beginPath(); A.ctx.roundRect(-dw * 0.5, -dh * 0.5, dw, dh, 3 + 3 * e); A.ctx.fill();
         A.ctx.restore();
 
-        // clip to the paper itself (small margin keeps the pushpin head), so no cork screenshot border
-        const mTop = 6, mSide = 2;
+        // v131 cp47: live crisp vector redraw at native DPR (zero blurry bitmap upscale)
         A.ctx.save();
-        A.ctx.beginPath();
-        A.ctx.rect(-dw * 0.5 - mSide * (dw / nr.w), -dh * 0.5 - mTop * (dh / nr.h), dw + 2 * mSide * (dw / nr.w), dh + (mTop + mSide) * (dh / nr.h));
-        A.ctx.clip();
-        A.ctx.imageSmoothingEnabled = true; A.ctx.imageSmoothingQuality = "high";
-        A.ctx.drawImage(src, nr.x * kx, nr.y * ky, nr.w * kx, nr.h * ky, -dw * 0.5, -dh * 0.5, dw, dh);
-        // pushpin head sits slightly above the paper top on some notes: draw that thin strip too, masked to pin area
+        if (S0 && typeof S0.drawCorkNote === "function") {
+          const liveSt = A.getCorkboardLiveState();
+          A.ctx.scale(dw / nr.w, dh / nr.h);
+          S0.drawCorkNote(A.ctx, A.corkNoteZoom.id, nr.w, nr.h, liveSt, { lifted: true });
+        } else {
+          A.ctx.imageSmoothingEnabled = true; A.ctx.imageSmoothingQuality = "high";
+          A.ctx.drawImage(src, nr.x * kx, nr.y * ky, nr.w * kx, nr.h * ky, -dw * 0.5, -dh * 0.5, dw, dh);
+        }
         A.ctx.restore();
         // subtle paper edge highlight so the lifted sheet reads as thick card stock
         A.ctx.strokeStyle = "rgba(255,250,236," + (0.25 + 0.35 * e).toFixed(3) + ")";
@@ -953,6 +983,81 @@ function drawSharpCorkboard(ti, lightMix) {
           A.ctx.fillText("TAP ANYWHERE TO PUT BACK", A.LW * 0.5, by + bh * 0.5 + 0.5);
           A.ctx.restore();
         }
+      }
+    }
+  }
+
+  // v131 cp47: Locked Perk Card modal (lifts from tapped perk badge, crisp native-DPI vector redraw)
+  if (A.corkPerkCard) {
+    const S0 = window.REAL_APT_SCENE;
+    const nowMs = performance.now();
+    const pOpen = A.clamp((nowMs - A.corkPerkCard.t0) / 360, 0, 1);
+    let e = 1 - Math.pow(1 - pOpen, 3);
+    if (A.corkPerkCard.closing) {
+      const q = A.clamp((nowMs - A.corkPerkCard.closeT0) / 260, 0, 1);
+      const eq = q * q * (3 - 2 * q);
+      e = (A.corkPerkCard.eClose != null ? A.corkPerkCard.eClose : 1) * (1 - eq);
+      if (q >= 1) { A.corkPerkCard = null; }
+    } else {
+      A.corkPerkCard.eClose = e;
+    }
+    if (A.corkPerkCard) {
+      A.corkPerkCard.eNow = e;
+      const cw0 = 360, ch0 = 250;
+      const maxW = A.LW - 32, maxH = A.LH - 124;
+      const fit = Math.min(maxW / cw0, maxH / ch0);
+      const ew = cw0 * fit, eh = ch0 * fit;
+      const ecx = A.LW * 0.5, ecy = (A.LH - 30) * 0.5;
+      const sr = A.corkPerkCard.rect ? corkBoardToScreenRect(A.corkPerkCard.rect.x, A.corkPerkCard.rect.y, A.corkPerkCard.rect.w, A.corkPerkCard.rect.h) : null;
+      const scx = sr ? (sr.x + sr.w * 0.5) : ecx;
+      const scy = sr ? (sr.y + sr.h * 0.5) : ecy;
+      const sw0 = sr ? sr.w : ew * 0.35;
+      const sh0 = sr ? sr.h : eh * 0.35;
+      const cx = scx + (ecx - scx) * e;
+      const cy = scy + (ecy - scy) * e - Math.sin(Math.PI * e) * 6;
+      const dw = sw0 + (ew - sw0) * e;
+      const dh = sh0 + (eh - sh0) * e;
+
+      A.ctx.save();
+      A.ctx.fillStyle = "rgba(14,9,5," + (0.50 * e).toFixed(3) + ")";
+      A.ctx.fillRect(0, 0, A.LW, A.LH);
+      A.ctx.translate(cx, cy);
+
+      A.ctx.save();
+      A.ctx.shadowColor = "rgba(0,0,0," + (0.35 + 0.42 * e).toFixed(3) + ")";
+      A.ctx.shadowBlur = 8 + 28 * e;
+      A.ctx.shadowOffsetX = 2 + 6 * e;
+      A.ctx.shadowOffsetY = 4 + 16 * e;
+      A.ctx.fillStyle = "#f3ead6";
+      A.ctx.beginPath(); A.ctx.roundRect(-dw * 0.5, -dh * 0.5, dw, dh, 4 + 2 * e); A.ctx.fill();
+      A.ctx.restore();
+
+      A.ctx.save();
+      A.ctx.scale(dw / cw0, dh / ch0);
+      if (S0 && typeof S0.drawCorkPerkCard === "function") {
+        S0.drawCorkPerkCard(A.ctx, cw0, ch0, A.corkPerkCard.idx);
+      }
+      A.ctx.restore();
+
+      A.ctx.strokeStyle = "rgba(255,250,236," + (0.28 + 0.35 * e).toFixed(3) + ")";
+      A.ctx.lineWidth = 1.2;
+      A.ctx.beginPath(); A.ctx.roundRect(-dw * 0.5 + 0.6, -dh * 0.5 + 0.6, dw - 1.2, dh - 1.2, 4); A.ctx.stroke();
+      A.ctx.restore();
+
+      if (e > 0.9 && !A.corkPerkCard.closing) {
+        const a = A.clamp((e - 0.9) / 0.1, 0, 1);
+        A.ctx.save();
+        A.ctx.globalAlpha = a;
+        const bw = 184, bh = 24, bx = A.LW * 0.5 - bw * 0.5, by = A.LH - 40;
+        A.ctx.fillStyle = "rgba(22,16,12,0.92)";
+        A.ctx.beginPath(); A.ctx.roundRect(bx, by, bw, bh, 5); A.ctx.fill();
+        A.ctx.strokeStyle = "rgba(232,196,128,0.85)"; A.ctx.lineWidth = 1.2;
+        A.ctx.stroke();
+        A.ctx.fillStyle = "#f7ead0";
+        A.ctx.font = 'bold 8.5px "Silkscreen", monospace';
+        A.ctx.textAlign = "center"; A.ctx.textBaseline = "middle";
+        A.ctx.fillText("TAP ANYWHERE TO CLOSE", A.LW * 0.5, by + bh * 0.5 + 0.5);
+        A.ctx.restore();
       }
     }
   }

@@ -1395,9 +1395,9 @@ function buildStaticScene() {
     addCorkPin(nC.tasks.x + nC.tasks.w - 26, nC.tasks.y + 22, pBlue, 0.92);
     addCorkPin(nC.goals.x + nC.goals.w * 0.5, nC.goals.y + 12, pRed, 1.0);
     addCorkPin(nC.quests.x + nC.quests.w * 0.5, nC.quests.y + 12, pGreen, 1.0);
-    // Bottom perks bar brass pins
-    addCorkPin(58, 744, pBrass, 0.82);
-    addCorkPin(966, 744, pBrass, 0.82);
+    // Bottom perks bar brass pins (aligned to py0=716 in 1024x1024 layout)
+    addCorkPin(58, 732, pBrass, 0.82);
+    addCorkPin(966, 732, pBrass, 0.82);
   }
 
   _cp8Mark("desk");

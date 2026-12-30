@@ -604,7 +604,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   let cuA = null, cuB = null, cuC = null;
   if (staticCloseUpWebGL) {
     staticCloseUpKey = true;
-    if (A.view === "corkboard") { cuA = A.getCorkboardLiveState().sig + (A.corkHandHover ? "|hov" : ""); cuB = A.corkNoteZoom ? A.corkNoteZoom.id + (A.corkLiftHiddenId() ? "" : "|back") : ""; cuC = A.corkHandPicker ? 1 : 0; }
+    if (A.view === "corkboard") { cuA = A.getCorkboardLiveState().sig + (A.corkHandHover ? "|hov" : ""); cuB = (A.corkNoteZoom ? A.corkNoteZoom.id + (A.corkLiftHiddenId() ? "" : "|back") : "") + (A.corkPerkCard ? "|perk" + A.corkPerkCard.slot + (A.corkPerkCard.closing ? "c" : "") : ""); cuC = A.corkHandPicker ? 1 : 0; }
     else if (A.view === "calendar") { cuA = A.calVer; cuB = A.calMonth; cuC = A.calYear; }
     else { cuA = A.pcDesktopOn ? 1 : 0; }
   }
@@ -821,7 +821,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     A.calHits = A.computeCalendarHits();
     A.stepBackRect = A.drawCenteredButton(A.LW / 2 - 52, A.LH - 38, 104, 26, "STEP BACK", true);
   } else if (A.view === "corkboard" && !A.camAnim) {
-    if (!A.corkNoteZoom && !A.corkHandPicker) A.stepBackRect = A.drawCenteredButton(A.LW / 2 - 52, A.LH - 38, 104, 26, "STEP BACK", true);
+    if (!A.corkNoteZoom && !A.corkHandPicker && !A.corkPerkCard) A.stepBackRect = A.drawCenteredButton(A.LW / 2 - 52, A.LH - 38, 104, 26, "STEP BACK", true);
   } else if (A.view === "painting" && !A.camAnim) {
     A.stepBackRect = A.drawCenteredButton(10, 10, 92, 24, "STEP BACK", true);
   } else if (A.view === "room" && !A.camAnim) {

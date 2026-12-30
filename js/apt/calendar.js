@@ -1854,7 +1854,7 @@ function calStateSig() {
   return A.calYear + "|" + A.calMonth + "|" + sel + "|" + rp + "|" + ep + "|" + td;
 }
 
-A.CORK = { u0: 0.14, u1: 0.86, yBot: 1.10, yTop: 2.18 };
+A.CORK = { u0: 0.14, u1: 0.86, yBot: 1.029, yTop: 2.251 };
 
 let calSharpCv = null;
 
@@ -2263,6 +2263,12 @@ addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") { A.closeHandPicker(); ev.preventDefault(); return; }
   }
   if (ev.key !== "Escape") return;
+  if (A.view === "corkboard" && !A.camAnim && A.corkPerkCard) {
+    if (!A.corkPerkCard.closing) { A.corkPerkCard.closing = true; A.corkPerkCard.closeT0 = performance.now(); }
+    try { const C = window._YDTB_CORE; if (C && typeof C.nd === "function") C.nd("cardPlace"); else A.sndTink(0.45); } catch (_) { A.sndTink(0.45); }
+    ev.preventDefault();
+    return;
+  }
   if (A.view === "corkboard" && !A.camAnim && A.corkNoteZoom) {
     if (!A.corkNoteZoom.closing) { A.corkNoteZoom.closing = true; A.corkNoteZoom.closeT0 = performance.now(); }
     // Category 1 Pass A (C1-2): match the tap-to-close note sound (cardPlace), sndTink only as fallback

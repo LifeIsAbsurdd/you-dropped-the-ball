@@ -238,6 +238,8 @@ function buildBusStopAdultsMesh() {
     makePaintingCanvas: S.makePaintingCanvas,
     buildPaintingMiniGameMesh: S.buildPaintingMiniGameMesh,
     makeCorkboardCanvas: S.makeCorkboardCanvas,
+    drawCorkNote: S.drawCorkNote,
+    drawCorkPerkCard: S.drawCorkPerkCard,
     CORK_LAYOUT: S.CORK_LAYOUT,
     makePropsAtlas: S.makePropsAtlas,
     makeDoorCanvas: S.makeDoorCanvas,

@@ -18,7 +18,7 @@ const ALBUM_SPOT = {
   albMidU: 0.27, albHalfW: 0.110, albHalfH: 0.185, albHalfT: 0.026, albLean: 0.20, albRestOff: 0.088,
   tableU0: 0.07, tableU1: 0.48, tableY: 0.64, tableDepth: 0.38
 };
-const CORK = { u0: 0.14, u1: 0.86, yBot: 1.10, yTop: 2.18 };
+const CORK = { u0: 0.14, u1: 0.86, yBot: 1.029, yTop: 2.251 };
 // v128 WIP: 4 diegetic cracked-tile standing spots (aligned to 0.36m floor tile grid)
 const STANDING_SPOTS = [
   { id: "front",      x:  0.00, y: 1.48, z: 0.36, yaw: 0,                   pitch: -5 * Math.PI / 180 },

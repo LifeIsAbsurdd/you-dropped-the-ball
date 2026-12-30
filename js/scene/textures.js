@@ -108,32 +108,351 @@ function makePaintingCanvas() {
   return cv;
 }
 
-// 1b. Pass 22 Showcase High-Res Interactive Corkboard Canvas (1024x896 @ 2x = 2048x1792, live state -> mat 12)
-const CORK_W = 1024, CORK_H = 896;
+// 1b. Pass 22 Showcase High-Res Interactive Corkboard Canvas (1024x1024 @ 2x = 2048x2048, live state -> mat 12)
+const CORK_W = 1024, CORK_H = 1024;
 const CORK_LAYOUT = {
   W: CORK_W,
   H: CORK_H,
-  handStack: { x: 156, y: 156, w: 248, h: 244, rot: -0.024 },
+  handStack: { x: 156, y: 152, w: 248, h: 244, rot: -0.024 },
   hands: [
-    { id: "light",  name: "LIGHT",  x: 156, y: 156, w: 248, h: 244, rot: -0.024 }
+    { id: "light",  name: "LIGHT",  x: 156, y: 152, w: 248, h: 244, rot: -0.024 }
   ],
   notes: {
-    card:   { id: "card",   label: "REPORT CARD", x: 548, y: 100, w: 438, h: 296, rot:  0.016 },
-    tasks:  { id: "tasks",  label: "TASKS",       x: 40,  y: 424, w: 446, h: 274, rot: -0.014 },
-    goals:  { id: "goals",  label: "GOALS",       x: 512, y: 426, w: 230, h: 266, rot:  0.026 },
-    quests: { id: "quests", label: "QUESTS",      x: 764, y: 428, w: 222, h: 264, rot: -0.020 }
+    card:   { id: "card",   label: "REPORT CARD", x: 548, y: 96,  w: 438, h: 298, rot:  0.016 },
+    tasks:  { id: "tasks",  label: "TASKS",       x: 40,  y: 414, w: 446, h: 282, rot: -0.014 },
+    goals:  { id: "goals",  label: "GOALS",       x: 512, y: 416, w: 230, h: 276, rot:  0.026 },
+    quests: { id: "quests", label: "QUESTS",      x: 764, y: 418, w: 222, h: 274, rot: -0.020 }
   },
-  // v130 WIP Pass 1: perk pins tightened into a cohesive cluster (edge gap 34 -> 10), centered in the
-  // pinned area right of the PERKS nameplate (x 270..968 -> centre 619) and vertically in the bar (y 796).
+  // v131 cp47: 2 rows of 3 enamel perk badges (visual r=56, hitR=72 -> >=44 CSS px tap targets on phone)
   perks: [
-    { i: 0, cx: 374, cy: 796, r: 44 },
-    { i: 1, cx: 472, cy: 796, r: 44 },
-    { i: 2, cx: 570, cy: 796, r: 44 },
-    { i: 3, cx: 668, cy: 796, r: 44 },
-    { i: 4, cx: 766, cy: 796, r: 44 },
-    { i: 5, cx: 864, cy: 796, r: 44 }
+    { i: 0, cx: 400, cy: 791, r: 56, hitR: 72 },
+    { i: 1, cx: 616, cy: 791, r: 56, hitR: 72 },
+    { i: 2, cx: 832, cy: 791, r: 56, hitR: 72 },
+    { i: 3, cx: 400, cy: 923, r: 56, hitR: 72 },
+    { i: 4, cx: 616, cy: 923, r: 56, hitR: 72 },
+    { i: 5, cx: 832, cy: 923, r: 56, hitR: 72 }
   ]
 };
+
+// Reusable crisp vector painters shared by the 3D corkboard texture AND native-DPI lifted papers / locked perk card
+function _corkFitText(g, txt, maxW, px, fontSpec) {
+  let sz = px;
+  g.font = fontSpec(sz);
+  const mw = g.measureText(txt).width;
+  if (mw > maxW && mw > 0) {
+    sz = Math.max(10, sz * (maxW / mw));
+    g.font = fontSpec(sz);
+  }
+  return sz;
+}
+
+function drawCorkNote(g, id, w, h, st, opts) {
+  st = st || {};
+  const lifted = !!(opts && opts.lifted);
+  const fElite = '"Cork Elite", "Courier New", monospace';
+  const fKalam = '"Cork Kalam", "Comic Sans MS", cursive';
+  const fPat   = '"Cork Patrick", "Trebuchet MS", sans-serif';
+  const fitText = (txt, maxW, px, fontSpec) => _corkFitText(g, txt, maxW, px, fontSpec);
+
+  if (id === "card") {
+    const rank = st.rank != null ? st.rank : 0;
+    const bosses = st.bosses != null ? st.bosses : 0;
+    const title = st.title || "LAME";
+    const checkpoint = st.checkpoint != null ? st.checkpoint : 1;
+    const worthText = st.worthText || "W0";
+
+    const rcBg = g.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
+    rcBg.addColorStop(0, "#fbf5e6");
+    rcBg.addColorStop(1, "#ede1c6");
+    g.fillStyle = rcBg;
+    g.beginPath(); g.roundRect(-w * 0.5, -h * 0.5, w, h, 4); g.fill();
+    g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+
+    // Classic index card top crimson double-rule + pale blue horizontal lines
+    g.strokeStyle = "rgba(196,64,54,0.68)"; g.lineWidth = 2.2;
+    g.beginPath(); g.moveTo(-w * 0.5 + 18, -h * 0.5 + 62); g.lineTo(w * 0.5 - 18, -h * 0.5 + 62); g.stroke();
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(-w * 0.5 + 18, -h * 0.5 + 67); g.lineTo(w * 0.5 - 18, -h * 0.5 + 67); g.stroke();
+    g.strokeStyle = "rgba(74,118,166,0.25)"; g.lineWidth = 1.2;
+    for (let ly = -h * 0.5 + 108; ly < h * 0.5 - 14; ly += 42) {
+      g.beginPath(); g.moveTo(-w * 0.5 + 18, ly); g.lineTo(w * 0.5 - 18, ly); g.stroke();
+    }
+    g.strokeStyle = "rgba(130,104,70,0.34)"; g.lineWidth = 1.5;
+    g.strokeRect(-w * 0.5 + 1, -h * 0.5 + 1, w - 2, h - 2);
+
+    // Header + Rank Title Stamp
+    g.textAlign = "left"; g.textBaseline = "middle";
+    g.fillStyle = "#26140a";
+    g.font = "700 28px " + fElite;
+    g.fillText("REPORT CARD", -w * 0.5 + 24, -h * 0.5 + 36);
+
+    // Crimson stamped tier pill on top-right
+    const pillW = 136, pillH = 32, pillX = w * 0.5 - pillW - 18, pillY = -h * 0.5 + 19;
+    g.strokeStyle = "#9c1e15"; g.lineWidth = 2.8;
+    g.fillStyle = "rgba(184,46,36,0.14)";
+    g.beginPath(); g.roundRect(pillX, pillY, pillW, pillH, 5); g.fill(); g.stroke();
+    g.textAlign = "center"; g.fillStyle = "#8e1911";
+    fitText(String(title).toUpperCase(), pillW - 14, 18.5, (s) => "700 " + s.toFixed(1) + "px " + fElite);
+    g.fillText(String(title).toUpperCase(), pillX + pillW * 0.5, pillY + pillH * 0.5 + 1);
+
+    // Live stats rows (rank & boss count split cleanly; Worth gold everywhere)
+    const rows = [
+      ["RANK", "RANK " + rank],
+      ["BOSSES BEATEN", String(bosses)],
+      ["CHECKPOINT", "LV " + checkpoint],
+      ["TOTAL WORTH", String(worthText).replace(/₩/g, "W")]
+    ];
+    let ry = -h * 0.5 + 94;
+    for (const [k, v] of rows) {
+      g.textAlign = "left"; g.fillStyle = "#523826";
+      g.font = "700 20px " + fElite;
+      g.fillText(k, -w * 0.5 + 24, ry);
+      g.textAlign = "right";
+      g.font = "700 24px " + fElite;
+      if (k === "TOTAL WORTH") {
+        g.lineWidth = 3.2; g.strokeStyle = "rgba(42,26,12,0.88)"; g.lineJoin = "round";
+        g.strokeText(v, w * 0.5 - 24, ry);
+        g.fillStyle = "#F6D678";
+      } else {
+        g.fillStyle = "#1b0e06";
+      }
+      g.fillText(v, w * 0.5 - 24, ry);
+      ry += 42;
+    }
+
+    g.textAlign = "center"; g.fillStyle = "#5c3f28";
+    g.font = "700 15.5px " + fPat;
+    g.fillText(lifted ? "LIVE PLAYER REPORT • APT 67D" : "TAP ANY CARD TO ZOOM IN", 0, h * 0.5 - 16);
+    return;
+  }
+
+  if (id === "tasks") {
+    const tasks = Array.isArray(st.tasks) && st.tasks.length ? st.tasks : [
+      ["BEAT LEVEL 1", false], ["COLLECT A CARD", false], ["BEAT A BOSS", false], ["SAVE 100 WORTH", false]
+    ];
+    const shown = tasks.slice(0, 4);
+    const doneCount = shown.filter((t) => !!(t && t[1])).length;
+    const totalCount = shown.length;
+
+    const tkBg = g.createLinearGradient(-w * 0.5, -h * 0.5, -w * 0.5, h * 0.5);
+    tkBg.addColorStop(0, "#fdf6dc");
+    tkBg.addColorStop(1, "#f2e5ba");
+    g.fillStyle = tkBg;
+    g.beginPath(); g.roundRect(-w * 0.5, -h * 0.5, w, h, 4); g.fill();
+    g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+
+    // Notepad header bar
+    g.fillStyle = "#325278";
+    g.beginPath(); g.roundRect(-w * 0.5, -h * 0.5, w, 50, [4, 4, 0, 0]); g.fill();
+    g.textAlign = "left"; g.textBaseline = "middle";
+    g.fillStyle = "#faf5e6";
+    g.font = "700 24px " + fKalam;
+    g.fillText("TASKS CHECKLIST", -w * 0.5 + 46, -h * 0.5 + 26);
+
+    // Live "x of 4 done" progress pill in header
+    const progTxt = doneCount + " OF " + totalCount + " DONE";
+    const ppW = 122, ppH = 26, ppX = w * 0.5 - ppW - 44, ppY = -h * 0.5 + 12;
+    g.fillStyle = doneCount >= totalCount ? "rgba(44,148,76,0.92)" : "rgba(22,36,56,0.72)";
+    g.beginPath(); g.roundRect(ppX, ppY, ppW, ppH, 13); g.fill();
+    g.strokeStyle = doneCount >= totalCount ? "#9ef0b8" : "rgba(244,232,198,0.58)";
+    g.lineWidth = 1.4; g.stroke();
+    g.textAlign = "center"; g.fillStyle = "#fff8e6";
+    g.font = "700 13.5px " + fElite;
+    g.fillText(progTxt, ppX + ppW * 0.5, ppY + ppH * 0.5 + 0.5);
+
+    // Ruled lines & 4 live tasks
+    g.strokeStyle = "rgba(80,114,154,0.22)"; g.lineWidth = 1.2;
+    for (let i = 0; i < 4; i++) {
+      const ly = -h * 0.5 + 104 + i * 44;
+      g.beginPath(); g.moveTo(-w * 0.5 + 22, ly); g.lineTo(w * 0.5 - 22, ly); g.stroke();
+    }
+    shown.forEach(([txt, done], idx) => {
+      const iy = -h * 0.5 + 84 + idx * 44;
+      const bx0 = -w * 0.5 + 28;
+      g.strokeStyle = done ? "#26703d" : "#4a3828";
+      g.lineWidth = 2.4;
+      g.fillStyle = done ? "rgba(44,148,76,0.18)" : "rgba(255,255,255,0.58)";
+      g.beginPath(); g.roundRect(bx0, iy - 12, 24, 24, 4); g.fill(); g.stroke();
+      if (done) {
+        g.strokeStyle = "#1f6e38"; g.lineWidth = 3.6; g.lineCap = "round"; g.lineJoin = "round";
+        g.beginPath(); g.moveTo(bx0 + 4, iy + 1); g.lineTo(bx0 + 10, iy + 8); g.lineTo(bx0 + 21, iy - 8); g.stroke();
+      }
+      g.textAlign = "left"; g.textBaseline = "middle";
+      g.fillStyle = done ? "#4e5d4f" : "#1c120a";
+      const label = String(txt);
+      fitText(label, w - 86, 23, (s) => "700 " + s.toFixed(1) + "px " + fKalam);
+      g.fillText(label, bx0 + 38, iy + 1);
+      if (done) {
+        const tw = Math.min(w - 86, g.measureText(label).width);
+        g.strokeStyle = "rgba(46,96,58,0.65)"; g.lineWidth = 2.0;
+        g.beginPath(); g.moveTo(bx0 + 36, iy + 1); g.lineTo(bx0 + 40 + tw, iy + 1); g.stroke();
+      }
+    });
+
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = doneCount >= totalCount ? "#1f6e38" : "#5c4a32";
+    g.font = "700 14.5px " + fPat;
+    g.fillText(doneCount >= totalCount ? "ALL TASKS COMPLETE!" : (progTxt + " • CHECKS UPDATE LIVE"), 0, h * 0.5 - 16);
+
+    g.strokeStyle = "rgba(120,96,60,0.34)"; g.lineWidth = 1.5;
+    g.strokeRect(-w * 0.5 + 1, -h * 0.5 + 1, w - 2, h - 2);
+    return;
+  }
+
+  if (id === "goals") {
+    const goals = Array.isArray(st.goals) && st.goals.length ? st.goals : ["BEAT LEVEL 1", "BOSS AT LEVEL 10", "RANK 1 NEXT"];
+    const glBg = g.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
+    glBg.addColorStop(0, "#ffe885");
+    glBg.addColorStop(1, "#f2ce58");
+    g.fillStyle = glBg;
+    g.beginPath(); g.roundRect(-w * 0.5, -h * 0.5, w, h, 3); g.fill();
+    g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+
+    g.fillStyle = "rgba(196,154,32,0.22)";
+    g.fillRect(-w * 0.5, -h * 0.5, w, 34);
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "#3a1e08";
+    g.font = "700 28px " + fKalam;
+    g.fillText("GOALS", 0, -h * 0.5 + 48);
+    g.strokeStyle = "rgba(128,74,18,0.45)"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(-w * 0.36, -h * 0.5 + 66); g.lineTo(w * 0.36, -h * 0.5 + 66); g.stroke();
+
+    goals.slice(0, 3).forEach((line, idx) => {
+      const gy = -h * 0.5 + 108 + idx * 52;
+      g.fillStyle = "#261204";
+      fitText("• " + String(line), w - 26, 21.5, (s) => "700 " + s.toFixed(1) + "px " + fKalam);
+      g.fillText("• " + String(line), 0, gy);
+    });
+    if (lifted) {
+      g.fillStyle = "rgba(92,52,14,0.78)";
+      g.font = "700 13.5px " + fPat;
+      g.fillText("NEXT MILESTONES", 0, h * 0.5 - 16);
+    }
+    return;
+  }
+
+  if (id === "quests") {
+    const qsBg = g.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
+    qsBg.addColorStop(0, "#e3f0e8");
+    qsBg.addColorStop(1, "#cde0d5");
+    g.fillStyle = qsBg;
+    g.beginPath(); g.roundRect(-w * 0.5, -h * 0.5, w, h, 3); g.fill();
+    g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+    g.strokeStyle = "rgba(48,96,74,0.34)"; g.lineWidth = 1.6;
+    g.strokeRect(-w * 0.5 + 8, -h * 0.5 + 8, w - 16, h - 16);
+
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "#173428";
+    g.font = "700 28px " + fKalam;
+    g.fillText("QUESTS", 0, -h * 0.5 + 48);
+    g.strokeStyle = "rgba(42,96,72,0.42)"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(-w * 0.34, -h * 0.5 + 66); g.lineTo(w * 0.34, -h * 0.5 + 66); g.stroke();
+
+    g.fillStyle = "#1d382c";
+    g.font = "700 21px " + fKalam;
+    g.fillText("COMING SOON", 0, -6);
+    g.fillStyle = "#3b564a";
+    g.font = "700 18px " + fKalam;
+    g.fillText("NO QUESTS YET", 0, 28);
+
+    g.save();
+    g.translate(0, 76);
+    g.rotate(-0.08);
+    g.strokeStyle = "rgba(42,98,74,0.72)"; g.lineWidth = 2.2;
+    g.strokeRect(-58, -15, 116, 30);
+    g.fillStyle = "rgba(42,98,74,0.82)";
+    g.font = "700 15px " + fElite;
+    g.fillText("STANDBY", 0, 1);
+    g.restore();
+  }
+}
+
+function drawCorkPerkCard(g, w, h, slotIdx) {
+  const fElite = '"Cork Elite", "Courier New", monospace';
+  const fKalam = '"Cork Kalam", "Comic Sans MS", cursive';
+  const fPat   = '"Cork Patrick", "Trebuchet MS", sans-serif';
+  const slot = (slotIdx | 0) + 1;
+
+  // Same aged index-card paper stock & double-rule aesthetic as the Report Card
+  const bg = g.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
+  bg.addColorStop(0, "#fbf5e6");
+  bg.addColorStop(1, "#ede1c6");
+  g.fillStyle = bg;
+  g.beginPath(); g.roundRect(-w * 0.5, -h * 0.5, w, h, 5); g.fill();
+  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+
+  // Double crimson/brass top rule + pale blue index lines
+  g.strokeStyle = "rgba(196,64,54,0.68)"; g.lineWidth = 2.2;
+  g.beginPath(); g.moveTo(-w * 0.5 + 18, -h * 0.5 + 58); g.lineTo(w * 0.5 - 18, -h * 0.5 + 58); g.stroke();
+  g.lineWidth = 1;
+  g.beginPath(); g.moveTo(-w * 0.5 + 18, -h * 0.5 + 63); g.lineTo(w * 0.5 - 18, -h * 0.5 + 63); g.stroke();
+  g.strokeStyle = "rgba(74,118,166,0.22)"; g.lineWidth = 1.2;
+  for (let ly = -h * 0.5 + 102; ly < h * 0.5 - 24; ly += 36) {
+    g.beginPath(); g.moveTo(-w * 0.5 + 18, ly); g.lineTo(w * 0.5 - 18, ly); g.stroke();
+  }
+  g.strokeStyle = "rgba(130,104,70,0.38)"; g.lineWidth = 1.6;
+  g.strokeRect(-w * 0.5 + 1, -h * 0.5 + 1, w - 2, h - 2);
+
+  // Header: PERK SLOT N + LOCKED crimson stamp
+  g.textAlign = "left"; g.textBaseline = "middle";
+  g.fillStyle = "#26140a";
+  g.font = "700 26px " + fElite;
+  g.fillText("PERK SLOT " + slot, -w * 0.5 + 22, -h * 0.5 + 34);
+
+  const stW = 104, stH = 28, stX = w * 0.5 - stW - 18, stY = -h * 0.5 + 20;
+  g.save();
+  g.translate(stX + stW * 0.5, stY + stH * 0.5);
+  g.rotate(-0.05);
+  g.strokeStyle = "#9c1e15"; g.lineWidth = 2.6;
+  g.fillStyle = "rgba(184,46,36,0.14)";
+  g.beginPath(); g.roundRect(-stW * 0.5, -stH * 0.5, stW, stH, 4); g.fill(); g.stroke();
+  g.textAlign = "center"; g.fillStyle = "#8e1911";
+  g.font = "700 17px " + fElite;
+  g.fillText("LOCKED", 0, 1);
+  g.restore();
+
+  // Left brass-and-enamel pin emblem (matches the board's perk badges)
+  const bx = -w * 0.5 + 78, by = 14, br = 44;
+  g.save();
+  g.fillStyle = "rgba(0,0,0,0.28)";
+  g.beginPath(); g.arc(bx + 2, by + 4, br, 0, Math.PI * 2); g.fill();
+  const bzg = g.createLinearGradient(bx - br, by - br, bx + br, by + br);
+  bzg.addColorStop(0, "#e6c37a"); bzg.addColorStop(0.5, "#a77b34"); bzg.addColorStop(1, "#6b4a1a");
+  g.fillStyle = bzg;
+  g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
+  const eng = g.createRadialGradient(bx - 6, by - 8, 4, bx, by, br - 6);
+  eng.addColorStop(0, "#3d4654"); eng.addColorStop(1, "#1e242e");
+  g.fillStyle = eng;
+  g.beginPath(); g.arc(bx, by, br - 6, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = "rgba(255,228,162,0.48)"; g.lineWidth = 1.5;
+  g.beginPath(); g.arc(bx, by, br - 9, 0, Math.PI * 2); g.stroke();
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#f4e6c6";
+  g.font = "700 32px " + fElite;
+  g.fillText(String(slot), bx, by - 4);
+  g.fillStyle = "#e8cb8e";
+  g.font = "700 11.5px " + fPat;
+  g.fillText("LOCKED", bx, by + 20);
+  g.restore();
+
+  // Right copy block
+  const tx = -w * 0.5 + 142;
+  g.textAlign = "left"; g.textBaseline = "middle";
+  g.fillStyle = "#2b160a";
+  g.font = "700 22px " + fKalam;
+  g.fillText("PERKS COMING SOON", tx, -20);
+
+  g.fillStyle = "#4d3522";
+  g.font = "700 16.5px " + fPat;
+  g.fillText("Unlock perks in a future", tx, 14);
+  g.fillText("update to equip passive", tx, 36);
+  g.fillText("bonuses for your runs.", tx, 58);
+
+  // Subtle bottom footer
+  g.textAlign = "center"; g.fillStyle = "#6a4c32";
+  g.font = "700 14px " + fElite;
+  g.fillText("SLOT " + slot + " OF 6  •  UNAVAILABLE", 0, h * 0.5 - 18);
+}
 
 let corkBaseCache = null;
 function getCorkBaseCanvas() {
@@ -498,211 +817,49 @@ function makeCorkboardCanvas(state) {
   g.translate(rcCx, rcCy);
   g.rotate(rc.rot);
   g.shadowColor = "rgba(18,10,4,0.46)"; g.shadowBlur = 16; g.shadowOffsetX = 5; g.shadowOffsetY = 8;
-  const rcBg = g.createLinearGradient(-rc.w * 0.5, -rc.h * 0.5, rc.w * 0.5, rc.h * 0.5);
-  rcBg.addColorStop(0, "#fbf5e6");
-  rcBg.addColorStop(1, "#ede1c6");
-  g.fillStyle = rcBg;
-  g.beginPath(); g.roundRect(-rc.w * 0.5, -rc.h * 0.5, rc.w, rc.h, 4); g.fill();
-  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
-
-  // Classic index card top crimson double-rule + pale blue horizontal lines
-  g.strokeStyle = "rgba(196,64,54,0.68)"; g.lineWidth = 2.2;
-  g.beginPath(); g.moveTo(-rc.w * 0.5 + 18, -rc.h * 0.5 + 62); g.lineTo(rc.w * 0.5 - 18, -rc.h * 0.5 + 62); g.stroke();
-  g.lineWidth = 1;
-  g.beginPath(); g.moveTo(-rc.w * 0.5 + 18, -rc.h * 0.5 + 67); g.lineTo(rc.w * 0.5 - 18, -rc.h * 0.5 + 67); g.stroke();
-  g.strokeStyle = "rgba(74,118,166,0.25)"; g.lineWidth = 1.2;
-  for (let ly = -rc.h * 0.5 + 106; ly < rc.h * 0.5 - 14; ly += 42) {
-    g.beginPath(); g.moveTo(-rc.w * 0.5 + 18, ly); g.lineTo(rc.w * 0.5 - 18, ly); g.stroke();
-  }
-  g.strokeStyle = "rgba(130,104,70,0.34)"; g.lineWidth = 1.5;
-  g.strokeRect(-rc.w * 0.5 + 1, -rc.h * 0.5 + 1, rc.w - 2, rc.h - 2);
-
-  // Header + Rank Title Stamp
-  g.textAlign = "left"; g.textBaseline = "middle";
-  g.fillStyle = "#26140a";
-  g.font = "700 28px " + fElite;
-  g.fillText("REPORT CARD", -rc.w * 0.5 + 24, -rc.h * 0.5 + 36);
-
-  // Crimson stamped title pill on top-right
-  const pillW = 136, pillH = 32, pillX = rc.w * 0.5 - pillW - 18, pillY = -rc.h * 0.5 + 19;
-  g.strokeStyle = "#9c1e15"; g.lineWidth = 2.8;
-  g.fillStyle = "rgba(184,46,36,0.14)";
-  g.beginPath(); g.roundRect(pillX, pillY, pillW, pillH, 5); g.fill(); g.stroke();
-  g.textAlign = "center"; g.fillStyle = "#8e1911";
-  fitText(String(title).toUpperCase(), pillW - 14, 18.5, (s) => "700 " + s.toFixed(1) + "px " + fElite);
-  g.fillText(String(title).toUpperCase(), pillX + pillW * 0.5, pillY + pillH * 0.5 + 1);
-
-  // Live stats rows
-  const rows = [
-    ["RANK", "RANK " + rank],
-    ["BOSS LEVELS BEATEN", String(bosses)],
-    ["CHECKPOINT", "LV " + checkpoint],
-    ["TOTAL WORTH", String(worthText).replace(/₩/g, "W")]
-  ];
-  let ry = -rc.h * 0.5 + 92;
-  for (const [k, v] of rows) {
-    g.textAlign = "left"; g.fillStyle = "#523826";
-    g.font = "700 20px " + fElite;
-    g.fillText(k, -rc.w * 0.5 + 24, ry);
-    g.textAlign = "right";
-    g.font = "700 24px " + fElite;
-    if (k === "TOTAL WORTH") {
-      g.lineWidth = 3.2; g.strokeStyle = "rgba(42,26,12,0.88)"; g.lineJoin = "round";
-      g.strokeText(v, rc.w * 0.5 - 24, ry);
-      g.fillStyle = "#F6D678";
-    } else {
-      g.fillStyle = "#1b0e06";
-    }
-    g.fillText(v, rc.w * 0.5 - 24, ry);
-    ry += 42;
-  }
-
-  // Crisp bottom tap hint
-  g.textAlign = "center"; g.fillStyle = "#5c3f28";
-  g.font = "700 15.5px " + fPat;
-  g.fillText("TAP ANY CARD TO ZOOM IN", 0, rc.h * 0.5 - 16);
+  drawCorkNote(g, "card", rc.w, rc.h, st, { lifted: false });
   g.restore();
-
-  const rcPinX = rcCx, rcPinY = rc.y + 8;
-  drawPin(rcPinX, rcPinY, "#c82c24", "#ff9e90", 11.5);
-  drawTape(rc.x + rc.w - 30, rc.y + 12, 56, 18, 0.58);
-
+  drawPin(rcCx, rc.y + 8, "#cf3428", "#ff9e92", 11);
   }
 
-  // === 3. MIDDLE-LEFT SECTION: TASKS (Live Checklist Notepad) ===
-  if (st.hideItem !== "tasks") { // v130: lifted-off item hidden on the board while pulled close
+  // === 3. MIDDLE-LEFT: TASKS CHECKLIST (Live Cream Notepad) ===
+  if (st.hideItem !== "tasks") {
   const tk = CORK_LAYOUT.notes.tasks;
   const tkCx = tk.x + tk.w * 0.5, tkCy = tk.y + tk.h * 0.5;
   g.save();
   g.translate(tkCx, tkCy);
   g.rotate(tk.rot);
-  g.shadowColor = "rgba(18,10,4,0.44)"; g.shadowBlur = 15; g.shadowOffsetX = 4; g.shadowOffsetY = 7;
-  const tkBg = g.createLinearGradient(-tk.w * 0.5, -tk.h * 0.5, -tk.w * 0.5, tk.h * 0.5);
-  tkBg.addColorStop(0, "#fdf6dc");
-  tkBg.addColorStop(1, "#f2e5ba");
-  g.fillStyle = tkBg;
-  g.beginPath(); g.roundRect(-tk.w * 0.5, -tk.h * 0.5, tk.w, tk.h, 4); g.fill();
-  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
-
-  // Notepad header bar
-  g.fillStyle = "#325278";
-  g.beginPath(); g.roundRect(-tk.w * 0.5, -tk.h * 0.5, tk.w, 48, [4, 4, 0, 0]); g.fill();
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = "#faf5e6";
-  g.font = "700 26px " + fKalam;
-  g.fillText("TASKS CHECKLIST", 0, -tk.h * 0.5 + 25);
-
-  // Ruled lines & 4 live tasks
-  g.strokeStyle = "rgba(80,114,154,0.22)"; g.lineWidth = 1.2;
-  for (let i = 0; i < 4; i++) {
-    const ly = -tk.h * 0.5 + 100 + i * 44;
-    g.beginPath(); g.moveTo(-tk.w * 0.5 + 22, ly); g.lineTo(tk.w * 0.5 - 22, ly); g.stroke();
-  }
-  tasks.slice(0, 4).forEach(([txt, done], idx) => {
-    const iy = -tk.h * 0.5 + 80 + idx * 44;
-    const bx0 = -tk.w * 0.5 + 28;
-    // Checkbox
-    g.strokeStyle = done ? "#26703d" : "#4a3828";
-    g.lineWidth = 2.4;
-    g.fillStyle = done ? "rgba(44,148,76,0.16)" : "rgba(255,255,255,0.55)";
-    g.beginPath(); g.roundRect(bx0, iy - 12, 24, 24, 4); g.fill(); g.stroke();
-    if (done) {
-      g.strokeStyle = "#1f6e38"; g.lineWidth = 3.6; g.lineCap = "round"; g.lineJoin = "round";
-      g.beginPath(); g.moveTo(bx0 + 4, iy + 1); g.lineTo(bx0 + 10, iy + 8); g.lineTo(bx0 + 21, iy - 8); g.stroke();
-    }
-    g.textAlign = "left"; g.textBaseline = "middle";
-    g.fillStyle = done ? "#4e5d4f" : "#1c120a";
-    fitText(String(txt), tk.w - 86, 23, (s) => "700 " + s.toFixed(1) + "px " + fKalam);
-    g.fillText(String(txt), bx0 + 38, iy + 1);
-  });
-  g.strokeStyle = "rgba(120,96,60,0.34)"; g.lineWidth = 1.5;
-  g.strokeRect(-tk.w * 0.5 + 1, -tk.h * 0.5 + 1, tk.w - 2, tk.h - 2);
+  g.shadowColor = "rgba(18,10,4,0.46)"; g.shadowBlur = 16; g.shadowOffsetX = 4; g.shadowOffsetY = 8;
+  drawCorkNote(g, "tasks", tk.w, tk.h, st, { lifted: false });
   g.restore();
   drawPin(tk.x + 26, tk.y + 22, "#2f64a8", "#9bc4f8", 9.5);
   drawPin(tk.x + tk.w - 26, tk.y + 22, "#2f64a8", "#9bc4f8", 9.5);
-
   }
 
   // === 4. MIDDLE-CENTER: GOALS (Warm Canary Sticky Note) ===
-  if (st.hideItem !== "goals") { // v130: lifted-off item hidden on the board while pulled close
+  if (st.hideItem !== "goals") {
   const gl = CORK_LAYOUT.notes.goals;
   const glCx = gl.x + gl.w * 0.5, glCy = gl.y + gl.h * 0.5;
   g.save();
   g.translate(glCx, glCy);
   g.rotate(gl.rot);
   g.shadowColor = "rgba(18,10,4,0.44)"; g.shadowBlur = 14; g.shadowOffsetX = 4; g.shadowOffsetY = 8;
-  const glBg = g.createLinearGradient(-gl.w * 0.5, -gl.h * 0.5, gl.w * 0.5, gl.h * 0.5);
-  glBg.addColorStop(0, "#ffe885");
-  glBg.addColorStop(1, "#f2ce58");
-  g.fillStyle = glBg;
-  g.beginPath(); g.roundRect(-gl.w * 0.5, -gl.h * 0.5, gl.w, gl.h, 3); g.fill();
-  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
-  // Sticky top glue strip tint
-  g.fillStyle = "rgba(196,154,32,0.22)";
-  g.fillRect(-gl.w * 0.5, -gl.h * 0.5, gl.w, 34);
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = "#3a1e08";
-  g.font = "700 28px " + fKalam;
-  g.fillText("GOALS", 0, -gl.h * 0.5 + 48);
-  g.strokeStyle = "rgba(128,74,18,0.45)"; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(-gl.w * 0.36, -gl.h * 0.5 + 66); g.lineTo(gl.w * 0.36, -gl.h * 0.5 + 66); g.stroke();
-
-  goals.slice(0, 3).forEach((line, idx) => {
-    const gy = -gl.h * 0.5 + 106 + idx * 50;
-    g.fillStyle = "#261204";
-    fitText("• " + String(line), gl.w - 26, 21.5, (s) => "700 " + s.toFixed(1) + "px " + fKalam);
-    g.fillText("• " + String(line), 0, gy);
-  });
+  drawCorkNote(g, "goals", gl.w, gl.h, st, { lifted: false });
   g.restore();
-  const glPinX = glCx, glPinY = gl.y + 12;
-  drawPin(glPinX, glPinY, "#cf3428", "#ff9e92", 10.5);
-
+  drawPin(glCx, gl.y + 12, "#cf3428", "#ff9e92", 10.5);
   }
 
   // === 5. MIDDLE-RIGHT: QUESTS (Mint Memo Card) ===
-  if (st.hideItem !== "quests") { // v130: lifted-off item hidden on the board while pulled close
+  if (st.hideItem !== "quests") {
   const qs = CORK_LAYOUT.notes.quests;
   const qsCx = qs.x + qs.w * 0.5, qsCy = qs.y + qs.h * 0.5;
   g.save();
   g.translate(qsCx, qsCy);
   g.rotate(qs.rot);
   g.shadowColor = "rgba(18,10,4,0.44)"; g.shadowBlur = 14; g.shadowOffsetX = 4; g.shadowOffsetY = 8;
-  const qsBg = g.createLinearGradient(-qs.w * 0.5, -qs.h * 0.5, qs.w * 0.5, qs.h * 0.5);
-  qsBg.addColorStop(0, "#e3f0e8");
-  qsBg.addColorStop(1, "#cde0d5");
-  g.fillStyle = qsBg;
-  g.beginPath(); g.roundRect(-qs.w * 0.5, -qs.h * 0.5, qs.w, qs.h, 3); g.fill();
-  g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
-  g.strokeStyle = "rgba(48,96,74,0.34)"; g.lineWidth = 1.6;
-  g.strokeRect(-qs.w * 0.5 + 8, -qs.h * 0.5 + 8, qs.w - 16, qs.h - 16);
-
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = "#173428";
-  g.font = "700 28px " + fKalam;
-  g.fillText("QUESTS", 0, -qs.h * 0.5 + 48);
-  g.strokeStyle = "rgba(42,96,72,0.42)"; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(-qs.w * 0.34, -qs.h * 0.5 + 66); g.lineTo(qs.w * 0.34, -qs.h * 0.5 + 66); g.stroke();
-
-  g.fillStyle = "#1d382c";
-  g.font = "700 21px " + fKalam;
-  g.fillText("COMING SOON", 0, -6);
-  g.fillStyle = "#3b564a";
-  g.font = "700 18px " + fKalam;
-  g.fillText("NO QUESTS YET", 0, 28);
-
-  // Subtle STANDBY rubber stamp
-  g.save();
-  g.translate(0, 74);
-  g.rotate(-0.08);
-  g.strokeStyle = "rgba(42,98,74,0.72)"; g.lineWidth = 2.2;
-  g.strokeRect(-58, -15, 116, 30);
-  g.fillStyle = "rgba(42,98,74,0.82)";
-  g.font = "700 15px " + fElite;
-  g.fillText("STANDBY", 0, 1);
-  g.restore();
+  drawCorkNote(g, "quests", qs.w, qs.h, st, { lifted: false });
   g.restore();
   drawPin(qsCx, qs.y + 12, "#2f8a5b", "#9ef0c2", 10.5);
-
   }
 
   // === 6. SUBTLE DRAPED RED TWINE (Top Banner Tacks -> Side Framing, Zero Text Overlap!) ===
@@ -719,9 +876,9 @@ function makeCorkboardCanvas(state) {
   drawPin(44, 50, "#c82c24", "#ff9e90", 8.5);
   drawPin(976, 50, "#c82c24", "#ff9e90", 8.5);
 
-  // === 7. BOTTOM STRIP: PERKS ENAMEL PIN BAR (6 Interactive Slots!) ===
+  // === 7. BOTTOM STRIP: PERKS ENAMEL PIN BAR (2 Rows of 3 Interactive Slots!) ===
   g.save();
-  const px0 = 40, py0 = 728, pw0 = 944, ph0 = 136;
+  const px0 = 40, py0 = 716, pw0 = 944, ph0 = 282;
   g.shadowColor = "rgba(18,10,4,0.48)"; g.shadowBlur = 14; g.shadowOffsetX = 3; g.shadowOffsetY = 6;
   const barBg = g.createLinearGradient(px0, py0, px0, py0 + ph0);
   barBg.addColorStop(0, "#332216");
@@ -737,8 +894,8 @@ function makeCorkboardCanvas(state) {
   g.beginPath(); g.roundRect(px0 + 8, py0 + 8, pw0 - 16, ph0 - 16, 6); g.stroke();
   g.setLineDash([]);
 
-  // Left brass PERKS nameplate
-  const npX = px0 + 26, npY = py0 + 30, npW = 186, npH = 76;
+  // Left brass PERKS nameplate (centered vertically in taller 2-row bar)
+  const npX = px0 + 26, npY = py0 + 82, npW = 192, npH = 118;
   const npG = g.createLinearGradient(npX, npY, npX, npY + npH);
   npG.addColorStop(0, "#d7ad5c");
   npG.addColorStop(0.5, "#b68838");
@@ -749,12 +906,14 @@ function makeCorkboardCanvas(state) {
   g.strokeRect(npX + 3, npY + 3, npW - 6, npH - 6);
   g.textAlign = "center"; g.textBaseline = "middle";
   g.fillStyle = "#221409";
-  g.font = "700 29px " + fElite;
-  g.fillText("PERKS", npX + npW * 0.5, npY + 30);
-  g.font = "700 15.5px " + fPat;
-  g.fillText("TAP SLOT FOR INFO", npX + npW * 0.5, npY + 57);
+  g.font = "700 32px " + fElite;
+  g.fillText("PERKS", npX + npW * 0.5, npY + 42);
+  g.font = "700 16.5px " + fPat;
+  g.fillText("TAP ANY PIN", npX + npW * 0.5, npY + 76);
+  g.font = "700 14.5px " + fPat;
+  g.fillText("FOR DETAILS", npX + npW * 0.5, npY + 96);
 
-  // 6 circular enamel/brass Perk Badges
+  // 6 circular enamel/brass Perk Badges in 2 rows of 3
   for (const pk of CORK_LAYOUT.perks) {
     const { cx, cy, r, i } = pk;
     g.save();
@@ -769,22 +928,22 @@ function makeCorkboardCanvas(state) {
     g.fillStyle = bzg;
     g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
     // Recessed dark enamel center
-    const eng = g.createRadialGradient(cx - 8, cy - 10, 4, cx, cy, r - 6);
+    const eng = g.createRadialGradient(cx - 10, cy - 12, 4, cx, cy, r - 7);
     eng.addColorStop(0, "#3d4654");
     eng.addColorStop(1, "#1e242e");
     g.fillStyle = eng;
-    g.beginPath(); g.arc(cx, cy, r - 6, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = "rgba(255,228,162,0.45)"; g.lineWidth = 1.5;
-    g.beginPath(); g.arc(cx, cy, r - 9, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(cx, cy, r - 7, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(255,228,162,0.48)"; g.lineWidth = 1.6;
+    g.beginPath(); g.arc(cx, cy, r - 11, 0, Math.PI * 2); g.stroke();
     // Centered Perk slot number
     g.textAlign = "center"; g.textBaseline = "middle";
     g.fillStyle = "#f4e6c6";
-    g.font = "700 30px " + fElite;
-    g.fillText(String(i + 1), cx, cy - 4);
+    g.font = "700 36px " + fElite;
+    g.fillText(String(i + 1), cx, cy - 6);
     // Crisp LOCKED label
     g.fillStyle = "#e8cb8e";
-    g.font = "700 12.5px " + fPat;
-    g.fillText("LOCKED", cx, cy + 21);
+    g.font = "700 14.5px " + fPat;
+    g.fillText("LOCKED", cx, cy + 25);
     g.restore();
   }
   g.restore();
@@ -1086,6 +1245,7 @@ function makePropsAtlas() {
 // just past the desk's far (right) end, between the desk and the end table, plus plug-state hook.
   Object.assign(S, {
     CORK_W, CORK_H, CORK_LAYOUT,
+    drawCorkNote, drawCorkPerkCard,
     makePaintingCanvas, makeCorkboardCanvas, makePropsAtlas,
     propsAtlasCanvas: () => dtbPackUploadedCanvas,
   });

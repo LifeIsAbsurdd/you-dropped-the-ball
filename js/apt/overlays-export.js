@@ -138,7 +138,8 @@ window.REAL_APT = {
   strikePaintingNail: A.strikePaintingNail,
   getCorkboardState: () => {
     const st = A.getCorkboardLiveState();
-    return { activeHandId: st.activeHandId, hands: st.hands.map((h) => ({ id: h.id, name: h.name })), rank: st.rank, title: st.title, bosses: st.bosses, checkpoint: st.checkpoint, worthText: st.worthText, goals: st.goals, tasks: st.tasks, noteZoom: A.corkNoteZoom ? A.corkNoteZoom.id : null, toast: A.corkToast ? A.corkToast.txt : null };
+    const tasksDoneCount = Array.isArray(st.tasks) ? st.tasks.filter((t) => !!(t && t[1])).length : 0;
+    return { activeHandId: st.activeHandId, hands: st.hands.map((h) => ({ id: h.id, name: h.name })), rank: st.rank, title: st.title, bosses: st.bosses, checkpoint: st.checkpoint, worthText: st.worthText, goals: st.goals, tasks: st.tasks, tasksDoneCount, noteZoom: A.corkNoteZoom ? A.corkNoteZoom.id : null, perkCard: A.corkPerkCard ? A.corkPerkCard.slot : null, handPicker: !!A.corkHandPicker, toast: A.corkToast ? A.corkToast.txt : null };
   },
   getCorkboardHits: A.getCorkboardHits, raycastCorkboard: A.raycastCorkboard,
   selectCorkHand: A.selectCorkHand,

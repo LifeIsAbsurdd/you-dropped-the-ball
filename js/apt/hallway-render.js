@@ -111,6 +111,7 @@ function drawHallwaySections(env) {
     gl.bindTexture(gl.TEXTURE_2D, texPlaque);
     gl.uniform1i(locs.uTexPlaque, 5);
   }
+  if (window.YDTB_HALL_TEXTURES) window.YDTB_HALL_TEXTURES.bind(gl, progHall);
   gl.bindVertexArray(vaoHall);
   for (let i = 0; i < hallSections.length; i++) {
     const sec = hallSections[i];

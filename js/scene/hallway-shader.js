@@ -68,6 +68,7 @@ float eastWindowBeam(vec3 p, vec3 N, vec3 lightDir, float z0, float z1) {
 }
 
 ` + (window.YDTB_HALL_WINDOW_SKY || "vec3 hallWindowSky(){ return vec3(0.3,0.5,0.8); }") + `
+` + window.YDTB_HALL_TEXTURES.GLSL + `
 void main() {
   vec3 N = normalize(vNorm);
   vec3 V = normalize(uCamPos - vPos);
@@ -88,7 +89,16 @@ void main() {
     return;
   }
 
-  if (m == 0) {
+  if (m == 0 && vExtra.w < 0.5 && uHallPhotoReady.x > 0.5) {
+    // cp61: photo plaster; ceiling and the unloaded fallback use the original branch below
+    baseCol = hallPhotoWall(vPos, N, baseCol);
+    rough = 0.94;
+  } else if (m == 1 && vExtra.w < 0.5 && uHallPhotoReady.y > 0.5) {
+    // cp61: photo floor; dirt walk spots keep their original shader
+    baseCol = hallPhotoFloor(vPos, baseCol);
+    rough = 0.70;
+    specAmt = 0.12;
+  } else if (m == 0) {
     // Stage B Grit Pass: visibly aged, stained beige-green plaster with damp rings, drip streaks & lower scuffs
     float isCeil = step(0.5, vExtra.w);
     vec2 wp = isCeil > 0.5 ? vPos.xz : vec2(vPos.x + vPos.z, vPos.y);

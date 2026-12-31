@@ -422,51 +422,7 @@ function monPwrWrap(g, text, maxW) {
   return lines;
 }
 
-function monPwrDrawPopup() {
-  if (monPwrPopDone || monitorPowerOn) return;
-  if (A.view !== "room" || A.camAnim) return;
-  const now = performance.now();
-  if (!monPwrPopT0) monPwrPopT0 = now;
-  const age = now - monPwrPopT0;
-  const a = Math.min(1, age / 350);
-  const g = A.ctx;
-  g.save();
-  g.font = '8px "Silkscreen", monospace';
-  const pw = Math.min(A.LW - 28, 236);
-  const lines = monPwrWrap(g, "ZOOM IN ON THE COMPUTER AND PRESS ITS POWER BUTTON TO TURN IT ON", pw - 20);
-  const lh = 12;
-  const ph = 14 + lines.length * lh + 14;
-  const px = (A.LW - pw) / 2, py = A.LH - 118 - ph;
-  g.globalAlpha = a;
-  g.fillStyle = "rgba(0,0,0,0.45)";
-  g.fillRect(px + 3, py + 4, pw, ph);
-  g.fillStyle = "rgba(8,10,18,0.95)";
-  g.fillRect(px, py, pw, ph);
-  g.strokeStyle = "rgba(236,229,212,0.85)";
-  g.lineWidth = 1.5;
-  g.strokeRect(px + 0.75, py + 0.75, pw - 1.5, ph - 1.5);
-  g.fillStyle = "#f2ead8";
-  g.textAlign = "center"; g.textBaseline = "middle";
-  lines.forEach((ln, i) => g.fillText(ln, A.LW / 2, py + 14 + i * lh + lh / 2 - 3));
-  g.font = '6.5px "Silkscreen", monospace';
-  g.fillStyle = "rgba(242,234,216,0.7)";
-  g.fillText("TAP TO CLOSE", A.LW / 2, py + ph - 9);
-  g.restore();
-  A.monPwrPopRect = { x: px, y: py, w: pw, h: ph };
-}
-
-// Called by the core tap router. Returns true when the tap was consumed.
-function monPwrTap(p, screen) {
-  if (!p) return false;
-  if (!monPwrPopDone && !monitorPowerOn && A.view === "room" && !A.camAnim && screen === "main") {
-    monPwrPopMarkDone();
-    return true;
-  }
-  return false;
-}
-A.monPwrTap = monPwrTap;
 A.monPwrDrawLed = monPwrDrawLed;
-A.monPwrDrawPopup = monPwrDrawPopup;
 A.monPwrState = () => ({ on: monitorPowerOn, hit: monPwrHit ? { ...monPwrHit } : null, step: monStepHit ? { ...monStepHit } : null, anim: monAnim ? monAnim.dir : null, popDone: monPwrPopDone, hadSave: monPwrHadSave });
 A.monPwrFx = () => { const f = monFxNow(); return { v: f.v, h: f.h, line: f.line, flash: f.flash, led: (monitorPowerOn && monElecOn) ? 1 : 0 }; };
 
@@ -506,8 +462,6 @@ function monStepAway() {
     if (C && C.K) return; // a modal dialog is open
     if (A.camAnim) return;
     const p = logicalFromClientSafe(ev.clientX, ev.clientY);
-    // First-launch pop-up in the room: any tap closes it (the tap still does its normal job, e.g. zooming into the PC)
-    if (!monPwrPopDone && !monitorPowerOn && A.view === "room" && screen === "main") monPwrPopMarkDone();
     // The power button is only interactive in the zoomed PC view
     if (A.view !== "pcZoom" || !(screen === "pc" || screen === "main")) return;
     if (inRect(monPwrHit, p)) {

@@ -849,7 +849,6 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   // cp30: monitor power LED (green = on, red = off) + first-launch power-button pop-up
   if (A.monPwrDrawDarkGlass) A.monPwrDrawDarkGlass();
   if (A.monPwrDrawLed) A.monPwrDrawLed(powerOnFlag);
-  if (A.monPwrDrawPopup) A.monPwrDrawPopup();
   // v128 WIP: 3D Card Album hover cue, live pack count badge, no-packs toast
   A.drawAlbumRoomOverlay(A.ctx);
   if (A.drawHallwayOverlay) A.drawHallwayOverlay(A.ctx);

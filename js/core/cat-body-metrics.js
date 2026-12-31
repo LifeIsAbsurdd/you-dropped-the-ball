@@ -40,6 +40,38 @@
     return ext;
   }
 
+
+  // cp96: posed extents for held / thrown / air poses, measured once from a scratch rig + motion
+  // (never touches the live rig's pose). Used for ceiling and wall clearances.
+  let poseExt = null;
+  function posedExtents() {
+    if (poseExt) return poseExt;
+    const R = root.CAT_RIG_V2, MO = root.CAT_MOTION_V2;
+    if (!R || !MO || typeof R.createRig !== "function") return null;
+    try {
+      const rig = R.createRig({});
+      const motion = MO.create(rig);
+      const ext = (d) => {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity, hr = 0;
+        for (let i = 0; i < d.length; i += 13) {
+          const x = d[i], y = d[i + 1], z = d[i + 2];
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+          if (z < z0) z0 = z; if (z > z1) z1 = z;
+          const h = Math.hypot(x, z); if (h > hr) hr = h;
+        }
+        return { top: y1, bottom: y0, horizRadius: hr, x0, x1, z0, z1 };
+      };
+      const out = {};
+      for (const st of ["held", "thrown", "air"]) {
+        for (let k = 0; k < 24; k++) motion.update(k * 0.05, { manual: true, state: st, groundY: 0, dDist: 0 });
+        out[st] = ext(rig.evaluate());
+      }
+      poseExt = out;
+    } catch (_) { poseExt = null; }
+    return poseExt;
+  }
+
   function getBodyMetrics() {
     const rig = liveRig();
     const R = root.CAT_RIG_V2;
@@ -88,6 +120,12 @@
 
     // Collision capsule: radius from half the body width, half-length from torso span.
     const capsuleRadius = width / 2;
+    // cp96: clearances derived from the rig poses (fallbacks derive from bind metrics)
+    const pe = posedExtents();
+    const heldTop = pe ? pe.held.top : height;
+    const airTop = pe ? Math.max(pe.air.top, pe.thrown.top) : height;
+    const heldHorizRadius = pe ? pe.held.horizRadius : (length ? length / 2 : capsuleRadius);
+    const airHorizRadius = pe ? Math.max(pe.air.horizRadius, pe.thrown.horizRadius) : heldHorizRadius;
     const torsoHalf = shoulder && hip ? Math.abs(shoulder[2] - hip[2]) / 2 : bodyLength / 4;
 
     return {
@@ -107,6 +145,10 @@
       frontLegLength: frontLeg,
       hindLegLength: hindLeg,
       capsuleRadius: capsuleRadius,
+      heldTop: heldTop,
+      airTop: airTop,
+      heldHorizRadius: heldHorizRadius,
+      airHorizRadius: airHorizRadius,
       capsuleHalfLength: torsoHalf + capsuleRadius,
       meshExtents: ex ? { x0: ex.x0, x1: ex.x1, y0: ex.y0, y1: ex.y1, z0: ex.z0, z1: ex.z1 } : null,
     };

@@ -451,7 +451,28 @@ function pickNext(now) {
   A.cat.deskApproach = false; A.cat.crtApproach = false;
 }
 
+// cp96: hop-out recovery. If the resting cat is ever in an invalid spot, hop to the nearest valid one.
+let _recoverSince = 0;
+function _recoveryCheck(dt, now) {
+  const BND = window.YDTB_CAT_BOUNDS;
+  const st = A.cat.st;
+  if (!BND || A.grab || st === "held" || st === "air" || st === "jump" || st === "crouch") { _recoverSince = 0; return false; }
+  const c = BND.checkCatPosition(A.cat.x, A.cat.z, A.cat.y, { resting: true });
+  if (c.valid) { _recoverSince = 0; return false; }
+  if (!_recoverSince) { _recoverSince = now; return false; }
+  if (now - _recoverSince < 700) return false;
+  _recoverSince = 0;
+  const s = BND.nearestValidCatSpot(A.cat.x, A.cat.z, A.cat.y);
+  A.cat.onStool = false; A.cat.onDesk = false; A.cat.onCrt = false;
+  A.cat.deskApproach = false; A.cat.crtApproach = false; A.cat.stoolApproach = false;
+  A.cat.st = "jump";
+  A.cat.jump = { t: 0, T: 0.5, sx: A.cat.x, sy: A.cat.y, sz: A.cat.z, ex: s.x, ey: s.y, ez: s.z, peak: Math.max(A.cat.y, s.y) + 0.22, toStool: false, toDesk: s.surface === "desk", toCrt: s.surface === "crt" };
+  A.cat.yaw = Math.atan2(s.x - A.cat.x, s.z - A.cat.z);
+  return true;
+}
+
 function aiStep(dt, now) {
+  if (_recoveryCheck(dt, now)) return;
   if (A.catBrain) {
     A.catBrain.step(dt, _syncCatBrainCtx());
     const ts = A.catBrain.getTimeScale();
@@ -648,21 +669,15 @@ function apToWorld(ap) {
   return { x: g.x, y: wy, z: g.z };
 }
 
-A.CARRY_MARGIN = 0.10;
-
-const HELD_CEIL_DROP = 0.46;
-
-const AIR_CEIL_DROP = 0.44;
-
-const HELD_BODY_R = 0.12;
-
-const HELD_TAIL_LEN = 0.45;
-
-const AIR_BODY_R = 0.42;
-
-const AIR_TAIL_LEN = 0.47;
-
-const TAIL_TIP_PAD = 0.015;
+// cp96: held/air body clearances come from getBodyMetrics() (rig poses), not hard-coded sizes.
+const CEIL_MARGIN = 0.07; // keeps the held ears below the canopy underside (YC - 0.03)
+function _bm() { try { return typeof window.getBodyMetrics === "function" ? window.getBodyMetrics() : null; } catch (_) { return null; } }
+function heldCeilDrop() { const m = _bm(); return (m && m.heldTop > 0 ? m.heldTop : 0.37) + CEIL_MARGIN; }
+function airCeilDrop() { const m = _bm(); return (m && m.airTop > 0 ? m.airTop : 0.39) + CEIL_MARGIN; }
+function bodyCapsuleR() { const m = _bm(); return m && m.capsuleRadius > 0 ? m.capsuleRadius : 0.09; }
+// Wall margin for the carry ray: at least the body capsule radius (oriented tail clearance is applied after).
+function carryMargin() { return Math.max(0.10, bodyCapsuleR()); }
+Object.defineProperty(A, "CARRY_MARGIN", { get: carryMargin, set: function () {}, configurable: true, enumerable: true });
 
 function catClearWalls(nearZ) {
   const ax = A.ZB - A.ZCH, az = A.XW - A.XB, len = Math.hypot(ax, az);
@@ -732,7 +747,7 @@ function carryRayPoint(sx, sy) {
   let best = null, kind = null;
   const consider = (t, k) => { if (t > 1e-4 && (best === null || t < best)) { best = t; kind = k; } };
   if (d[1] < -1e-6) consider(-A.cam.y / d[1], "floor");
-  if (d[1] > 1e-6) consider((A.YC - HELD_CEIL_DROP - A.cam.y) / d[1], "ceil");
+  if (d[1] > 1e-6) consider((A.YC - heldCeilDrop() - A.cam.y) / d[1], "ceil");
   if (d[0] > 1e-6) consider((A.XW - m - A.cam.x) / d[0], "wall");
   if (d[0] < -1e-6) consider((-A.XW + m - A.cam.x) / d[0], "wall");
   if (d[2] > 1e-6) consider((A.ZB - m - A.cam.z) / d[2], "wall");
@@ -796,7 +811,7 @@ function bumpCatOffDesk(px, py, pz, ox, oz) {
     const q = A.nearestWallPush(bx, bz, A.CARRY_MARGIN);
     bx = q[0]; bz = q[1];
   }
-  A.cat.x = bx; A.cat.y = A.clamp(py, 0.08, A.YC - 0.25); A.cat.z = bz;
+  A.cat.x = bx; A.cat.y = A.clamp(py, 0.08, A.YC - heldCeilDrop()); A.cat.z = bz;
   A.cat.onStool = false; A.cat.onDesk = false; A.cat.onCrt = false;
   A.grab = null;
   const ap = A.worldToAp(A.cat.x, A.cat.y, A.cat.z);
@@ -890,7 +905,7 @@ function placeHeldRoom(p, isInitialGrab) {
   }
   wx = A.clamp(wx, -(A.XW - A.CARRY_MARGIN), A.XW - A.CARRY_MARGIN);
   wz = A.clamp(wz, A.ZF + A.CARRY_MARGIN, A.ZB - A.CARRY_MARGIN);
-  wy = A.clamp(wy, 0, A.YC - HELD_CEIL_DROP);
+  wy = A.clamp(wy, 0, A.YC - heldCeilDrop());
   // C1-17: oriented held clearance — body half-width plus the rear tail tip against every wall/chamfer.
   {
     const oc = catOrientClear(wx, wz, A.cat.yaw, HELD_SUPPORT, A.ZF);
@@ -976,6 +991,14 @@ function releaseCat() {
   const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
   const sp = Math.hypot(vx, vy);
   A.grab = null;
+  // cp96: releasing over the unreachable gap behind the monitor/computer -> nearest valid desk/floor spot
+  const BND = window.YDTB_CAT_BOUNDS;
+  if (BND && BND.isNoDropZone(A.cat.x, A.cat.z, A.cat.y)) {
+    const s = BND.nearestValidCatSpot(A.cat.x, A.cat.z, A.cat.y);
+    A.cat.x = s.x; A.cat.z = s.z;
+    A.settle(performance.now(), false, s.surface === "desk", s.surface === "crt");
+    return;
+  }
   const ap = A.worldToAp(A.cat.x, A.cat.y, A.cat.z);
   const sc = A.sScale(ap.zy), dsc = A.sDeriv();
   const dz = A.clamp(vy * 0.45, -240, 240);
@@ -1045,6 +1068,13 @@ function settle(now, onStool, onDesk, onCrt) {
   A.cat.st = "sit";
   A.cat.until = now + ((onStool || onDesk || onCrt) ? 3500 + Math.random() * 3000 : 1200 + Math.random() * 1500);
   A.cat.landed++;
+  // cp96: landed on the desk behind the monitor -> move to the nearest clear desk spot
+  const BND2 = window.YDTB_CAT_BOUNDS;
+  if (BND2 && A.cat.onDesk && BND2.behindMonitorZone(A.cat.x, A.cat.z, 0)) {
+    const s2 = BND2.nearestValidCatSpot(A.cat.x, A.cat.z, A.cat.y);
+    A.cat.x = s2.x; A.cat.z = s2.z; A.cat.y = s2.y;
+    A.cat.onDesk = s2.surface === "desk";
+  }
 }
 
 function airStep(dt, now) {
@@ -1102,8 +1132,8 @@ function airStep(dt, now) {
     }
     const back = A.worldToAp(w0.x, w0.y, w0.z);
     ap.sx = back.sx; ap.zy = A.clamp(back.zy, A.SFAR + 2, A.LH - 4);
-    if (w0.y > A.YC - AIR_CEIL_DROP) {
-      const c = A.worldToAp(w0.x, A.YC - AIR_CEIL_DROP, w0.z);
+    if (w0.y > A.YC - airCeilDrop()) {
+      const c = A.worldToAp(w0.x, A.YC - airCeilDrop(), w0.z);
       ap.ha = c.ha; ap.vh = -Math.abs(ap.vh) * 0.45; sndCatBump(0.3);
     }
   }

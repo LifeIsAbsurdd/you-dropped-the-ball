@@ -132,7 +132,7 @@ function buildCatMesh(cat, now) {
     if (catV2PrevPos) dDist = Math.min(0.08, Math.hypot(cat.x - catV2PrevPos[0], cat.z - catV2PrevPos[1]));
     if (!catV2PrevPos) catV2PrevPos = [cat.x, cat.z]; else { catV2PrevPos[0] = cat.x; catV2PrevPos[1] = cat.z; }
     _catLook.yaw = tiltYaw; _catLook.pitch = tiltPitch;
-    _catMotOpts.state = mState; _catMotOpts.dDist = mState === "walk" ? dDist : 0;
+    _catMotOpts.state = mState; _catMotOpts.dDist = mState === "walk" ? dDist : 0; _catMotOpts.sleepVariant = cat.sleepVariant || "loaf"; // cp102c
     catV2Motion.update(tSec, _catMotOpts);
     // cp99: held legs/tail swing from grab acceleration (js/apt/cat-grab.js)
     if (mState === "held" && cat.heldDangle && catV2Rig && catV2Rig.pose) {

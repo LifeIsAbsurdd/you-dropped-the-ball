@@ -368,6 +368,7 @@ function pickNext(now) {
 
   if (bid === "sleep") {
     A.cat.st = "sleep"; A.cat.speed = 0;
+    A.cat.sleepVariant = (typeof CAT_SLEEP_POSES !== "undefined" && CAT_SLEEP_POSES.pickVariant) ? CAT_SLEEP_POSES.pickVariant(A.catBrain) : "loaf"; // cp102c
     A.cat.until = now + durMs;
     return;
   }

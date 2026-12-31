@@ -156,8 +156,10 @@ function buildSkeletonDef(prop) {
     JOINT_DEF.push(["hk" + s,  "kn" + s, pt(x * 0.050, legY(0.036), -0.101 * bl)]);
     JOINT_DEF.push(["hp" + s,  "hk" + s, pt(x * 0.050, 0.0115,      -0.092 * bl)]);
   }
+  if (typeof CAT_REAR_ANATOMY !== "undefined") CAT_REAR_ANATOMY.adjustJoints(JOINT_DEF, legY, S, bl); // cp102c
 
   const tailBase = [0, 0.192 + torsoY, -0.156 * bl];
+  if (typeof CAT_REAR_ANATOMY !== "undefined") CAT_REAR_ANATOMY.adjustTailBase(tailBase, torsoY, bl, S); // cp102c
   const tailOffsets = [
     [0, 0.000,  0.000],
     [0, 0.020, -0.044],
@@ -467,6 +469,7 @@ function buildBindMesh(skel, pal) {
     { t:  0.125, y: 0.184, ru: 0.056, rvU: 0.064, rvD: 0.052 },
     { t:  0.148, y: 0.191, ru: 0.041, rvU: 0.046, rvD: 0.039 },
   ];
+  if (typeof CAT_REAR_ANATOMY !== "undefined") CAT_REAR_ANATOMY.applyTorsoKeys(torsoKeys); // cp102c
   const torsoW = (z) => {
     const zn = z / bl;
     if (zn < -0.095) return W([["pelvis", 1]]);
@@ -479,7 +482,8 @@ function buildBindMesh(skel, pal) {
     const pz = p[2] / (S * bl);
     const px = Math.abs(p[0] / S);
     // Clean intentional white tuxedo underside + continuous chest bib
-    const belly = smooth((0.136 - py) / 0.024) * smooth((0.056 - px) / 0.024) * smooth((pz + 0.150) / 0.035);
+    const bellyPy = (typeof CAT_REAR_ANATOMY !== "undefined") ? CAT_REAR_ANATOMY.bellyY(py, pz) : py; // cp102c
+    const belly = smooth((0.136 - bellyPy) / 0.024) * smooth((0.056 - px) / 0.024) * smooth((pz + 0.150) / 0.035);
     const chestBib = smooth((pz - 0.062) / 0.030) * smooth((0.202 - py) / 0.032) * smooth((0.078 - px) / 0.016);
     const bib = clamp(Math.max(belly, chestBib), 0, 1);
     // Subtle baked crevice AO (under belly, under tail root, shoulder/hip creases)
@@ -493,7 +497,7 @@ function buildBindMesh(skel, pal) {
   const tStations = [];
   // 8 smooth ellipsoidal dome stations closing the rump seamlessly (zero button/pinch!)
   const rumpEnd = torsoKeys[0];
-  const domeLen = 0.028;
+  const domeLen = (typeof CAT_REAR_ANATOMY !== "undefined") ? CAT_REAR_ANATOMY.domeLen : 0.028; // cp102c
   for (let i = 0; i < 8; i++) {
     const u = i / 8;
     const phi = lerp(0.02, Math.PI * 0.5, u);
@@ -524,7 +528,7 @@ function buildBindMesh(skel, pal) {
     const z = zBase * bl;
     // Subtle shoulder-blade & hind-haunch muscular contour built directly into torso
     const shSwell = Math.exp(-Math.pow((zBase - 0.110) / 0.035, 2)); // cp98: shoulder swell follows forward legs
-    const hipSwell = Math.exp(-Math.pow((zBase + 0.100) / 0.040, 2));
+    const hipSwell = Math.exp(-Math.pow((zBase + ((typeof CAT_REAR_ANATOMY !== "undefined") ? CAT_REAR_ANATOMY.hipSwellCenter : 0.100)) / 0.040, 2)); // cp102c
     tStations.push({
       c: [0, (k.y + torsoY) * S, z * S],
       ru: k.ru * S,
@@ -535,7 +539,7 @@ function buildBindMesh(skel, pal) {
         const rv = lerp(k.rvD, k.rvU, tUp);
         // Gentle lateral fullness over shoulder blades and haunches + slightly flatter belly
         const sideBand = Math.pow(Math.abs(ca), 1.6) * smooth((sa + 0.5) / 0.7) * smooth((0.85 - sa) / 0.5);
-        const uScale = 1 + (0.045 * shSwell + 0.055 * hipSwell) * sideBand;
+        const uScale = 1 + (0.045 * shSwell + ((typeof CAT_REAR_ANATOMY !== "undefined") ? CAT_REAR_ANATOMY.hipSwell : 0.055) * hipSwell) * sideBand; // cp102c
         return { u: uScale, v: rv / ((k.rvU + k.rvD) * 0.5) };
       },
       color: (p) => torsoColor(p),
@@ -1007,6 +1011,8 @@ function buildBindMesh(skel, pal) {
     });
   }
 
+  if (typeof CAT_REAR_ANATOMY !== "undefined") for (const L of legDefs) if (!L.front) CAT_REAR_ANATOMY.adjustHindLeg(L, L.s === "L" ? -1 : 1, legY, S, bl, pt); // cp102c
+
   for (const L of legDefs) {
     const pts = L.pts, cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(...sub(pts[i], pts[i - 1])));
@@ -1066,7 +1072,7 @@ function buildBindMesh(skel, pal) {
   const PAD_SHADE = mixc(NOSE_SH, PAD_PINK, 0.35);
   for (const Pw of pawList) {
     const x = Pw.x;
-    const zc = (Pw.front ? 0.1285 : -0.0845) * bl; // cp98: front paws follow the forward legs
+    const zc = (Pw.front ? 0.1285 : ((typeof CAT_REAR_ANATOMY !== "undefined") ? CAT_REAR_ANATOMY.hindPawZ : -0.0845)) * bl; // cp102c // cp98: front paws follow the forward legs
     const soleLift = 0.0014 * S; // recessed slightly so pink paw pads touch y = 0.00000 with zero z-fighting
     const sole = 0.0062 * S, top = 0.0252 * S;
     const pc = [x, sole, zc * S];
@@ -1166,7 +1172,7 @@ function buildBindMesh(skel, pal) {
   tailStations[NTail - 1].capLen = 0.0055 * S;
   {
     // 2.0x pink detail centered cleanly on the midline just under the tail base
-    const spotC = [0, 0.1705 * S + torsoY * S, -0.1912 * S * bl];
+    const spotC = [0, 0.1705 * S + torsoY * S, ((typeof CAT_REAR_ANATOMY !== "undefined") ? CAT_REAR_ANATOMY.tailSpotZ : -0.1912) * S * bl]; // cp102c
     const sr = [0.0088 * S, 0.0076 * S, 0.0042 * S];
     ellipsoid(B, spotC, sr, 40, 16, W([["pelvis", 1]]), (p, lp) => {
       const rr = Math.hypot(lp[0] / sr[0], lp[1] / sr[1]);
@@ -1749,6 +1755,7 @@ function buildBindMesh(skel, pal) {
     }
   }
 
+  if (typeof CAT_REAR_ANATOMY !== "undefined" && CAT_REAR_ANATOMY.blendHipWeights) CAT_REAR_ANATOMY.blendHipWeights(B, skel); // cp102c
   return { B, lidVerts, eyeVerts, frontLegRanges };
 }
 
@@ -2204,7 +2211,8 @@ function create(rig, opts) {
     }
   }
 
-  function poseSleep(T, t, ts) {
+  function poseSleep(T, t, ts, variant) {
+    if (typeof CAT_SLEEP_POSES !== "undefined") { breathAmp = 4.4; breathPhase = t * 1.35; CAT_SLEEP_POSES.apply(T, t, ts, variant); return; } // cp102c
     // cp97: slow sleep breathing moved to the GPU vertex shader
     breathAmp = 4.4; breathPhase = t * 1.35;
     T.rootY = -0.115;
@@ -2303,7 +2311,7 @@ function create(rig, opts) {
       case "thrown": poseThrown(T, t, ts, jump.active ? clamp((t - jump.t0) / jump.dur, 0, 1) : clamp(ts / 0.72, 0, 1)); break;
       case "land":   poseLand(T, t, ts, Math.sin(clamp(ts / 0.5, 0, 1) * Math.PI)); break;
       case "held":   poseHeld(T, t, ts, heldSwing); break;
-      case "sleep":  poseSleep(T, t, ts); break;
+      case "sleep":  poseSleep(T, t, ts, o.sleepVariant); break; // cp102c
       default:       poseIdle(T, t, ts, look);
     }
     rY = T.rootY || 0;

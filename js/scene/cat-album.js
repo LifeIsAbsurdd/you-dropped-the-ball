@@ -409,6 +409,7 @@ function buildAlbumMesh() {
     buildCatMesh,
     getCatMeshVersion: () => (catV2Rig && catV2Rig.evalCount ? catV2Rig.evalCount() : -1),
     getCatYOffset, getCatDebug, getCatCoat, setCatCoat,
+    getCatBreath: () => (catV2Motion && catV2Motion.breath ? catV2Motion.breath() : null), // cp97
     getCatRig: () => { ensureCatV2(); return catV2Rig; }, // cp95: runtime body metrics
     buildPackStackMesh, buildAlbumMesh,
   });

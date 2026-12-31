@@ -718,7 +718,7 @@ function init() {
       "uViewProj", "uModel", "uNormMat", "uCamPos", "uTime",
       "uLightMix", "uDayMix", "uDuskMix", "uPowerOn", "uDoorProg", "uCrtV", "uCrtH", "uCrtLine", "uCrtFlash", "uMonLed",
       "uRainMix", "uSnowMix", "uOverMix", "uStormMix", "uFogMix", "uWetness", "uWindStrength", "uLightning", "uLightningSeed", "uCatPos", "uBulbPos", "uSunDir", "uMoonDir", "uTexPainting", "uTexProps", "uTexCalendar", "uTexCorkboard", "uTexDoor", "uTexPlaque", "uTexStaticAlbedo", "uTexStaticNorm", "uStaticBakeReady", "uTexWoodBake", "uWoodBakeReady", "uTexNoise", "uNoiseTexReady",
-      "uCarPaint", "uCarLightPos", "uCarLightDir", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
+      "uCatBreath", "uCarPaint", "uCarLightPos", "uCarLightDir", "uWheelDist", "uCoatMode", "uEyeTintOn", "uEyeLColor", "uEyeRColor", "uEyeGlow", "uEyeLPos", "uEyeRPos", "uCatRoot", "uCatYaw", "uPawHueShift", "uPawGradMode"
     ];
     for (const u of uNames) locsInt[u] = gl.getUniformLocation(progInt, u);
     for (const u of uNames) locsExt[u] = gl.getUniformLocation(progExt, u);
@@ -1206,6 +1206,12 @@ function render(params) {
       gl.uniform3f(locs.uCatRoot, M[0]*cc[0] + M[4]*cc[1] + M[8]*cc[2] + M[12], M[1]*cc[0] + M[5]*cc[1] + M[9]*cc[2] + M[13], M[2]*cc[0] + M[6]*cc[1] + M[10]*cc[2] + M[14]);
       gl.uniform1f(locs.uCatYaw, Math.atan2(M[8], M[0]));
     }
+    if (locs.uCatBreath) {
+      // cp97: breath uniform (cheap GPU breathing); zeroed for other meshes after the cat draw
+      const br = S.getCatBreath ? S.getCatBreath() : null;
+      if (br && br[1] > 0) gl.uniform4f(locs.uCatBreath, br[0], br[1], br[2] || 0, br[3] || 0);
+      else gl.uniform4f(locs.uCatBreath, 0, 0, 0, 0);
+    }
     gl.bindVertexArray(vaoCat);
     const curVer = S.getCatMeshVersion ? S.getCatMeshVersion() : -1;
     if (curVer < 0 || curVer !== lastCatVer || catData.byteLength > catCap) {
@@ -1225,6 +1231,7 @@ function render(params) {
     if (catVertCount > 0) {
       gl.drawArrays(gl.TRIANGLES, 0, catVertCount);
       glPerfStats.catDrawCount++;
+      if (locs.uCatBreath) gl.uniform4f(locs.uCatBreath, 0, 0, 0, 0);
     }
   }
 

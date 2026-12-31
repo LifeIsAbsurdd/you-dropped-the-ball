@@ -18,6 +18,7 @@ uniform float uTime;
 uniform float uWindStrength; // 0.05 clear, ~0.48 rain, 1.0 storm
 uniform mat4 uModel;
 uniform mat3 uNormMat;
+uniform vec4 uCatBreath; // cp97: x = breath signal (-amp..amp), y = amplitude (0 = off), zw = chest centre (y, z) in cat model space
 
 out vec3 vPos;
 out vec3 vNorm;
@@ -28,6 +29,17 @@ out vec4 vExtra;
 void main() {
   vec3 lp = aPos;
   vec3 ln = aNorm;
+  // cp97: cheap GPU breathing. Scales the chest/belly region of the cat (mat 9) around its centre,
+  // replacing the old per-frame spine/chest bone scale that forced a full CPU re-skin + upload.
+  if (uCatBreath.y > 0.0 && aMat > 8.5 && aMat < 9.5 && aExtra.w > -0.25) {
+    float wy = 1.0 - smoothstep(0.05, 0.17, abs(lp.y - uCatBreath.z));
+    float wz = 1.0 - smoothstep(0.08, 0.20, abs(lp.z - uCatBreath.w));
+    float w = wy * wz;
+    float b = uCatBreath.x * w;
+    lp.x *= 1.0 + b * 0.016;
+    lp.y = uCatBreath.z + (lp.y - uCatBreath.z) * (1.0 + b * 0.020) + b * 0.0012;
+    lp.z = uCatBreath.w + (lp.z - uCatBreath.w) * (1.0 + b * 0.004);
+  }
   // v130 WIP: GPU vertex-shader wheel spin (zero extra draw calls). Positive angle rolls the wheel top toward local +Z (forward).
   if (aWheelTag.z > 0.001) {
     float ang = uWheelDist / aWheelTag.z;

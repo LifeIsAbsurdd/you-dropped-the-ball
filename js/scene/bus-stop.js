@@ -291,6 +291,7 @@ function buildBusStopAdultsMesh() {
     LivingStreetDirector: S.LivingStreetDirector,
     buildPoliceFlashMeshes: S.buildPoliceFlashMeshes,
     buildCatMesh: S.buildCatMesh,
+    getCatBreath: () => (S.getCatBreath ? S.getCatBreath() : null), // cp97
     getCatMeshVersion: S.getCatMeshVersion,
     getCatYOffset: S.getCatYOffset,
     getCatDebug: S.getCatDebug,

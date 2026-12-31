@@ -1997,6 +1997,7 @@ function create(rig, opts) {
     T["hp" + s].rx = -flex * 0.40;
   }
 
+  let breathAmp = 0, breathPhase = 0;
   function tailCurve(T, t, o) {
     for (let i = 0; i < 6; i++) {
       const u = i / 5;
@@ -2007,9 +2008,8 @@ function create(rig, opts) {
   }
 
   function poseIdle(T, t, ts, look) {
-    const breath = Math.sin(t * 1.9);
-    T.spine.sy = 1 + breath * 0.016; T.chest.sy = 1 + breath * 0.020; T.chest.sx = 1 + breath * 0.014;
-    T.spine.ty = breath * 0.0012;
+    // cp97: breathing moved to the GPU vertex shader (no per-frame re-skin)
+    breathAmp = 1.0; breathPhase = t * 1.9;
     T.neck.rx = -0.04 + Math.sin(t * 0.7) * 0.018;
     T.head.ry = look.yaw; T.head.rx = look.pitch + Math.sin(t * 0.9) * 0.012;
     T.neck.ry = look.yaw * 0.45;
@@ -2070,13 +2070,13 @@ function create(rig, opts) {
   }
 
   function poseSit(T, t, ts, look) {
-    const breath = Math.sin(t * 1.7);
+    // cp97: breathing moved to the GPU vertex shader
+    breathAmp = 1.0; breathPhase = t * 1.7;
     T.rootY = -0.004;
     T.pelvis.ty = -0.080;
     T.pelvis.tz = -0.012;
     T.pelvis.rx = -0.92;
     T.spine.rx = -0.10; T.chest.rx = -0.06;
-    T.spine.sy = 1 + breath * 0.018; T.chest.sy = 1 + breath * 0.02; T.chest.sx = 1 + breath * 0.014;
     for (const s of ["L", "R"]) {
       T["sh" + s].rx = 0.98; T["el" + s].rx = -0.04; T["fw" + s].rx = -0.02; T["fp" + s].rx = 0.0;
       T["sh" + s].sy = 1.38; T["el" + s].sy = 1.18;
@@ -2165,13 +2165,12 @@ function create(rig, opts) {
   }
 
   function poseSleep(T, t, ts) {
-    const breath = Math.sin(t * 1.35);
+    // cp97: slow sleep breathing moved to the GPU vertex shader
+    breathAmp = 4.4; breathPhase = t * 1.35;
     T.rootY = -0.115;
     T.pelvis.ry = 0.25; T.pelvis.rx = 0.08; T.pelvis.rz = 0.16;
     T.spine.ry = 0.82;  T.spine.rx = 0.10;  T.spine.rz = 0.08;
     T.chest.ry = 0.86;  T.chest.rx = 0.16;  T.chest.rz = 0.05;
-    T.spine.sx = 1 + breath * 0.072; T.spine.sy = 1 + breath * 0.080; T.spine.ty = breath * 0.0035;
-    T.chest.sx = 1 + breath * 0.084; T.chest.sy = 1 + breath * 0.094; T.chest.sz = 1 + breath * 0.025; T.chest.ty = breath * 0.005;
     T.neck.ry = 0.58; T.neck.rx = 0.70; T.neck.rz = -0.08;
     T.head.ry = 0.30; T.head.rx = 0.44; T.head.rz = 0.35;
     T.shL.rx = 1.52; T.shL.rz = -0.32; T.elL.rx = -2.25; T.fwL.rx = 0.72; T.fpL.rx = 0.20;
@@ -2251,6 +2250,7 @@ function create(rig, opts) {
     const look = { yaw: clamp(lookYaw, -0.8, 0.8), pitch: clamp(lookPitch, -0.4, 0.4) };
 
     const T = targets();
+    breathAmp = 0;
     let rx = 0, rY = 0;
     jumpY = 0;
 
@@ -2335,6 +2335,14 @@ function create(rig, opts) {
   let curRootY = 0;
   return {
     update, setState, state: () => stateName,
+    breath: () => {
+      // cp97: signal, amplitude, and the live chest/spine midpoint so the shader region follows the pose
+      const ch = rig.jointWorld ? rig.jointWorld("chest") : null;
+      const sp = rig.jointWorld ? rig.jointWorld("spine") : null;
+      const cy = ch && sp ? (ch[1] + sp[1]) * 0.5 : (ch ? ch[1] : 0);
+      const cz = ch && sp ? (ch[2] + sp[2]) * 0.5 : (ch ? ch[2] : 0);
+      return [Math.sin(breathPhase) * breathAmp, breathAmp, cy, cz];
+    },
     setGroundY: (y) => { groundY = y; },
     setWalkSpeed: (v) => { walkSpeed = v; },
     walkPhase: () => walkPhase,

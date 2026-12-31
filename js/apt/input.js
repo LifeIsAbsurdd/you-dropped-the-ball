@@ -202,6 +202,7 @@ function onPointerDown(ev, p) {
       A.placeHeldRoom(p, true);
     }
     A.sndGrab();
+    if (A.catBrain) A.catBrain.notifyEvent("grab", 1);
     return true;
   }
   // cp72: floor taps during the leave transition are queued by walkToHallwaySpot.
@@ -375,6 +376,7 @@ function onPointerMove(ev, p) {
           A.petGrab.strokeDist = 0;
           A.petGrab.lastMoteT = now;
           A.cat.petCount += 1;
+          if (A.catBrain) A.catBrain.notifyEvent("pet", 1);
           A.spawnPetMotes(p.x, Math.min(p.y - 10, box.y0 + 36), 3);
         }
       } else {

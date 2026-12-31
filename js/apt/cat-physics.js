@@ -28,6 +28,31 @@
   A.settle = settle;
   A.airStep = airStep;
 
+// cp94: Wire generic utility brain + frozen creature save (zero per-frame allocs)
+const _catBrainCtx = { onStool: false, onDesk: false, onCrt: false, isMoving: false, st: "sit" };
+function _syncCatBrainCtx() {
+  _catBrainCtx.onStool = !!A.cat.onStool;
+  _catBrainCtx.onDesk = !!A.cat.onDesk;
+  _catBrainCtx.onCrt = !!A.cat.onCrt;
+  _catBrainCtx.isMoving = A.cat.st === "walk" || A.cat.st === "jump" || A.cat.st === "crouch" || A.cat.st === "air" || A.cat.st === "held";
+  _catBrainCtx.st = A.cat.st;
+  return _catBrainCtx;
+}
+function _initCatBrain() {
+  try {
+    const CS = window.YDTB_CREATURE_SAVE;
+    const CB = window.YDTB_CREATURE_BRAIN;
+    if (CS && typeof CS.load === "function") CS.load();
+    const rec = CS && typeof CS.getActiveCreature === "function" ? CS.getActiveCreature() : null;
+    if (CB && typeof CB.createBrain === "function" && CB.getSpecies("cat")) {
+      A.catBrain = CB.createBrain("cat", { traits: rec && rec.personality ? rec.personality : undefined });
+      if (rec && rec.brainState) A.catBrain.importState(rec.brainState);
+    }
+  } catch (_) {}
+}
+_initCatBrain();
+
+
 function sndGrab() { try { const C = window._YDTB_CORE; if (!C) return; if (typeof C.ensureAudioContext === "function") C.ensureAudioContext(); if (typeof C.nc === "function") C.nc("tap"); } catch (_) {} }
 
 function sndThrow(v) { try { const C = window._YDTB_CORE; if (C && typeof C.nc === "function") C.nc("throw", v); } catch (_) {} }
@@ -203,6 +228,7 @@ function catReset() {
     stoolGoal: false, stoolApproach: false
   });
   A.grab = null;
+  if (A.catBrain) A.catBrain.reset();
 }
 
 A.DESK_X0 = -A.XW;
@@ -335,42 +361,48 @@ function arrive(now) {
 }
 
 function pickNext(now) {
-  // Pass 20: perched on the warm CRT top -> hop down to the desk (sometimes) or straight to the floor
-  if (A.cat.onCrt) {
+  // cp94: Utility AI brain picks the next behavior and dispatches existing physical actions
+  const choice = A.catBrain ? A.catBrain.pickDecision(_syncCatBrainCtx()) : null;
+  const bid = choice ? choice.id : "wander";
+  const durMs = A.catBrain ? Math.max(1200, A.catBrain.getActionDurationSec() * 1000) : (2200 + Math.random() * 2400);
+
+  if (bid === "sleep") {
+    A.cat.st = "sleep"; A.cat.speed = 0;
+    A.cat.until = now + durMs;
+    return;
+  }
+  if (bid === "sit") {
+    A.cat.st = "sit"; A.cat.speed = 0;
+    A.cat.until = now + durMs;
+    if (A.catBrain && A.catBrain.getNeeds().attention > 0.45) A.cat.lookUser = now;
+    return;
+  }
+  if (bid === "hopDownDesk" && A.cat.onCrt) {
     A.cat.onCrt = false; A.cat.st = "jump";
-    if (Math.random() < 0.55) {
-      const spot = A.nearestClearDeskSpot(-A.XW + 0.36, A.cat.z < 2.78 ? 2.26 : 3.29);
-      A.cat.jump = { t: 0, T: 0.46, sx: A.cat.x, sy: A.CRT_TOP_Y, sz: A.cat.z, ex: spot[0], ey: A.DESK.h, ez: spot[1], peak: A.CRT_TOP_Y + 0.10, toStool: false, toDesk: true };
-    } else {
-      const tx = A.DESK_X1 + 0.40, tz = A.clamp(A.cat.z + (Math.random() - 0.5) * 0.5, A.DESK.z1, A.DESK.z2);
-      const tgt = A.walkable(tx, tz) ? [tx, tz] : randomTarget();
-      A.cat.jump = { t: 0, T: 0.56, sx: A.cat.x, sy: A.CRT_TOP_Y, sz: A.cat.z, ex: tgt[0], ey: 0, ez: tgt[1], peak: A.CRT_TOP_Y + 0.12, toStool: false };
-    }
+    const spot = A.nearestClearDeskSpot(-A.XW + 0.36, A.cat.z < 2.78 ? 2.26 : 3.29);
+    A.cat.jump = { t: 0, T: 0.46, sx: A.cat.x, sy: A.CRT_TOP_Y, sz: A.cat.z, ex: spot[0], ey: A.DESK.h, ez: spot[1], peak: A.CRT_TOP_Y + 0.10, toStool: false, toDesk: true };
     A.cat.yaw = Math.atan2(A.cat.jump.ex - A.cat.x, A.cat.jump.ez - A.cat.z);
     return;
   }
-  if (A.cat.onDesk) {
-    // sometimes hop from the desk up onto the warm CRT top
-    if (Math.random() < 0.40) {
-      A.cat.onDesk = false; A.cat.st = "crouch"; A.cat.crouch = 0; A.cat.until = now + 360;
-      A.cat.jumpGoal = "crtFromDesk";
-      A.cat.yaw = Math.atan2(A.CRT_TOP_C.x - A.cat.x, A.CRT_TOP_C.z - A.cat.z);
+  if (bid === "hopDownFloor" && (A.cat.onCrt || A.cat.onDesk || A.cat.onStool)) {
+    if (A.cat.onCrt) {
+      A.cat.onCrt = false; A.cat.st = "jump";
+      const tx = A.DESK_X1 + 0.40, tz = A.clamp(A.cat.z + (Math.random() - 0.5) * 0.5, A.DESK.z1, A.DESK.z2);
+      const tgt = A.walkable(tx, tz) ? [tx, tz] : randomTarget();
+      A.cat.jump = { t: 0, T: 0.56, sx: A.cat.x, sy: A.CRT_TOP_Y, sz: A.cat.z, ex: tgt[0], ey: 0, ez: tgt[1], peak: A.CRT_TOP_Y + 0.12, toStool: false };
+      A.cat.yaw = Math.atan2(A.cat.jump.ex - A.cat.x, A.cat.jump.ez - A.cat.z);
       return;
     }
-    const tx = A.DESK_X1 + 0.36 + Math.random() * 0.25;
-    const tz = A.clamp(A.cat.z + (Math.random() - 0.5) * 0.5, A.DESK.z1, A.DESK.z2);
-    const tgt = A.walkable(tx, tz) ? [tx, tz] : randomTarget();
-    A.cat.onDesk = false; A.cat.st = "jump";
-    A.cat.jump = { t: 0, T: 0.46, sx: A.cat.x, sy: A.DESK.h, sz: A.cat.z, ex: tgt[0], ey: 0, ez: tgt[1], peak: A.DESK.h + 0.16, toStool: false };
-    A.cat.yaw = Math.atan2(tgt[0] - A.cat.x, tgt[1] - A.cat.z);
-    return;
-  }
-  if (A.cat.onStool) {
-    // Category 1 Pass B (C1-19): the air-pose rear tail reaches ~0.43 m behind the root, and the stool
-    // (x = XW - 0.34) sits only 0.34 m from the right wall. Turning to face the jump at takeoff swung the
-    // tail straight into the right wall. Keep the perched heading (facing the window, tail into the room)
-    // through takeoff, land >= 0.78 m into the room so the tail clears the stool once the cat turns to face
-    // its travel direction, and only turn during the last part of the flight (see the jump step below).
+    if (A.cat.onDesk) {
+      const tx = A.DESK_X1 + 0.36 + Math.random() * 0.25;
+      const tz = A.clamp(A.cat.z + (Math.random() - 0.5) * 0.5, A.DESK.z1, A.DESK.z2);
+      const tgt = A.walkable(tx, tz) ? [tx, tz] : randomTarget();
+      A.cat.onDesk = false; A.cat.st = "jump";
+      A.cat.jump = { t: 0, T: 0.46, sx: A.cat.x, sy: A.DESK.h, sz: A.cat.z, ex: tgt[0], ey: 0, ez: tgt[1], peak: A.DESK.h + 0.16, toStool: false };
+      A.cat.yaw = Math.atan2(tgt[0] - A.cat.x, tgt[1] - A.cat.z);
+      return;
+    }
+    // Category 1 Pass B (C1-19): preserve perched heading through takeoff from stool
     const yaw0 = A.cat.yaw;
     const a = Math.PI + (Math.random() - 0.5) * 1.0;
     const tx = A.STOOL.x + Math.cos(a) * 0.80, tz = A.STOOL.z + Math.sin(a) * 0.80;
@@ -381,18 +413,22 @@ function pickNext(now) {
     A.cat.yaw = yaw0;
     return;
   }
-  // Pass 20: occasionally head to the desk and jump up onto it or straight onto the CRT top
-  if (Math.random() < 0.24) {
+  if (bid === "gotoCrt" && A.cat.onDesk) {
+    A.cat.onDesk = false; A.cat.st = "crouch"; A.cat.crouch = 0; A.cat.until = now + 360;
+    A.cat.jumpGoal = "crtFromDesk";
+    A.cat.yaw = Math.atan2(A.CRT_TOP_C.x - A.cat.x, A.CRT_TOP_C.z - A.cat.z);
+    return;
+  }
+  if ((bid === "gotoDesk" || bid === "gotoCrt") && !A.cat.onStool && !A.cat.onDesk && !A.cat.onCrt) {
     const front = Math.random() < 0.5;
     const ax = A.DESK_X1 + 0.30, az = front ? 2.26 : 3.30;
     if (A.walkable(ax, az)) {
-      const toCrt = Math.random() < 0.5;
       A.cat.tx = ax; A.cat.tz = az; A.cat.st = "walk"; A.cat.stoolApproach = false;
-      A.cat.deskApproach = !toCrt; A.cat.crtApproach = toCrt;
+      A.cat.deskApproach = (bid === "gotoDesk"); A.cat.crtApproach = (bid === "gotoCrt");
       return;
     }
   }
-  if (Math.random() < 0.28) {
+  if (bid === "gotoStool" && !A.cat.onStool && !A.cat.onDesk && !A.cat.onCrt) {
     const d = Math.hypot(A.cat.x - A.STOOL.x, A.cat.z - A.STOOL.z);
     if (d < 0.85 && d > A.STOOL.r + 0.12) {
       A.cat.st = "crouch"; A.cat.crouch = 0; A.cat.until = now + 360;
@@ -406,11 +442,23 @@ function pickNext(now) {
       A.cat.tx = ax; A.cat.tz = az; A.cat.st = "walk"; A.cat.stoolApproach = true; return;
     }
   }
+  // Fallback / wander on floor (or sit if perched and chosen action wasn't applicable)
+  if (A.cat.onStool || A.cat.onDesk || A.cat.onCrt) {
+    A.cat.st = "sit"; A.cat.speed = 0; A.cat.until = now + durMs; return;
+  }
   const t = randomTarget();
   A.cat.tx = t[0]; A.cat.tz = t[1]; A.cat.st = "walk"; A.cat.stoolApproach = false;
+  A.cat.deskApproach = false; A.cat.crtApproach = false;
 }
 
 function aiStep(dt, now) {
+  if (A.catBrain) {
+    A.catBrain.step(dt, _syncCatBrainCtx());
+    const ts = A.catBrain.getTimeScale();
+    if (ts > 1 && (A.cat.st === "sit" || A.cat.st === "idle" || A.cat.st === "stand" || A.cat.st === "sleep")) {
+      A.cat.until -= (ts - 1) * dt * 1000;
+    }
+  }
   if (A.cat.st === "walk") {
     const dx = A.cat.tx - A.cat.x, dz = A.cat.tz - A.cat.z, d = Math.hypot(dx, dz);
     const want = Math.atan2(dx, dz);
@@ -463,20 +511,16 @@ function aiStep(dt, now) {
       if (A.cat.onCrt) A.cat.yaw = Math.PI * 0.5;
       if (A.cat.onStool) A.cat.yaw = Math.PI * 0.45 + (Math.random() - 0.5) * 0.6;
       sndAptImpact(0.22);
+      if (A.catBrain) A.catBrain.notifyEvent("land", 1);
     }
   } else if (A.cat.st === "sit" || A.cat.st === "idle" || A.cat.st === "stand") {
     if (Math.random() < dt * 0.25) A.cat.earTw = now;
     if (Math.random() < dt * 0.14) A.cat.headTilt = now;
-    if (now >= A.cat.until) {
-      if (A.cat.st === "sit" && Math.random() < 0.20) {
-        A.cat.st = "sleep";
-        A.cat.until = now + 5500 + Math.random() * 4500;
-      } else {
-        pickNext(now);
-      }
+    if (now >= A.cat.until || (A.catBrain && A.catBrain.hasPendingForce())) {
+      pickNext(now);
     }
   } else if (A.cat.st === "sleep") {
-    if (now >= A.cat.until) pickNext(now);
+    if (now >= A.cat.until || (A.catBrain && A.catBrain.hasPendingForce())) pickNext(now);
   }
 }
 
@@ -955,6 +999,7 @@ function releaseCat() {
     A.cat.spin = 0;
     A.cat.spinV = A.clamp(vx / 380, -1, 1) * 0.28;
     sndThrow(A.clamp(sp / 500, 0.2, 1));
+    if (A.catBrain) A.catBrain.notifyEvent("throw", A.clamp(sp / 500, 0.4, 1));
   } else {
     const overStool = Math.hypot(A.cat.x - A.STOOL.x, A.cat.z - A.STOOL.z) <= A.STOOL.r + 0.15 && A.cat.y >= A.STOOL.h - 0.15;
     const overCrt = A.overCrtTop(A.cat.x, A.cat.z, 0.10) && A.cat.y >= A.CRT_TOP_Y - 0.12;

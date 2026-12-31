@@ -189,6 +189,8 @@ window.REAL_APT = {
   setCatCoat: (name) => (window.REAL_APT_SCENE && window.REAL_APT_SCENE.setCatCoat) ? window.REAL_APT_SCENE.setCatCoat(name) : false,
   getCatCoat: () => (window.REAL_APT_SCENE && window.REAL_APT_SCENE.getCatCoat) ? window.REAL_APT_SCENE.getCatCoat() : null,
   catDebug: () => (window.REAL_APT_SCENE && window.REAL_APT_SCENE.getCatDebug) ? window.REAL_APT_SCENE.getCatDebug() : null,
+  catBrain: () => (A.catBrain ? A.catBrain.getThoughts() : null),
+  catSave: () => (window.YDTB_CREATURE_SAVE ? window.YDTB_CREATURE_SAVE.getActiveCreature() : null),
   stool: () => ({ ...A.STOOL }),
   desk: () => ({ ...A.DESK, x0: A.DESK_X0, x1: A.DESK_X1, underY: A.DESK_UNDER_Y, crt: { ...A.CRT_BOX } }),
   walkable: A.walkable,

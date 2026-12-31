@@ -292,6 +292,7 @@ function buildSaveSnapshot() {
       homePaused: !!_C.Oa,
       state: _C.dropState,
       modal: (_C.K && _C.K.kind) || null,
+      creatures: window.YDTB_CREATURE_SAVE ? window.YDTB_CREATURE_SAVE.toJSON() : null,
     };
   }
 
@@ -339,7 +340,8 @@ function restoreSaveSnapshot(t) {
       isFinite(+t.ballsLeft) && (_C.ballsLeft = +t.ballsLeft),
       isFinite(+t.extraBalls) && (_C.ci = +t.extraBalls),
       "nextBoost" in t && (_C.Ya = t.nextBoost || null),
-      t.sel && typeof _C.c1 == "function" && (_C.ya(t.sel) > 0 ? (_C.ae = t.sel) : _C.xa()));
+      t.sel && typeof _C.c1 == "function" && (_C.ya(t.sel) > 0 ? (_C.ae = t.sel) : _C.xa()),
+      window.YDTB_CREATURE_SAVE && window.YDTB_CREATURE_SAVE.fromJSON(t.creatures || null));
   }
 
 function jw() {
@@ -363,6 +365,9 @@ function flushAllSaves() {
       } catch {}
       try {
         typeof _C.Aa == "function" && _C.$ && _C.$.open && _C.Aa(!0);
+      } catch {}
+      try {
+        window.YDTB_CREATURE_SAVE && window.YDTB_CREATURE_SAVE.flush();
       } catch {}
     }
   }

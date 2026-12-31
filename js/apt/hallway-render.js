@@ -1,4 +1,4 @@
-// Hallway draw and culling pass (moved from js/apt-renderer.js, v131 WIP cp52)
+// Hallway draw and culling pass (moved from js/apt/apt-renderer.js, v131 WIP cp52)
 (function () {
   "use strict";
 let progHall = null, locsHall = {};

@@ -1212,6 +1212,48 @@ function render(params) {
       if (br && br[1] > 0) gl.uniform4f(locs.uCatBreath, br[0], br[1], br[2] || 0, br[3] || 0);
       else gl.uniform4f(locs.uCatBreath, 0, 0, 0, 0);
     }
+    let gpuDraw = null;
+    if (window.YDTB_CAT_GPU_SKIN && window.YDTB_CAT_GPU_SKIN.wanted && window.YDTB_CAT_GPU_SKIN.wanted() && window.YDTB_CAT_GPU_SKIN.rig) {
+      let frag = window.REAL_APT_SHADERS.FRAG_INT_SRC || window.REAL_APT_SHADERS.FRAG_SRC;
+      if (window.CAT_SHADER_V2_4 && window.CAT_SHADER_V2_4.patchFragmentShader) frag = window.CAT_SHADER_V2_4.patchFragmentShader(frag);
+      gpuDraw = window.YDTB_CAT_GPU_SKIN.prepare(gl, window.YDTB_CAT_GPU_SKIN.rig, frag);
+    }
+    if (gpuDraw) {
+      const prevProg = prog, prevLocs = locs;
+      prog = gpuDraw.prog; locs = gpuDraw.locs;
+      gl.useProgram(prog);
+      uploadFrameUniforms();
+      gl.uniformMatrix4fv(locs.uModel, false, catTr.M);
+      gl.uniformMatrix3fv(locs.uNormMat, false, catTr.N);
+      if (coat && locs.uCoatMode) {
+        gl.uniform1f(locs.uCoatMode, coat.mode);
+        gl.uniform1f(locs.uEyeTintOn, coat.tintOn);
+        gl.uniform3f(locs.uEyeLColor, coat.eyeL[0], coat.eyeL[1], coat.eyeL[2]);
+        gl.uniform3f(locs.uEyeRColor, coat.eyeR[0], coat.eyeR[1], coat.eyeR[2]);
+        gl.uniform1f(locs.uEyeGlow, coat.glow);
+        gl.uniform3f(locs.uEyeLPos, 0.0245, 0.2505, 0.2285);
+        gl.uniform3f(locs.uEyeRPos, -0.0245, 0.2505, 0.2285);
+        gl.uniform1f(locs.uPawHueShift, coat.pawHueShift);
+        gl.uniform1f(locs.uPawGradMode, coat.pawGradMode);
+        const M = catTr.M, cc = inspecting ? _INS_COM : _ZERO_COM;
+        gl.uniform3f(locs.uCatRoot, M[0]*cc[0] + M[4]*cc[1] + M[8]*cc[2] + M[12], M[1]*cc[0] + M[5]*cc[1] + M[9]*cc[2] + M[13], M[2]*cc[0] + M[6]*cc[1] + M[10]*cc[2] + M[14]);
+        gl.uniform1f(locs.uCatYaw, Math.atan2(M[8], M[0]));
+      }
+      if (locs.uCatBreath) {
+        const br = S.getCatBreath ? S.getCatBreath() : null;
+        if (br && br[1] > 0) gl.uniform4f(locs.uCatBreath, br[0], br[1], br[2] || 0, br[3] || 0);
+        else gl.uniform4f(locs.uCatBreath, 0, 0, 0, 0);
+      }
+      if (locs.uGpuSkin) gl.uniform1f(locs.uGpuSkin, 1);
+      if (locs.uBlink) gl.uniform1f(locs.uBlink, gpuDraw.blink || 0);
+      if (locs.uBones) gl.uniformMatrix4fv(locs.uBones, false, gpuDraw.bones);
+      gl.bindVertexArray(gpuDraw.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, gpuDraw.vertCount);
+      glPerfStats.catDrawCount++;
+      prog = prevProg; locs = prevLocs;
+      gl.useProgram(prog);
+      gl.bindVertexArray(null);
+    } else {
     gl.bindVertexArray(vaoCat);
     const curVer = S.getCatMeshVersion ? S.getCatMeshVersion() : -1;
     if (curVer < 0 || curVer !== lastCatVer || catData.byteLength > catCap) {
@@ -1232,6 +1274,7 @@ function render(params) {
       gl.drawArrays(gl.TRIANGLES, 0, catVertCount);
       glPerfStats.catDrawCount++;
       if (locs.uCatBreath) gl.uniform4f(locs.uCatBreath, 0, 0, 0, 0);
+    }
     }
   }
 

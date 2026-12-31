@@ -121,8 +121,8 @@ function buildCatMesh(cat, now) {
     else if (cat.st === "sleep") mState = "sleep";
     else if (now < catV2LandUntil && (cat.st === "sit" || cat.st === "idle")) mState = "land";
     else if (cat.st === "sit") mState = "sit";
-    if (cat.stumbleUntil && now < cat.stumbleUntil && (cat.st === "sit" || cat.st === "idle")) mState = "crouch";
     else mState = "idle";
+    if (cat.stumbleUntil && now < cat.stumbleUntil && (cat.st === "sit" || cat.st === "idle")) mState = "crouch";
 
     // Subtle look target when idle/sitting or being petted
     const tiltYaw = Math.sin(cat.headTilt || 0) * 0.25 + pet * Math.sin(now * 0.0045) * 0.22;
@@ -170,7 +170,14 @@ function buildCatMesh(cat, now) {
     // value is exactly equal, reuse the cached skinned buffer and min/max Y (evalCount, and therefore
     // the renderer's VBO upload version, stays unchanged). Any difference re-skins exactly as before.
     let data, minY, maxY;
-    if (catV2PoseUnchanged()) {
+    const gpuSkin = window.YDTB_CAT_GPU_SKIN && window.YDTB_CAT_GPU_SKIN.wanted && window.YDTB_CAT_GPU_SKIN.wanted();
+    if (gpuSkin && catV2Rig.computeSkinMatrices && catV2Rig.posedBoundsY) {
+      catV2Rig.computeSkinMatrices();
+      const b = catV2Rig.posedBoundsY();
+      minY = b[0]; maxY = b[1];
+      data = catV2Rig.data;
+      window.YDTB_CAT_GPU_SKIN.rig = catV2Rig;
+    } else if (catV2PoseUnchanged()) {
       data = catV2Rig.data;
       minY = catV2SnapMinY;
       maxY = catV2SnapMaxY;

@@ -1862,6 +1862,43 @@ function createRig(opts) {
     pose: byName, poseArr: pose, resetPose, setBlink, setPupil, getBlink, markDirty, isDirty, evalCount, lastMinY, lastMaxY, evaluate, data: out,
     vertexCount: nV, triCount: B.tris, jointNames: JOINT_DEF.map(d => d[0]),
     jointWorld: (name) => { const m = world[JI(name)]; return [m[12], m[13], m[14]]; },
+    // cp101: bone matrices + static bind data for GPU skinning (js/scene/cat-gpu-skin.js)
+    computeSkinMatrices: () => {
+      for (let i = 0; i < NJ; i++) {
+        const p = pose[i], lb = localBind[i];
+        const L = mTRS(lb[0] + p.tx, lb[1] + p.ty, lb[2] + p.tz, p.rx, p.ry, p.rz, p.sx, p.sy, p.sz, _tmpM);
+        if (parent[i] < 0) world[i].set(L); else mMul(world[parent[i]], L, world[i]);
+        const S = skin[i]; S.set(world[i]);
+        const bp = bindPos[i];
+        S[12] -= S[0]*bp[0] + S[4]*bp[1] + S[8]*bp[2];
+        S[13] -= S[1]*bp[0] + S[5]*bp[1] + S[9]*bp[2];
+        S[14] -= S[2]*bp[0] + S[6]*bp[1] + S[10]*bp[2];
+      }
+      const packed = new Float32Array(NJ * 16);
+      for (let i = 0; i < NJ; i++) packed.set(skin[i], i * 16);
+      return packed;
+    },
+    gpuBind: () => ({ p: B.p, n: B.n, uv: B.uv, ex: B.ex, w: B.w, lids: lid, nV, NJ, blink: () => blink }),
+    posedBoundsY: () => {
+      const bl = smooth(blink);
+      for (const l of lid) {
+        for (let k = 0; k < 3; k++) bindP[l.vi*3+k] = lerp(l.open[k], l.closed[k], bl);
+      }
+      let minY = Infinity, maxY = -Infinity;
+      for (let v = 0; v < nV; v++) {
+        const px = bindP[v*3], py = bindP[v*3+1], pz = bindP[v*3+2];
+        let oy = 0;
+        for (let k = 0; k < 4; k++) {
+          const w = wVal[v*4+k]; if (w === 0) continue;
+          const S = skin[wIdx[v*4+k]];
+          oy += w * (S[1]*px + S[5]*py + S[9]*pz + S[13]);
+        }
+        if (oy < minY) minY = oy;
+        if (oy > maxY) maxY = oy;
+      }
+      lastMinYVal = minY; lastMaxYVal = maxY;
+      return [minY, maxY];
+    },
     bindPos: (name) => bindPos[JI(name)],
     metrics, palette: pal,
   };

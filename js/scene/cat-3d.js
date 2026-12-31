@@ -470,6 +470,7 @@ function buildBindMesh(skel, pal) {
     { t:  0.148, y: 0.191, ru: 0.041, rvU: 0.046, rvD: 0.039 },
   ];
   if (typeof CAT_REAR_ANATOMY !== "undefined") CAT_REAR_ANATOMY.applyTorsoKeys(torsoKeys); // cp102c
+  if (typeof CAT_FUR_HULL !== "undefined") CAT_FUR_HULL.applyTorsoKeys(torsoKeys); // furhull
   const torsoW = (z) => {
     const zn = z / bl;
     if (zn < -0.095) return W([["pelvis", 1]]);
@@ -540,7 +541,8 @@ function buildBindMesh(skel, pal) {
         // Gentle lateral fullness over shoulder blades and haunches + slightly flatter belly
         const sideBand = Math.pow(Math.abs(ca), 1.6) * smooth((sa + 0.5) / 0.7) * smooth((0.85 - sa) / 0.5);
         const uScale = 1 + (0.045 * shSwell + ((typeof CAT_REAR_ANATOMY !== "undefined") ? CAT_REAR_ANATOMY.hipSwell : 0.055) * hipSwell) * sideBand; // cp102c
-        return { u: uScale, v: rv / ((k.rvU + k.rvD) * 0.5) };
+        const vScale = rv / ((k.rvU + k.rvD) * 0.5);
+        return (typeof CAT_FUR_HULL !== "undefined" && CAT_FUR_HULL.shapeStation) ? CAT_FUR_HULL.shapeStation(zBase, ang, ca, sa, uScale, vScale) : { u: uScale, v: vScale }; // furhull
       },
       color: (p) => torsoColor(p),
     });
@@ -1756,6 +1758,7 @@ function buildBindMesh(skel, pal) {
   }
 
   if (typeof CAT_REAR_ANATOMY !== "undefined" && CAT_REAR_ANATOMY.blendHipWeights) CAT_REAR_ANATOMY.blendHipWeights(B, skel); // cp102c
+  if (typeof CAT_FUR_HULL !== "undefined" && CAT_FUR_HULL.blendTorsoLegWeights) CAT_FUR_HULL.blendTorsoLegWeights(B, TORSO_V1, skel, S, bl, torsoY); // furhull
   return { B, lidVerts, eyeVerts, frontLegRanges };
 }
 
@@ -2130,6 +2133,7 @@ function create(rig, opts) {
       T["hip" + s].rx = 0.05; T["kn" + s].rx = 1.75; T["hk" + s].rx = -1.55; T["hp" + s].rx = 0.55;
       T["hip" + s].rz = (s === "L" ? -1 : 1) * 0.14;
     }
+    if (typeof CAT_FUR_HULL !== "undefined") CAT_FUR_HULL.tuckSit(T); // furhull
     T.neck.rx = 0.62; T.head.rx = 0.40 + look.pitch; T.head.ry = look.yaw; T.neck.ry = look.yaw * 0.4;
     for (let i = 0; i < 6; i++) {
       T["tail" + i].rx = i === 0 ? 1.25 : 0.16;

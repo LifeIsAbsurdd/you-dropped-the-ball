@@ -91,6 +91,7 @@ function applyCurl(T, t) {
 function apply(T, t, ts, variant) {
   if (variant === "curl") applyCurl(T, t);
   else applyLoaf(T, t);
+  if (typeof CAT_FUR_HULL !== "undefined") CAT_FUR_HULL.tuckSleep(T, variant); // furhull
 }
 
 function pickVariant(brain) {

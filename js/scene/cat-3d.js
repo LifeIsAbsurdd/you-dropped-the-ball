@@ -147,10 +147,10 @@ function buildSkeletonDef(prop) {
 
   for (const s of ["L", "R"]) {
     const x = s === "L" ? -1 : 1;
-    JOINT_DEF.push(["sh" + s,  "chest",  pt(x * 0.044, legY(0.152),  0.088 * bl)]);
-    JOINT_DEF.push(["el" + s,  "sh" + s, pt(x * 0.045, legY(0.086),  0.076 * bl)]);
-    JOINT_DEF.push(["fw" + s,  "el" + s, pt(x * 0.045, legY(0.028),  0.090 * bl)]);
-    JOINT_DEF.push(["fp" + s,  "fw" + s, pt(x * 0.045, 0.0115,       0.102 * bl)]);
+    JOINT_DEF.push(["sh" + s,  "chest",  pt(x * 0.044, legY(0.152),  0.110 * bl)]); // cp98: front legs forward under neck/chest
+    JOINT_DEF.push(["el" + s,  "sh" + s, pt(x * 0.045, legY(0.086),  0.098 * bl)]);
+    JOINT_DEF.push(["fw" + s,  "el" + s, pt(x * 0.045, legY(0.028),  0.112 * bl)]);
+    JOINT_DEF.push(["fp" + s,  "fw" + s, pt(x * 0.045, 0.0115,       0.124 * bl)]);
     JOINT_DEF.push(["hip" + s, "pelvis", pt(x * 0.048, legY(0.160), -0.094 * bl)]);
     JOINT_DEF.push(["kn" + s,  "hip" + s, pt(x * 0.050, legY(0.100), -0.068 * bl)]);
     JOINT_DEF.push(["hk" + s,  "kn" + s, pt(x * 0.050, legY(0.036), -0.101 * bl)]);
@@ -462,9 +462,10 @@ function buildBindMesh(skel, pal) {
     { t: -0.052, y: 0.1725, ru: 0.065, rvU: 0.0695, rvD: 0.059 },
     { t:  0.002, y: 0.1725, ru: 0.064, rvU: 0.0700, rvD: 0.060 },
     { t:  0.052, y: 0.1735, ru: 0.069, rvU: 0.0725, rvD: 0.067 },
-    { t:  0.092, y: 0.178, ru: 0.072, rvU: 0.075, rvD: 0.070 },
-    { t:  0.125, y: 0.184, ru: 0.058, rvU: 0.064, rvD: 0.056 },
-    { t:  0.148, y: 0.191, ru: 0.042, rvU: 0.046, rvD: 0.042 },
+    // cp98: modestly slim the lower front chest; full slim let the front legs poke through in sleep/air
+    { t:  0.092, y: 0.178, ru: 0.071, rvU: 0.075, rvD: 0.066 },
+    { t:  0.125, y: 0.184, ru: 0.056, rvU: 0.064, rvD: 0.052 },
+    { t:  0.148, y: 0.191, ru: 0.041, rvU: 0.046, rvD: 0.039 },
   ];
   const torsoW = (z) => {
     const zn = z / bl;
@@ -522,7 +523,7 @@ function buildBindMesh(skel, pal) {
     const k = crSample(torsoKeys, zBase);
     const z = zBase * bl;
     // Subtle shoulder-blade & hind-haunch muscular contour built directly into torso
-    const shSwell = Math.exp(-Math.pow((zBase - 0.088) / 0.035, 2));
+    const shSwell = Math.exp(-Math.pow((zBase - 0.110) / 0.035, 2)); // cp98: shoulder swell follows forward legs
     const hipSwell = Math.exp(-Math.pow((zBase + 0.100) / 0.040, 2));
     tStations.push({
       c: [0, (k.y + torsoY) * S, z * S],
@@ -970,11 +971,11 @@ function buildBindMesh(skel, pal) {
     legDefs.push({
       front: true, s,
       pts: [
-        pt(x * 0.014, legY(0.184),  0.068 * bl),
-        pt(x * 0.036, legY(0.146),  0.073 * bl),
-        pt(x * 0.0435, legY(0.086), 0.076 * bl),
-        pt(x * 0.045, legY(0.028),  0.090 * bl),
-        pt(x * 0.045, 0.0125,       0.0975 * bl),
+        pt(x * 0.014, legY(0.184),  0.090 * bl),
+        pt(x * 0.036, legY(0.146),  0.095 * bl),
+        pt(x * 0.0435, legY(0.086), 0.098 * bl),
+        pt(x * 0.045, legY(0.028),  0.112 * bl),
+        pt(x * 0.045, 0.0125,       0.1195 * bl),
       ],
       joints: ["chest", "sh" + s, "el" + s, "fw" + s, "fw" + s],
       rad: [
@@ -1065,7 +1066,7 @@ function buildBindMesh(skel, pal) {
   const PAD_SHADE = mixc(NOSE_SH, PAD_PINK, 0.35);
   for (const Pw of pawList) {
     const x = Pw.x;
-    const zc = (Pw.front ? 0.1065 : -0.0845) * bl;
+    const zc = (Pw.front ? 0.1285 : -0.0845) * bl; // cp98: front paws follow the forward legs
     const soleLift = 0.0014 * S; // recessed slightly so pink paw pads touch y = 0.00000 with zero z-fighting
     const sole = 0.0062 * S, top = 0.0252 * S;
     const pc = [x, sole, zc * S];
@@ -1568,7 +1569,9 @@ function buildBindMesh(skel, pal) {
 
     // 4) Front legs poking through the white chest front (tiny blue sliver): push those leg
     //    vertices just inside the chest surface. Only the forward-facing upper leg part.
-    for (const [s0, s1] of frontLegRanges) {
+    // cp98: skipped. With the front legs moved under the neck/chest, this push carved a notch
+    // out of the shoulder. Without it the shoulder meets the chest cleanly.
+    for (const [s0, s1] of []) {
       for (let vi = s0; vi < s1; vi++) {
         const p = [B.p[vi*3], B.p[vi*3+1], B.p[vi*3+2]];
         const pyN = (pyN => pyN)(p[1] / S - torsoY);
@@ -2173,7 +2176,7 @@ function create(rig, opts) {
     T.chest.ry = 0.86;  T.chest.rx = 0.16;  T.chest.rz = 0.05;
     T.neck.ry = 0.58; T.neck.rx = 0.70; T.neck.rz = -0.08;
     T.head.ry = 0.30; T.head.rx = 0.44; T.head.rz = 0.35;
-    T.shL.rx = 1.52; T.shL.rz = -0.32; T.elL.rx = -2.25; T.fwL.rx = 0.72; T.fpL.rx = 0.20;
+    T.shL.rx = 1.32; T.shL.rz = -0.32; T.elL.rx = -2.25; T.fwL.rx = 0.72; T.fpL.rx = 0.20; // cp98: shL.rx was 1.52; keep the tucked front leg inside the belly
     T.shR.rx = 1.48; T.shR.rz = -0.20; T.elR.rx = -2.18; T.fwR.rx = 0.68; T.fpR.rx = 0.18;
     for (const s of ["L", "R"]) {
       const sgn = s === "L" ? -1 : 1;

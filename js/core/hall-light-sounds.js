@@ -62,23 +62,26 @@
   }
   function stopAll() { for (const id of Array.from(voices.keys())) stopVoice(id); }
   function event(state, light) {
-    const active = voices.get(light.id);
-    if (active && active.key === "buzz") stopVoice(light.id);
-    pending.delete(light.id);
+    // cp93: clicks play alongside the buzz instead of cutting it off.
+    const id = state === "click" ? light.id + ":click" : light.id;
+    const active = voices.get(id);
+    if (active && active.key === "buzz") stopVoice(id);
+    pending.delete(id);
+    if (state !== "click") pending.delete(light.id + ":click");
     if (state === "steady" || !inHallway() || !enabled()) return false;
     const C = core();
     load();
-    const key = state === "flicker" ? "buzz" : state === "outage" ? "off" : state === "return" ? "back" : null;
+    const key = state === "flicker" ? "buzz" : (state === "outage" || state === "click") ? "off" : state === "return" ? "back" : null;
     if (!key) return false;
     const vol = volume(key, light);
     if (vol < 0.008) return false;
     // cp92: in earshot but the clip is not decoded yet, or all voices are busy.
     // Retry for a short window so the sound still lands with this fixture's light change.
-    if (!buffers[key] || voices.size >= 3) {
-      pending.set(light.id, { state, light, until: performance.now() + 450 });
+    if (!buffers[key] || voices.size >= (state === "flicker" ? 4 : 5)) {
+      pending.set(id, { state, light, lightState:light.state, until: performance.now() + 450 });
       return false;
     }
-    stopVoice(light.id);
+    stopVoice(id);
     try {
       const source = C.ut.createBufferSource(), gain = C.ut.createGain();
       source.buffer = buffers[key];
@@ -88,11 +91,12 @@
       if (panner) { panner.pan.value = pan(light); gain.connect(panner); panner.connect(C.$l); }
       else gain.connect(C.$l);
       const v = { source, gain, panner, key, light };
-      voices.set(light.id, v);
+      voices.set(id, v);
       source.onended = () => {
-        if (voices.get(light.id) === v) stopVoice(light.id);
+        if (voices.get(id) === v) stopVoice(id);
         else { try { source.disconnect(); gain.disconnect(); if (panner) panner.disconnect(); } catch (_) {} }
       };
+      if (key === "buzz") source.loop = true;
       source.start();
       if (key !== "buzz" && C.R) {
         (C.R.v120snd = C.R.v120snd || []).push("hallLight:" + key);
@@ -100,7 +104,7 @@
       }
       if (watch === null) watch = setInterval(update, 100);
       return true;
-    } catch (_) { stopVoice(light.id); return false; }
+    } catch (_) { stopVoice(id); return false; }
   }
   function update() {
     const hall = inHallway();
@@ -108,11 +112,14 @@
     if (!loading) load();
     const nowMs = performance.now();
     for (const [id, q] of Array.from(pending)) {
-      if (nowMs > q.until || q.light.state !== q.state) { pending.delete(id); continue; }
-      const key = q.state === "flicker" ? "buzz" : q.state === "outage" ? "off" : q.state === "return" ? "back" : null;
-      if (!key || !buffers[key] || voices.size >= 3) continue;
+      if (nowMs > q.until || q.light.state !== q.lightState) { pending.delete(id); continue; }
+      const key = q.state === "flicker" ? "buzz" : (q.state === "outage" || q.state === "click") ? "off" : q.state === "return" ? "back" : null;
+      if (!key || !buffers[key] || voices.size >= (q.state === "flicker" ? 4 : 5)) continue;
       pending.delete(id);
+      // Retrying the main sound must not discard a click waiting for the same fixture.
+      const waitingClick = q.state === "flicker" ? pending.get(q.light.id + ":click") : null;
       event(q.state, q.light);
+      if (waitingClick) pending.set(q.light.id + ":click", waitingClick);
     }
     for (const [id, v] of voices) {
       if (v.key === "buzz" && v.light.state !== "flicker") { stopVoice(id); continue; }
@@ -124,7 +131,7 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) stopAll(); });
   window.addEventListener("pagehide", stopAll);
   window.YDTB_HALL_LIGHT_SOUNDS = {
-    load, event, update, stopAll,
+    load, event, click:light => event("click", light), update, stopAll,
     state: () => ({
       loaded:Object.keys(buffers),
       voices:Array.from(voices.values()).map(v => ({ key:v.key, light:v.light.id, volume:v.gain.gain.value }))

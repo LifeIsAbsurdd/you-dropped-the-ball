@@ -60,7 +60,7 @@
       const amount = mix ? Math.max(clamp(mix.storm, 0, 1), clamp(mix.rain, 0, 1) * 0.4) : storm;
       for (const l of F.lights) {
         const r = rand();
-        const chance = (l.bad ? 0.65 : 0.22) * amount;
+        const chance = (l.bad ? 0.65 : 0.22) * amount * (l.id === 0 ? 1 / 3 : 1);
         if (l.state === "steady" && r < chance) {
           if (rand() < 0.22) F.outage(l, 2.2 + rand() * 1.8);
           else F.enter(l, "flicker", 0.55 + rand() * 0.65);

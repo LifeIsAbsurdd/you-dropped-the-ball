@@ -382,6 +382,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     // Follows pointer via onPointerMove
     if (A.grab && A.grab.inspect) A.placeHeldInspect(dt);
     else if (window.YDTB_CAT_GRAB) window.YDTB_CAT_GRAB.step(dt);
+    if (window.YDTB_CAT_THROW) window.YDTB_CAT_THROW.noteHeld();
   } else if (A.cat.st === "air") {
     A.airStep(dt, now);
   } else {

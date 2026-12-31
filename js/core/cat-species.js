@@ -63,6 +63,7 @@
       breakFree: { irritation: 0.22, sleepiness: -0.10 },
       throw: { irritation: 0.28, energy: -0.06, sleepiness: -0.20 },
       land:  { curiosity: 0.04 },
+      hardLanding: { irritation: 0.16, energy: -0.04 },
       wake:  { irritation: 0.10, sleepiness: -0.08 },
     },
 

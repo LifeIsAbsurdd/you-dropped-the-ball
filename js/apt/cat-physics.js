@@ -992,8 +992,12 @@ function releaseCat() {
   if (window.YDTB_CAT_GRAB && window.YDTB_CAT_GRAB.beforeRelease) window.YDTB_CAT_GRAB.beforeRelease();
   const h = A.grab.hist, a = h[0], b = h[h.length - 1];
   const dt = Math.max(0.016, (b.t - a.t) / 1000);
-  const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
-  const sp = Math.hypot(vx, vy);
+  let vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+  let sp = Math.hypot(vx, vy);
+  if (window.YDTB_CAT_THROW) {
+    const adj = window.YDTB_CAT_THROW.releaseVelocity(A.grab, vx, vy, sp);
+    vx = adj.vx; vy = adj.vy; sp = adj.sp;
+  }
   A.grab = null;
   // cp96: releasing over the unreachable gap behind the monitor/computer -> nearest valid desk/floor spot
   const BND = window.YDTB_CAT_BOUNDS;
@@ -1147,10 +1151,13 @@ function airStep(dt, now) {
     if (sup.g > 0) { const b = A.worldToAp(w2.x, sup.g, w2.z); ap.ha = b.ha; }
     else ap.ha = 0;
     A.cat.sq = now;
-    if (ap.vh < -230) {
+    const hardLand = window.YDTB_CAT_THROW && window.YDTB_CAT_THROW.isHardImpact(ap.vh);
+    if (ap.vh < -230 && !hardLand) {
       ap.vh = -ap.vh * 0.42; ap.vx *= 0.72; ap.vz *= 0.72; sndCatBump(0.3);
     } else {
+      const impact = ap.vh;
       A.settle(now, sup.stool, sup.desk, sup.crt);
+      if (window.YDTB_CAT_THROW) window.YDTB_CAT_THROW.afterLand(impact);
       return;
     }
   }
@@ -1158,5 +1165,6 @@ function airStep(dt, now) {
   if (w3) { A.cat.x = w3.x; A.cat.y = Math.max(0, w3.y); A.cat.z = w3.z; }
   A.cat.spin += A.cat.spinV * dt * 60;
   A.cat.spinV *= 0.985;
+  if (window.YDTB_CAT_THROW) window.YDTB_CAT_THROW.right(dt);
 }
 })();

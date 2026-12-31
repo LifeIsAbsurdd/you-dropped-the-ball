@@ -121,6 +121,7 @@ function buildCatMesh(cat, now) {
     else if (cat.st === "sleep") mState = "sleep";
     else if (now < catV2LandUntil && (cat.st === "sit" || cat.st === "idle")) mState = "land";
     else if (cat.st === "sit") mState = "sit";
+    if (cat.stumbleUntil && now < cat.stumbleUntil && (cat.st === "sit" || cat.st === "idle")) mState = "crouch";
     else mState = "idle";
 
     // Subtle look target when idle/sitting or being petted

@@ -89,12 +89,14 @@ function applyCurl(T, t) {
 }
 
 function apply(T, t, ts, variant) {
+  if (variant === "side" && typeof CAT_SIDE_SLEEP !== "undefined") { CAT_SIDE_SLEEP.apply(T, t, ts); return; }
   if (variant === "curl") applyCurl(T, t);
   else applyLoaf(T, t);
   if (typeof CAT_FUR_HULL !== "undefined") CAT_FUR_HULL.tuckSleep(T, variant); // furhull
 }
 
 function pickVariant(brain) {
+  if (typeof CAT_SIDE_SLEEP !== "undefined" && CAT_SIDE_SLEEP.wantsSide(brain)) return "side";
   if (brain && typeof brain.getNeeds === "function") {
     try {
       const n = brain.getNeeds();

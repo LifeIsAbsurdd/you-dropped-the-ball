@@ -91,51 +91,108 @@ function blendTorsoLegWeights(B, torsoV1, skel, S, bl, torsoY) {
   }
 }
 
-// Sit: back thighs telescoped cleanly inside haunch fur (paws normal size);
-// front legs straight down from the chest fur, only forearms & paws visible.
-function tuckSit(T) {
-  for (const s of ["L", "R"]) {
-    const sgn = s === "L" ? -1 : 1;
-    T["hip" + s].rx = -0.10;
-    T["hip" + s].rz = -sgn * 0.22;
-    T["hip" + s].sx = 0.68; T["hip" + s].sy = 0.56; T["hip" + s].sz = 0.68;
-    T["kn" + s].rx  =  2.02;
-    T["kn" + s].sx  = 0.78; T["kn" + s].sy = 0.68; T["kn" + s].sz = 0.78;
-    T["hk" + s].rx  = -1.66;
-    T["hk" + s].sx  = 1.25; T["hk" + s].sy = 1.35; T["hk" + s].sz = 1.25;
-    T["hp" + s].rx  =  0.52;
-    T["hp" + s].sx  = 1.40; T["hp" + s].sy = 1.40; T["hp" + s].sz = 1.40;
+// cp105: slim the torso and its fur skirts only in tucked poses, using the animated bones.
+// The neck (and head) and the base of the tail undo this scale to keep their normal size.
+const TUCK_W = 0.82, TUCK_H = 0.82;
+function slimTorso(T) {
+  T.pelvis.sx *= TUCK_W; T.pelvis.sy *= TUCK_H;
+  T.neck.sx /= TUCK_W; T.neck.sy /= TUCK_H;
+  T.tail0.sx /= TUCK_W; T.tail0.sy /= TUCK_H;
+}
 
-    T["sh" + s].sx = 0.84; T["sh" + s].sz = 0.84;
-    T["sh" + s].sy = 1.30; T["el" + s].sy = 1.16;
-    T["el" + s].sx = 1.14; T["el" + s].sz = 1.14;
-    T["fp" + s].sx = 1.04; T["fp" + s].sy = 0.88; T["fp" + s].sz = 1.04;
+// Restore head, tail and paw proportions after the non-uniform torso scaling.
+const TUCK_RESTORE = {
+  sit:  { neck: [1, 0.923, 1.062], tail0: [1, 0.835, 1.197], hp: [1.062, 0.905, 1] },
+  loaf: { neck: [0.787, 0.869, 1.433], tail0: [0.923, 0.923, 1.15], fp: [0.835, 0.905, 1.271] },
+  curl: { neck: [0.698, 1, 1.433], tail0: [0.819, 1, 1.221], fp: [0.905, 1.062, 0.961], hp: [1.062, 1.062, 0.869] }
+};
+function restoreTucked(T, pose) {
+  for (const [n, v] of Object.entries(TUCK_RESTORE[pose])) {
+    for (const name of (n === "fp" || n === "hp" ? [n + "L", n + "R"] : [n])) {
+      T[name].sx *= v[0]; T[name].sy *= v[1]; T[name].sz *= v[2];
+    }
   }
 }
 
-// Sleep (loaf & curl): telescope tucked limbs (~44-68%) into the fur hull so back legs
-// vanish completely (zero flank knee ridge) and front upper arms hide under the chest.
+// cp104: limit retraction to the upper and middle leg bones. The ankle and paw
+// undo the inherited scale so every paw keeps its full size, just outside the fur.
+function exposePaws(T) {
+  const MIN_UPPER = 0.64, MIN_MID = 0.74;
+  const axes = ["sx", "sy", "sz"];
+  for (const s of ["L", "R"]) {
+    for (const front of [true, false]) {
+      const chain = (front ? ["sh", "el", "fw", "fp"] : ["hip", "kn", "hk", "hp"]).map(n => T[n + s]);
+      const body = front ? [T.root, T.pelvis, T.spine, T.chest] : [T.root, T.pelvis];
+      const up = clamp(Math.max(MIN_UPPER, chain[0].sy), MIN_UPPER, 1.6);
+      const mid = clamp(chain[1].sy, MIN_MID, 1.6);
+      // Sitting front legs keep their longer stance so the paws still reach the floor.
+      for (const a of axes) { chain[0][a] = up; chain[1][a] = mid; }
+      for (const a of axes) {
+        let inherited = up * mid;
+        for (const b of body) inherited *= b[a];
+        // Average body scaling keeps the lower leg uniform and avoids shear.
+        chain[2][a] = 1 / inherited;
+        chain[3][a] = 1;
+      }
+      let avg = 0;
+      for (const a of axes) avg += chain[2][a] / 3;
+      for (const a of axes) chain[2][a] = avg;
+    }
+  }
+}
+
+// Sit: back thighs fold inside the haunch fur; hind paws peek out beside the haunch.
+// Front legs drop straight from the chest fur.
+function tuckSit(T) {
+  slimTorso(T);
+  T.rootY -= 0.008;
+  for (const s of ["L", "R"]) {
+    const sgn = s === "L" ? -1 : 1;
+    T["hip" + s].rx = -0.12;
+    T["hip" + s].rz = -sgn * 0.06;
+    T["hip" + s].sy = 0.70;
+    T["kn" + s].rx  =  1.85;
+    T["kn" + s].sy  =  0.82;
+    T["hk" + s].rx  = -0.95;
+    T["hp" + s].rx  =  0.25;
+    // Bring the full-size hind paw out beside and ahead of the slimmer rump.
+    T["hp" + s].tx += sgn * 0.030;
+    T["hp" + s].tz += 0.006;
+    T["sh" + s].sy = 1.30;
+    T["el" + s].sy = 1.16;
+  }
+  exposePaws(T);
+  for (const s of ["L", "R"]) {
+    T["sh" + s].sx = 0.76; T["sh" + s].sz = 0.76;
+    T["sh" + s].sy = 1.38; T["el" + s].sy = 1.20;
+    T["el" + s].sx = 1.14; T["el" + s].sz = 1.14;
+    // Undo the sitting front-leg scale and the slimmer torso so the paw stays full size.
+    T["fp" + s].sx = 1 / (0.76 * 1.14 * TUCK_W);
+    T["fp" + s].sy = 1 / (1.38 * 1.20 * 0.91);
+    T["fp" + s].sz = 1 / (0.76 * 1.14 * 0.91);
+    T["fw" + s].sx = 1; T["fw" + s].sy = 1; T["fw" + s].sz = 1;
+  }
+  restoreTucked(T, "sit");
+}
+
+// Sleep (loaf & curl): upper legs retract inside the fur while full-size paws peek out.
 function tuckSleep(T, variant) {
   if (variant === "curl") {
     T.rootY = -0.098;
     for (const s of ["L", "R"]) {
       const sgn = s === "L" ? -1 : 1;
-      T["hip" + s].rx = -1.24;
-      T["hip" + s].rz = -sgn * 0.28;
-      T["hip" + s].sx = 0.44; T["hip" + s].sy = 0.44; T["hip" + s].sz = 0.44;
-      T["kn" + s].rx  =  2.46;
-      T["kn" + s].sx  = 0.54; T["kn" + s].sy = 0.54; T["kn" + s].sz = 0.54;
-      T["hk" + s].rx  = -1.16;
-      T["hp" + s].rx  =  0.04;
+      T["hip" + s].rx = -1.20;
+      T["hip" + s].rz = -sgn * 0.10;
+      T["hip" + s].sy = 0.64;
+      T["kn" + s].rx  =  2.15;
+      T["kn" + s].sy  =  0.74;
+      T["hk" + s].rx  = -1.05;
+      T["hp" + s].rx  =  0.10;
     }
-    // Front paws neatly resting under the chin, upper arms telescoped into chest fur
-    T.shL.rx = 1.14; T.shL.rz = -0.22; T.shL.sx = 0.72; T.shL.sy = 0.64; T.shL.sz = 0.72;
-    T.elL.rx = -2.06; T.elL.sy = 0.80; T.fwL.rx = 0.86;
-    T.fpL.rx = 0.10; T.fpL.sx = 1.38; T.fpL.sy = 1.45; T.fpL.sz = 1.38;
-
-    T.shR.rx = 1.22; T.shR.rz = -0.14; T.shR.sx = 0.72; T.shR.sy = 0.64; T.shR.sz = 0.72;
-    T.elR.rx = -2.02; T.elR.sy = 0.80; T.fwR.rx = 0.82;
-    T.fpR.rx = 0.10; T.fpR.sx = 1.38; T.fpR.sy = 1.45; T.fpR.sz = 1.38;
+    T.shL.rx = 1.20; T.shL.rz = -0.16; T.shL.sy = 0.66;
+    T.elL.rx = -2.05; T.elL.sy = 0.76; T.fwL.rx = 0.80; T.fpL.rx = 0.10;
+    T.shR.rx = 1.26; T.shR.rz = -0.04; T.shR.sy = 0.66;
+    T.elR.rx = -2.00; T.elR.sy = 0.76; T.fwR.rx = 0.76; T.fpR.rx = 0.10;
   } else {
     // Loaf: shorter, rounder, plump loaf silhouette resting smoothly on the ground
     T.rootY = -0.094;
@@ -144,30 +201,38 @@ function tuckSleep(T, variant) {
     T.chest.tz  = -0.014; T.chest.rx  =  0.04; T.chest.sx  = 1.06; T.chest.sy  = 1.04; T.chest.sz  = 0.90;
     T.neck.tz   = -0.008; T.neck.rx   =  0.20; T.head.rx   = 0.14;
 
-    // Back legs 100% hidden inside loaf fur hull
     for (const s of ["L", "R"]) {
       const sgn = s === "L" ? -1 : 1;
-      T["hip" + s].rx = -1.24;
-      T["hip" + s].rz = -sgn * 0.30;
-      T["hip" + s].sx = 0.44; T["hip" + s].sy = 0.44; T["hip" + s].sz = 0.44;
-      T["kn" + s].rx  =  2.46;
-      T["kn" + s].sx  = 0.54; T["kn" + s].sy = 0.54; T["kn" + s].sz = 0.54;
-      T["hk" + s].rx  = -1.16;
-      T["hp" + s].rx  =  0.04;
-    }
-    // Front legs tucked fully under chest bib, neat white paw tips just peeking out
-    for (const s of ["L", "R"]) {
-      const sgn = s === "L" ? -1 : 1;
-      T["sh" + s].rx = 1.20;
-      T["sh" + s].rz = -sgn * 0.24;
-      T["sh" + s].sx = 0.68; T["sh" + s].sy = 0.60; T["sh" + s].sz = 0.68;
-      T["el" + s].rx = -2.18;
-      T["el" + s].sy = 0.72;
-      T["fw" + s].rx = 0.94;
-      T["fp" + s].rx = 0.08;
-      T["fp" + s].sx = 1.42; T["fp" + s].sy = 1.52; T["fp" + s].sz = 1.42;
+      T["hip" + s].rx = -1.00;
+      T["hip" + s].rz = sgn * 0.04;
+      T["hip" + s].sy = 0.66;
+      T["kn" + s].rx  =  1.75;
+      T["kn" + s].sy  =  0.78;
+      T["hk" + s].rx  = -0.80;
+      T["hp" + s].rx  =  0.10;
+
+      T["sh" + s].rx = 1.10;
+      T["sh" + s].rz = sgn * 0.02;
+      T["sh" + s].sy = 0.68;
+      T["el" + s].rx = -1.80;
+      T["el" + s].sy = 0.78;
+      T["fw" + s].rx = 0.70;
+      T["fp" + s].rx = 0.05;
     }
   }
+  slimTorso(T);
+  if (variant === "curl") {
+    T.spine.sx *= 0.91; T.spine.sz *= 1.09;
+    T.chest.sx *= 0.94; T.chest.sz *= 1.10;
+    T.neck.sx /= 0.91 * 0.94; T.neck.sz /= 1.09 * 1.10;
+    T.rootY = -0.103;
+  }
+  exposePaws(T);
+  restoreTucked(T, variant === "curl" ? "curl" : "loaf");
+  // Raise the tail base and place the front paws on the floor without using the clamp.
+  T.tail0.rx += 0.15;
+  if (variant === "curl") { T.rootY = -0.1018; T.tail0.ty += 0.004; }
+  else { T.rootY = -0.091; T.tail0.ty += 0.003; }
 }
 
 const api = { applyTorsoKeys, shapeStation, blendTorsoLegWeights, tuckSit, tuckSleep };

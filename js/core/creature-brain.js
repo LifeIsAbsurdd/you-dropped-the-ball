@@ -309,17 +309,24 @@
 
     function step(dtSec, context) {
       const rawDt = dtSec > 0 ? dtSec : 0;
-      const scaledDt = clamp(rawDt * timeScale, 0, 5.0);
+      // cp95: at 1x this is unchanged (one tick per interval). Above 1x (test overlay time speed)
+      // the accumulated time is consumed in whole ticks, capped per call so a spike stays cheap.
+      const scaledDt = clamp(rawDt * timeScale, 0, timeScale > 1 ? 8.0 : 5.0);
       accum += scaledDt;
       if (accum < tickInterval && !pendingForce) return false;
 
-      const stepDt = accum;
-      accum = 0;
-      simTimeSec += stepDt;
-      actionElapsed += stepDt;
-      lastTickCount++;
-
-      integrateNeeds(stepDt);
+      let ticksNow = 0;
+      const maxTicks = timeScale > 1 ? 36 : 1;
+      do {
+        const stepDt = timeScale > 1 ? Math.min(accum, tickInterval) : accum;
+        accum -= stepDt;
+        simTimeSec += stepDt;
+        actionElapsed += stepDt;
+        lastTickCount++;
+        integrateNeeds(stepDt);
+        ticksNow++;
+      } while (timeScale > 1 && accum >= tickInterval && ticksNow < maxTicks);
+      if (accum > tickInterval * 4) accum = 0;
       updateMoods();
       scoreAll(context);
       syncThoughts();

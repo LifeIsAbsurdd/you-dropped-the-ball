@@ -68,7 +68,7 @@ Internal shared namespace: `window._YDTB_APT`. Final public API exported in `ove
 ### Data & Music Worker
 | # | File | Lines | Owns | Key Globals |
 |---|------|------:|------|-------------|
-| 33 | `js/music-worker.js` | 7 | Procedural music synthesizer engine + Web Worker source (spawned via Blob URL; works in single-file HTML) | `window.YDTB_MUSIC_WORKER_ENG`, `window.YDTB_MUSIC_WORKER_ONMESSAGE` |
+| 33 | `js/core/music-worker.js` | 7 | Procedural music synthesizer engine + Web Worker source (spawned via Blob URL; works in single-file HTML) | `window.YDTB_MUSIC_WORKER_ENG`, `window.YDTB_MUSIC_WORKER_ONMESSAGE` |
 | 34 | `data/levels-campaign.js` | 12 | Campaign levels 11–19 (`YDTB1:...` serialized definitions) | `window.YDTB_LEVELS_11_19` |
 | 35 | `data/levels-test20.js` | 723 | Dev Mode Test Levels 21–42 (20 hand-crafted levels) | `window.YDTB_V123_L20` |
 
@@ -112,7 +112,7 @@ Internal shared namespace: `window._YDTB_CORE` (`_C`). Key shared state variable
 ### Tail Helpers
 | # | File | Lines | Owns | Key Globals |
 |---|------|------:|------|-------------|
-| 67 | `js/perf-predecode.js` | 59 | Background image pre-decoding for smooth card/UI frames | — |
+| 67 | `js/core/perf-predecode.js` | 59 | Background image pre-decoding for smooth card/UI frames | — |
 | 68 | `js/wip-fps.js` | 42 | WIP FPS + frame-time ms overlay (`#ydtb-wip-fps`) | — |
 | 69 | `js/eviction-tent.js` | 1,026 | Eviction tent scene & transition logic | `window.REAL_TENT` |
 
@@ -145,7 +145,7 @@ Internal shared namespace: `window._YDTB_CORE` (`_C`). Key shared state variable
 | **Level editor & saved levels** | `js/core/editor-ui.js` & `js/core/editor-objects-io.js` |
 | **Campaign & dev test level data** | `data/levels-campaign.js` & `data/levels-test20.js` |
 | **Saves / localStorage** | `js/core/audio-items.js` (`buildSaveSnapshot`, `loadSavedRun`, `restoreSaveSnapshot`, `flushAllSaves`) & `js/core/dtb-save-packlab.js` (`scheduleEconomySave`) |
-| **Music synthesizer & SFX** | `js/music-worker.js` & `js/core/audio-items.js` (`playSfxCue`, `playSampledSfx`, `ensureAudioContext`) |
+| **Music synthesizer & SFX** | `js/core/music-worker.js` & `js/core/audio-items.js` (`playSfxCue`, `playSampledSfx`, `ensureAudioContext`) |
 | **Main rAF loop & `window.GAME` bridge** | `js/core/main-loop-input.js`, `js/core/main-loop-screens.js`, `js/core/main-loop-frame.js`, `js/core/main-loop-api.js` |
 | **Eviction tent** | `js/eviction-tent.js` |
 | **Single-file Google Drive backup packer** | `/workspace/pack_ydtb_single.mjs` |

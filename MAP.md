@@ -15,8 +15,8 @@ Quick-reference guide to every file in `/workspace/ydtb-site`, exact script load
 | — | `css/styles.css` | 36 | Fonts (`Press Start 2P`, `Silkscreen`), viewport layout, canvas styling | — |
 | 1 | `js/vendor/matter.min.js` | 6 | Matter.js 2D rigid-body physics engine | `window.Matter` |
 | 2 | `js/core/assets-manifest.js` | 1 | Asset URL manifest | `window.YDTB_ASSETS` |
-| 3 | `js/apt-shaders.js` | 2,727 | WebGL2 vertex + split fragment shaders: interior (`FRAG_INT_SRC`), exterior (`FRAG_EXT_SRC`), weather/glass (`FRAG_WEATHER_SRC`) | `window.REAL_APT_SHADERS` |
-| 4 | `js/cat-3d.js` | 2,606 | V2.4 procedural 3D articulated cat rig, fur shader patch, coats, motion states | `window.REAL_APT_CAT_V2` |
+| 3 | `js/scene/apt-shaders.js` | 2,727 | WebGL2 vertex + split fragment shaders: interior (`FRAG_INT_SRC`), exterior (`FRAG_EXT_SRC`), weather/glass (`FRAG_WEATHER_SRC`) | `window.REAL_APT_SHADERS` |
+| 4 | `js/scene/cat-3d.js` | 2,606 | V2.4 procedural 3D articulated cat rig, fur shader patch, coats, motion states | `window.REAL_APT_CAT_V2` |
 
 ### 3D Street Vehicles (`js/vehicles/`)
 All 9 files share geometry primitives and Safe Max helpers via `window.YDTB_VEHICLES_COMMON`.
@@ -126,14 +126,14 @@ Internal shared namespace: `window._YDTB_CORE` (`_C`). Key shared state variable
 | **DTB physics tick, ball drop, cups, scoring & reveal flow** | `js/core/dtb-collision-sim.js` (`stepPhysicsFrame`, `rebuildLevelPhysics`, `startLevel`, `dropCurrentBall`, `payLevelDebt`) & `js/core/dtb-fx-hud.js` (`drawDtbHud`, `handleHudButton`) |
 | **DTB Boss AI & boss art** | `js/core/dtb-boss-ai.js` (`generateBossArt`, `drawBossHud`, `drawBossEntity`) |
 | **Card album flip-up prompt / album pages** | `js/core/album-viewer.js` (`AVpage`, `AVflip`) & `js/apt/corkboard-album.js` (3D grab/open) |
-| **Monitor power button & first-launch monitor state** | `js/scene/room.js` (3D CRT chin LED square, extra.w=4 tag), `js/apt-shaders.js` (CRT power animation uniforms `uCrtV/uCrtH/uCrtLine/uCrtFlash`, LED `uMonLed` red/green), `js/apt-renderer.js` (uploads them; fractional `uPowerOn` glow), `js/apt/pc-desktop.js` (`monPwr*` state, pcZoom-only square button tap, CRT on/off animation, off-screen green "STEP AWAY" text that steps back via `transitionToScreen("main")`, first-launch pop-up; keys `glassdrop.live121.monitorPower`, `glassdrop.live121.monitorPowerHintDone`), `js/apt/render-loop.js` (glow level, no static freeze during animation), `js/core/economy-rent.js` (sit-down startup audio only while monitor on) |
+| **Monitor power button & first-launch monitor state** | `js/scene/room.js` (3D CRT chin LED square, extra.w=4 tag), `js/scene/apt-shaders.js` (CRT power animation uniforms `uCrtV/uCrtH/uCrtLine/uCrtFlash`, LED `uMonLed` red/green), `js/apt-renderer.js` (uploads them; fractional `uPowerOn` glow), `js/apt/pc-desktop.js` (`monPwr*` state, pcZoom-only square button tap, CRT on/off animation, off-screen green "STEP AWAY" text that steps back via `transitionToScreen("main")`, first-launch pop-up; keys `glassdrop.live121.monitorPower`, `glassdrop.live121.monitorPowerHintDone`), `js/apt/render-loop.js` (glow level, no static freeze during animation), `js/core/economy-rent.js` (sit-down startup audio only while monitor on) |
 | **Rent, early-pay prices, bills, paycheck & economy** | `js/core/economy-rent.js` (`refreshRentStatus`, `getBillsForDate`, `payBillByKind`, `payElectricBill`, `drawPaycheckScreen`) & `js/apt/calendar.js` (`getCalendarBillsForDay`) |
 | **Wall calendar (past days X'd out, 24 month pictures)** | `js/apt/calendar.js` (`CALENDAR_MONTH_IMAGES`, `renderCalendarCanvas`, `drawSharpCalendar`) |
 | **Stool camera head-turn clamping** | `js/apt/state-camera.js` (`winCloseLook`) & `js/apt/input.js` (pointer drag) |
 | **3D Card Inspect (PC optimization & holo)** | `js/core/dev-inspect.js` (`ciYaw`/`ciPitch`, `ciDraw`) & `js/core/card-holo-fx.js` (`drawCardHoloOverlay`) |
-| **Dark stormy night, room lighting & lightning** | `js/apt/render-loop.js` (`draw`, `lightMix`), `js/apt-shaders.js` (`FRAG_INT_SRC`, `FRAG_EXT_SRC`), `js/apt-renderer.js` |
-| **Weather curtains & window glass raindrops** | `js/apt-shaders.js` (`FRAG_WEATHER_SRC`), `js/scene/door.js`, `js/apt-renderer.js` (`progWeather`) |
-| **Cat behavior, sill paws, petting view & coat** | `js/apt/cat-physics.js` (AI/physics), `js/cat-3d.js` (rig/pose), `js/scene/cat-album.js` (mesh wrapper) |
+| **Dark stormy night, room lighting & lightning** | `js/apt/render-loop.js` (`draw`, `lightMix`), `js/scene/apt-shaders.js` (`FRAG_INT_SRC`, `FRAG_EXT_SRC`), `js/apt-renderer.js` |
+| **Weather curtains & window glass raindrops** | `js/scene/apt-shaders.js` (`FRAG_WEATHER_SRC`), `js/scene/door.js`, `js/apt-renderer.js` (`progWeather`) |
+| **Cat behavior, sill paws, petting view & coat** | `js/apt/cat-physics.js` (AI/physics), `js/scene/cat-3d.js` (rig/pose), `js/scene/cat-album.js` (mesh wrapper) |
 | **Individual street vehicles** | `js/vehicles/<group>.js` (mesh) + `js/scene/traffic.js` (spawning/routing) |
 | **Pedestrians, breakdown & NYC bus stop** | `js/scene/pedestrians.js` & `js/scene/bus-stop.js` |
 | **Street traffic spatial audio & horns** | `js/scene/street-audio.js` |

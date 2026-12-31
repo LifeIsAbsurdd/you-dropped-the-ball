@@ -1,4 +1,4 @@
-// Hallway shader FRAG_HALL_SRC (moved from js/apt-shaders.js, v131 WIP cp52)
+// Hallway shader FRAG_HALL_SRC (moved from js/scene/apt-shaders.js, v131 WIP cp52)
 (function () {
 "use strict";
 

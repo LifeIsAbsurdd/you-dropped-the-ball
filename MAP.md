@@ -113,8 +113,8 @@ Internal shared namespace: `window._YDTB_CORE` (`_C`). Key shared state variable
 | # | File | Lines | Owns | Key Globals |
 |---|------|------:|------|-------------|
 | 67 | `js/core/perf-predecode.js` | 59 | Background image pre-decoding for smooth card/UI frames | — |
-| 68 | `js/wip-fps.js` | 42 | WIP FPS + frame-time ms overlay (`#ydtb-wip-fps`) | — |
-| 69 | `js/eviction-tent.js` | 1,026 | Eviction tent scene & transition logic | `window.REAL_TENT` |
+| 68 | `js/core/wip-fps.js` | 42 | WIP FPS + frame-time ms overlay (`#ydtb-wip-fps`) | — |
+| 69 | `js/apt/eviction-tent.js` | 1,026 | Eviction tent scene & transition logic | `window.REAL_TENT` |
 
 ---
 
@@ -147,5 +147,5 @@ Internal shared namespace: `window._YDTB_CORE` (`_C`). Key shared state variable
 | **Saves / localStorage** | `js/core/audio-items.js` (`buildSaveSnapshot`, `loadSavedRun`, `restoreSaveSnapshot`, `flushAllSaves`) & `js/core/dtb-save-packlab.js` (`scheduleEconomySave`) |
 | **Music synthesizer & SFX** | `js/core/music-worker.js` & `js/core/audio-items.js` (`playSfxCue`, `playSampledSfx`, `ensureAudioContext`) |
 | **Main rAF loop & `window.GAME` bridge** | `js/core/main-loop-input.js`, `js/core/main-loop-screens.js`, `js/core/main-loop-frame.js`, `js/core/main-loop-api.js` |
-| **Eviction tent** | `js/eviction-tent.js` |
+| **Eviction tent** | `js/apt/eviction-tent.js` |
 | **Single-file Google Drive backup packer** | `/workspace/pack_ydtb_single.mjs` |

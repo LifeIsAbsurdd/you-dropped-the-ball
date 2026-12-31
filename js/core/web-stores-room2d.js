@@ -2146,6 +2146,8 @@ let md = null;
 
 function nc(t, e, n) {
     if (!_C.ut || !_C.Ot.sound) return !1;
+    const H = window.YDTB_CAT_HALL_AUDIO;
+    if (H && !H.allowed()) return !1;
     const l = performance.now();
     if (t !== "throw" && l - _C.Sf < 650) return !1;
     _C.Sf = l;
@@ -2169,6 +2171,7 @@ function nc(t, e, n) {
           } catch {}
         const s = _C.n6(i, t === "idle" ? 0.55 * (1 - (n || 0)) : t === "throw" ? 0.95 : 0.85);
         if (s) {
+          if (H) H.attach(s.g, s.sr);
           if (
             ((md = s),
             (s.sr.onended = () => {
@@ -2208,6 +2211,7 @@ function nc(t, e, n) {
       const i = _C.ut.createGain();
       ((i.gain.value = t === "throw" ? 0.9 : 0.8), i.connect(_C.$l));
       const c = aM(_C.ut, i, _C.ut.currentTime + 0.01, o);
+      if (H) H.attach(i, null, c);
       return (
         setTimeout(
           () => {

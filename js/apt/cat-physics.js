@@ -113,6 +113,8 @@ function getPurrAudioElement() {
 }
 
 function purrEffectiveMax() {
+  const H = window.YDTB_CAT_HALL_AUDIO;
+  if (H && !H.params().inside) return 0;
   if (typeof document !== "undefined" && document.hidden) return 0;
   const C = window._YDTB_CORE;
   if (C && typeof C.Ot !== "undefined") {
@@ -157,6 +159,7 @@ function stopRealPurrHook() {
 
 function tickRealPurrFade(dt) {
   try {
+    if (window.YDTB_CAT_HALL_AUDIO && window.YDTB_CAT_HALL_AUDIO.stopPurr()) return;
     const C = window._YDTB_CORE;
     if (!A.purrAudioEl && !(window.YDTB_CAT_PURR_AUDIO instanceof HTMLAudioElement)) return;
     const el = (window.YDTB_CAT_PURR_AUDIO instanceof HTMLAudioElement) ? window.YDTB_CAT_PURR_AUDIO : A.purrAudioEl;

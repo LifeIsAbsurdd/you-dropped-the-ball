@@ -375,6 +375,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
     A.doorMoving = false;
   }
 
+  if (window.YDTB_CAT_HALL_AUDIO) window.YDTB_CAT_HALL_AUDIO.update();
+
   // Cat AI / physics step
   if (A.cat.st === "held") {
     // Follows pointer via onPointerMove

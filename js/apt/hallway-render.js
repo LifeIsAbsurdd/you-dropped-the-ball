@@ -4,7 +4,7 @@
 let progHall = null, locsHall = {}, hallGl = null;
 let vaoHall = null, vboHall = null, hallSections = [];
 let vaoHallKnob = null, vboHallKnob = null, countHallKnob = 0;
-let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null; // cp51
+let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null, dtbLeafVerts = null, dtbLeafMesh = null; // cp51
 let vaoDtbRoom = null, vboDtbRoom = null, countDtbRoom = 0; // cp54
 let dtbRoomBase = null; // cp55: rest pose, eyes turned to face the camera each frame
 function setHallLights(gl) {
@@ -47,7 +47,7 @@ function setHallLights(gl) {
     if (S.buildDtbDoorLeafMesh) {
       const dl = window.YDTB_DTB_DOOR_FINISH ? window.YDTB_DTB_DOOR_FINISH.sealLeaf(S.buildDtbDoorLeafMesh()) : S.buildDtbDoorLeafMesh();
       const dm = createStaticMesh(dl.verts);
-      vaoDtbLeaf = dm.vao; vboDtbLeaf = dm.vbo; countDtbLeaf = dm.count; dtbLeafHinge = dl.hinge;
+      vaoDtbLeaf = dm.vao; vboDtbLeaf = dm.vbo; countDtbLeaf = dm.count; dtbLeafHinge = dl.hinge; dtbLeafVerts = dl.verts; dtbLeafMesh = dm;
     }
     if (S.buildDtbRoomMesh) {
       dtbRoomBase = S.buildDtbRoomMesh();
@@ -155,6 +155,7 @@ function drawHallwaySections(env) {
     if (window.YDTB_DTB_DOOR_FINISH) window.YDTB_DTB_DOOR_FINISH.lightLeaf(gl, hallSections, setHallLights);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, lTr.M);
     if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, lTr.N);
+    if (window.YDTB_HALL_PROPS_LIGHTMAP && dtbLeafMesh) window.YDTB_HALL_PROPS_LIGHTMAP.attach(gl, dtbLeafMesh, dtbLeafVerts);
     gl.bindVertexArray(vaoDtbLeaf);
     gl.drawArrays(gl.TRIANGLES, 0, countDtbLeaf);
     cullStats.dtbLeafDrawn = true;

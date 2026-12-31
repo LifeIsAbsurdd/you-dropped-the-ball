@@ -17,7 +17,13 @@
     [-6.70, 2.28, 21.15, 1, 0],
     [6.70, 2.28, 21.15, -1, 0],
   ];
-  const OFFSETS = [[0, 0], [-0.09, 0], [0.09, 0], [0, -0.09], [0, 0.09]];
+  // cp92: wider fixture penumbra so wall/central-block shadow edges fade instead of cutting diagonally.
+  const OFFSETS = [
+    [0, 0],
+    [-0.22, 0], [0.22, 0], [0, -0.22], [0, 0.22],
+    [-0.16, -0.16], [0.16, -0.16], [-0.16, 0.16], [0.16, 0.16],
+    [-0.34, 0], [0.34, 0], [0, -0.34], [0, 0.34],
+  ];
 
   function smoothstep(e0, e1, x) {
     const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
@@ -62,7 +68,7 @@
     const qx = px + nx * 0.04, qz = pz + nz * 0.04;
     let vis = 0;
     for (let k = 0; k < OFFSETS.length; k++) {
-      if (vis2d(qx, qz, lx + OFFSETS[k][0], lz + OFFSETS[k][1])) vis += 0.2;
+      if (vis2d(qx, qz, lx + OFFSETS[k][0], lz + OFFSETS[k][1])) vis += 1 / OFFSETS.length;
     }
     if (vis <= 0) return 0;
     const dx = lx - px, dy = ly - py, dz = lz - pz;
@@ -74,6 +80,10 @@
     const shaped = dist + above * 0.55;
     let att = 1 / (1 + 0.36 * shaped + 0.36 * shaped * shaped);
     att *= 1.22 / (1 + 0.20 * dist * dist);
+    // cp92: tighter pool under each fixture; reaches ~0 by about 3.4 m.
+    const horiz = Math.hypot(dx, dz);
+    const tight = 1 - smoothstep(1.15, 3.40, horiz);
+    att *= tight * tight;
     if (ny < -0.5) att *= 0.52;
     return vis * att * (ndl + 0.07);
   }
@@ -201,6 +211,36 @@
     return 0;
   }
 
+
+  // cp92: one blur pass inside each chart, including its 1 px padding, to soften remaining hard edges.
+  // mask lists the channels to blur. AO (lm1.b) and alpha are left alone.
+  function blurCharts(charts, buf, mask) {
+    const src = new Uint8Array(buf);
+    for (let ci = 0; ci < charts.length; ci++) {
+      const c = charts[ci];
+      const x0 = c.ox, y0 = c.oy, x1 = c.ox + c.iw + 1, y1 = c.oy + c.ih + 1;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          for (let mi = 0; mi < mask.length; mi++) {
+            const ch = mask[mi];
+            let sum = 0, n = 0;
+            for (let oy = -1; oy <= 1; oy++) {
+              const yy = y + oy;
+              if (yy < y0 || yy > y1) continue;
+              for (let ox = -1; ox <= 1; ox++) {
+                const xx = x + ox;
+                if (xx < x0 || xx > x1) continue;
+                sum += src[(yy * SIZE + xx) * 4 + ch];
+                n++;
+              }
+            }
+            buf[(y * SIZE + x) * 4 + ch] = Math.round(sum / n);
+          }
+        }
+      }
+    }
+  }
+
   function enc(v) {
     const c = Math.max(0, Math.min(1, v * SCALE_INV));
     return Math.min(255, Math.round(Math.sqrt(c) * 255));
@@ -251,9 +291,11 @@
         }
       }
     }
+    blurCharts(charts, lm0, [0, 1, 2, 3]);
+    blurCharts(charts, lm1, [0, 1]);
     const ms = performance.now() - t0;
     return {
-      lmUv, lm0, lm1, size: SIZE, ms, tpm, charts: charts.length,
+      lmUv, lm0, lm1, size: SIZE, ms, tpm, charts: charts.length, chartList: charts,
       bytes: lm0.byteLength + lm1.byteLength + lmUv.byteLength
     };
   }

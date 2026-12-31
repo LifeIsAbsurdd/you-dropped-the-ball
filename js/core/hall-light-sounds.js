@@ -6,7 +6,7 @@
     off: "./assets/audio/hall_light_off_click.mp3",
     back: "./assets/audio/hall_light_restart_crackle.mp3"
   };
-  const buffers = {}, voices = new Map();
+  const buffers = {}, voices = new Map(), pending = new Map();
   let loading = null, watch = null;
   const core = () => window._YDTB_CORE;
   function inHallway() {
@@ -64,15 +64,21 @@
   function event(state, light) {
     const active = voices.get(light.id);
     if (active && active.key === "buzz") stopVoice(light.id);
+    pending.delete(light.id);
     if (state === "steady" || !inHallway() || !enabled()) return false;
     const C = core();
     load();
     const key = state === "flicker" ? "buzz" : state === "outage" ? "off" : state === "return" ? "back" : null;
-    if (!key || !buffers[key]) return false;
+    if (!key) return false;
     const vol = volume(key, light);
     if (vol < 0.008) return false;
+    // cp92: in earshot but the clip is not decoded yet, or all voices are busy.
+    // Retry for a short window so the sound still lands with this fixture's light change.
+    if (!buffers[key] || voices.size >= 3) {
+      pending.set(light.id, { state, light, until: performance.now() + 450 });
+      return false;
+    }
     stopVoice(light.id);
-    if (voices.size >= 3) return false;
     try {
       const source = C.ut.createBufferSource(), gain = C.ut.createGain();
       source.buffer = buffers[key];
@@ -100,6 +106,14 @@
     const hall = inHallway();
     if (!hall || !enabled()) { if (voices.size) stopAll(); return; }
     if (!loading) load();
+    const nowMs = performance.now();
+    for (const [id, q] of Array.from(pending)) {
+      if (nowMs > q.until || q.light.state !== q.state) { pending.delete(id); continue; }
+      const key = q.state === "flicker" ? "buzz" : q.state === "outage" ? "off" : q.state === "return" ? "back" : null;
+      if (!key || !buffers[key] || voices.size >= 3) continue;
+      pending.delete(id);
+      event(q.state, q.light);
+    }
     for (const [id, v] of voices) {
       if (v.key === "buzz" && v.light.state !== "flicker") { stopVoice(id); continue; }
       const t = core().ut.currentTime;

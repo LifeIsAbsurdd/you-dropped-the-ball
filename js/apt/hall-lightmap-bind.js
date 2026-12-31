@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  let tex0 = null, tex1 = null, uvBuf = null, ready = false, stats = null;
+  let tex0 = null, tex1 = null, uvBuf = null, ready = false, stats = null, chartList = null;
   let locLevels = null, locLm0 = null, locLm1 = null, locReady = null;
 
   function makeTex(gl, size, data) {
@@ -38,6 +38,7 @@
     tex1 = makeTex(gl, res.size, res.lm1);
     ready = true;
     stats = { ms: res.ms, bytes: res.bytes, size: res.size, charts: res.charts, tpm: res.tpm };
+    chartList = res.chartList || null;
     return stats;
   }
 
@@ -58,5 +59,5 @@
     }
   }
 
-  window.YDTB_HALL_LIGHTMAP_BIND = { lookup, attach, bind, getStats: () => stats };
+  window.YDTB_HALL_LIGHTMAP_BIND = { lookup, attach, bind, getStats: () => stats, getCharts: () => chartList };
 })();

@@ -244,6 +244,10 @@
       if (door.section !== sec.name) continue;
       if (!env.aabbInFrustum(env.vp, doorBox(door))) continue;
       const mesh = meshes[door.id];
+      if (window.YDTB_HALL_PROPS_LIGHTMAP) {
+        window.YDTB_HALL_PROPS_LIGHTMAP.attach(gl, mesh.body, mesh.bodyData);
+        window.YDTB_HALL_PROPS_LIGHTMAP.attach(gl, mesh.lever, mesh.leverData);
+      }
       if (window.YDTB_HALL_DOOR_LIGHTS) window.YDTB_HALL_DOOR_LIGHTS.lightDoor(env, door);
       try {
         gl.bindVertexArray(mesh.body.vao);

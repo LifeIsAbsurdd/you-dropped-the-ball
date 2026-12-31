@@ -17,6 +17,10 @@
   });
   function enter(l, state, duration) {
     l.state = state; l.time = 0; l.duration = duration; l.tick = 0;
+    // cp92: buzz starts on an off-beat (exactly 0); crackle starts with the light back on.
+    if (state === "flicker") { l.pulse = 0; l.level = 0; fixtures[l.id] = 0; l.tick = between(l, 0.045, 0.12); }
+    if (state === "return") { l.pulse = l.base; l.level = l.base * 0.55; fixtures[l.id] = l.level; }
+    if (state === "outage") { l.level = 0; fixtures[l.id] = 0; }
     const S = window.YDTB_HALL_LIGHT_SOUNDS;
     if (S) S.event(state, l);
   }
@@ -46,17 +50,18 @@
       }
       if (l.state === "steady") l.level = l.base;
       else if (l.state === "outage") l.level = 0;
-      else {
+      else if (l.state === "return") {
+        // cp92: restart stays visibly on; no silent drop back to zero during the crackle.
+        const p = l.time / l.duration;
+        l.level = l.base * (p < 0.35 ? 0.55 : p < 0.7 ? 0.9 : 0.65 + 0.35 * (p - 0.7) / 0.3);
+      } else {
         l.tick -= dt;
         if (l.tick <= 0) {
           l.tick = between(l, 0.045, 0.12);
-          const r = rand(l);
-          l.pulse = r < 0.35 ? 0 : (r < 0.72 ? l.base * 0.45 : l.base * (1.25 + 0.25 * storm));
+          // cp92: each off-beat is exactly 0, each on-beat is full base or brighter.
+          l.pulse = l.pulse === 0 ? l.base * (1.0 + 0.25 * storm * rand(l)) : 0;
         }
-        if (l.state === "return") {
-          const p = l.time / l.duration;
-          l.level = p < 0.7 ? Math.min(l.pulse, l.base) * (p < 0.35 ? 0.55 : 0.9) : l.base * (0.65 + 0.35 * (p - 0.7) / 0.3);
-        } else l.level = l.pulse;
+        l.level = l.pulse;
       }
       fixtures[i] = l.level;
     }

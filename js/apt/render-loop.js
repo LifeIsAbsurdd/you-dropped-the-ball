@@ -449,6 +449,8 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   let lightningIntensity = 0.0;
   if (A.testOverride && typeof A.testOverride.lightning === "number") {
     lightningIntensity = A.clamp(A.testOverride.lightning, 0, 1);
+  } else if (window.YDTB_HALL_STORM_LIGHT) {
+    // cp87: one seeded timeline drives the apartment, windows, and hallway.
   } else if (stormMix > 0.1) {
     if (now >= window.__ydtbNextStrike) {
       // v130cp27: organic multi-pattern storm lightning (quick crack / rolling sheet / rare long super-strike)
@@ -567,8 +569,12 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
       lightningIntensity = A.clamp(env, 0, 1) * stormMix;
     }
   }
+  if (window.YDTB_HALL_STORM_LIGHT) {
+    lightningIntensity = window.YDTB_HALL_STORM_LIGHT.update(now, rainMix, stormMix);
+    window.YDTB_HALL_STORM_LIGHT.thunderTick(now, rainMix, stormMix);
+  }
   // Fire due thunder sounds during storms
-  if (window.__ydtbPendingThunders && window.__ydtbPendingThunders.length) {
+  else if (window.__ydtbPendingThunders && window.__ydtbPendingThunders.length) {
     if (stormMix <= 0.05) {
       window.__ydtbPendingThunders.length = 0;
     } else {

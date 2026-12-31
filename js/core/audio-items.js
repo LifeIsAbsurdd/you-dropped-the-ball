@@ -32,6 +32,7 @@
   _C.playSampledSfx = playSampledSfx;
   _C.n6 = n6;
   _C.playThunder = playThunder;
+_C.loadSampledSfx = function () { uh(); };
   _C.playDoorRattle = playDoorRattle;
   _C.playDoorSlam = playDoorSlam;
   _C.Uf = Uf;

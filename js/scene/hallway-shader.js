@@ -30,6 +30,7 @@ uniform vec3 uHallLight1;
 uniform vec3 uHallLight2;
 uniform vec3 uHallLightLevel;
 uniform float uHallFixtureLevel[9];
+uniform float uHallBlackout[9];
 uniform sampler2D uTexPlaque;
 
 out vec4 fragColor;
@@ -72,6 +73,19 @@ float eastWindowBeam(vec3 p, vec3 N, vec3 lightDir, float z0, float z1) {
 ` + (window.YDTB_HALL_WINDOW_SKY || "vec3 hallWindowSky(){ return vec3(0.3,0.5,0.8); }") + `
 ` + window.YDTB_HALL_TEXTURES.GLSL + `
 ` + (window.YDTB_HALL_DOOR_CODED ? window.YDTB_HALL_DOOR_CODED.GLSL : "") + `
+` + (window.YDTB_HALL_STORM_LIGHT ? window.YDTB_HALL_STORM_LIGHT.GLSL : "vec3 hallStormLight(vec3 n){ return vec3(0.0); }") + `
+float hallBlackout(vec3 p) {
+  const vec3 pos[9] = vec3[9](vec3(0.0,2.66,6.95),vec3(-5.9,2.66,9.35),vec3(0.0,2.66,9.35),vec3(5.9,2.66,9.35),vec3(-5.9,2.66,15.25),vec3(5.9,2.66,15.25),vec3(-5.9,2.66,21.15),vec3(0.0,2.66,21.15),vec3(5.9,2.66,21.15));
+  float sum = 0.0, total = 0.0;
+  for (int i = 0; i < 9; i++) {
+    vec2 d = p.xz - pos[i].xz;
+    float d2 = dot(d,d);
+    float w = 1.0 / (0.25 + d2 * d2);
+    sum += w * uHallBlackout[i];
+    total += w;
+  }
+  return smoothstep(0.15, 0.65, sum / total);
+}
 void main() {
   vec3 N = normalize(vNorm);
   vec3 V = normalize(uCamPos - vPos);
@@ -252,7 +266,15 @@ void main() {
   vec3 amb = mix(vec3(0.022, 0.026, 0.036), vec3(0.068, 0.066, 0.058), clamp(uDayMix, 0.0, 1.0));
   amb = mix(amb, amb * 0.22, uStormMix * (1.0 - uDayMix * 0.7));
   amb += vec3(0.028, 0.022, 0.014) * pwr * dot(uHallLightLevel, vec3(0.333333));
-  vec3 flash = vec3(0.58, 0.68, 0.90) * uLightning * (0.28 + 0.72 * clamp(winProx, 0.0, 1.2));
+  vec3 flash = hallStormLight(N);
+  // cp87: outages remove local ceiling light and ambient fill; preserve faint windows and lightning.
+  float blackout = hallBlackout(vPos);
+  vec3 windowLight = vec3(0.56, 0.72, 1.00) * (moonBeam * (1.0 - smoothstep(0.18, 0.55, uDayMix)) * (1.0 - cloudBlock * 0.92) * 0.62)
+    + sunPatchCol * (sunBeam * clamp(uDayMix + uDuskMix * 0.75, 0.0, 1.0) * (1.0 - cloudBlock * 0.90) * 1.15)
+    + winSkyCol * (winProx * 0.24);
+  lit = mix(lit, windowLight * 0.65, blackout);
+  amb *= mix(1.0, 0.01, blackout);
+  if (m == 4) emissive *= 1.0 - blackout;
 
   vec3 col = baseCol * (lit + amb + flash) * ao + emissive;
   col = col / (col + vec3(0.76)) * 1.48;

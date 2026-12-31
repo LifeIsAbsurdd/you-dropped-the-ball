@@ -1,9 +1,9 @@
 // cp86: dim, unreliable hallway fixtures. Each physical fixture has its own repeatable pattern.
 (function () {
   "use strict";
-  const POS = [[0,2.66,6.95],[-5.9,2.66,9.35],[0,2.66,9.35],[5.9,2.66,9.35],[-5.9,2.66,15.25],[5.9,2.66,15.25],[-5.9,2.66,21.15],[0,2.66,21.15],[5.9,2.66,21.15]];
-  const NEIGHBORS = [[2],[2,4],[0,1,3],[2,5],[1,6],[3,8],[4,7],[6,8],[5,7]];
-  const BAD = 2; // First light seen straight ahead from the apartment entrance.
+  const POS = [[0,2.66,6.95],[0,2.66,9.35],[-5.9,2.66,15.25],[5.9,2.66,15.25],[0,2.66,21.15]];
+  const NEIGHBORS = [[1],[0,2,3],[1,4],[1,4],[2,3]];
+  const BAD = 1; // South-middle light straight ahead from the apartment entrance.
   const fixtures = new Float32Array(POS.length);
   let last = null, storm = 0;
   function rand(l) { l.seed = (Math.imul(l.seed, 1664525) + 1013904223) >>> 0; return l.seed / 4294967296; }

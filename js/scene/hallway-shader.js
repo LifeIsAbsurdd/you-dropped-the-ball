@@ -11,6 +11,7 @@ in vec3 vNorm;
 in vec2 vUv;
 in float vMat;
 in vec4 vExtra;
+in vec2 vLmUv;
 
 uniform vec3 uCamPos;
 uniform float uTime;
@@ -25,7 +26,7 @@ uniform float uLightning;
 uniform float uLightningSeed;
 uniform vec3 uSunDir;
 uniform vec3 uMoonDir;
-uniform float uHallFixtureLevel[9];
+uniform float uHallFixtureLevel[5];
 uniform sampler2D uTexPlaque;
 
 out vec4 fragColor;
@@ -69,7 +70,7 @@ float eastWindowBeam(vec3 p, vec3 N, vec3 lightDir, float z0, float z1) {
 ` + window.YDTB_HALL_TEXTURES.GLSL + `
 ` + (window.YDTB_HALL_DOOR_CODED ? window.YDTB_HALL_DOOR_CODED.GLSL : "") + `
 ` + (window.YDTB_HALL_STORM_LIGHT ? window.YDTB_HALL_STORM_LIGHT.GLSL : "vec3 hallStormLight(vec3 n){ return vec3(0.0); }") + `
-` + (window.YDTB_HALL_LIGHT_POOLS ? window.YDTB_HALL_LIGHT_POOLS.GLSL : "vec3 hallLightPools(vec3 p, vec3 N, vec3 V, float rough, float specAmt){ return vec3(0.0); }") + `
+` + (window.YDTB_HALL_LIGHTMAP_GLSL ? window.YDTB_HALL_LIGHTMAP_GLSL.FRAG_GLSL : "vec3 hallBakedLighting(vec3 p, vec3 N, vec3 V, float rough, float specAmt, out float bakedAO){ bakedAO = 1.0; return vec3(0.0); }") + `
 void main() {
   vec3 N = normalize(vNorm);
   vec3 V = normalize(uCamPos - vPos);
@@ -175,7 +176,7 @@ void main() {
     rough = 0.36;
     specAmt = 0.42;
   } else if (m == 4) {
-    int fixture = vPos.z < 8.0 ? 0 : (vPos.z < 12.0 ? 1 + (vPos.x < -3.0 ? 0 : (vPos.x > 3.0 ? 2 : 1)) : (vPos.z < 18.0 ? (vPos.x < 0.0 ? 4 : 5) : 6 + (vPos.x < -3.0 ? 0 : (vPos.x > 3.0 ? 2 : 1))));
+    int fixture = vPos.z < 8.0 ? 0 : (vPos.z < 12.0 ? 1 : (vPos.z < 18.0 ? (vPos.x < 0.0 ? 2 : 3) : 4));
     float pwr = clamp(uPowerOn, 0.0, 1.0) * uHallFixtureLevel[fixture];
     baseCol = mix(vec3(0.14, 0.13, 0.11), vec3(1.00, 0.86, 0.60), pwr);
     emissive = vec3(1.00, 0.78, 0.46) * pwr * 0.92;
@@ -189,11 +190,12 @@ void main() {
     specAmt = 0.45;
   }
 
-  // cp89: additive pools. Contact shading stays; there is no flat ambient and no blackout mask.
-  float ao = mix(0.64, 1.0, smoothstep(0.0, 0.35, vPos.y)) * mix(1.0, 0.76, smoothstep(2.38, 2.75, vPos.y));
-  vec3 lit = hallLightPools(vPos, N, V, rough, specAmt);
+  // cp90: baked per-fixture lightmaps + concave-corner AO; darkness is the absence of light.
+  float contactAO = mix(0.76, 1.0, smoothstep(0.0, 0.30, vPos.y)) * mix(1.0, 0.84, smoothstep(2.42, 2.75, vPos.y));
+  float bakedAO = 1.0;
+  vec3 lit = hallBakedLighting(vPos, N, V, rough, specAmt, bakedAO);
 
-  vec3 col = baseCol * lit * ao + emissive;
+  vec3 col = baseCol * lit * (contactAO * bakedAO) + emissive;
   col = col / (col + vec3(0.76)) * 1.48;
   col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.05));
   fragColor = vec4(col, 1.0);

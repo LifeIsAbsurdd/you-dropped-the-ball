@@ -72,14 +72,10 @@
   // Dim warm always-on ceiling light fixture positions (shared with shader)
   const HALL_LIGHTS = [
     [0.00,  2.71, 6.95],  // entry corridor
-    [CX_W,  2.71, CZ_S],  // SW corner
     [0.00,  2.71, CZ_S],  // south mid
-    [CX_E,  2.71, CZ_S],  // SE corner
     [CX_W,  2.71, CZ_M],  // west mid
     [CX_E,  2.71, CZ_M],  // east mid
-    [CX_W,  2.71, CZ_N],  // NW corner
     [0.00,  2.71, CZ_N],  // north mid
-    [CX_E,  2.71, CZ_N],  // NE corner
   ];
 
   // Deterministic solid-block occlusion visibility set (PVS) — enforces standing rule:
@@ -340,9 +336,7 @@
     addOuterWallXWithHighWindow(Z_S0, Z_S1, X_W0, 1, HALL_WINDOWS[0]);
     addOuterWallXWithHighWindow(Z_S0, Z_S1, X_E1, -1, HALL_WINDOWS[1]);
     // Fixtures & floor dirt stains
-    addFixture(CX_W, CZ_S);
     addFixture(0.00, CZ_S);
-    addFixture(CX_E, CZ_S);
     endSection();
 
     // =========================================================================
@@ -406,9 +400,7 @@
     addOuterWallXWithHighWindow(Z_N0, Z_N1, X_W0, 1, HALL_WINDOWS[2]);
     addOuterWallXWithHighWindow(Z_N0, Z_N1, X_E1, -1, HALL_WINDOWS[3]);
     // Fixtures & floor dirt stains
-    addFixture(CX_W, CZ_N);
     addFixture(0.00, CZ_N);
-    addFixture(CX_E, CZ_N);
     endSection();
 
     return { verts: new Float32Array(m.v), sections };

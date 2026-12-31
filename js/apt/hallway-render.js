@@ -1,20 +1,28 @@
 // Hallway draw and culling pass (moved from js/apt/apt-renderer.js, v131 WIP cp52)
 (function () {
   "use strict";
-let progHall = null, locsHall = {};
+let progHall = null, locsHall = {}, hallGl = null;
 let vaoHall = null, vboHall = null, hallSections = [];
 let vaoHallKnob = null, vboHallKnob = null, countHallKnob = 0;
 let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null; // cp51
 let vaoDtbRoom = null, vboDtbRoom = null, countDtbRoom = 0; // cp54
 let dtbRoomBase = null; // cp55: rest pose, eyes turned to face the camera each frame
 function setHallLights(gl) {
-  if (window.YDTB_HALL_LIGHT_POOLS_UPLOAD) window.YDTB_HALL_LIGHT_POOLS_UPLOAD.upload(gl);
+  if (window.YDTB_HALL_LIGHTMAP_BIND) window.YDTB_HALL_LIGHTMAP_BIND.bind(gl);
 }
 
   function compileHallProgram(gl, compileShader, linkProgram, SHD) {
+    hallGl = gl;
     if (SHD.FRAG_HALL_SRC) {
       const fsHall = compileShader(gl.FRAGMENT_SHADER, window.YDTB_DTB_EYES_INTRO ? window.YDTB_DTB_EYES_INTRO.shader(SHD.FRAG_HALL_SRC) : SHD.FRAG_HALL_SRC);
-      if (fsHall) progHall = linkProgram(fsHall, "hallway");
+      const LM = window.YDTB_HALL_LIGHTMAP_GLSL;
+      const vsHall = LM && LM.VERT_HALL_SRC ? compileShader(gl.VERTEX_SHADER, LM.VERT_HALL_SRC) : null;
+      if (fsHall && vsHall) {
+        const p = gl.createProgram();
+        gl.attachShader(p, vsHall); gl.attachShader(p, fsHall); gl.linkProgram(p);
+        if (gl.getProgramParameter(p, gl.LINK_STATUS)) progHall = p;
+        else console.error("WebGL2 link error (hallway):", gl.getProgramInfoLog(p));
+      } else if (fsHall) progHall = linkProgram(fsHall, "hallway");
     }
   }
 
@@ -22,7 +30,7 @@ function setHallLights(gl) {
     if (progHall) for (const u of uNames) locsHall[u] = gl.getUniformLocation(progHall, u);
     if (progHall) {
       locsHall.uEyeIntro = gl.getUniformLocation(progHall, "uEyeIntro");
-      if (window.YDTB_HALL_LIGHT_POOLS_UPLOAD) window.YDTB_HALL_LIGHT_POOLS_UPLOAD.lookup(gl, progHall);
+      if (window.YDTB_HALL_LIGHTMAP_BIND) window.YDTB_HALL_LIGHTMAP_BIND.lookup(gl, progHall);
     }
   }
 
@@ -33,6 +41,7 @@ function setHallLights(gl) {
         const hm = createStaticMesh(hw.verts);
         vaoHall = hm.vao; vboHall = hm.vbo;
         hallSections = hw.sections || [];
+        if (hallGl && window.YDTB_HALL_LIGHTMAP_BIND) window.YDTB_HALL_LIGHTMAP_BIND.attach(hallGl, vaoHall, hw.verts);
       }
     }
     if (S.buildDtbDoorLeafMesh) {

@@ -383,6 +383,7 @@
       return A.startDtbDoorLaunch ? A.startDtbDoorLaunch() : false;
     }
     if (dr.kind === "locked") {
+      if (A.walkTowardFarLockedDoor && A.walkTowardFarLockedDoor(S, dr)) return true;
       const now = performance.now();
       A.hallRattle = { doorId: dr.id, pos: dr.knobPos || [dr.x, 1.023, dr.z], t0: now, dur: 520, face: dr.face || [0, 0, 1] };
       A.hallToast = { txt: "Locked.", t0: now };

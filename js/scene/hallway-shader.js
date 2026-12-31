@@ -28,6 +28,8 @@ uniform vec3 uMoonDir;
 uniform vec3 uHallLight0;
 uniform vec3 uHallLight1;
 uniform vec3 uHallLight2;
+uniform vec3 uHallLightLevel;
+uniform float uHallFixtureLevel[9];
 uniform sampler2D uTexPlaque;
 
 out vec4 fragColor;
@@ -175,7 +177,8 @@ void main() {
     rough = 0.36;
     specAmt = 0.42;
   } else if (m == 4) {
-    float pwr = clamp(uPowerOn, 0.0, 1.0);
+    int fixture = vPos.z < 8.0 ? 0 : (vPos.z < 12.0 ? 1 + (vPos.x < -3.0 ? 0 : (vPos.x > 3.0 ? 2 : 1)) : (vPos.z < 18.0 ? (vPos.x < 0.0 ? 4 : 5) : 6 + (vPos.x < -3.0 ? 0 : (vPos.x > 3.0 ? 2 : 1))));
+    float pwr = clamp(uPowerOn, 0.0, 1.0) * uHallFixtureLevel[fixture];
     baseCol = mix(vec3(0.14, 0.13, 0.11), vec3(1.00, 0.86, 0.60), pwr);
     emissive = vec3(1.00, 0.78, 0.46) * pwr * 0.92;
   } else if (m == 21) {
@@ -188,13 +191,14 @@ void main() {
     specAmt = 0.45;
   }
 
-  // Always-on dim warm steady ceiling fixtures (off during building power outage uPowerOn == 0)
+  // Dim, unreliable warm ceiling fixtures (off during building power outage uPowerOn == 0)
   // cp54: 3 nearest ceiling lights, chosen per draw on the CPU (js/apt/hallway-render.js)
   vec3 lights[3];
   lights[0] = uHallLight0;
   lights[1] = uHallLight1;
   lights[2] = uHallLight2;
 
+  // cp86: per-fixture brightness comes from js/core/hall-light-flicker.js
   float pwr = clamp(uPowerOn, 0.0, 1.0);
   vec3 lit = vec3(0.0);
   if (pwr > 0.001) {
@@ -208,11 +212,11 @@ void main() {
       float ndl = max(dot(N, L), 0.0);
       float wrap = max(0.12, ndl * 0.88 + 0.12);
       float att = 1.0 / (1.0 + 0.22 * dist + 0.11 * d2);
-      lit += warmCol * (wrap * att * 0.74 * pwr);
+      lit += warmCol * (wrap * att * 0.74 * pwr * uHallLightLevel[i]);
       if (ndl > 0.0 && specAmt > 0.05) {
         vec3 H = normalize(L + V);
         float sp = pow(max(dot(N, H), 0.0), mix(12.0, 48.0, 1.0 - rough));
-        lit += warmCol * (sp * specAmt * att * 0.50 * pwr);
+        lit += warmCol * (sp * specAmt * att * 0.50 * pwr * uHallLightLevel[i]);
       }
     }
   }
@@ -247,7 +251,7 @@ void main() {
   float ao = mix(0.64, 1.0, smoothstep(0.0, 0.35, vPos.y)) * mix(1.0, 0.76, smoothstep(2.38, 2.75, vPos.y));
   vec3 amb = mix(vec3(0.022, 0.026, 0.036), vec3(0.068, 0.066, 0.058), clamp(uDayMix, 0.0, 1.0));
   amb = mix(amb, amb * 0.22, uStormMix * (1.0 - uDayMix * 0.7));
-  amb += vec3(0.028, 0.022, 0.014) * pwr;
+  amb += vec3(0.028, 0.022, 0.014) * pwr * dot(uHallLightLevel, vec3(0.333333));
   vec3 flash = vec3(0.58, 0.68, 0.90) * uLightning * (0.28 + 0.72 * clamp(winProx, 0.0, 1.2));
 
   vec3 col = baseCol * (lit + amb + flash) * ao + emissive;

@@ -345,6 +345,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   // Camera & projection
   camStep(dt);
   if (A.stepHallReturn) A.stepHallReturn(dt);
+  if (window.YDTB_HALL_LIGHT_FLICKER) window.YDTB_HALL_LIGHT_FLICKER.update(now);
   if (A.solarAnim) {
     A.solarAnim.t += dt;
     const su = Math.min(1, A.solarAnim.t / A.solarAnim.T);

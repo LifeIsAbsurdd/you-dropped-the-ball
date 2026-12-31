@@ -22,6 +22,7 @@ function setHallLights(gl, x, y, z) {
   if (locHallL0) gl.uniform3f(locHallL0, ls[0][0], ls[0][1], ls[0][2]);
   if (locHallL1) gl.uniform3f(locHallL1, ls[1][0], ls[1][1], ls[1][2]);
   if (locHallL2) gl.uniform3f(locHallL2, ls[2][0], ls[2][1], ls[2][2]);
+  if (window.YDTB_HALL_LIGHT_FLICKER) window.YDTB_HALL_LIGHT_FLICKER.apply(gl, ls);
 }
 
   function compileHallProgram(gl, compileShader, linkProgram, SHD) {
@@ -38,6 +39,7 @@ function setHallLights(gl, x, y, z) {
       locsHall.uEyeIntro = gl.getUniformLocation(progHall, "uEyeIntro");
       locHallL1 = gl.getUniformLocation(progHall, "uHallLight1");
       locHallL2 = gl.getUniformLocation(progHall, "uHallLight2");
+      if (window.YDTB_HALL_LIGHT_FLICKER) window.YDTB_HALL_LIGHT_FLICKER.lookup(gl, progHall);
     }
   }
 

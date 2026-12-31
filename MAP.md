@@ -13,8 +13,8 @@ Quick-reference guide to every file in `/workspace/ydtb-site`, exact script load
 |---|------|------:|------|-----------------------|
 | — | `index.html` | 67 | Page shell, `#c` canvas, build meta `ydtb-build`, cache-busted script tags | — |
 | — | `css/styles.css` | 36 | Fonts (`Press Start 2P`, `Silkscreen`), viewport layout, canvas styling | — |
-| 1 | `js/matter.min.js` | 6 | Matter.js 2D rigid-body physics engine | `window.Matter` |
-| 2 | `js/assets-manifest.js` | 1 | Asset URL manifest | `window.YDTB_ASSETS` |
+| 1 | `js/vendor/matter.min.js` | 6 | Matter.js 2D rigid-body physics engine | `window.Matter` |
+| 2 | `js/core/assets-manifest.js` | 1 | Asset URL manifest | `window.YDTB_ASSETS` |
 | 3 | `js/apt-shaders.js` | 2,727 | WebGL2 vertex + split fragment shaders: interior (`FRAG_INT_SRC`), exterior (`FRAG_EXT_SRC`), weather/glass (`FRAG_WEATHER_SRC`) | `window.REAL_APT_SHADERS` |
 | 4 | `js/cat-3d.js` | 2,606 | V2.4 procedural 3D articulated cat rig, fur shader patch, coats, motion states | `window.REAL_APT_CAT_V2` |
 

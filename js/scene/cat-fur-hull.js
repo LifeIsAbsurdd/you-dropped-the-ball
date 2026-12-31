@@ -114,6 +114,21 @@ function restoreTucked(T, pose) {
   }
 }
 
+// cp106: move full-size paws up into the lower body and pull the lower legs inside it.
+const PAW_TUCK = {
+  sit: { hkL: [0.0268, 0.0212, -0.0253], hkR: [-0.0268, 0.0212, -0.0253], hpL: [-0.0645, -0.0853, 0.0341], hpR: [0.0645, -0.0853, 0.0341] },
+  loaf: { hpL: [0.0055, 0.0114, 0.001], hpR: [-0.0055, 0.0114, 0.001], fwL: [-0.0002, 0.0064, 0.0046], fwR: [0.0002, 0.0064, 0.0046] },
+  curl: { hpL: [0.0069, 0.0159, 0.0025], hpR: [-0.0044, 0.0169, 0.0002], fpL: [0.0005, -0.0124, -0.0005], fpR: [-0.0012, -0.0145, 0.0005], fwL: [0.0031, 0.0397, 0.0132], fwR: [0.0095, 0.0493, 0.0052] }
+};
+function tuckPawGaps(T, pose) {
+  if (pose === "sit") for (const s of ["L", "R"]) {
+    for (const a of ["sx", "sy", "sz"]) { T["hk" + s][a] *= 0.3; T["hp" + s][a] /= 0.3; }
+  }
+  for (const [name, d] of Object.entries(PAW_TUCK[pose])) {
+    T[name].tx += d[0]; T[name].ty += d[1]; T[name].tz += d[2];
+  }
+}
+
 // cp104: limit retraction to the upper and middle leg bones. The ankle and paw
 // undo the inherited scale so every paw keeps its full size, just outside the fur.
 function exposePaws(T) {
@@ -155,9 +170,6 @@ function tuckSit(T) {
     T["kn" + s].sy  =  0.82;
     T["hk" + s].rx  = -0.95;
     T["hp" + s].rx  =  0.25;
-    // Bring the full-size hind paw out beside and ahead of the slimmer rump.
-    T["hp" + s].tx += sgn * 0.030;
-    T["hp" + s].tz += 0.006;
     T["sh" + s].sy = 1.30;
     T["el" + s].sy = 1.16;
   }
@@ -173,6 +185,7 @@ function tuckSit(T) {
     T["fw" + s].sx = 1; T["fw" + s].sy = 1; T["fw" + s].sz = 1;
   }
   restoreTucked(T, "sit");
+  tuckPawGaps(T, "sit");
 }
 
 // Sleep (loaf & curl): upper legs retract inside the fur while full-size paws peek out.
@@ -229,10 +242,11 @@ function tuckSleep(T, variant) {
   }
   exposePaws(T);
   restoreTucked(T, variant === "curl" ? "curl" : "loaf");
+  tuckPawGaps(T, variant === "curl" ? "curl" : "loaf");
   // Raise the tail base and place the front paws on the floor without using the clamp.
   T.tail0.rx += 0.15;
-  if (variant === "curl") { T.rootY = -0.1018; T.tail0.ty += 0.004; }
-  else { T.rootY = -0.091; T.tail0.ty += 0.003; }
+  if (variant === "curl") { T.rootY = -0.105; T.tail0.ty += 0.004; }
+  else { T.rootY = -0.095; T.tail0.ty += 0.003; }
 }
 
 const api = { applyTorsoKeys, shapeStation, blendTorsoLegWeights, tuckSit, tuckSleep };

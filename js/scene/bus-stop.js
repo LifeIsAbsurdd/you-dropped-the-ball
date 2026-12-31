@@ -255,7 +255,6 @@ function buildBusStopAdultsMesh() {
     buildSunbeamMesh: S.buildSunbeamMesh,
     buildWeatherCurtainsMesh: S.buildWeatherCurtainsMesh,
     buildWindowGlassMesh: S.buildWindowGlassMesh,
-    buildStreetCarsMesh: S.buildStreetCarsMesh,
     buildStreetCarLocalMesh: S.buildStreetCarLocalMesh,
     buildStreetCarLightLocalMesh: S.buildStreetCarLightLocalMesh,
     BUSSTOP_SPEC: S.BUSSTOP_SPEC,

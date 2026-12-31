@@ -1347,55 +1347,6 @@ function setTestStreetModels(specList) {
   return true;
 }
 
-// Legacy Pass 3-5 world-space builder (kept for reference; no longer called per frame)
-function buildStreetCarsMesh(now) {
-  const m = new MeshBuilder();
-  const STREET_Y = -2.65;
-  const t = (now || 0) * 0.001;
-  const zMin = -24.0, zSpan = 76.0; // -24..+52 seamless loop well outside window sightlines
-  const glassCol = [0.12, 0.16, 0.22, 2];
-  const wheelCol = [0.08, 0.08, 0.09, 2];
-  const bumpCol  = [0.22, 0.23, 0.25, 2];
-  for (const c of _STREET_CARS) {
-    let raw = (c.offset + c.dir * t * c.speed) % zSpan;
-    if (raw < 0) raw += zSpan;
-    const cz = zMin + raw;
-    const cx = c.laneX;
-    const hw = c.w * 0.5;
-    const hl = c.len * 0.5;
-    const y0 = STREET_Y + 0.18;
-    const y1 = y0 + c.hBody;
-    const bodyCol = [c.body[0], c.body[1], c.body[2], 2];
-    // Lower chassis body
-    m.addBox(cx - hw, y0, cz - hl, cx + hw, y1, cz + hl, 16, bodyCol);
-    // Front & rear bumpers
-    m.addBox(cx - hw - 0.03, y0 - 0.02, cz - hl - 0.06, cx + hw + 0.03, y0 + 0.16, cz - hl + 0.04, 16, bumpCol);
-    m.addBox(cx - hw - 0.03, y0 - 0.02, cz + hl - 0.04, cx + hw + 0.03, y0 + 0.16, cz + hl + 0.06, 16, bumpCol);
-    // Upper cabin (centered for sedans, extended for delivery van)
-    const cabZ0 = c.van ? (cz - hl + 0.16) : (cz - hl * 0.52);
-    const cabZ1 = c.van ? (cz + hl - 0.34) : (cz + hl * 0.54);
-    m.addBox(cx - hw + 0.07, y1, cabZ0, cx + hw - 0.07, y1 + c.hCab, cabZ1, 16, bodyCol);
-    // Tinted windshield + side windows band
-    m.addBox(cx - hw + 0.04, y1 + 0.06, cabZ0 - 0.02, cx + hw - 0.04, y1 + c.hCab - 0.07, cabZ1 + 0.02, 16, glassCol);
-    // 4 blocky wheels
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const wx = cx + sx * (hw - 0.04);
-        const wz = cz + sz * (hl - 0.42);
-        m.addBox(wx - 0.10, STREET_Y, wz - 0.22, wx + 0.10, STREET_Y + 0.38, wz + 0.22, 16, wheelCol);
-      }
-    }
-    // Glowing 3D Headlights (MAT 17, w=7) on front face & Red Taillights (MAT 17, w=8) on rear face
-    const frontZ = c.dir > 0 ? (cz + hl + 0.02) : (cz - hl - 0.02);
-    const rearZ  = c.dir > 0 ? (cz - hl - 0.02) : (cz + hl + 0.02);
-    for (const sx of [-0.34, 0.34]) {
-      m.addBox(cx + sx - 0.11, y0 + 0.16, frontZ - 0.05, cx + sx + 0.11, y0 + 0.34, frontZ + 0.05, 17, [1.0, 0.92, 0.72, 7]);
-      m.addBox(cx + sx - 0.11, y0 + 0.16, rearZ  - 0.05, cx + sx + 0.11, y0 + 0.34, rearZ  + 0.05, 17, [1.0, 0.16, 0.12, 8]);
-    }
-  }
-  return m.toFloat32();
-}
-
   Object.assign(S, {
     _STREET_FLEET_SPEC, _STREET_CAR_SCALE, _STREET_SLOTS, _syncSlotPoseBuffers, _bdHL,
     trafficSchedule, trafficSchedulePausedAt,
@@ -1405,7 +1356,7 @@ function buildStreetCarsMesh(now) {
     getStreetCarPaintR, getStreetCarPaintG, getStreetCarPaintB,
     getStreetCarWheelDist, setTestStreetModels, getStreetCarState,
     getStreetCarPoliceFlash, setStreetCarPoliceLights, setTestPoliceClock,
-    buildPoliceFlashMeshes, buildStreetCarsMesh,
+    buildPoliceFlashMeshes,
     buildStreetCarLocalMesh, buildStreetCarLightLocalMesh,
   });
 })();

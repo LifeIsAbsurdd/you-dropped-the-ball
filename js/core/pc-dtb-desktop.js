@@ -42,9 +42,6 @@ const DTB_SRC = {
         try {
           for (const im of window.__perfCards || []) out.push(im);
         } catch (_) {}
-        try {
-          for (const im of window.__perfWarmCards || []) out.push(im);
-        } catch (_) {}
         return out;
       },
       state: () => ({ L: _C.currentScreen, set: _OS.DTBSET, hits: _C.uiHitboxes.dtbHits || null }),

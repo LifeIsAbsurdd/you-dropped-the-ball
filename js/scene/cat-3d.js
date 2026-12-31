@@ -6,7 +6,7 @@
  *   4. Organically blended shoulders & hind haunches (high-res Catmull-Rom limbs, sleek feline proportions)
  *   5. Sculpted feline cranium with orbital recesses, recessed almond eyes, eyelid rims, whisker pads & curved whiskers
  *   6. Parameterized proportions (age-phase ready) & coat palettes (default "blueTux": vivid blue on white tuxedo)
- *   7. Exact exported bone metrics (rig.metrics) consumed directly by cat_motion_v2_4.js for zero-drift walk IK
+ *   7. Exact exported bone metrics (rig.metrics) consumed directly by CAT_MOTION_V2 in this file for zero-drift walk IK
  */
 (function () {
 "use strict";
@@ -2374,7 +2374,7 @@ if (typeof globalThis !== "undefined") globalThis.CAT_MOTION_V2 = api;
  *   vExtra.w <  -1.50 : Animated eyelid skin (closed-eye / blink lids). vUv.y = 0 at lid root .. 1 at lid margin,
  *                       vUv.x = blink amount 0..1 (dark lash line fades in along the closing margin).
  *
- * Drop-in integration for webgl2_shaders.js (v128):
+ * Drop-in integration for js/scene/apt-shaders.js (v128):
  *   1. Replace the `else if (mat == 9) { ... }` block with CAT_SHADER_V2_4.MAT9_GLSL.
  *   2. Guard the apartment floor contact-AO block so it skips cat geometry (done by patchFragmentShader):
  *      `float ao = (mat == 9) ? 1.0 : computeRoomAO(vPos, N);`

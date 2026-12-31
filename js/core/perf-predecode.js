@@ -1,5 +1,4 @@
-/* v127 startup-lag fix: eager boot warm of all card art removed (it decoded ~all Ag base64 images at startup); cards decode on demand via the Ys LRU cache. Array kept empty for perfImgs(). */
-try { window.__perfWarmCards = []; } catch (_) {}
+/* v127 startup-lag fix: eager boot warm of all card art removed (it decoded ~all Ag base64 images at startup); cards decode on demand via the Ys LRU cache. */
 /* ==== v127 perf: idle chunked pre-decode of key images ==== */
 (function perfPredecode(){
   const idle = window.requestIdleCallback ? (fn => requestIdleCallback(fn, { timeout: 1000 })) : (fn => setTimeout(fn, 80));

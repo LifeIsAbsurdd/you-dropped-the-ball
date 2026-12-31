@@ -828,6 +828,9 @@ function bumpCatOffDesk(px, py, pz, ox, oz) {
 }
 
 function placeHeldRoom(p, isInitialGrab) {
+  // cp99: surface grab lives in js/apt/cat-grab.js. threeBand keeps this older carry path.
+  const _gs = window.YDTB_CAT_TEST_SETTINGS;
+  if (window.YDTB_CAT_GRAB && (!_gs || _gs.grabMode !== "threeBand")) return window.YDTB_CAT_GRAB.place(p, isInitialGrab);
   if (!p || !A.grab) return;
   if (A.grab && A.grab.inspect) return;
   if (A.grab) A.grab.lastP = { x: p.x, y: p.y };
@@ -986,6 +989,7 @@ function placeHeldRoom(p, isInitialGrab) {
 
 function releaseCat() {
   if (!A.grab) return;
+  if (window.YDTB_CAT_GRAB && window.YDTB_CAT_GRAB.beforeRelease) window.YDTB_CAT_GRAB.beforeRelease();
   const h = A.grab.hist, a = h[0], b = h[h.length - 1];
   const dt = Math.max(0.016, (b.t - a.t) / 1000);
   const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;

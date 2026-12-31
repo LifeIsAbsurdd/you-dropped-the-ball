@@ -381,6 +381,7 @@ function draw(g, frameTick, isNightFlag, litFlag, doorOpenFlag, powerOnFlag) {
   if (A.cat.st === "held") {
     // Follows pointer via onPointerMove
     if (A.grab && A.grab.inspect) A.placeHeldInspect(dt);
+    else if (window.YDTB_CAT_GRAB) window.YDTB_CAT_GRAB.step(dt);
   } else if (A.cat.st === "air") {
     A.airStep(dt, now);
   } else {

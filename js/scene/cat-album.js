@@ -133,6 +133,17 @@ function buildCatMesh(cat, now) {
     _catLook.yaw = tiltYaw; _catLook.pitch = tiltPitch;
     _catMotOpts.state = mState; _catMotOpts.dDist = mState === "walk" ? dDist : 0;
     catV2Motion.update(tSec, _catMotOpts);
+    // cp99: held legs/tail swing from grab acceleration (js/apt/cat-grab.js)
+    if (mState === "held" && cat.heldDangle && catV2Rig && catV2Rig.pose) {
+      const sw = cat.heldDangle.x || 0, swz = cat.heldDangle.z || 0;
+      const P = catV2Rig.pose;
+      for (const side of ["L", "R"]) {
+        if (P["sh" + side]) { P["sh" + side].rz += sw * 0.55; P["sh" + side].rx += swz * 0.7; }
+        if (P["hip" + side]) { P["hip" + side].rz += sw * 0.55; P["hip" + side].rx += swz * 0.7; }
+      }
+      for (let i = 0; i < 6; i++) if (P["tail" + i]) P["tail" + i].ry += sw * 0.45;
+      catV2Rig.markDirty();
+    }
 
     // Pull-to-Face close-up: lift head & neck gently so V2.3 looks straight into your eyes!
     const fc = Math.max(0, Math.min(1, cat.faceClose || 0));

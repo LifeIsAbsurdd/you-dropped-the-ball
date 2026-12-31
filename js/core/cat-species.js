@@ -59,6 +59,8 @@
     events: {
       pet:   { attention: -0.18, irritation: -0.18, playfulness: 0.04, sleepiness: 0.03 },
       grab:  { irritation: 0.14, sleepiness: -0.12, attention: -0.05 },
+      release: { irritation: 0.06 },
+      breakFree: { irritation: 0.22, sleepiness: -0.10 },
       throw: { irritation: 0.28, energy: -0.06, sleepiness: -0.20 },
       land:  { curiosity: 0.04 },
       wake:  { irritation: 0.10, sleepiness: -0.08 },

@@ -25,12 +25,7 @@ uniform float uLightning;
 uniform float uLightningSeed;
 uniform vec3 uSunDir;
 uniform vec3 uMoonDir;
-uniform vec3 uHallLight0;
-uniform vec3 uHallLight1;
-uniform vec3 uHallLight2;
-uniform vec3 uHallLightLevel;
 uniform float uHallFixtureLevel[9];
-uniform float uHallBlackout[9];
 uniform sampler2D uTexPlaque;
 
 out vec4 fragColor;
@@ -74,18 +69,7 @@ float eastWindowBeam(vec3 p, vec3 N, vec3 lightDir, float z0, float z1) {
 ` + window.YDTB_HALL_TEXTURES.GLSL + `
 ` + (window.YDTB_HALL_DOOR_CODED ? window.YDTB_HALL_DOOR_CODED.GLSL : "") + `
 ` + (window.YDTB_HALL_STORM_LIGHT ? window.YDTB_HALL_STORM_LIGHT.GLSL : "vec3 hallStormLight(vec3 n){ return vec3(0.0); }") + `
-float hallBlackout(vec3 p) {
-  const vec3 pos[9] = vec3[9](vec3(0.0,2.66,6.95),vec3(-5.9,2.66,9.35),vec3(0.0,2.66,9.35),vec3(5.9,2.66,9.35),vec3(-5.9,2.66,15.25),vec3(5.9,2.66,15.25),vec3(-5.9,2.66,21.15),vec3(0.0,2.66,21.15),vec3(5.9,2.66,21.15));
-  float sum = 0.0, total = 0.0;
-  for (int i = 0; i < 9; i++) {
-    vec2 d = p.xz - pos[i].xz;
-    float d2 = dot(d,d);
-    float w = 1.0 / (0.25 + d2 * d2);
-    sum += w * uHallBlackout[i];
-    total += w;
-  }
-  return smoothstep(0.15, 0.65, sum / total);
-}
+` + (window.YDTB_HALL_LIGHT_POOLS ? window.YDTB_HALL_LIGHT_POOLS.GLSL : "vec3 hallLightPools(vec3 p, vec3 N, vec3 V, float rough, float specAmt){ return vec3(0.0); }") + `
 void main() {
   vec3 N = normalize(vNorm);
   vec3 V = normalize(uCamPos - vPos);
@@ -205,78 +189,11 @@ void main() {
     specAmt = 0.45;
   }
 
-  // Dim, unreliable warm ceiling fixtures (off during building power outage uPowerOn == 0)
-  // cp54: 3 nearest ceiling lights, chosen per draw on the CPU (js/apt/hallway-render.js)
-  vec3 lights[3];
-  lights[0] = uHallLight0;
-  lights[1] = uHallLight1;
-  lights[2] = uHallLight2;
-
-  // cp86: per-fixture brightness comes from js/core/hall-light-flicker.js
-  float pwr = clamp(uPowerOn, 0.0, 1.0);
-  vec3 lit = vec3(0.0);
-  if (pwr > 0.001) {
-    vec3 warmCol = vec3(1.00, 0.78, 0.48);
-    for (int i = 0; i < 3; i++) {
-      vec3 dL = lights[i] - vPos;
-      float d2 = dot(dL, dL);
-      if (d2 > 54.0) continue;
-      float dist = sqrt(d2);
-      vec3 L = dL / max(dist, 0.001);
-      float ndl = max(dot(N, L), 0.0);
-      float wrap = max(0.12, ndl * 0.88 + 0.12);
-      float att = 1.0 / (1.0 + 0.22 * dist + 0.11 * d2);
-      lit += warmCol * (wrap * att * 0.74 * pwr * uHallLightLevel[i]);
-      if (ndl > 0.0 && specAmt > 0.05) {
-        vec3 H = normalize(L + V);
-        float sp = pow(max(dot(N, H), 0.0), mix(12.0, 48.0, 1.0 - rough));
-        lit += warmCol * (sp * specAmt * att * 0.50 * pwr * uHallLightLevel[i]);
-      }
-    }
-  }
-
-  // Shaped daylight & moonlight patches from the 4 high windows (consistent with apartment lighting)
-  float cloudBlock = clamp(max(max(uRainMix * 0.70, uFogMix * 0.72), uStormMix * 0.96), 0.0, 1.0);
-  vec3 sDir = normalize(uSunDir);
-  vec3 mDir = normalize(uMoonDir.x > 0.05 ? uMoonDir : vec3(0.76, 0.56, -0.18));
-  float sunBeam = eastWindowBeam(vPos, N, sDir, 8.80, 9.90) + eastWindowBeam(vPos, N, sDir, 20.60, 21.70);
-  float moonBeam = eastWindowBeam(vPos, N, mDir, 8.80, 9.90) + eastWindowBeam(vPos, N, mDir, 20.60, 21.70);
-  vec3 sunPatchCol = mix(vec3(1.00, 0.94, 0.82), vec3(1.00, 0.62, 0.30), clamp(uDuskMix, 0.0, 1.0));
-  lit += sunPatchCol * (sunBeam * clamp(uDayMix + uDuskMix * 0.75, 0.0, 1.0) * (1.0 - cloudBlock * 0.90) * 1.15);
-  lit += vec3(0.56, 0.72, 1.00) * (moonBeam * (1.0 - smoothstep(0.18, 0.55, uDayMix)) * (1.0 - cloudBlock * 0.92) * 0.62);
-
-  // Soft localized sky-fill glow near all 4 high windows (SW, SE, NW, NE) + synced storm lightning spill
-  vec3 wPos[4];
-  wPos[0] = vec3(-6.70, 2.28,  9.35);
-  wPos[1] = vec3( 6.70, 2.28,  9.35);
-  wPos[2] = vec3(-6.70, 2.28, 21.15);
-  wPos[3] = vec3( 6.70, 2.28, 21.15);
-  float winProx = 0.0;
-  for (int i = 0; i < 4; i++) {
-    float wd2 = dot(wPos[i] - vPos, wPos[i] - vPos);
-    winProx += 1.0 / (1.0 + wd2 * 0.24);
-  }
-  vec3 winSkyCol = mix(vec3(0.12, 0.17, 0.28), vec3(0.52, 0.60, 0.72), clamp(uDayMix, 0.0, 1.0));
-  winSkyCol = mix(winSkyCol, vec3(0.68, 0.42, 0.26), clamp(uDuskMix, 0.0, 1.0) * 0.65);
-  winSkyCol *= (1.0 - cloudBlock * 0.78);
-  lit += winSkyCol * (winProx * 0.24);
-
-  // Ambient + corner/height AO + darker storm night + synced lightning flash
+  // cp89: additive pools. Contact shading stays; there is no flat ambient and no blackout mask.
   float ao = mix(0.64, 1.0, smoothstep(0.0, 0.35, vPos.y)) * mix(1.0, 0.76, smoothstep(2.38, 2.75, vPos.y));
-  vec3 amb = mix(vec3(0.022, 0.026, 0.036), vec3(0.068, 0.066, 0.058), clamp(uDayMix, 0.0, 1.0));
-  amb = mix(amb, amb * 0.22, uStormMix * (1.0 - uDayMix * 0.7));
-  amb += vec3(0.028, 0.022, 0.014) * pwr * dot(uHallLightLevel, vec3(0.333333));
-  vec3 flash = hallStormLight(N);
-  // cp87: outages remove local ceiling light and ambient fill; preserve faint windows and lightning.
-  float blackout = hallBlackout(vPos);
-  vec3 windowLight = vec3(0.56, 0.72, 1.00) * (moonBeam * (1.0 - smoothstep(0.18, 0.55, uDayMix)) * (1.0 - cloudBlock * 0.92) * 0.62)
-    + sunPatchCol * (sunBeam * clamp(uDayMix + uDuskMix * 0.75, 0.0, 1.0) * (1.0 - cloudBlock * 0.90) * 1.15)
-    + winSkyCol * (winProx * 0.24);
-  lit = mix(lit, windowLight * 0.65, blackout);
-  amb *= mix(1.0, 0.01, blackout);
-  if (m == 4) emissive *= 1.0 - blackout;
+  vec3 lit = hallLightPools(vPos, N, V, rough, specAmt);
 
-  vec3 col = baseCol * (lit + amb + flash) * ao + emissive;
+  vec3 col = baseCol * lit * ao + emissive;
   col = col / (col + vec3(0.76)) * 1.48;
   col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.05));
   fragColor = vec4(col, 1.0);

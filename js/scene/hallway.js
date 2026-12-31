@@ -202,9 +202,6 @@
     const addFixture = (fx, fz) => {
       m.addBox(fx - 0.16, HY - 0.035, fz - 0.16, fx + 0.16, HY, fz + 0.16, 3, C_FIXM);
       m.addBox(fx - 0.115, HY - 0.085, fz - 0.115, fx + 0.115, HY - 0.032, fz + 0.115, 4, C_GLOW);
-      // Thin metal cross guard bars
-      m.addBox(fx - 0.125, HY - 0.092, fz - 0.008, fx + 0.125, HY - 0.080, fz + 0.008, 3, C_FIXM);
-      m.addBox(fx - 0.008, HY - 0.092, fz - 0.125, fx + 0.008, HY - 0.080, fz + 0.125, 3, C_FIXM);
     };
 
     // Closed recessed-panel hallway door on a Z-facing wall (nz = +1 or -1)

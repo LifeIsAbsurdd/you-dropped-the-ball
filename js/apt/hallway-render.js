@@ -7,22 +7,8 @@ let vaoHallKnob = null, vboHallKnob = null, countHallKnob = 0;
 let vaoDtbLeaf = null, vboDtbLeaf = null, countDtbLeaf = 0, dtbLeafHinge = null; // cp51
 let vaoDtbRoom = null, vboDtbRoom = null, countDtbRoom = 0; // cp54
 let dtbRoomBase = null; // cp55: rest pose, eyes turned to face the camera each frame
-const HALL_LIGHTS = [
-  [0.00, 2.66, 6.95], [-5.90, 2.66, 9.35], [0.00, 2.66, 9.35], [5.90, 2.66, 9.35],
-  [-5.90, 2.66, 15.25], [5.90, 2.66, 15.25], [-5.90, 2.66, 21.15], [0.00, 2.66, 21.15], [5.90, 2.66, 21.15],
-];
-let locHallL0 = null, locHallL1 = null, locHallL2 = null;
-function nearestHallLights(x, y, z) {
-  const scored = HALL_LIGHTS.map((p) => ({ p, d: (p[0]-x)*(p[0]-x) + (p[1]-y)*(p[1]-y) + (p[2]-z)*(p[2]-z) }));
-  scored.sort((a, b) => a.d - b.d);
-  return [scored[0].p, scored[1].p, scored[2].p];
-}
-function setHallLights(gl, x, y, z) {
-  const ls = nearestHallLights(x, y, z);
-  if (locHallL0) gl.uniform3f(locHallL0, ls[0][0], ls[0][1], ls[0][2]);
-  if (locHallL1) gl.uniform3f(locHallL1, ls[1][0], ls[1][1], ls[1][2]);
-  if (locHallL2) gl.uniform3f(locHallL2, ls[2][0], ls[2][1], ls[2][2]);
-  if (window.YDTB_HALL_LIGHT_FLICKER) window.YDTB_HALL_LIGHT_FLICKER.apply(gl, ls);
+function setHallLights(gl) {
+  if (window.YDTB_HALL_LIGHT_POOLS_UPLOAD) window.YDTB_HALL_LIGHT_POOLS_UPLOAD.upload(gl);
 }
 
   function compileHallProgram(gl, compileShader, linkProgram, SHD) {
@@ -35,11 +21,8 @@ function setHallLights(gl, x, y, z) {
   function lookupHallLocs(gl, uNames) {
     if (progHall) for (const u of uNames) locsHall[u] = gl.getUniformLocation(progHall, u);
     if (progHall) {
-      locHallL0 = gl.getUniformLocation(progHall, "uHallLight0");
       locsHall.uEyeIntro = gl.getUniformLocation(progHall, "uEyeIntro");
-      locHallL1 = gl.getUniformLocation(progHall, "uHallLight1");
-      locHallL2 = gl.getUniformLocation(progHall, "uHallLight2");
-      if (window.YDTB_HALL_LIGHT_FLICKER) window.YDTB_HALL_LIGHT_FLICKER.lookup(gl, progHall);
+      if (window.YDTB_HALL_LIGHT_POOLS_UPLOAD) window.YDTB_HALL_LIGHT_POOLS_UPLOAD.lookup(gl, progHall);
     }
   }
 
@@ -122,16 +105,13 @@ function drawHallwaySections(env) {
   if (window.YDTB_HALL_TEXTURES) window.YDTB_HALL_TEXTURES.bind(gl, progHall);
   if (window.YDTB_HALL_DOOR_TEXTURES) window.YDTB_HALL_DOOR_TEXTURES.bind(gl, progHall);
   gl.bindVertexArray(vaoHall);
+  setHallLights(gl);
   for (let i = 0; i < hallSections.length; i++) {
     const sec = hallSections[i];
     if (!pvsSet.has(sec.name) || !sectionInView(vp, sec.aabb)) {
       cullStats.hallCulledSections.push(sec.name);
       continue;
     }
-    const cx = sec.aabb ? (sec.aabb[0] + sec.aabb[3]) * 0.5 : cam.x;
-    const cy = sec.aabb ? (sec.aabb[1] + sec.aabb[4]) * 0.5 : cam.y;
-    const cz = sec.aabb ? (sec.aabb[2] + sec.aabb[5]) * 0.5 : cam.z;
-    setHallLights(gl, cx, cy, cz);
     const coded = window.YDTB_HALL_DOOR_CODED;
     const drawn = coded && coded.handlesSection(sec.name)
       ? coded.drawSection({ gl, vp, sections: hallSections, setHallLights, aabbInFrustum: sectionInView, params, ID_M, ID_N, cullStats, locs, progHall }, sec, vaoHall)
@@ -177,7 +157,6 @@ function drawHallwaySections(env) {
   const roomVis = roomWanted;
   if (roomVis && vaoDtbRoom && countDtbRoom > 0) {
     if (locs.uEyeIntro && eyeIntro) gl.uniform2f(locs.uEyeIntro, eyeIntro[0], eyeIntro[1]);
-    setHallLights(gl, -7.6, 1.4, 15.25);
     if (locs.uModel) gl.uniformMatrix4fv(locs.uModel, false, ID_M);
     if (locs.uNormMat) gl.uniformMatrix3fv(locs.uNormMat, false, ID_N);
     if (S.faceDtbEyes && dtbRoomBase) {

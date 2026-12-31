@@ -5,8 +5,7 @@
   const NEIGHBORS = [[2],[2,4],[0,1,3],[2,5],[1,6],[3,8],[4,7],[6,8],[5,7]];
   const BAD = 2; // First light seen straight ahead from the apartment entrance.
   const fixtures = new Float32Array(POS.length);
-  const blackouts = new Float32Array(POS.length);
-  let loc = null, fixtureLoc = null, blackoutLoc = null, last = null, storm = 0;
+  let last = null, storm = 0;
   function rand(l) { l.seed = (Math.imul(l.seed, 1664525) + 1013904223) >>> 0; return l.seed / 4294967296; }
   const between = (l, a, b) => a + (b - a) * rand(l);
   const lights = POS.map((pos, i) => {
@@ -27,7 +26,7 @@
       const ns = NEIGHBORS[l.id], n = lights[ns[Math.floor(rand(l) * ns.length)]];
       if (n.state !== "outage") enter(n, "outage", duration);
     }
-    for (const x of lights) if (x.state === "outage") { x.level = 0; fixtures[x.id] = 0; x.blackout = blackouts[x.id] = 1; }
+    for (const x of lights) if (x.state === "outage") { x.level = 0; fixtures[x.id] = 0; }
   }
   function steady(l) { enter(l, "steady", (l.bad ? between(l, 1.8, 4.2) : between(l, 5.0, 12.0)) / (1 + storm)); }
   function update(now) {
@@ -60,28 +59,11 @@
         } else l.level = l.pulse;
       }
       fixtures[i] = l.level;
-      l.blackout = l.state === "outage" ? 1 : (l.state === "return" && l.blackout > 0 ? Math.max(0, 1 - l.time / l.duration) : 0);
-      blackouts[i] = l.blackout;
     }
     if (window.YDTB_HALL_LIGHT_SOUNDS) window.YDTB_HALL_LIGHT_SOUNDS.update();
   }
-  function indexOf(p) {
-    for (let i = 0; i < POS.length; i++) if (POS[i][0] === p[0] && POS[i][2] === p[2]) return i;
-    return -1;
-  }
   window.YDTB_HALL_LIGHT_FLICKER = {
-    lights, fixtures, blackouts, badIndex:BAD, update, enter, outage, steady,
-    lookup(gl, prog) {
-      loc = gl.getUniformLocation(prog, "uHallLightLevel");
-      fixtureLoc = gl.getUniformLocation(prog, "uHallFixtureLevel[0]");
-      blackoutLoc = gl.getUniformLocation(prog, "uHallBlackout[0]");
-    },
-    apply(gl, ls) {
-      if (last === null) update(performance.now());
-      if (loc) gl.uniform3f(loc, fixtures[indexOf(ls[0])] || 0, fixtures[indexOf(ls[1])] || 0, fixtures[indexOf(ls[2])] || 0);
-      if (fixtureLoc) gl.uniform1fv(fixtureLoc, fixtures);
-      if (blackoutLoc) gl.uniform1fv(blackoutLoc, blackouts);
-    },
+    lights, fixtures, badIndex:BAD, update, enter, outage, steady,
     // cp87: normal = 0, full storm = 1. Higher values make faults more frequent.
     setStormFactor(value) { storm = Math.max(0, Math.min(2, Number(value) || 0)); },
     getStormFactor() { return storm; }

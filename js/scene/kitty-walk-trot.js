@@ -176,7 +176,7 @@ function apply(model, t, pose, data, opts) {
 }
 
 const query = typeof location !== "undefined" ? new URLSearchParams(location.search || "") : null;
-const enabled = !!query && query.get("anim") === "walk";
+let enabled = !!query && query.get("anim") === "walk";
 function start(render) {
   function frame(now) {
     if (!api.autoplay) return;
@@ -190,6 +190,7 @@ function start(render) {
   }
   requestAnimationFrame(frame);
 }
-const api = { apply, start, enabled, autoplay: true, current: null, CYCLE, DUTY, STRIDE, GROUND_SPEED, foot };
+const api = { apply, start, autoplay: true, current: null, CYCLE, DUTY, STRIDE, GROUND_SPEED, foot, setEnabled(v) { enabled = !!v; } };
+Object.defineProperty(api, "enabled", { get() { return enabled; }, set(v) { enabled = !!v; }, enumerable: true });
 if (typeof window !== "undefined") window.KITTY_TROT = api;
 })();

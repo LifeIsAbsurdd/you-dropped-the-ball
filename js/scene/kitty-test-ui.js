@@ -28,6 +28,8 @@ function paramsFor(s) {
   if (s.coat !== "orangeTabby") p.set("coat", s.coat);
   if (s.paws !== "B") p.set("paws", s.paws);
   if (s.wall !== "none") p.set("wall", s.wall);
+  if (q.get("auto") === "1") p.set("auto", "1");
+  if (q.get("speed")) p.set("speed", q.get("speed"));
   return p;
 }
 function change(key, value) {
@@ -73,12 +75,22 @@ for (const [label, items] of panelRows) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = text;
     b.dataset.key = key; b.dataset.value = String(value);
-    const active = state[key] === value;
+    const active = key === "auto" ? q.get("auto") === "1" : state[key] === value;
     b.classList.toggle("active", active);
     b.setAttribute("aria-pressed", String(active));
     if (key === "breath") b.title = "Breathing works with loaf, donut and sit";
     if (key === "life") b.title = "Small life works with stand and sit";
-    b.addEventListener("click", () => change(key, key === "life" || key === "breath" ? !state[key] : value));
+    b.addEventListener("click", () => {
+      if (key === "auto") {
+        const p = paramsFor(state);
+        if (q.get("auto") === "1") p.delete("auto");
+        else p.set("auto", "1");
+        if (q.get("speed")) p.set("speed", q.get("speed"));
+        location.replace(location.pathname + (p.toString() ? "?" + p.toString() : ""));
+        return;
+      }
+      change(key, key === "life" || key === "breath" ? !state[key] : value);
+    });
     row.appendChild(b);
   }
   panel.appendChild(row);
@@ -93,6 +105,22 @@ for (const [label, items] of panelRows) {
   b.textContent = "Fur: " + furMode;
   b.setAttribute("aria-label", "Fur " + furMode + ". Cycle bake, live, off");
   row.appendChild(b);
+  const autoBtn = document.createElement("button");
+  autoBtn.type = "button";
+  autoBtn.id = "kitty-auto";
+  autoBtn.textContent = "Auto";
+  autoBtn.dataset.key = "auto";
+  const autoOn = q.get("auto") === "1";
+  autoBtn.classList.toggle("active", autoOn);
+  autoBtn.setAttribute("aria-pressed", String(autoOn));
+  autoBtn.addEventListener("click", () => {
+    const p = paramsFor(state);
+    if (q.get("auto") === "1") p.delete("auto");
+    else p.set("auto", "1");
+    if (q.get("speed")) p.set("speed", q.get("speed"));
+    location.replace(location.pathname + (p.toString() ? "?" + p.toString() : ""));
+  });
+  row.appendChild(autoBtn);
   panel.appendChild(row);
 }
 
@@ -188,6 +216,7 @@ function tick(now) {
   }
   requestAnimationFrame(tick);
 }
+
 window.KITTY_TEST = {
   state, camera,
   renderAt(t) { fixedTime = t; lastTime = t; result = draw(t); return result; },

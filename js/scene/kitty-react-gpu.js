@@ -133,7 +133,7 @@ function expression(kind, u) {
 function applyGpu(model, t, pose, data) {
   if ((pose || "stand") !== "stand" || !window.KITTY_GPU_PARTS || !window.KITTY_REACT) return null;
   const q = new URLSearchParams(location.search || "");
-  const kind = q.get("react");
+  const kind = (window.KITTY_REACT && KITTY_REACT.kind) || q.get("react");
   if (kind !== "happy" && kind !== "shocked") return null;
   const time = Math.max(0, Number(t) || 0);
   const u = time % CYCLE;

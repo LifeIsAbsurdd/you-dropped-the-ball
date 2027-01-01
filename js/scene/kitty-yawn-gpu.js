@@ -4,7 +4,8 @@
 (function () {
 "use strict";
 const q = new URLSearchParams(location.search || "");
-const enabled = !q.get("react") && q.get("anim") === "yawn";
+let enabled = !q.get("react") && q.get("anim") === "yawn";
+const auto = q.get("auto") === "1";
 const DURATION = 2.5, CYCLE = 3.5, D = Math.PI / 180;
 const clamp = x => Math.max(0, Math.min(1, x));
 const sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -98,7 +99,28 @@ function drawYawn(ctx, x, y, full) {
 
 function addFrames(ctx, meta, cells, names) {
   const talking = !!(window.KITTY_TALK_GPU && KITTY_TALK_GPU.enabled);
-  const api = enabled || talking ? moduleApi : (window.KITTY_BLEP_GPU && KITTY_BLEP_GPU.enabled ? KITTY_BLEP_GPU : null);
+  const blep = window.KITTY_BLEP_GPU;
+  if (auto && meta.cells) {
+    const yawnPos = [meta.cells.empty_13, meta.cells.empty_14];
+    ["yawn_half", "yawn_tall"].forEach((name, i) => {
+      const p = yawnPos[i];
+      if (!p) throw new Error("Missing empty mouth atlas cell for " + name);
+      drawYawn(ctx, p.x, p.y, name === "yawn_tall");
+      cells[name] = { index: p.index, x: p.x, y: p.y, width: 256, height: 256, caption: name };
+      names.push(name);
+    });
+    const p = meta.cells.empty_15;
+    if (!p || !blep) throw new Error("Missing empty mouth atlas cell for blep");
+    blep.drawFrame(ctx, p.x, p.y, meta, true);
+    const cell = { index: p.index, x: p.x, y: p.y, width: 256, height: 256, caption: "blep_angled" };
+    cells.blep_angled = cell;
+    const partial = meta.cells.auto_blep_small;
+    blep.drawFrame(ctx, partial.x, partial.y, meta, false);
+    cells.blep_small = { index: partial.index, x: partial.x, y: partial.y, width: 256, height: 256, caption: "blep_small" };
+    names.push("blep_angled", "blep_small");
+    return;
+  }
+  const api = enabled || talking ? moduleApi : (blep && blep.enabled ? blep : null);
   if (!api || !meta.cells) return;
   const positions = [meta.cells.empty_13, meta.cells.empty_14];
   const list = enabled || talking ? ["yawn_half", "yawn_tall"] : ["blep_small", "blep_angled"];
@@ -118,7 +140,8 @@ const active = pose => {
   if (window.KITTY_TALK_GPU && KITTY_TALK_GPU.enabled) return KITTY_TALK_GPU;
   return null;
 };
-const moduleApi = { enabled, sample, prepare, applyGpu, addFrames, active, DURATION, CYCLE };
+const moduleApi = { sample, prepare, applyGpu, addFrames, active, DURATION, CYCLE, setEnabled(v) { enabled = !!v; } };
+Object.defineProperty(moduleApi, "enabled", { get() { return enabled; }, set(v) { enabled = !!v; }, enumerable: true });
 window.KITTY_YAWN_GPU = moduleApi;
 if (typeof globalThis !== "undefined") globalThis.KITTY_YAWN_GPU = moduleApi;
 })();

@@ -5,8 +5,9 @@
 (function () {
 "use strict";
 const q = new URLSearchParams(location.search || "");
-const enabled = !q.get("react") && q.get("anim") === "talk";
-const zeroUpload = enabled && !!window.KITTY_GPU_PARTS && KITTY_GPU_PARTS.enabled;
+let enabled = !q.get("react") && q.get("anim") === "talk";
+const auto = q.get("auto") === "1";
+let zeroUpload = (enabled || auto) && !!window.KITTY_GPU_PARTS && KITTY_GPU_PARTS.enabled;
 const D = Math.PI / 180;
 const clamp = x => Math.max(0, Math.min(1, x));
 const sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -110,5 +111,8 @@ function bind(gl, p) {
   gl.uniform1f(loc, mouth && mouth.isActive() ? 1 : 0);
 }
 
-window.KITTY_TALK_GPU = { enabled, zeroUpload, sample, prepare, applyGpu, bind, VS_GLSL, bursts };
+const talkApi = { sample, prepare, applyGpu, bind, VS_GLSL, bursts, setEnabled(v) { enabled = !!v; } };
+Object.defineProperty(talkApi, "enabled", { get() { return enabled; }, set(v) { enabled = !!v; }, enumerable: true });
+Object.defineProperty(talkApi, "zeroUpload", { get() { return zeroUpload; }, enumerable: true });
+window.KITTY_TALK_GPU = talkApi;
 })();

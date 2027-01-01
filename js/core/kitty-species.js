@@ -1,0 +1,177 @@
+/* ==== kitty-species.js — kitten config for the generic creature brain ====
+ * Needs: energy, boredom, affection (0..1). Higher affection means the kitten wants attention.
+ * Behaviors map to the kitten test page poses and animations.
+ */
+(function (root) {
+  "use strict";
+
+  function curve(x, a, b) {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  }
+
+  const KITTY_SPECIES = {
+    id: "kitty",
+    label: "Floating Kitten",
+    tickHz: 4,
+    noiseAmp: 0.05,
+    initialBehavior: "stand",
+    defaultSeed: 19019,
+    needs: {
+      energy:    { initial: 0.82, min: 0, max: 1, ratePerSec: -0.010 },
+      boredom:   { initial: 0.28, min: 0, max: 1, ratePerSec: 0.014 },
+      affection: { initial: 0.22, min: 0, max: 1, ratePerSec: 0.011 }
+    },
+    moods: {
+      content:  { base: 0.40, needWeights: { energy: 0.25, boredom: -0.35, affection: -0.30 } },
+      sleepy:   { base: 0.00, needWeights: { energy: -1.10 } },
+      bored:    { base: 0.00, needWeights: { boredom: 1.05, energy: 0.10 } },
+      lonely:   { base: 0.00, needWeights: { affection: 1.05 } },
+      playful:  { base: 0.05, needWeights: { energy: 0.45, boredom: 0.35, affection: -0.15 } }
+    },
+    behaviors: [
+      {
+        id: "stand", label: "Stand idle", kind: "pose", pose: "stand",
+        baseWeight: 0.42, minDurationSec: 4, maxDurationSec: 8,
+        hysteresisBonus: 0.30, repeatPenalty: 0.12,
+        needWeights: { energy: 0.15, boredom: -0.10 },
+        activeNeedRates: { energy: -0.002, boredom: 0.004 }
+      },
+      {
+        id: "sit", label: "Sit facing camera", kind: "pose", pose: "sit",
+        baseWeight: 0.18, minDurationSec: 5, maxDurationSec: 9,
+        needWeights: { affection: 0.55, energy: 0.05 },
+        activeNeedRates: { affection: -0.020, boredom: -0.004 },
+        contextBonus: function (ctx, api) {
+          return curve(api.getNeeds().affection, 0.45, 0.85) * 0.55;
+        }
+      },
+      {
+        id: "loaf", label: "Loaf", kind: "pose", pose: "loaf",
+        baseWeight: 0.08, minDurationSec: 6, maxDurationSec: 11,
+        needWeights: { energy: -0.15 },
+        activeNeedRates: { energy: 0.028, boredom: -0.002 },
+        contextBonus: function (ctx, api) {
+          const e = api.getNeeds().energy;
+          return curve(0.55 - e, 0.0, 0.35) * 0.85;
+        }
+      },
+      {
+        id: "donut", label: "Donut nap", kind: "pose", pose: "donut",
+        baseWeight: 0.04, minDurationSec: 8, maxDurationSec: 14,
+        needWeights: { energy: -0.25 },
+        activeNeedRates: { energy: 0.045, boredom: -0.003 },
+        contextBonus: function (ctx, api) {
+          const e = api.getNeeds().energy;
+          return curve(0.38 - e, 0.0, 0.28) * 1.15;
+        }
+      },
+      {
+        id: "lie", label: "Lie", kind: "pose", pose: "lie",
+        baseWeight: 0.22, minDurationSec: 6, maxDurationSec: 10,
+        needWeights: { energy: -0.05 },
+        activeNeedRates: { energy: 0.018 },
+        contextBonus: function (ctx, api) {
+          const e = api.getNeeds().energy;
+          const mid = curve(e, 0.28, 0.46) * (1 - curve(e, 0.58, 0.78));
+          return mid * 0.85;
+        }
+      },
+      {
+        id: "walk", label: "Walk", kind: "anim", anim: "walk", pose: "stand",
+        baseWeight: 0.06, minDurationSec: 4, maxDurationSec: 7,
+        needWeights: { boredom: 0.35, energy: 0.25 },
+        activeNeedRates: { boredom: -0.045, energy: -0.012 },
+        contextBonus: function (ctx, api) {
+          const n = api.getNeeds();
+          return curve(n.boredom, 0.45, 0.80) * 0.70 + (n.energy < 0.28 ? -0.6 : 0);
+        }
+      },
+      {
+        id: "yawn", label: "Yawn", kind: "reaction", anim: "yawn", pose: "stand", reaction: true,
+        baseWeight: 0.02, minDurationSec: 3.2, maxDurationSec: 3.6,
+        needWeights: { energy: -0.20 },
+        activeNeedRates: { energy: -0.004 },
+        contextBonus: function (ctx, api) {
+          const e = api.getNeeds().energy;
+          // Low energy yawns before the deeper loaf or donut nap.
+          return curve(0.62 - e, 0.02, 0.28) * 0.95 * (e > 0.22 ? 1 : 0.25);
+        }
+      },
+      {
+        id: "blep", label: "Blep", kind: "reaction", anim: "blep", pose: "stand", reaction: true,
+        baseWeight: 0.02, minDurationSec: 3.2, maxDurationSec: 3.4,
+        needWeights: { affection: 0.25 },
+        activeNeedRates: { affection: -0.035, boredom: -0.02 },
+        contextBonus: function (ctx, api) {
+          const n = api.getNeeds();
+          return curve(n.affection, 0.35, 0.75) * 0.62 + (n.energy > 0.45 && n.boredom < 0.55 ? 0.18 : 0);
+        }
+      },
+      {
+        id: "talk", label: "Talk", kind: "reaction", anim: "talk", pose: "stand", reaction: true,
+        baseWeight: 0.02, minDurationSec: 3.0, maxDurationSec: 4.2,
+        needWeights: { boredom: 0.30 },
+        activeNeedRates: { boredom: -0.050, affection: -0.010 },
+        contextBonus: function (ctx, api) {
+          return curve(api.getNeeds().boredom, 0.48, 0.82) * 0.75;
+        }
+      },
+      {
+        id: "happy", label: "Happy", kind: "reaction", anim: "happy", pose: "stand", reaction: true,
+        baseWeight: 0.02, minDurationSec: 3.2, maxDurationSec: 3.6,
+        needWeights: { affection: 0.30, energy: 0.10 },
+        activeNeedRates: { affection: -0.040, boredom: -0.015 },
+        contextBonus: function (ctx, api) {
+          return curve(api.getNeeds().affection, 0.48, 0.82) * 0.80;
+        }
+      },
+      {
+        id: "life", label: "Life moments", kind: "life", pose: "stand",
+        baseWeight: 0.72, minDurationSec: 5, maxDurationSec: 9,
+        needWeights: { boredom: -0.05, energy: 0.12 },
+        activeNeedRates: { boredom: -0.012 }
+      }
+    ]
+  };
+
+  KITTY_SPECIES.gate = { sim: 0, cool: {}, lastReaction: null, recent: [] };
+  KITTY_SPECIES.behaviors.forEach(function (b) {
+    b.cooldownSec = b.reaction ? 8 : 4;
+    const prevBonus = b.contextBonus;
+    b.contextBonus = function (ctx, api) {
+      const g = (ctx && ctx.gate) || KITTY_SPECIES.gate;
+      let bonus = prevBonus ? prevBonus(ctx, api) : 0;
+      const n = api.getNeeds();
+      // Idle fillers rise when no need is pressing.
+      if (b.id === "life" || b.id === "stand") {
+        const pressure = Math.max(curve(0.65 - n.energy, 0.15, 0.45), curve(n.boredom, 0.55, 0.95), curve(n.affection, 0.60, 1));
+        bonus += (b.id === "life" ? 0.20 : 0.12) * (1 - pressure);
+      }
+      const recent = g.recent || [];
+      let count = 0, age = recent.length;
+      for (let i = 0; i < recent.length; i++) {
+        if (recent[i] === b.id) { count++; if (age === recent.length) age = i; }
+      }
+      if (count) bonus -= 0.12 + 0.16 * count;
+      else bonus += 0.12;
+      if (b.id === "life" && age >= 6) bonus += 0.16;
+      return bonus;
+    };
+    b.canRun = function (ctx) {
+      const g = (ctx && ctx.gate) || KITTY_SPECIES.gate;
+      if ((g.cool[b.id] || 0) > g.sim) return false;
+      if (b.reaction && g.lastReaction === b.id) return false;
+      const recent = g.recent || [];
+      let count = 0;
+      for (let i = 0; i < recent.length; i++) if (recent[i] === b.id) count++;
+      if (count >= 3) return false;
+      return true;
+    };
+  });
+
+  if (root.YDTB_CREATURE_BRAIN && typeof root.YDTB_CREATURE_BRAIN.registerSpecies === "function") {
+    root.YDTB_CREATURE_BRAIN.registerSpecies(KITTY_SPECIES);
+  }
+  root.YDTB_KITTY_SPECIES = KITTY_SPECIES;
+})(typeof window !== "undefined" ? window : globalThis);

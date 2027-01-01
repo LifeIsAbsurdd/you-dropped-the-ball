@@ -270,7 +270,8 @@ function attach(model,options){
    await img.decode();
    if(window.KITTY_YAWN_GPU){
      // New animation frames are added only on their own pages; existing sprites keep their geometry.
-     if(KITTY_YAWN_GPU.active("stand")){
+     if(KITTY_YAWN_GPU.active("stand") || new URLSearchParams(location.search).get("auto")==="1"){
+       if(new URLSearchParams(location.search).get("auto")==="1"){meta.height+=meta.cellHeight||256;meta.cells.auto_blep_small={index:16,x:0,y:meta.height-(meta.cellHeight||256)};}
        const cv=document.createElement("canvas");cv.width=meta.width;cv.height=meta.height;
        const ctx=cv.getContext("2d");ctx.drawImage(img,0,0);
        KITTY_YAWN_GPU.addFrames(ctx,meta,cells,names);

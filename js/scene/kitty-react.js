@@ -13,8 +13,8 @@ const sm=x=>{x=clamp(x);return x*x*(3-2*x);};
 const lerp=(a,b,x)=>a+(b-a)*x;
 const query=typeof location!=="undefined"?new URLSearchParams(location.search||""):null;
 const requested=query&&query.get("react");
-const kind=requested==="happy"||requested==="shocked"?requested:null;
-const enabled=!!kind;
+let kind=requested==="happy"||requested==="shocked"?requested:null;
+let enabled=!!kind;
 const MOUTHS={happy:"happy",shocked:"o_tongue"};
 
 function center(d,start,count,filter){
@@ -298,6 +298,9 @@ function start(render){
  }
  requestAnimationFrame(tick);
 }
-const api={apply,prepare,start,enabled,autoplay:true,current:null,DURATION,CYCLE,MOUTHS,CAMERA};
+const api={apply,prepare,start,autoplay:true,current:null,DURATION,CYCLE,MOUTHS,CAMERA,
+ setKind(next){ kind=next==="happy"||next==="shocked"?next:null; enabled=!!kind; }};
+Object.defineProperty(api,"enabled",{get(){return enabled;},set(v){enabled=!!v;},enumerable:true});
+Object.defineProperty(api,"kind",{get(){return kind;},enumerable:true});
 if(typeof window!=="undefined")window.KITTY_REACT=api;
 })();

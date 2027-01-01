@@ -32,6 +32,7 @@ function buildVS() {
   const reactTailGL = window.KITTY_REACT_GPU ? KITTY_REACT_GPU.VS_GLSL : "void kittyReactTailGpuVS(inout vec3 pos, inout vec3 norm, vec2 uv, vec4 tailRing) {}";
   const talkOn = !!(window.KITTY_TALK_GPU && KITTY_TALK_GPU.zeroUpload);
   const wallOn = !!(window.KITTY_WALLPAPER && KITTY_WALLPAPER.enabled);
+  const poseBlendOn = typeof location !== "undefined" && new URLSearchParams(location.search || "").get("auto") === "1";
   return [
     "#version 300 es",
     "precision highp float;",
@@ -42,6 +43,9 @@ function buildVS() {
     "layout(location=4) in vec4 aExtra;",
     "layout(location=5) in float aPartId;",
     "layout(location=6) in vec4 aTailRing;",
+    poseBlendOn ? "layout(location=7) in vec3 aPosB;" : "",
+    poseBlendOn ? "layout(location=8) in vec3 aNormB;" : "",
+    poseBlendOn ? "uniform float uPoseMix;" : "",
     "uniform mat4 uMVP;",
     "uniform mat3 uN;",
     "uniform float uGpuParts;",
@@ -63,8 +67,8 @@ function buildVS() {
     wallOn ? KITTY_WALLPAPER.VS_GLSL : "",
     "out vec3 vN; out vec3 vC; out float vReg; out vec2 vUv; out float vEx; out vec3 vPos; out vec3 vNm;",
     "void main(){",
-    "  vec3 pos = aPos;",
-    "  vec3 norm = aNorm;",
+    poseBlendOn ? "  vec3 pos = mix(aPos, aPosB, uPoseMix);" : "  vec3 pos = aPos;",
+    poseBlendOn ? "  vec3 norm = normalize(mix(aNorm, aNormB, uPoseMix));" : "  vec3 norm = aNorm;",
     "  vec3 col = aExtra.rgb;",
     "  if (uGpuParts > 0.5) {",
     "    int pid = clamp(int(aPartId + 0.5), 0, 7);",

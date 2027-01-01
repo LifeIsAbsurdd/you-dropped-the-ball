@@ -4,7 +4,7 @@
 (function () {
 "use strict";
 const q = new URLSearchParams(location.search || "");
-const enabled = !q.get("react") && q.get("anim") === "blep";
+let enabled = !q.get("react") && q.get("anim") === "blep";
 const DURATION = 3.2, CYCLE = 4.2;
 const clamp = x => Math.max(0, Math.min(1, x));
 const sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -127,5 +127,7 @@ function drawFrame(ctx, x, y, meta, full) {
   ctx.drawImage(smileCanvas, x, y);
   ctx.restore();
 }
-window.KITTY_BLEP_GPU = { enabled, sample, prepare, applyGpu, drawFrame, DURATION, CYCLE };
+const blepApi = { sample, prepare, applyGpu, drawFrame, DURATION, CYCLE, setEnabled(v) { enabled = !!v; } };
+Object.defineProperty(blepApi, "enabled", { get() { return enabled; }, set(v) { enabled = !!v; }, enumerable: true });
+window.KITTY_BLEP_GPU = blepApi;
 })();

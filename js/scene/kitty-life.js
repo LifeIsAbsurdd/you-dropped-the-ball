@@ -18,7 +18,7 @@ const norm = a => mul(a,1/(Math.hypot(a[0],a[1],a[2])||1));
 const point = (d,v) => [d[v*13],d[v*13+1],d[v*13+2]];
 
 const query = typeof location !== "undefined" ? new URLSearchParams(location.search || "") : null;
-const enabled = !!query && query.get("life") === "1";
+let enabled = !!query && query.get("life") === "1";
 const seedParam = query && query.get("lifeSeed");
 const DEFAULT_SEED = seedParam != null && seedParam !== "" && Number.isFinite(Number(seedParam)) ? Number(seedParam) : 943;
 
@@ -291,6 +291,7 @@ function start(render) {
   }
   requestAnimationFrame(tick);
 }
-const api={apply,prepare,start,enabled,autoplay:true,current:null,events,sample,DEFAULT_SEED};
+const api={apply,prepare,start,autoplay:true,current:null,events,sample,DEFAULT_SEED,setEnabled(v){enabled=!!v;}};
+Object.defineProperty(api,"enabled",{get(){return enabled;},set(v){enabled=!!v;},enumerable:true});
 if(typeof window!=="undefined")window.KITTY_LIFE=api;
 })();

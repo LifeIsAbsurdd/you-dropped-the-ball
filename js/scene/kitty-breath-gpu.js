@@ -112,7 +112,7 @@ function precompute(model, pose, data) {
       }
     }
     const d = ti >= 0 ? dispUnit(data[ti], data[ti+1], data[ti+2]) : [rx * 0.055, 0, 0];
-    hdUnit = [d[0] * 1.18, d[1] * 0.22, d[2]];
+    hdUnit = [d[0], d[1], d[2]]; // The donut head rests above the body and rises with it.
   }
 
   let tdUnit = [0, 0, 0];

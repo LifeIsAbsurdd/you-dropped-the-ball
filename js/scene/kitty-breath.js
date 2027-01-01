@@ -125,8 +125,7 @@ function breathe(model, t, pose, data) {
     hd = [0, H * 0.040 * b, 0];
   } else {
     hd = ti >= 0 ? displacementAt(src[ti], src[ti+1], src[ti+2]) : [rx*0.055*b, 0, 0];
-    // Shift away from the swelling belly and lift slightly with it.
-    hd = [hd[0] * 1.18, hd[1] * 0.22, hd[2]];
+    // The donut head rests above the body and rises with it.
   }
   for (const n of ["head", "ears", "eyes", "faceDetails"]) move(P[n], hd[0], hd[1], hd[2]);
 

@@ -23,7 +23,7 @@ const POSES = {
   },
   donut: {
     torso: { pivot: [0, 0.104, -0.002], rot: [0, 0, 85], scale: [1, 1, 1], pos: [-0.06, 0, -0.02], ground: 0.0012 },
-    head: { pivot: [0, 0.236, 0.072], rot: [0, 0, 0], scale: [1, 1, 1], pos: [0, 0, 0], ground: 0.0015, center: [0.065, 0.035] },
+    head: { pivot: [0, 0.236, 0.072], rot: [10, 0, 0], scale: [1, 1, 1], pos: [0, 0, 0], ground: 0.040, center: [0.063, 0.082] },
     tail: { mode: "donut" },
     paws: {
       frontPawL: { pos: [-0.009, 0, 0.011], rot: [0, 0, 0], scale: [0.48, 0.46, 0.48] },
@@ -296,8 +296,9 @@ function applyPose(model, data, name) {
 
     const headParts = ["head", "ears", "eyes", "faceDetails"];
     {
-      const F = norm3([0.3, 0.85, 0.4]);
-      let U = [0.72, 0.2, -0.67];
+      const tilt = pose.head.rot[0] * D;
+      const F = [0, -Math.sin(tilt), Math.cos(tilt)];
+      let U = [-0.10, Math.cos(tilt), Math.sin(tilt)];
       U = norm3(sub3(U, F.map(x => x * dot3(U, F))));
       const X = cross3(U, F);
       const piv = pose.head.pivot;
@@ -331,7 +332,7 @@ function applyPose(model, data, name) {
         spec.pos[2] - (nb.minZ + nb.maxZ) / 2);
     }
 
-    // Smooth tail from the rear of the torso, around the outside, to the face.
+    // Smooth tail from the rear of the torso, around the front, to just under the chin.
     const tailCtrl = [
       [-0.0699, 0.0450, -0.1289],
       [-0.0980, 0.0407, -0.1067],
@@ -340,14 +341,13 @@ function applyPose(model, data, name) {
       [-0.1429, 0.0152, -0.0085],
       [-0.1410, 0.0150, 0.0287],
       [-0.1296, 0.0150, 0.0647],
-      [-0.1088, 0.0150, 0.0972],
-      [-0.0799, 0.0150, 0.1236],
-      [-0.0444, 0.0150, 0.1418],
-      [-0.0047, 0.0150, 0.1500],
-      [0.0362, 0.0150, 0.1474],
-      [0.0754, 0.0150, 0.1336],
-      [0.1096, 0.0150, 0.1096],
-      [0.1360, 0.0150, 0.0769]
+      [-0.1088, 0.0160, 0.0972],
+      [-0.0799, 0.0170, 0.1180],
+      [-0.0410, 0.0170, 0.1260],
+      [-0.0090, 0.0170, 0.1280],
+      [0.0220, 0.0170, 0.1240],
+      [0.0480, 0.0170, 0.1150],
+      [0.0660, 0.0170, 0.1030]
     ];
     remapTailSmooth(src, out, P.tail, tailCtrl, 1.0);
     const TFd = typeof KITTY_TAIL_FLOAT !== "undefined" ? KITTY_TAIL_FLOAT : globalThis.KITTY_TAIL_FLOAT;

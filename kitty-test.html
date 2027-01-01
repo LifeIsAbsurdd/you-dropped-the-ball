@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Kitten test</title>
 <link rel="icon" href="data:,">
-<script src="./js/core/fresh-start.js?v=kt3"></script>
+<script src="./js/core/fresh-start.js?v=kt4"></script>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#3e485c;color:#f4f5f7;font:13px system-ui,-apple-system,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -26,35 +26,35 @@ button:disabled{opacity:.5}
 <div id="fps">-- fps</div>
 <button id="reset" type="button">Reset view</button>
 <div id="panel" aria-label="Kitten controls"></div>
-<script src="./js/scene/kitty-fur.js?v=kt3"></script>
-<script src="./js/scene/kitty-pattern.js?v=kt3"></script>
-<script src="./js/scene/kitty-coat.js?v=kt3"></script>
-<script src="./js/scene/kitty-ears.js?v=kt3"></script>
-<script src="./js/scene/kitty-paws.js?v=kt3"></script>
-<script src="./js/scene/kitty-paws-b.js?v=kt3"></script>
-<script src="./js/scene/kitty-paws-c.js?v=kt3"></script>
-<script src="./js/scene/kitty-model.js?v=kt3"></script>
-<script src="./js/scene/kitty-lids.js?v=kt3"></script>
-<script src="./js/scene/kitty-eyes.js?v=kt3"></script>
-<script src="./js/scene/kitty-rim.js?v=kt3"></script>
-<script src="./js/scene/kitty-squint.js?v=kt3"></script>
-<script src="./js/scene/kitty-gaze.js?v=kt3"></script>
-<script src="./js/scene/kitty-walk.js?v=kt3"></script>
-<script src="./js/scene/kitty-mouth.js?v=kt3"></script>
-<script src="./js/scene/kitty-poses.js?v=kt3"></script>
-<script src="./js/scene/kitty-poses-awake.js?v=kt3"></script>
-<script src="./js/scene/kitty-breath.js?v=kt3"></script>
-<script src="./js/scene/kitty-tether.js?v=kt3"></script>
-<script src="./js/scene/kitty-tether-gpu.js?v=kt3"></script>
-<script src="./js/scene/kitty-idle.js?v=kt3"></script>
-<script src="./js/scene/kitty-shadow.js?v=kt3"></script>
-<script src="./js/scene/kitty-gpu-parts.js?v=kt3"></script>
-<script src="./js/scene/kitty-jump.js?v=kt3"></script>
-<script src="./js/scene/kitty-jump-gpu.js?v=kt3"></script>
-<script src="./js/scene/kitty-pickup.js?v=kt3"></script>
-<script src="./js/scene/kitty-walk-trot.js?v=kt3"></script>
-<script src="./js/scene/kitty-life.js?v=kt3"></script>
-<script src="./js/scene/kitty-react.js?v=kt3"></script>
+<script src="./js/scene/kitty-fur.js?v=kt4"></script>
+<script src="./js/scene/kitty-pattern.js?v=kt4"></script>
+<script src="./js/scene/kitty-coat.js?v=kt4"></script>
+<script src="./js/scene/kitty-ears.js?v=kt4"></script>
+<script src="./js/scene/kitty-paws.js?v=kt4"></script>
+<script src="./js/scene/kitty-paws-b.js?v=kt4"></script>
+<script src="./js/scene/kitty-paws-c.js?v=kt4"></script>
+<script src="./js/scene/kitty-model.js?v=kt4"></script>
+<script src="./js/scene/kitty-lids.js?v=kt4"></script>
+<script src="./js/scene/kitty-eyes.js?v=kt4"></script>
+<script src="./js/scene/kitty-rim.js?v=kt4"></script>
+<script src="./js/scene/kitty-squint.js?v=kt4"></script>
+<script src="./js/scene/kitty-gaze.js?v=kt4"></script>
+<script src="./js/scene/kitty-walk.js?v=kt4"></script>
+<script src="./js/scene/kitty-mouth.js?v=kt4"></script>
+<script src="./js/scene/kitty-poses.js?v=kt4"></script>
+<script src="./js/scene/kitty-poses-awake.js?v=kt4"></script>
+<script src="./js/scene/kitty-breath.js?v=kt4"></script>
+<script src="./js/scene/kitty-tether.js?v=kt4"></script>
+<script src="./js/scene/kitty-tether-gpu.js?v=kt4"></script>
+<script src="./js/scene/kitty-idle.js?v=kt4"></script>
+<script src="./js/scene/kitty-shadow.js?v=kt4"></script>
+<script src="./js/scene/kitty-gpu-parts.js?v=kt4"></script>
+<script src="./js/scene/kitty-jump.js?v=kt4"></script>
+<script src="./js/scene/kitty-jump-gpu.js?v=kt4"></script>
+<script src="./js/scene/kitty-pickup.js?v=kt4"></script>
+<script src="./js/scene/kitty-walk-trot.js?v=kt4"></script>
+<script src="./js/scene/kitty-life.js?v=kt4"></script>
+<script src="./js/scene/kitty-react.js?v=kt4"></script>
 <script>
 let _lastData = null;
 let _gpu = null;
@@ -65,6 +65,7 @@ const _KW = KITTY_WALK.create(_M);
 KITTY_MOUTH.attach(_M, { metaURL: new URL("./assets/kitty/mouth_atlas.json?v=kt2", location.href).href, imageURL: new URL("./assets/kitty/mouth_atlas.png?v=kt2", location.href).href });
 
 window.renderKitty = function(opts) {
+  if (window.KITTY_PERF_HUD) KITTY_PERF_HUD.buildStart();
   const { view, coat, cam, width, height, mode, t } = opts;
   const coatName = coat && KITTY_COAT.COATS[coat] ? coat : "orangeTabby";
   const clump = opts.clump == null ? 0.68 : opts.clump;
@@ -223,6 +224,7 @@ window.renderKitty = function(opts) {
     gl.bindVertexArray(null);
     _gpu = { prog, buf, vao, parts: window.KITTY_GPU_PARTS ? KITTY_GPU_PARTS.attachGL(gl, prog, vao, _M) : null };
   }
+  if (window.KITTY_PERF_HUD) KITTY_PERF_HUD.buildEnd(gl);
   const { prog, buf, vao } = _gpu;
   gl.useProgram(prog);
   gl.bindVertexArray(vao);
@@ -285,9 +287,11 @@ window.renderKitty = function(opts) {
   gl.uniform1f(gl.getUniformLocation(prog, "uTintOn"), tt.on ? 1 : 0);
   gl.uniform3fv(gl.getUniformLocation(prog, "uTintL"), tt.left);
   gl.uniform3fv(gl.getUniformLocation(prog, "uTintR"), tt.right);
+  if (window.KITTY_PERF_HUD) KITTY_PERF_HUD.gpuBegin(gl);
   gl.drawArrays(gl.TRIANGLES, 0, data.length / 13);
   gl.bindVertexArray(null);
   if (_M.mouth) _M.mouth.draw(gl, data, M);
+  if (window.KITTY_PERF_HUD) KITTY_PERF_HUD.gpuEnd();
   const le = gl.getProgramInfoLog(prog); if (le) console.warn(le);
   const mouthTriangles = _M.mouth ? _M.mouth.triangleCount : 0;
   const hiddenMouthTriangles = _M.mouth && _M.mouth.isActive() ? _M.hiddenTubeMouthTriangles : 0;
@@ -296,6 +300,7 @@ window.renderKitty = function(opts) {
 };
 
 </script>
-<script src="./js/scene/kitty-test-ui.js?v=kt3"></script>
+<script src="./js/scene/kitty-test-ui.js?v=kt4"></script>
+<script src="./js/scene/kitty-perf-hud.js?v=kt4"></script>
 </body>
 </html>

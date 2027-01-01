@@ -45,6 +45,7 @@ function change(key, value) {
     if (s.pose !== "loaf" && s.pose !== "donut") s.pose = "loaf";
   }
   const p = paramsFor(s);
+  if (window.KITTY_PERF_HUD) KITTY_PERF_HUD.preserve(p);
   const url = location.pathname + (p.toString() ? "?" + p.toString() : "");
   // A fresh page resets every module's cached transforms and timeline.
   if (url === location.pathname + location.search) location.reload();
@@ -88,7 +89,7 @@ function reset() {
 }
 let begin = null, lastTime = 0, fpsStart = null, frames = 0, fixedTime = null;
 function draw(t) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = window.KITTY_PERF_HUD ? KITTY_PERF_HUD.getScale() : Math.min(window.devicePixelRatio || 1, 2);
   const w = cv.clientWidth || window.innerWidth, h = cv.clientHeight || window.innerHeight;
   const base = baseCamera();
   let cx = base.cx, cy = base.cy, cz = base.cz;
@@ -153,9 +154,11 @@ document.addEventListener("gesturestart", e => e.preventDefault());
 
 let result = null;
 function tick(now) {
+  if (window.KITTY_PERF_HUD) KITTY_PERF_HUD.begin(now);
   if (begin === null) begin = now;
   lastTime = fixedTime !== null ? fixedTime : (now-begin)/1000;
   result = draw(lastTime);
+  if (window.KITTY_PERF_HUD) KITTY_PERF_HUD.end();
   if (fpsStart === null) fpsStart = now;
   else frames++;
   if (now-fpsStart >= 1000) {
@@ -167,6 +170,7 @@ function tick(now) {
 window.KITTY_TEST = {
   state, camera,
   renderAt(t) { fixedTime = t; lastTime = t; result = draw(t); return result; },
+  renderAtCurrent() { result = draw(lastTime); return result; },
   zoom(ext) { camera.ext = clamp(ext, MIN_ZOOM, MAX_ZOOM); result = draw(lastTime); },
   reset,
   info() { return { result, triangles:_M.triCount, state, camera, fps:fps.textContent }; }

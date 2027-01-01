@@ -1,0 +1,176 @@
+{
+  "image": "mouth_atlas.png",
+  "date": "12/31",
+  "width": 1024,
+  "height": 1024,
+  "columns": 4,
+  "rows": 4,
+  "cellWidth": 256,
+  "cellHeight": 256,
+  "transparent": true,
+  "includesNose": true,
+  "anchor": {
+    "noseCenter": [
+      128.0,
+      40.0
+    ],
+    "mouthJunction": [
+      128.0,
+      73.034
+    ]
+  },
+  "pixelsPerWorldUnit": 3500.0,
+  "line": {
+    "materialRGB": [
+      0.24,
+      0.11,
+      0.07
+    ],
+    "renderedRGB": [
+      38,
+      17,
+      11
+    ],
+    "renderedHex": "#26120B",
+    "worldWidth": 0.0034,
+    "atlasWidth": 11.9,
+    "stemWorldWidth": 0.0036,
+    "stemAtlasWidth": 12.6
+  },
+  "cells": {
+    "closed_smile": {
+      "index": 0,
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "caption": "1  Current closed smile"
+    },
+    "mew": {
+      "index": 1,
+      "x": 256,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "caption": "2A Cute mew"
+    },
+    "mew_shocked": {
+      "index": 2,
+      "x": 512,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "caption": "2B Shocked mew"
+    },
+    "o_tongue": {
+      "index": 3,
+      "x": 768,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "caption": "4  O surprise with tongue"
+    },
+    "yawn": {
+      "index": 4,
+      "x": 0,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "caption": "5  Wide yawn"
+    },
+    "blep": {
+      "index": 5,
+      "x": 256,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "caption": "6  Blep"
+    },
+    "flat": {
+      "index": 6,
+      "x": 512,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "caption": "7  Flat unimpressed"
+    },
+    "talk_a": {
+      "index": 7,
+      "x": 768,
+      "y": 256,
+      "width": 256,
+      "height": 256,
+      "caption": "8A  Talk closed"
+    },
+    "talk_b": {
+      "index": 8,
+      "x": 0,
+      "y": 512,
+      "width": 256,
+      "height": 256,
+      "caption": "8B  Talk half open"
+    },
+    "talk_c": {
+      "index": 9,
+      "x": 256,
+      "y": 512,
+      "width": 256,
+      "height": 256,
+      "caption": "8C  Talk open"
+    },
+    "happy": {
+      "index": 10,
+      "x": 512,
+      "y": 512,
+      "width": 256,
+      "height": 256,
+      "caption": "9  Happy open smile"
+    },
+    "frown": {
+      "index": 11,
+      "x": 768,
+      "y": 512,
+      "width": 256,
+      "height": 256,
+      "caption": "10  Little frown"
+    },
+    "talk_b_narrow": {
+      "index": 12,
+      "x": 0,
+      "y": 768,
+      "width": 256,
+      "height": 256,
+      "caption": "8B2 Talk half open, narrow"
+    },
+    "empty_13": {
+      "index": 13,
+      "x": 256,
+      "y": 768,
+      "width": 256,
+      "height": 256,
+      "empty": true,
+      "status": "empty"
+    },
+    "empty_14": {
+      "index": 14,
+      "x": 512,
+      "y": 768,
+      "width": 256,
+      "height": 256,
+      "empty": true,
+      "status": "empty"
+    },
+    "empty_15": {
+      "index": 15,
+      "x": 768,
+      "y": 768,
+      "width": 256,
+      "height": 256,
+      "empty": true,
+      "status": "empty"
+    }
+  },
+  "removedPoses": [
+    "o_plain"
+  ]
+}

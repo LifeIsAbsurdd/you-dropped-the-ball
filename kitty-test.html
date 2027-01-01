@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Kitten test</title>
+<link rel="icon" href="data:,">
+<script src="./js/core/fresh-start.js?v=kt1"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#3e485c;color:#f4f5f7;font:13px system-ui,-apple-system,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}
+#fps{position:fixed;top:calc(6px + env(safe-area-inset-top));left:8px;font:11px/1.4 ui-monospace,monospace;background:rgba(20,25,36,.55);padding:2px 6px;border-radius:5px;pointer-events:none}
+#reset{position:fixed;right:8px;top:calc(6px + env(safe-area-inset-top))}
+#panel{position:fixed;left:0;right:0;bottom:0;padding:5px 6px calc(5px + env(safe-area-inset-bottom));background:rgba(29,35,48,.96);display:flex;flex-direction:column;gap:4px;max-height:55vh;overflow:auto}
+.row{display:flex;align-items:center;gap:4px;max-width:760px;width:100%;margin:auto}
+.row>span{flex:0 0 43px;font-size:11px;color:#c4cbd8}
+button{min-height:44px;min-width:44px;flex:1 1 0;border:1px solid #596377;border-radius:8px;background:#3c465a;color:#fff;padding:2px;font:inherit;font-size:12px;touch-action:manipulation;cursor:pointer}
+button.active{background:#ffd27a;border-color:#fff0c4;color:#202433;font-weight:700}
+#reset{flex:none;padding:0 12px;background:rgba(29,35,48,.85)}
+button:disabled{opacity:.5}
+</style>
+</head>
+<body>
+<canvas id="c" width="390" height="844"></canvas>
+<div id="fps">-- fps</div>
+<button id="reset" type="button">Reset view</button>
+<div id="panel" aria-label="Kitten controls"></div>
+<script src="./js/scene/kitty-fur.js?v=kt1"></script>
+<script src="./js/scene/kitty-pattern.js?v=kt1"></script>
+<script src="./js/scene/kitty-coat.js?v=kt1"></script>
+<script src="./js/scene/kitty-ears.js?v=kt1"></script>
+<script src="./js/scene/kitty-paws.js?v=kt1"></script>
+<script src="./js/scene/kitty-paws-b.js?v=kt1"></script>
+<script src="./js/scene/kitty-paws-c.js?v=kt1"></script>
+<script src="./js/scene/kitty-model.js?v=kt1"></script>
+<script src="./js/scene/kitty-lids.js?v=kt1"></script>
+<script src="./js/scene/kitty-eyes.js?v=kt1"></script>
+<script src="./js/scene/kitty-rim.js?v=kt1"></script>
+<script src="./js/scene/kitty-squint.js?v=kt1"></script>
+<script src="./js/scene/kitty-gaze.js?v=kt1"></script>
+<script src="./js/scene/kitty-walk.js?v=kt1"></script>
+<script src="./js/scene/kitty-mouth.js?v=kt1"></script>
+<script src="./js/scene/kitty-poses.js?v=kt1"></script>
+<script src="./js/scene/kitty-poses-awake.js?v=kt1"></script>
+<script src="./js/scene/kitty-breath.js?v=kt1"></script>
+<script src="./js/scene/kitty-tether.js?v=kt1"></script>
+<script src="./js/scene/kitty-idle.js?v=kt1"></script>
+<script src="./js/scene/kitty-jump.js?v=kt1"></script>
+<script src="./js/scene/kitty-pickup.js?v=kt1"></script>
+<script src="./js/scene/kitty-walk-trot.js?v=kt1"></script>
+<script src="./js/scene/kitty-life.js?v=kt1"></script>
+<script src="./js/scene/kitty-react.js?v=kt1"></script>
+<script>
+let _lastData = null;
+let _gpu = null;
+const BG = [0.255, 0.295, 0.375]; // muted neutral studio slate similar to pure_code_cat_sprite.png
+const LIGHT_UP = 1.139;
+const _M = KITTY_MODEL.build({ floorRgb: [BG[0]/LIGHT_UP, BG[1]/LIGHT_UP, BG[2]/LIGHT_UP] });
+const _KW = KITTY_WALK.create(_M);
+KITTY_MOUTH.attach(_M, { metaURL: new URL("./assets/kitty/mouth_atlas.json?v=kt1", location.href).href, imageURL: new URL("./assets/kitty/mouth_atlas.png?v=kt1", location.href).href });
+
+window.renderKitty = function(opts) {
+  const { view, coat, cam, width, height, mode, t } = opts;
+  const coatName = coat && KITTY_COAT.COATS[coat] ? coat : "orangeTabby";
+  const clump = opts.clump == null ? 0.68 : opts.clump;
+  const strand = opts.strand == null ? 0.5 : opts.strand;
+  const pal = KITTY_COAT.COATS[coatName];
+  const cv = document.getElementById("c");
+  if (cv.width !== width) cv.width = width;
+  if (cv.height !== height) cv.height = height;
+  let data = _M.data;
+  if (coat && coat !== "orangeTabby" && KITTY_COAT.COATS[coat]) data = KITTY_COAT.applyCoat(_M.raw, KITTY_COAT.COATS[coat], _M.meta);
+  if (mode === "walk") data = _KW.applyWalk(t || 0, data);
+  else if (mode === "idle") data = _KW.applyIdle(t || 0, data);
+  if (_M.squint) {
+    if (opts.squint != null) _M.squint.setSquint(opts.squint);
+    else _M.squint.setSquint(0);
+    if (opts.look != null) _M.squint.lookAtCamera(opts.look > 0, opts.look);
+    else _M.squint.lookAtCamera(false, 0);
+    if (window.KITTY_LIFE && KITTY_LIFE.enabled) KITTY_LIFE.prepare(_M, t != null ? t : performance.now()/1000, (window.KITTY_POSES && KITTY_POSES.current) || "stand");
+    if (window.KITTY_REACT && KITTY_REACT.enabled) KITTY_REACT.prepare(_M, t != null ? t : performance.now()/1000, (window.KITTY_POSES && KITTY_POSES.current) || "stand");
+    data = _M.squint.applyLook(data, view);
+  }
+
+  if (window.KITTY_POSES && KITTY_POSES.current) {
+    data = KITTY_POSES.applyPose(_M, data, KITTY_POSES.current);
+    if (_M.eyes) _M.eyes.setBlink(KITTY_POSES.POSES[KITTY_POSES.current].eyes.blink);
+    if (_M.setMouth) _M.setMouth(KITTY_POSES.POSES[KITTY_POSES.current].mouth, 0);
+    const awakeEyes = KITTY_POSES.POSES[KITTY_POSES.current].eyes;
+    if (awakeEyes.gaze && _M.gaze) { _M.gaze.setGaze(awakeEyes.gaze[0], awakeEyes.gaze[1]); }
+  }
+  if (window.KITTY_LIFE && KITTY_LIFE.enabled) KITTY_LIFE.prepare(_M, t != null ? t : performance.now()/1000, (window.KITTY_POSES && KITTY_POSES.current) || "stand");
+  if (window.KITTY_BREATH && KITTY_BREATH.enabled && window.KITTY_POSES && KITTY_POSES.current) {
+    data = KITTY_BREATH.breathe(_M, t != null ? t : performance.now()/1000, KITTY_POSES.current, data);
+  }
+  if (window.KITTY_IDLE && KITTY_IDLE.enabled && !(window.KITTY_TROT && KITTY_TROT.enabled) && !(window.KITTY_REACT && KITTY_REACT.enabled)) {
+    const idlePose = (window.KITTY_POSES && KITTY_POSES.current) || "stand";
+    data = KITTY_IDLE.apply(_M, t != null ? t : performance.now()/1000, idlePose, data, { seed: KITTY_IDLE.seed });
+  }
+  if (window.KITTY_JUMP && KITTY_JUMP.enabled) {
+    const jumpPose = (window.KITTY_POSES && KITTY_POSES.current) || "stand";
+    data = KITTY_JUMP.apply(_M, t != null ? t : performance.now()/1000, jumpPose, data, { seed: 2 });
+  }
+  if (window.KITTY_PICKUP && KITTY_PICKUP.enabled) {
+    data = KITTY_PICKUP.apply(_M, t != null ? t : performance.now()/1000, (window.KITTY_POSES && KITTY_POSES.current) || "stand", data, { seed: 2, view });
+  }
+  if (window.KITTY_TROT && KITTY_TROT.enabled) {
+    const trotSeed = new URLSearchParams(location.search).get("seed");
+    data = KITTY_TROT.apply(_M, t != null ? t : performance.now()/1000, (window.KITTY_POSES && KITTY_POSES.current) || "stand", data, { seed: trotSeed != null ? Number(trotSeed) : 2 });
+  }
+  if (window.KITTY_LIFE && KITTY_LIFE.enabled) {
+    data = KITTY_LIFE.apply(_M, t != null ? t : performance.now()/1000, (window.KITTY_POSES && KITTY_POSES.current) || "stand", data, {});
+  }
+  if (window.KITTY_REACT && KITTY_REACT.enabled) {
+    data = KITTY_REACT.apply(_M, t != null ? t : performance.now()/1000, (window.KITTY_POSES && KITTY_POSES.current) || "stand", data);
+  }
+  const gl = cv.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true });
+  if (!gl) throw new Error("WebGL2 is not available");
+  if (!_gpu) {
+  const vs = `#version 300 es
+  precision highp float;
+  layout(location=0) in vec3 aPos;
+  layout(location=1) in vec3 aNorm;
+  layout(location=2) in vec2 aUV;
+  layout(location=3) in float aRegion;
+  layout(location=4) in vec4 aExtra;
+  uniform mat4 uMVP; uniform mat3 uN;
+  out vec3 vN; out vec3 vC; out float vReg; out vec2 vUv; out float vEx; out vec3 vPos; out vec3 vNm;
+  void main(){
+    vN = normalize(uN * aNorm);
+    vC = aExtra.rgb;
+    vReg = aRegion;
+    vUv = aUV; vEx = aExtra.a; vPos = aPos; vNm = aNorm;
+    gl_Position = uMVP * vec4(aPos, 1.0);
+  }`;
+  const fs = `#version 300 es
+  precision highp float;
+  in vec3 vN; in vec3 vC; in float vReg; in vec2 vUv; in float vEx; in vec3 vPos; in vec3 vNm;
+  uniform float uGlow; uniform float uTintOn; uniform vec3 uTintL; uniform vec3 uTintR;
+  uniform float uBlink; uniform float uSquint; uniform vec2 uLook; uniform vec2 uLookR;
+  out vec4 o;
+  ${KITTY_EYES.EYE_GLSL}
+  ${KITTY_PATTERN.PATTERN_GLSL}
+  ${KITTY_EARS.EAR_GLSL}
+  ${KITTY_LIDS.LID_GLSL}
+  ${KITTY_RIM.RIM_GLSL}
+  uniform vec3 uBase; uniform vec3 uStripe; uniform vec3 uWhite; uniform float uTabby;
+  ${window.KITTY_PAWS ? KITTY_PAWS.PAW_GLSL : ""}
+  void main(){
+    vec3 n = normalize(vN);
+    if (!gl_FrontFacing) n = -n;
+    vec3 L = normalize(vec3(0.45, 0.85, 0.55));
+    vec3 L2 = normalize(vec3(-0.6, 0.25, -0.3));
+    float d = max(dot(n, L), 0.0), d2 = max(dot(n, L2), 0.0);
+    float amb = 0.44 + 0.16 * n.y;
+    vec3 c = vC * (amb + 0.60 * d + 0.18 * d2);
+    // Crisp un-dimmed white eye highlights & glossy specular on eyes/nose
+    if (vReg > 8.5 && vReg < 9.5 && !(vUv.x > 0.5)) c = max(c, vC * 0.96);
+    if (vReg > 8.5 && vReg < 9.5 && vUv.x > 0.5) c *= vec3(0.97, 0.95, 0.91);
+    if (vReg > 10.5 && vReg < 11.5) {
+      vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+      c += vec3(0.18) * pow(max(dot(n, H), 0.0), 28.0);
+    }
+    if (vReg > 0.5 && vReg < 1.5) {
+      vec3 h = vec3(vUv.x, vUv.y, vEx + 1.0);
+      vec2 masks = kittyHeadMasks(h, uTabby);
+      vec3 alb = mix(uBase, uStripe, masks.x);
+      alb = mix(alb, uWhite, masks.y);
+      float light = amb + 0.60 * d + 0.18 * d2;
+      // Lift chin and lower-head shading so the underside does not go dark.
+      float low = smoothstep(0.02, -0.055, h.y) * smoothstep(0.15, -0.35, n.y);
+      light = mix(light, max(light, 0.78), low * 0.72);
+      light = mix(light, max(light, 0.86), masks.y * 0.55);
+      c = alb * light;
+      c = kittyFur(c, n, h, 1.0);
+      c = kittyHeadClumps(c, h, masks.y, uClump, vNm);
+      c = kittyHeadStrands(c, n, h, masks.y, uStrand);
+    } else if (vReg < 0.5 || (vReg > 2.5 && vReg < 3.5) || (vReg > 4.5 && vReg < 5.5) || (vReg > 7.5 && vReg < 8.5)) {
+      // Body keeps a gentle velvet sheen only; no grain, so it cannot look blotchy.
+      c = kittySheen(c, n, 0.45);
+      if (vReg < 0.5) { c = kittyBodyClumps(c, vPos, uClump, 0.0, vNm); c = kittyBodyStrands(c, n, vPos, uStrand, 0.0); }
+      else if (vReg > 7.5 && vReg < 8.5) { c = kittyBodyClumps(c, vPos, uClump, 1.0, vNm); c = kittyBodyStrands(c, n, vPos, uStrand, 1.0); }
+    }
+    if (vReg > 4.5 && vReg < 5.5) c = kittyOuterEarFur(c, n, vUv, uClump, uStrand, vNm);
+    if (vReg > 5.5 && vReg < 6.5) c = kittyInnerEar(c, vUv);
+    if (vReg > 10.5 && vReg < 11.5 && vEx < -0.75) {
+      c = kittyEyeColor(vUv, vec4(vC, vEx), n, vec3(0.0, 0.0, 1.0), uGlow, uTintOn, uTintL, uTintR, uBlink, uSquint, uBase, uLook, uLookR);
+    }
+    if (vReg > 12.5 && vReg < 13.5) c = vUv.x <= 0.0 ? kittyLidColor(vUv, vC) : kittyCurvedLid(uBase, n, vUv, vEx);
+    ${window.KITTY_PAWS ? "c = kittyPawSurface(c, vC, n, vReg, vUv, vEx, vNm);" : ""}
+    c = kittyRimLight(c, n, vReg);
+    float alpha = 1.0;
+    if (vReg > 8.5 && vReg < 9.5 && vUv.x > 0.5) alpha = clamp(vEx, 0.0, 1.0);
+    o = vec4(min(c, vec3(1.0)), alpha);
+  }`;
+  function sh(t, s) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); const lg = gl.getShaderInfoLog(x); if (lg) console.error("shader: " + lg); return x; }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog); gl.useProgram(prog);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  const S = 13 * 4;
+  for (const [loc, sz, off] of [[0,3,0],[1,3,3],[2,2,6],[3,1,8],[4,4,9]]) {
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, sz, gl.FLOAT, false, S, off * 4);
+  }
+    gl.bindVertexArray(null);
+    _gpu = { prog, buf, vao };
+  }
+  const { prog, buf, vao } = _gpu;
+  gl.useProgram(prog);
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+  const { cx, cy, cz, ext } = cam;
+  let yaw = 0, pitch = 0;
+  if (view === "front")        { yaw = 0; pitch = 0.05; }
+  else if (view === "front34") { yaw = Math.PI * 0.22; pitch = 0.14; }
+  else if (view === "side")    { yaw = Math.PI * 0.5;  pitch = 0.04; }
+  else if (view === "rear34")  { yaw = Math.PI * 0.78; pitch = 0.16; }
+  else if (view === "back")    { yaw = Math.PI;        pitch = 0.08; }
+  else if (view === "top")     { yaw = Math.PI * 0.5;  pitch = Math.PI * 0.48; }
+  else if (view === "face")    { yaw = 0.10;           pitch = 0.04; }
+  if (opts.orbit) { yaw = opts.orbit.yaw; pitch = opts.orbit.pitch; }
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const R = [[cyw, 0, syw], [syw * sp, cp, -cyw * sp], [-syw * cp, sp, cyw * cp]];
+  const aspect = cv.width / cv.height;
+  // Fit the frame into the part of the full-screen canvas above the controls.
+  const visibleH = Math.max(1, cv.height - (opts.bottom || 0));
+  const fit = Math.min(cv.width, visibleH);
+  const sx = fit / (cv.width * ext), sy = fit / (cv.height * ext);
+  const offsetY = 1 - visibleH / cv.height;
+  const tx = -(R[0][0]*cx + R[0][1]*cy + R[0][2]*cz);
+  const ty = -(R[1][0]*cx + R[1][1]*cy + R[1][2]*cz);
+  const tz = -(R[2][0]*cx + R[2][1]*cy + R[2][2]*cz);
+  const M = new Float32Array(16);
+  M[0] = R[0][0]*sx; M[1] = R[1][0]*sy; M[2] = -R[2][0]*0.4;
+  M[4] = R[0][1]*sx; M[5] = R[1][1]*sy; M[6] = -R[2][1]*0.4;
+  M[8] = R[0][2]*sx; M[9] = R[1][2]*sy; M[10] = -R[2][2]*0.4;
+  M[12] = tx*sx;     M[13] = ty*sy;     M[14] = -tz*0.4;     M[15] = 1;
+  M[13] += offsetY;
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uMVP"), false, M);
+  gl.uniformMatrix3fv(gl.getUniformLocation(prog, "uN"), false, new Float32Array([
+    R[0][0], R[1][0], R[2][0], R[0][1], R[1][1], R[2][1], R[0][2], R[1][2], R[2][2]
+  ]));
+  gl.viewport(0, 0, cv.width, cv.height);
+  const bg = opts.bg || BG;
+  gl.clearColor(bg[0], bg[1], bg[2], 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const E = _M.eyes;
+  gl.uniform1f(gl.getUniformLocation(prog, "uGlow"), E ? E.getGlow() : 0);
+  gl.uniform1f(gl.getUniformLocation(prog, "uBlink"), E ? E.getBlink() : 0);
+  gl.uniform1f(gl.getUniformLocation(prog, "uSquint"), _M.squint ? _M.squint.getSquint() : 0);
+  if (_M.gaze) _M.gaze.prepare(view, opts);
+  const off = _M.gaze ? _M.gaze.offsets() : { left: [0, 0], right: [0, 0] };
+  gl.uniform2f(gl.getUniformLocation(prog, "uLook"), off.left[0], off.left[1]);
+  gl.uniform2f(gl.getUniformLocation(prog, "uLookR"), off.right[0], off.right[1]);
+  gl.uniform3fv(gl.getUniformLocation(prog, "uBase"), pal.base);
+  gl.uniform3fv(gl.getUniformLocation(prog, "uStripe"), pal.stripe);
+  gl.uniform3fv(gl.getUniformLocation(prog, "uWhite"), pal.white);
+  if (window.KITTY_PAWS) gl.uniform3fv(gl.getUniformLocation(prog, "uPawPink"), pal.nose);
+  gl.uniform1f(gl.getUniformLocation(prog, "uTabby"), pal.pattern === "tabby" ? 1 : 0);
+  gl.uniform1f(gl.getUniformLocation(prog, "uClump"), clump);
+  gl.uniform1f(gl.getUniformLocation(prog, "uStrand"), strand);
+  const tt = E ? E.getTint() : { on: false, left: [0,0,0], right: [0,0,0] };
+  gl.uniform1f(gl.getUniformLocation(prog, "uTintOn"), tt.on ? 1 : 0);
+  gl.uniform3fv(gl.getUniformLocation(prog, "uTintL"), tt.left);
+  gl.uniform3fv(gl.getUniformLocation(prog, "uTintR"), tt.right);
+  gl.drawArrays(gl.TRIANGLES, 0, data.length / 13);
+  gl.bindVertexArray(null);
+  if (_M.mouth) _M.mouth.draw(gl, data, M);
+  const le = gl.getProgramInfoLog(prog); if (le) console.warn(le);
+  const mouthTriangles = _M.mouth ? _M.mouth.triangleCount : 0;
+  const hiddenMouthTriangles = _M.mouth && _M.mouth.isActive() ? _M.hiddenTubeMouthTriangles : 0;
+  _lastData = data;
+  return { triCount: _M.triCount, log: le, mouthTriangles, visibleTriangles: _M.triCount - hiddenMouthTriangles + mouthTriangles };
+};
+
+</script>
+<script src="./js/scene/kitty-test-ui.js?v=kt1"></script>
+</body>
+</html>

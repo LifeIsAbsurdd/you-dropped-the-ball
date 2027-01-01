@@ -1,0 +1,175 @@
+/* Phone controls and camera for the standalone kitten test page. */
+(function () {
+"use strict";
+const q = new URLSearchParams(location.search);
+const choose = (v, list, fallback) => list.includes(v) ? v : fallback;
+const animFromURL = q.get("react") || q.get("anim") || "none";
+const state = {
+  pose: choose(q.get("pose"), ["loaf", "donut", "lie", "sit"], "stand"),
+  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked"], "none"),
+  life: q.get("life") === "1",
+  breath: q.get("breath") === "1",
+  coat: choose(q.get("coat"), ["orangeTabby", "blueTuxedo", "creamCalico"], "orangeTabby"),
+  paws: choose(q.get("paws"), ["A", "B"], "B")
+};
+const cv = document.getElementById("c"), panel = document.getElementById("panel");
+const fps = document.getElementById("fps");
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const MIN_ZOOM = .075, MAX_ZOOM = .50;
+
+function paramsFor(s) {
+  const p = new URLSearchParams();
+  if (s.pose !== "stand") p.set("pose", s.pose);
+  if (s.anim === "happy" || s.anim === "shocked") p.set("react", s.anim);
+  else if (s.anim !== "none") p.set("anim", s.anim);
+  if (s.life) p.set("life", "1");
+  if (s.breath) p.set("breath", "1");
+  if (s.coat !== "orangeTabby") p.set("coat", s.coat);
+  if (s.paws !== "B") p.set("paws", s.paws);
+  return p;
+}
+function change(key, value) {
+  const s = { ...state, [key]: value };
+  // The studio animations require standing poses; breathing supports loaf and donut.
+  if (key === "anim" && value !== "none") {
+    s.pose = "stand"; s.breath = false; s.life = false;
+  } else if (key === "pose") {
+    if (value !== "stand") s.anim = "none";
+    if (value === "loaf" || value === "donut" || value === "lie") s.life = false;
+    if (value !== "loaf" && value !== "donut") s.breath = false;
+  } else if (key === "life" && value) {
+    s.anim = "none"; s.breath = false;
+    if (s.pose !== "stand" && s.pose !== "sit") s.pose = "stand";
+  } else if (key === "breath" && value) {
+    s.anim = "none"; s.life = false;
+    if (s.pose !== "loaf" && s.pose !== "donut") s.pose = "loaf";
+  }
+  const p = paramsFor(s);
+  const url = location.pathname + (p.toString() ? "?" + p.toString() : "");
+  // A fresh page resets every module's cached transforms and timeline.
+  if (url === location.pathname + location.search) location.reload();
+  else location.replace(url);
+}
+const panelRows = [
+  ["Pose", [["pose","stand","Stand"],["pose","loaf","Loaf"],["pose","donut","Donut"],["pose","lie","Lie"],["pose","sit","Sit"]]],
+  ["Anim", [["anim","none","None"],["anim","jump","Jump"],["anim","pickup","Pickup"],["anim","walk","Walk"],["anim","happy","Happy"],["anim","shocked","Shocked"]]],
+  ["Coat", [["coat","orangeTabby","Orange tabby"],["coat","blueTuxedo","Blue tuxedo"],["coat","creamCalico","Cream calico"]]],
+  ["More", [["life",true,"Life"],["breath",true,"Breath"],["paws","A","Paws A"],["paws","B","Paws B"]]]
+];
+for (const [label, items] of panelRows) {
+  const row = document.createElement("div"); row.className = "row";
+  const span = document.createElement("span"); span.textContent = label; row.appendChild(span);
+  for (const [key, value, text] of items) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = text;
+    b.dataset.key = key; b.dataset.value = String(value);
+    const active = state[key] === value;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", String(active));
+    if (key === "breath") b.title = "Breathing works with loaf and donut";
+    if (key === "life") b.title = "Small life works with stand and sit";
+    b.addEventListener("click", () => change(key, key === "life" || key === "breath" ? !state[key] : value));
+    row.appendChild(b);
+  }
+  panel.appendChild(row);
+}
+
+function baseCamera() {
+  if (state.anim === "jump" || state.anim === "pickup") return { cx: 0, cy: .34, cz: -.015, ext: .43 };
+  if (state.anim === "happy" || state.anim === "shocked") return { cx: 0, cy: .235, cz: -.015, ext: .32 };
+  if (state.pose === "donut" || state.pose === "loaf" || state.pose === "lie") return { cx: 0, cy: .11, cz: 0, ext: .24 };
+  if (state.pose === "sit") return { cx: 0, cy: .18, cz: -.005, ext: .25 };
+  return { cx: 0, cy: .17, cz: -.015, ext: .215 };
+}
+const camera = { yaw: Math.PI * .22, pitch: .14, ext: baseCamera().ext };
+function reset() {
+  camera.yaw = Math.PI * .22; camera.pitch = .14; camera.ext = baseCamera().ext;
+  draw(lastTime);
+}
+let begin = null, lastTime = 0, fpsStart = null, frames = 0, fixedTime = null;
+function draw(t) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth || window.innerWidth, h = cv.clientHeight || window.innerHeight;
+  const base = baseCamera();
+  let cx = base.cx, cy = base.cy, cz = base.cz;
+  if (camera.ext < base.ext && _lastData) {
+    const head = _M.parts.find(p => p.name === "head");
+    let x = 0, y = 0, z = 0;
+    for (let v = head.start; v < head.start + head.count; v++) {
+      x += _lastData[v*13]; y += _lastData[v*13+1]; z += _lastData[v*13+2];
+    }
+    const k = clamp((base.ext - camera.ext) / (base.ext - .11), 0, 1);
+    const e = k*k*(3-2*k);
+    cx += (x/head.count-cx)*e; cy += (y/head.count+.018-cy)*e; cz += (z/head.count-cz)*e;
+  }
+  return window.renderKitty({
+    view: "front34", coat: state.coat, cam: { cx, cy, cz, ext: camera.ext },
+    width: Math.max(1, Math.round(w*dpr)), height: Math.max(1, Math.round(h*dpr)),
+    bottom: panel.getBoundingClientRect().height*dpr,
+    orbit: { yaw: camera.yaw, pitch: camera.pitch }, t
+  });
+}
+document.getElementById("reset").addEventListener("click", reset);
+const pointers = new Map();
+let pinch = null;
+function distance() {
+  const p = [...pointers.values()];
+  return p.length >= 2 ? Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y) : 0;
+}
+function rebasePinch() {
+  pinch = pointers.size >= 2 ? { d: Math.max(1, distance()), ext: camera.ext } : null;
+}
+cv.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  cv.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  rebasePinch();
+});
+cv.addEventListener("pointermove", e => {
+  if (!pointers.has(e.pointerId)) return;
+  e.preventDefault();
+  const old = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if (pointers.size === 1) {
+    camera.yaw -= (e.clientX-old.x)*.009;
+    camera.pitch = clamp(camera.pitch+(e.clientY-old.y)*.009, -1.2, 1.35);
+  } else if (pinch) {
+    camera.ext = clamp(pinch.ext*pinch.d/Math.max(1,distance()), MIN_ZOOM, MAX_ZOOM);
+  }
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  rebasePinch();
+}
+cv.addEventListener("pointerup", endPointer);
+cv.addEventListener("pointercancel", endPointer);
+cv.addEventListener("lostpointercapture", endPointer);
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  camera.ext = clamp(camera.ext*Math.exp(e.deltaY*.0015), MIN_ZOOM, MAX_ZOOM);
+}, { passive:false });
+document.addEventListener("touchmove", e => e.preventDefault(), { passive:false });
+document.addEventListener("gesturestart", e => e.preventDefault());
+
+let result = null;
+function tick(now) {
+  if (begin === null) begin = now;
+  lastTime = fixedTime !== null ? fixedTime : (now-begin)/1000;
+  result = draw(lastTime);
+  if (fpsStart === null) fpsStart = now;
+  else frames++;
+  if (now-fpsStart >= 1000) {
+    fps.textContent = Math.round(frames*1000/(now-fpsStart)) + " fps";
+    fpsStart = now; frames = 0;
+  }
+  requestAnimationFrame(tick);
+}
+window.KITTY_TEST = {
+  state, camera,
+  renderAt(t) { fixedTime = t; lastTime = t; result = draw(t); return result; },
+  zoom(ext) { camera.ext = clamp(ext, MIN_ZOOM, MAX_ZOOM); result = draw(lastTime); },
+  reset,
+  info() { return { result, triangles:_M.triCount, state, camera, fps:fps.textContent }; }
+};
+requestAnimationFrame(tick);
+})();

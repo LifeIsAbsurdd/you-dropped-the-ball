@@ -144,47 +144,25 @@ function apply(model,t,pose,data,frame,opts) {
   const name=current;
   const standing=pose==="stand";
 
-  if(name==="pounce" && standing) {
-    const dist=g.length*distanceFactor;
-    state.targetX=Math.sin(direction)*dist;
-    state.targetZ=Math.cos(direction)*dist;
+  if(name==="pounce" && standing && window.KITTY_POUNCE_GPU) {
+    const P=KITTY_POUNCE_GPU;
     state.bodyLength=g.length;
-    let jumpT=1.2;
-    if(time<.5) { phase="turn"; yaw=direction*sm(time/.5); }
-    else if(time<1.3) {
-      phase="crouch"; yaw=direction;
-      const k=sm((time-.5)/.18);
-      jumpT=.15;
-      wiggle=Math.sin((time-.5)*Math.PI*2*3.5)*.10*k*(1-sm((time-1.18)/.12));
-      // Hold the existing jump's anticipation crouch.
-      src=KITTY_JUMP.applyGpu(model,jumpT,pose,data,{seed:2});
-      src=copyFrame(src,data);
-    } else if(time<1.3+KITTY_JUMP.T_END-.01) {
-      const j=time-1.3;
-      // Start the reused jump at the end of its anticipation.
-      const jt=j===0?KITTY_JUMP.T_LAUNCH:Math.min(KITTY_JUMP.T_END-.011,KITTY_JUMP.T_LAUNCH+j);
-      src=copyFrame(KITTY_JUMP.applyGpu(model,jt,pose,data,{seed:2}),data);
-      const airStart=KITTY_JUMP.T_LAUNCH+.08;
-      const travel=sm((jt-airStart)/(KITTY_JUMP.T_PAW-airStart));
-      x=state.targetX*travel;z=state.targetZ*travel;yaw=direction;
-      phase=jt<KITTY_JUMP.T_PAW?"pounce":"land";
-    } else {
-      x=state.targetX;z=state.targetZ;yaw=direction;phase="landed";
-      // Continue the existing jump's idle motion after landing.
-      src=KITTY_JUMP.applyGpu(model,KITTY_JUMP.T_END+.01,pose,data,{seed:2});
-      const back=actionEnd-1.0;
-      if(time>back) {
-        const k=1-sm((time-back)/.8);
-        x*=k;z*=k;yaw*=k;
-        phase=k>0?"return":"done";
-      }
-    }
-    if(time>=.5 && time<.68 && src!==frame) {
-      const k=sm((time-.5)/.18);
-      const id=identityFrame();
-      KITTY_GPU_PARTS.blendFrames(src,id,src,k);
-      src.base=data;
-    }
+    const pp=P.poseAt(time,P.geometry(model));
+    if(time<P.C0){phase="turn";yaw=direction*sm(time/P.C0);}
+    else yaw=direction;
+    if(time>=P.C0&&time<P.C1)phase="crouch";
+    else if(time>=P.C1&&time<P.W1)phase="wiggle";
+    else if(time>=P.W1&&time<P.L1)phase="leap";
+    else if(time>=P.L1&&time<P.T_END)phase="land";
+    else if(time>=P.T_END)phase="done";
+    src=copyFrame(frame,data);
+    P.applyPose(model,time,src,yaw);
+    x=Math.sin(direction)*pp.travel;
+    z=Math.cos(direction)*pp.travel;
+    state.targetX=Math.sin(direction)*pp.dist;
+    state.targetZ=Math.cos(direction)*pp.dist;
+    if(model.squint)model.squint.setSquint(pp.squint);
+    pounceSquint=pp.squint;
   } else if(name==="startle" && standing) {
     // The renderer already produced the shocked reaction.
     phase="startle";
@@ -248,7 +226,7 @@ function apply(model,t,pose,data,frame,opts) {
   }
   return f;
 }
-let dtLast=0,idFrame=null,actionEnd=4.5;
+let dtLast=0,idFrame=null,actionEnd=4.5;let pounceSquint=0;
 function identityFrame(){if(!idFrame)idFrame=KITTY_GPU_PARTS.makeIdentity();return idFrame;}
 
 function setFlags() {

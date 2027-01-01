@@ -40,6 +40,14 @@ let activeAnim = null;
 let freshAnim = false;
 let extraDuration = 0;
 let wakeT = -1;
+let actionDelay = 0;
+let previousBelly = false;
+let noiseRandom = ((Number(q.get("seed")) || 19019) + 4242) >>> 0;
+let nextNoise = 0;
+let pendingNoise = false;
+let lastNoise = -100;
+function noiseRnd() { noiseRandom = (Math.imul(noiseRandom,1664525)+1013904223) >>> 0; return noiseRandom/4294967296; }
+function scheduleNoise(t) { nextNoise = t + 150 + noiseRnd()*150; }
 let lastBlink = 0;
 let randomState = (Number(q.get("seed")) || 19019) >>> 0;
 const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -64,9 +72,15 @@ function setAnim(id) {
   if (window.KITTY_YAWN_GPU) KITTY_YAWN_GPU.enabled = id === "yawn";
   if (window.KITTY_BLEP_GPU) KITTY_BLEP_GPU.enabled = id === "blep";
   if (window.KITTY_TALK_GPU) KITTY_TALK_GPU.enabled = id === "talk";
-  if (window.KITTY_TROT) KITTY_TROT.enabled = id === "walk";
+  if (window.KITTY_TROT) KITTY_TROT.enabled = id === "walk" || id === "zoomies";
   if (window.KITTY_LIFE) KITTY_LIFE.enabled = id === "life";
-  if (window.KITTY_REACT && KITTY_REACT.setKind) KITTY_REACT.setKind(id === "happy" ? "happy" : null);
+  if (window.KITTY_REACT && KITTY_REACT.setKind) KITTY_REACT.setKind(id === "happy" ? "happy" : id === "startle" ? "shocked" : null);
+  if (window.KITTY_EXTRAS_GPU && KITTY_EXTRAS_GPU.enabled) {
+    if (id) {
+      KITTY_EXTRAS_GPU.begin(id);
+      KITTY_EXTRAS_GPU.setDuration(Math.max(.1, (brain.getActionDurationSec() || 4.5) - (id === "bellynap" ? 0 : 0)));
+    }
+  }
   localT = 0;
   activeAnim = id || null;
   freshAnim = !!id;
@@ -79,18 +93,26 @@ function beginPose(pose) {
   }
   // A new decision ends the previous transition only if it is interrupted.
   const from = shownPose;
+  const fromSleep = isSleep(from) || (from === "lie" && lastBlink > .95);
+  const toSleep = isSleep(pose) || (pose === "lie" && current === "bellynap");
+  previousBelly = from === "lie" && lastBlink > .95;
   blend = { from, to: pose, t: 0, target: cachedPose(pose), startBlink: lastBlink };
-  if (isSleep(from) && !isSleep(pose)) wakeT = 0;
-  else if (isSleep(pose)) wakeT = -1;
+  if (fromSleep && !toSleep) wakeT = 0;
+  else if (toSleep) wakeT = -1;
   if (from === pose) finishBlend();
   if (window.KITTY_POSES) KITTY_POSES.current = poseKey(shownPose);
 }
 
 function startPendingAnim() {
-  if (pendingReaction && !blend && shownPose === "stand") {
+  const target = pendingReaction && behaviors[pendingReaction] ? behaviors[pendingReaction].pose || "stand" : "stand";
+  if (pendingReaction && !blend && shownPose === target) {
     const id = pendingReaction;
     pendingReaction = null;
     setAnim(id);
+    if (actionDelay > 0 && window.KITTY_EXTRAS_GPU && KITTY_EXTRAS_GPU.enabled) {
+      // The delayed animation still gets its full running time.
+      KITTY_EXTRAS_GPU.setDuration(brain.getActionDurationSec() || 4.5);
+    }
   }
 }
 
@@ -106,13 +128,16 @@ function applyVisual(id) {
   const b = behaviors[id] || behaviors.stand;
   const pose = b.pose || "stand";
   const animated = !(id === "stand" || id === "sit" || id === "loaf" || id === "donut" || id === "lie");
-  if (animated && (shownPose !== "stand" || blend)) {
+  if (window.KITTY_EXTRAS_GPU && KITTY_EXTRAS_GPU.enabled) KITTY_EXTRAS_GPU.begin(null);
+  if (animated && (shownPose !== pose || blend)) {
     pendingReaction = id;
     setAnim(null);
     extraDuration = 0.5;
-    beginPose("stand");
+    actionDelay = .5;
+    beginPose(pose);
     return;
   }
+  actionDelay = 0;
   pendingReaction = null;
   extraDuration = 0;
   beginPose(pose);
@@ -135,6 +160,10 @@ function prepareFace() {
   if (_M.eyes) _M.eyes.setBlink(blink);
   if (_M.setMouth) _M.setMouth(def ? def.mouth : null, 0);
   if (_M.gaze) { _M.gaze.setGaze(0, 0); _M.gaze.snap(); }
+  if (shownPose === "lie" && current === "bellynap" && !blend) {
+    blink = 1;
+    if (_M.eyes) _M.eyes.setBlink(1);
+  }
   return blink;
 }
 
@@ -145,13 +174,14 @@ function noteEnd(prev, simT) {
   else gate.lastReaction = null;
 }
 
-function decide(simT) {
+function decide(simT, noise) {
   const prev = current;
   if (started) noteEnd(prev, simT);
   gate.sim = simT;
+  if (noise) brain.forceBehavior("startle", 2.8);
   brain.pickDecision({ gate });
   const opts = (brain.getThoughts().options || []).filter(o => o.available);
-  if (opts.length > 1) {
+  if (!noise && opts.length > 1) {
     const top = opts[0].score;
     const pool = opts.filter(o => o.score >= top - 0.28).slice(0, 4);
     if (pool.length > 1) {
@@ -168,6 +198,9 @@ function decide(simT) {
     }
   }
   const id = brain.getCurrentBehavior() || "stand";
+  gate.counts = gate.counts || {};
+  gate.counts[id] = (gate.counts[id] || 0) + 1;
+  gate.total = (gate.total || 0) + 1;
   gate.recent = gate.recent || [];
   gate.recent.unshift(id);
   if (gate.recent.length > 18) gate.recent.pop();
@@ -187,7 +220,8 @@ function decide(simT) {
     affection: Math.round(n.affection * 1000) / 1000,
     mood: brain.getMood(),
     from: prev,
-    duration: Math.round((brain.getActionDurationSec() || 0) * 100) / 100
+    duration: Math.round((brain.getActionDurationSec() || 0) * 100) / 100,
+    event: noise ? "noise" : null
   });
   updateReadout();
 }
@@ -198,9 +232,20 @@ function tick(dtReal) {
   const th = brain.getThoughts();
   const simT = th.simTimeSec;
   gate.sim = simT;
+  if (!nextNoise) scheduleNoise(simT);
+  if (simT >= nextNoise) {
+    pendingNoise = true;
+    scheduleNoise(simT);
+  }
   const elapsed = th.chosen.elapsedSec;
   const dur = th.chosen.durationSec + extraDuration;
-  if (!started || elapsed >= dur) decide(simT);
+  // Noise interrupts only once the current action has finished its main motion.
+  if (pendingNoise && started && !blend && current !== "startle" && simT-lastNoise > 90 &&
+      ((current !== "pounce" && current !== "zoomies" && elapsed >= 1.5) || elapsed >= dur)) {
+    pendingNoise = false;
+    lastNoise = simT;
+    decide(simT, true);
+  } else if (!started || elapsed >= dur) decide(simT);
   tickMs += performance.now() - t0;
   tickCount++;
 }
@@ -298,8 +343,8 @@ function hookUpload() {
       p.staticRef = incoming;
       if (p.shadow && p.shadow.length === incoming.length) p.shadow.set(incoming);
     }
-    const sleeping = isSleep(shownPose) && !blend;
-    if (sleeping && _M.eyes) _M.eyes.setBlink(KITTY_POSES.POSES[shownPose].eyes.blink);
+    const sleeping = (isSleep(shownPose) || (shownPose === "lie" && current === "bellynap")) && !blend;
+    if (sleeping && _M.eyes) _M.eyes.setBlink(shownPose === "lie" ? 1 : KITTY_POSES.POSES[shownPose].eyes.blink);
     if (wakeT >= 0 && _M.eyes) {
       // Wake: lift the lids halfway, blink closed once, then open fully.
       const u = wakeT / 0.7;
@@ -311,10 +356,10 @@ function hookUpload() {
       gl.uniform1f(gl.getUniformLocation(gpu.prog, "uBlink"), _M.eyes.getBlink());
       if (u >= 1) wakeT = -1;
     }
-    if (blend && _M.eyes && isSleep(blend.to)) {
+    if (blend && _M.eyes && (isSleep(blend.to) || blend.to === "lie" && current === "bellynap")) {
       const fromPose = KITTY_POSES.POSES[blend.from];
-      const a = fromPose && fromPose.eyes ? fromPose.eyes.blink || 0 : 0;
-      const b = KITTY_POSES.POSES[blend.to].eyes.blink;
+      const a = previousBelly && blend.from === "lie" ? 1 : fromPose && fromPose.eyes ? fromPose.eyes.blink || 0 : 0;
+      const b = blend.to === "lie" && current === "bellynap" ? 1 : KITTY_POSES.POSES[blend.to].eyes.blink;
       _M.eyes.setBlink(a + (b - a) * smooth(blend.t / BLEND));
       gl.uniform1f(gl.getUniformLocation(gpu.prog, "uBlink"), _M.eyes.getBlink());
     }
@@ -339,6 +384,7 @@ function wrapRender() {
       if (blend.t >= BLEND - 1e-9) finishBlend();
     }
     if (wakeT >= 0) wakeT += dt * speed;
+    if (window.KITTY_EXTRAS_GPU && KITTY_EXTRAS_GPU.enabled) KITTY_EXTRAS_GPU.advance(dt * speed);
     tick(dt);
     if (freshAnim) { localT = 0; freshAnim = false; }
     else localT += dt * speed;

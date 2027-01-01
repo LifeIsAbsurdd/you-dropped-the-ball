@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Kitten test</title>
 <link rel="icon" href="data:,">
-<script src="./js/core/fresh-start.js?v=kt20"></script>
+<script src="./js/core/fresh-start.js?v=kt21"></script>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#3e485c;color:#f4f5f7;font:13px system-ui,-apple-system,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -19,6 +19,9 @@ button{min-height:44px;min-width:44px;flex:1 1 0;border:1px solid #596377;border
 button.active{background:#ffd27a;border-color:#fff0c4;color:#202433;font-weight:700}
 #reset{flex:none;padding:0 12px;background:rgba(29,35,48,.85)}
 button:disabled{opacity:.5}
+/* Keep the original panel height so the extra row does not cover the kitten. */
+#panel{gap:2px;padding-top:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom))}
+#panel .row>button{min-height:40px;line-height:1.05}
 </style>
 </head>
 <body>
@@ -26,52 +29,52 @@ button:disabled{opacity:.5}
 <div id="fps">-- fps</div>
 <button id="reset" type="button">Reset view</button>
 <div id="panel" aria-label="Kitten controls"></div>
-<script src="./js/scene/kitty-fur.js?v=kt20"></script>
-<script src="./js/scene/kitty-fur-bake.js?v=kt20"></script>
-<script src="./js/scene/kitty-pattern.js?v=kt20"></script>
-<script src="./js/scene/kitty-coat.js?v=kt20"></script>
-<script src="./js/scene/kitty-ears.js?v=kt20"></script>
-<script src="./js/scene/kitty-paws.js?v=kt20"></script>
-<script src="./js/scene/kitty-paws-b.js?v=kt20"></script>
-<script src="./js/scene/kitty-paws-c.js?v=kt20"></script>
-<script src="./js/scene/kitty-tail-float.js?v=kt20"></script>
-<script src="./js/scene/kitty-model.js?v=kt20"></script>
-<script src="./js/scene/kitty-lids.js?v=kt20"></script>
-<script src="./js/scene/kitty-eyes.js?v=kt20"></script>
-<script src="./js/scene/kitty-rim.js?v=kt20"></script>
-<script src="./js/scene/kitty-squint.js?v=kt20"></script>
-<script src="./js/scene/kitty-gaze.js?v=kt20"></script>
-<script src="./js/scene/kitty-walk.js?v=kt20"></script>
-<script src="./js/scene/kitty-mouth.js?v=kt20"></script>
-<script src="./js/scene/kitty-poses.js?v=kt20"></script>
-<script src="./js/scene/kitty-sit-shape.js?v=kt20"></script>
-<script src="./js/scene/kitty-poses-awake.js?v=kt20"></script>
-<script src="./js/scene/kitty-breath.js?v=kt20"></script>
-<script src="./js/scene/kitty-tether.js?v=kt20"></script>
-<script src="./js/scene/kitty-tether-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-idle.js?v=kt20"></script>
-<script src="./js/scene/kitty-shadow.js?v=kt20"></script>
-<script src="./js/scene/kitty-gpu-parts.js?v=kt20"></script>
-<script src="./js/scene/kitty-jump.js?v=kt20"></script>
-<script src="./js/scene/kitty-jump-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-pickup.js?v=kt20"></script>
-<script src="./js/scene/kitty-walk-trot.js?v=kt20"></script>
-<script src="./js/scene/kitty-walk-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-life.js?v=kt20"></script>
-<script src="./js/scene/kitty-react.js?v=kt20"></script>
-<script src="./js/scene/kitty-blink-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-breath-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-idle-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-pickup-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-react-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-yawn-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-blep-gpu.js?v=kt20"></script>
-<script src="./js/scene/kitty-talk-gpu.js?v=kt20"></script>
-<script src="./js/wallpaper/wallpaper-baker.js?v=kt20"></script>
-<script src="./js/wallpaper/wallpaper-library.js?v=kt20"></script>
-<script src="./js/wallpaper/wallpaper-assign.js?v=kt20"></script>
-<script src="./js/scene/kitty-wallpaper.js?v=kt20"></script>
-<script src="./js/scene/kitty-wallpaper-fur.js?v=kt20"></script>
+<script src="./js/scene/kitty-fur.js?v=kt21"></script>
+<script src="./js/scene/kitty-fur-bake.js?v=kt21"></script>
+<script src="./js/scene/kitty-pattern.js?v=kt21"></script>
+<script src="./js/scene/kitty-coat.js?v=kt21"></script>
+<script src="./js/scene/kitty-ears.js?v=kt21"></script>
+<script src="./js/scene/kitty-paws.js?v=kt21"></script>
+<script src="./js/scene/kitty-paws-b.js?v=kt21"></script>
+<script src="./js/scene/kitty-paws-c.js?v=kt21"></script>
+<script src="./js/scene/kitty-tail-float.js?v=kt21"></script>
+<script src="./js/scene/kitty-model.js?v=kt21"></script>
+<script src="./js/scene/kitty-lids.js?v=kt21"></script>
+<script src="./js/scene/kitty-eyes.js?v=kt21"></script>
+<script src="./js/scene/kitty-rim.js?v=kt21"></script>
+<script src="./js/scene/kitty-squint.js?v=kt21"></script>
+<script src="./js/scene/kitty-gaze.js?v=kt21"></script>
+<script src="./js/scene/kitty-walk.js?v=kt21"></script>
+<script src="./js/scene/kitty-mouth.js?v=kt21"></script>
+<script src="./js/scene/kitty-poses.js?v=kt21"></script>
+<script src="./js/scene/kitty-sit-shape.js?v=kt21"></script>
+<script src="./js/scene/kitty-poses-awake.js?v=kt21"></script>
+<script src="./js/scene/kitty-breath.js?v=kt21"></script>
+<script src="./js/scene/kitty-tether.js?v=kt21"></script>
+<script src="./js/scene/kitty-tether-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-idle.js?v=kt21"></script>
+<script src="./js/scene/kitty-shadow.js?v=kt21"></script>
+<script src="./js/scene/kitty-gpu-parts.js?v=kt21"></script>
+<script src="./js/scene/kitty-jump.js?v=kt21"></script>
+<script src="./js/scene/kitty-jump-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-pickup.js?v=kt21"></script>
+<script src="./js/scene/kitty-walk-trot.js?v=kt21"></script>
+<script src="./js/scene/kitty-walk-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-life.js?v=kt21"></script>
+<script src="./js/scene/kitty-react.js?v=kt21"></script>
+<script src="./js/scene/kitty-blink-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-breath-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-idle-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-pickup-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-react-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-yawn-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-blep-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-talk-gpu.js?v=kt21"></script>
+<script src="./js/wallpaper/wallpaper-baker.js?v=kt21"></script>
+<script src="./js/wallpaper/wallpaper-library.js?v=kt21"></script>
+<script src="./js/wallpaper/wallpaper-assign.js?v=kt21"></script>
+<script src="./js/scene/kitty-wallpaper.js?v=kt21"></script>
+<script src="./js/scene/kitty-wallpaper-fur.js?v=kt21"></script>
 <script>
 let _lastData = null;
 let _gpu = null;
@@ -178,6 +181,7 @@ window.renderKitty = function(opts) {
     gpuFrame = KITTY_GPU_PARTS.setIdentity(window._staticGpuFrame);
     gpuFrame.base = data;
   }
+  if (window.KITTY_EXTRAS_GPU && KITTY_EXTRAS_GPU.enabled && gpuOn && !mode) gpuFrame = KITTY_EXTRAS_GPU.apply(_M, nowT, poseName, data, gpuFrame, opts);
   const gl = cv.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true });
   if (!gl) throw new Error("WebGL2 is not available");
   if (!_gpu) {
@@ -358,11 +362,12 @@ window.renderKitty = function(opts) {
 };
 
 </script>
-<script src="./js/core/creature-brain.js?v=kt20"></script>
-<script src="./js/core/kitty-species.js?v=kt20"></script>
-<script src="./js/scene/kitty-brain-driver.js?v=kt20"></script>
-<script src="./js/scene/kitty-test-ui.js?v=kt20"></script>
-<script src="./js/scene/kitty-perf-hud.js?v=kt20"></script>
-<script src="./js/scene/kitty-panel-min.js?v=kt20"></script>
+<script src="./js/core/creature-brain.js?v=kt21"></script>
+<script src="./js/core/kitty-species.js?v=kt21"></script>
+<script src="./js/scene/kitty-extras-gpu.js?v=kt21"></script>
+<script src="./js/scene/kitty-brain-driver.js?v=kt21"></script>
+<script src="./js/scene/kitty-test-ui.js?v=kt21"></script>
+<script src="./js/scene/kitty-perf-hud.js?v=kt21"></script>
+<script src="./js/scene/kitty-panel-min.js?v=kt21"></script>
 </body>
 </html>

@@ -151,7 +151,8 @@ function applyGpu(model, t, pose, data) {
       : null;
     return KITTY_SIT_SHAPE.addBreath(model, t, data, sitFrame);
   }
-  if ((pose !== "loaf" && pose !== "donut") || !window.KITTY_GPU_PARTS) return null;
+  const bellyNap = pose === "lie" && window.KITTY_EXTRAS_GPU && KITTY_EXTRAS_GPU.enabled && KITTY_EXTRAS_GPU.current === "bellynap";
+  if ((pose !== "loaf" && pose !== "donut" && !bellyNap) || !window.KITTY_GPU_PARTS) return null;
   const b = amount(t) * GAIN;
   const info = precompute(model, pose, data);
   const frame = KITTY_GPU_PARTS.setIdentity(info.frame);

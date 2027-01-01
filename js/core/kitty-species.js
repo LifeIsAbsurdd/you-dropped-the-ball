@@ -131,7 +131,50 @@
         baseWeight: 0.72, minDurationSec: 5, maxDurationSec: 9,
         needWeights: { boredom: -0.05, energy: 0.12 },
         activeNeedRates: { boredom: -0.012 }
-      }
+      },
+      {
+        id: "pounce", label: "Pounce at nothing", kind: "anim", anim: "pounce", pose: "stand",
+        baseWeight: .05, minDurationSec: 4.2, maxDurationSec: 4.6,
+        needWeights: { boredom: .35 },
+        activeNeedRates: { boredom: -.065, energy: -.018 },
+        contextBonus: function(ctx,api) {
+          const n=api.getNeeds();
+          return curve(n.boredom,.35,.75)*.85+(n.energy<.25?-.6:0);
+        }
+      },
+      {
+        id: "startle", label: "Startle", kind: "reaction", anim: "startle", pose: "stand", reaction: true,
+        baseWeight: -10, minDurationSec: 2.8, maxDurationSec: 2.8,
+        activeNeedRates: { boredom: -.015 }
+      },
+      {
+        id: "slowblink", label: "Slow blink at you", kind: "anim", anim: "slowblink", pose: "stand",
+        baseWeight: .04, minDurationSec: 3.0, maxDurationSec: 3.2,
+        needWeights: { affection: .35 },
+        activeNeedRates: { affection: -.070 },
+        contextBonus: function(ctx,api) {
+          return curve(api.getNeeds().affection,.40,.80)*.85;
+        }
+      },
+      {
+        id: "zoomies", label: "Zoomies", kind: "anim", anim: "zoomies", pose: "stand",
+        baseWeight: .35, minDurationSec: 3.2, maxDurationSec: 5.0,
+        activeNeedRates: { boredom: -.10, energy: -.065 },
+        contextBonus: function(ctx,api) {
+          const n=api.getNeeds();
+          return curve(n.energy,.50,.75)*curve(n.boredom,.32,.65)*.85;
+        }
+      },
+      {
+        id: "bellynap", label: "Belly-breathing nap", kind: "anim", anim: "bellynap", pose: "lie",
+        baseWeight: .04, minDurationSec: 8, maxDurationSec: 14,
+        needWeights: { energy: -.25 },
+        activeNeedRates: { energy: .045, boredom: -.003 },
+        contextBonus: function(ctx,api) {
+          const e=api.getNeeds().energy;
+          return curve(.38-e,.0,.28)*1.15;
+        }
+      },
     ]
   };
 
@@ -156,9 +199,20 @@
       if (count) bonus -= 0.12 + 0.16 * count;
       else bonus += 0.12;
       if (b.id === "life" && age >= 6) bonus += 0.16;
+      const counts=g.counts||{}, total=g.total||0;
+      // Keep the 15 utility choices varied; startle is reserved for noise events.
+      if(total>=8 && b.id!=="startle") {
+        const c=counts[b.id]||0;
+        bonus += .10*(Math.min(1,total/15)) ;
+        bonus -= .055*Math.max(0,c-total/15);
+        if(c===0) bonus += .24;
+        if(c/total>.11 && c>=3) bonus -= .45;
+      }
       return bonus;
     };
-    b.canRun = function (ctx) {
+    b.cooldownSec=b.id==="zoomies"?120:(b.reaction?8:4);
+    b.canRun = function (ctx, api) {
+      if(b.id==="startle") return false;
       const g = (ctx && ctx.gate) || KITTY_SPECIES.gate;
       if ((g.cool[b.id] || 0) > g.sim) return false;
       if (b.reaction && g.lastReaction === b.id) return false;
@@ -166,6 +220,12 @@
       let count = 0;
       for (let i = 0; i < recent.length; i++) if (recent[i] === b.id) count++;
       if (count >= 3) return false;
+      if(b.id==="zoomies" && api && api.getNeeds) {
+        const n=api.getNeeds();
+        if(n.energy<.55 || n.boredom<.35) return false;
+      }
+      const total=g.total||0, c=(g.counts&&g.counts[b.id])||0;
+      if(total>=20 && (c+1)/(total+1)>.15) return false;
       return true;
     };
   });

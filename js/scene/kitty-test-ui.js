@@ -6,7 +6,7 @@ const choose = (v, list, fallback) => list.includes(v) ? v : fallback;
 const animFromURL = q.get("react") || q.get("anim") || "none";
 const state = {
   pose: choose(q.get("pose"), ["loaf", "donut", "lie", "sit"], "stand"),
-  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked", "yawn", "blep", "talk"], "none"),
+  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked", "yawn", "blep", "talk", "pounce", "startle", "slowblink", "zoomies", "bellynap"], "none"),
   life: q.get("life") === "1",
   breath: q.get("breath") === "1",
   coat: choose(q.get("coat"), ["orangeTabby", "blueTuxedo", "creamCalico"], "orangeTabby"),
@@ -64,6 +64,7 @@ const panelRows = [
   ["Pose", [["pose","stand","Stand"],["pose","loaf","Loaf"],["pose","donut","Donut"],["pose","lie","Lie"],["pose","sit","Sit"]]],
   ["Anim", [["anim","none","None"],["anim","jump","Jump"],["anim","pickup","Pickup"],["anim","walk","Walk"],["anim","happy","Happy"],["anim","shocked","Shocked"]]],
   ["Reactions", [["anim","yawn","Yawn"],["anim","blep","Blep"],["anim","talk","Talk"]]],
+  ["AI extras", [["anim","pounce","Pounce"],["anim","startle","Startle"],["anim","slowblink","Slow blink"],["anim","zoomies","Zoomies"],["anim","bellynap","Belly nap"]]],
   ["Coat", [["coat","orangeTabby","Orange tabby"],["coat","blueTuxedo","Blue tuxedo"],["coat","creamCalico","Cream calico"]]],
   ["Wallpaper", [["wall","none","None"],["wall","tail:rainbow","Rainbow tail"],["wall","tail:rainbow,body:stripes,paws:dots","Demo"]]],
   ["More", [["life",true,"Life"],["breath",true,"Breath"],["paws","A","Paws A"],["paws","B","Paws B"]]]
@@ -71,7 +72,7 @@ const panelRows = [
 for (const [label, items] of panelRows) {
   const row = document.createElement("div"); row.className = "row";
   const span = document.createElement("span"); span.textContent = label; row.appendChild(span);
-  if (label === "Reactions" || label === "Wallpaper") { span.style.flexBasis = "58px"; span.style.wordBreak = "normal"; span.style.fontSize = "10px"; }
+  if (label === "Reactions" || label === "Wallpaper" || label === "AI extras") { span.style.flexBasis = "58px"; span.style.wordBreak = "normal"; span.style.fontSize = "10px"; }
   for (const [key, value, text] of items) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = text;
@@ -79,9 +80,19 @@ for (const [label, items] of panelRows) {
     const active = key === "auto" ? q.get("auto") === "1" : state[key] === value;
     b.classList.toggle("active", active);
     b.setAttribute("aria-pressed", String(active));
+    if (label === "AI extras") { row.id="kitty-ai-extras"; b.style.fontSize="10px"; }
     if (key === "breath") b.title = "Breathing works with loaf, donut and sit";
     if (key === "life") b.title = "Small life works with stand and sit";
     b.addEventListener("click", () => {
+      if (label === "AI extras") {
+        const s={...state,pose:"stand",anim:value,life:false,breath:false};
+        const p=paramsFor(s);
+        p.delete("auto");
+        if(window.KITTY_PERF_HUD) KITTY_PERF_HUD.preserve(p);
+        if(window.KITTY_FUR_BAKE) KITTY_FUR_BAKE.preserve(p);
+        location.replace(location.pathname+"?"+p.toString());
+        return;
+      }
       if (key === "auto") {
         const p = paramsFor(state);
         if (q.get("auto") === "1") p.delete("auto");
@@ -126,6 +137,9 @@ for (const [label, items] of panelRows) {
 }
 
 function baseCamera() {
+  if (state.anim === "pounce" || state.anim === "zoomies") return { cx: 0, cy: .24, cz: 0, ext: .40 };
+  if (state.anim === "bellynap") return { cx: 0, cy: .11, cz: 0, ext: .24 };
+  if (state.anim === "startle") return { cx: 0, cy: .235, cz: -.015, ext: .32 };
   if (state.anim === "jump" || state.anim === "pickup") return { cx: 0, cy: .34, cz: -.015, ext: .43 };
   if (state.anim === "happy" || state.anim === "shocked") return { cx: 0, cy: .235, cz: -.015, ext: .32 };
   if (state.pose === "donut" || state.pose === "loaf" || state.pose === "lie") return { cx: 0, cy: .11, cz: 0, ext: .24 };

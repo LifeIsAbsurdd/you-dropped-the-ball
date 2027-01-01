@@ -4,7 +4,7 @@
 (function () {
 "use strict";
 const q = new URLSearchParams(location.search || "");
-const NAMES = ["stretch", "groom"];
+const NAMES = ["stretch", "groom", "groombody"];
 const auto = q.get("auto") === "1";
 const manualName = !auto && NAMES.includes(q.get("anim")) ? q.get("anim") : null;
 if (!auto && !manualName) {
@@ -45,6 +45,7 @@ function geometry(model) {
 function begin(name) {
   if (manualName) return;
   current = NAMES.includes(name) ? name : null;
+  if (window.KITTY_GROOM_GPU && KITTY_GROOM_GPU.begin) KITTY_GROOM_GPU.begin(name);
   if (current) { count++; mirror = count % 2 ? 1 : -1; }
 }
 
@@ -183,6 +184,9 @@ function apply(model, t, pose, data, frame) {
     stretch(model, t, f);
     return f;
   }
+  if ((current === "groom" || current === "groombody") && pose === "sit" && window.KITTY_GROOM_GPU && KITTY_GROOM_GPU.apply) {
+    return KITTY_GROOM_GPU.apply(model, t, pose, data, frame);
+  }
   if (current === "groom" && pose === "sit") {
     const f = copyFrame(frame, data);
     groom(model, t, f);
@@ -196,6 +200,7 @@ let manualCycle = -1;
 let tongueOn = false;
 function bootManual() {
   if (!manualName) return;
+  if ((manualName === "groom" || manualName === "groombody") && window.KITTY_GROOM_GPU) return;
   if (manualName === "groom" && window.KITTY_POSES) KITTY_POSES.current = "sit";
   const orig = window.renderKitty;
   window.renderKitty = function (opts) {
@@ -215,6 +220,6 @@ window.KITTY_SG_GPU = {
   get current() { return current; },
   begin, apply,
   // Called by the page after the pose resets the mouth, so the lick tongue survives.
-  mouth(model) { if (tongueOn && model.setMouth) model.setMouth("blep", 0); else if (!tongueOn && current === "groom" && model.setMouth && model.getMouth && model.getMouth() === "blep") model.setMouth(null, 0); }
+  mouth(model) { if (window.KITTY_GROOM_GPU && (current === "groom" || current === "groombody")) return; if (tongueOn && model.setMouth) model.setMouth("blep", 0); else if (!tongueOn && current === "groom" && model.setMouth && model.getMouth && model.getMouth() === "blep") model.setMouth(null, 0); }
 };
 })();

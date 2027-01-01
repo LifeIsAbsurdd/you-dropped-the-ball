@@ -6,7 +6,7 @@ const choose = (v, list, fallback) => list.includes(v) ? v : fallback;
 const animFromURL = q.get("react") || q.get("anim") || "none";
 const state = {
   pose: choose(q.get("pose"), ["loaf", "donut", "lie", "sit"], "stand"),
-  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked", "yawn", "blep", "talk", "pounce", "startle", "slowblink", "zoomies", "bellynap", "stretch", "groom"], "none"),
+  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked", "yawn", "blep", "talk", "pounce", "startle", "slowblink", "zoomies", "bellynap", "stretch", "groom", "groombody"], "none"),
   life: q.get("life") === "1",
   breath: q.get("breath") === "1",
   coat: choose(q.get("coat"), ["orangeTabby", "blueTuxedo", "creamCalico"], "orangeTabby"),
@@ -138,7 +138,7 @@ for (const [label, items] of panelRows) {
 
 function baseCamera() {
   if (state.anim === "stretch") return { cx: 0, cy: .19, cz: 0, ext: .36 };
-  if (state.anim === "groom") return { cx: 0, cy: .18, cz: 0, ext: .34 };
+  if (state.anim === "groom" || state.anim === "groombody") return { cx: 0, cy: .18, cz: 0, ext: .34 };
   if (state.anim === "pounce" || state.anim === "zoomies") return { cx: 0, cy: .24, cz: 0, ext: .40 };
   if (state.anim === "bellynap") return { cx: 0, cy: .11, cz: 0, ext: .24 };
   if (state.anim === "startle") return { cx: 0, cy: .235, cz: -.015, ext: .32 };

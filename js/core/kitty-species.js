@@ -208,7 +208,7 @@
       },
       {
         id: "tailchase", label: "Tail chase", kind: "anim", anim: "tailchase", pose: "stand",
-        baseWeight: .03, minDurationSec: 5.4, maxDurationSec: 5.6,
+        baseWeight: .03, minDurationSec: 8.4, maxDurationSec: 8.6,
         needWeights: { boredom: .35 },
         activeNeedRates: { boredom: -.060, energy: -.015 },
         contextBonus: function(ctx,api) {

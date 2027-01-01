@@ -16,7 +16,7 @@ const state = {
 const cv = document.getElementById("c"), panel = document.getElementById("panel");
 const fps = document.getElementById("fps");
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const MIN_ZOOM = .075, MAX_ZOOM = .50;
+const MIN_ZOOM = .075, MAX_ZOOM = .78;
 
 function paramsFor(s) {
   const p = new URLSearchParams();
@@ -139,6 +139,7 @@ for (const [label, items] of panelRows) {
 function baseCamera() {
   if (state.anim === "stretch") return { cx: 0, cy: .19, cz: 0, ext: .36 };
   if (state.anim === "groom" || state.anim === "groombody") return { cx: 0, cy: .18, cz: 0, ext: .34 };
+  if (state.anim === "tailchase") return { cx: 0, cy: .17, cz: 0, ext: .68 };
   if (state.anim === "pounce" || state.anim === "zoomies") return { cx: 0, cy: .24, cz: 0, ext: .40 };
   if (state.anim === "bellynap") return { cx: 0, cy: .11, cz: 0, ext: .24 };
   if (state.anim === "startle") return { cx: 0, cy: .235, cz: -.015, ext: .32 };

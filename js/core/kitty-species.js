@@ -186,7 +186,7 @@
       },
       {
         id: "groom", label: "Grooming", kind: "anim", anim: "groom", pose: "sit",
-        baseWeight: .02, minDurationSec: 4.0, maxDurationSec: 4.2,
+        baseWeight: .02, minDurationSec: 5.9, maxDurationSec: 6.1,
         needWeights: { boredom: .20 },
         activeNeedRates: { boredom: -.040, affection: -.010 },
         contextBonus: function(ctx,api) {

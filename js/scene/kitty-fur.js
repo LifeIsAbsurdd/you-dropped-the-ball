@@ -55,7 +55,7 @@ float tuftStampBody(float lx, float ly, float rnd, out float tip) {
 }
 
 // x tone, y tip, z coverage
-vec3 furTufts(float across, float along, float colW, float rowH, float rounded) {
+vec3 furTuftsLive(float across, float along, float colW, float rowH, float rounded) {
   float rowF = along / rowH;
   float cover = 0.0;
   float tip = 0.0;
@@ -99,6 +99,30 @@ vec3 furTufts(float across, float along, float colW, float rowH, float rounded) 
   float gap = 1.0 - smoothstep(0.05, 0.55, cover);
   float tone = tip * 0.42 + cover * 0.20 - gap * 0.16 + (rndKeep - 0.5) * cover * 0.18;
   return vec3(tone, tip, cover);
+}
+
+
+uniform float uFurMode;
+uniform float uFurN;
+uniform float uFurS0;
+precision highp sampler2DArray;
+precision highp sampler2D;
+uniform sampler2DArray uFurHead;
+uniform sampler2D uFurBody;
+uniform sampler2D uFurDrop;
+vec3 furTuftsLive(float across, float along, float colW, float rowH, float rounded);
+vec3 furTufts(float across, float along, float colW, float rowH, float rounded) {
+  if (uFurMode > 1.5) return vec3(0.0);
+  if (uFurMode > 0.5) {
+    vec2 uv = (vec2(across / colW, along / rowH) - uFurS0) / uFurN;
+    if (rounded > 2.5) {
+      float layer = clamp((headStretch - 1.0) / 0.275, 0.0, 2.0);
+      return texture(uFurHead, vec3(uv, layer)).rgb;
+    }
+    if (rounded > 1.5) return texture(uFurBody, uv).rgb;
+    return texture(uFurDrop, uv).rgb;
+  }
+  return furTuftsLive(across, along, colW, rowH, rounded);
 }
 
 vec3 furBlobs(vec3 pos, float cell) {

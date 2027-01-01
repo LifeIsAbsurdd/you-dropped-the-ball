@@ -46,6 +46,7 @@ function change(key, value) {
   }
   const p = paramsFor(s);
   if (window.KITTY_PERF_HUD) KITTY_PERF_HUD.preserve(p);
+  if (window.KITTY_FUR_BAKE) KITTY_FUR_BAKE.preserve(p);
   const url = location.pathname + (p.toString() ? "?" + p.toString() : "");
   // A fresh page resets every module's cached transforms and timeline.
   if (url === location.pathname + location.search) location.reload();

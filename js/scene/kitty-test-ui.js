@@ -28,6 +28,7 @@ function paramsFor(s) {
   if (s.coat !== "orangeTabby") p.set("coat", s.coat);
   if (s.paws !== "B") p.set("paws", s.paws);
   if (s.wall !== "none") p.set("wall", s.wall);
+  if (window.KITTY_PANEL_MIN) KITTY_PANEL_MIN.preserve(p);
   if (q.get("auto") === "1") p.set("auto", "1");
   if (q.get("speed")) p.set("speed", q.get("speed"));
   return p;

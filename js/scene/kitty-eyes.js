@@ -1,12 +1,12 @@
 /* ==== kitty-eyes.js — procedural eye shader + fur-colored lid blinks for the kitty_hero2 eyes ====
- * The eyes are clean mirrored ovals conforming to the face, with a thin tapered upper lash.
+ * The eyes are clean mirrored ovals conforming to the face.
  * This module only:
  *   - writes eye-local UVs on the iris caps (reg 11) and tags them extra = -1 for the
  *     per-pixel shader ported from the live cat-3d.js (radial sky-blue gradient, fibres, limbal ring,
  *     slit->round pupil, upper-left catchlights, upper-lid shadow, glow, per-eye tint)
  *   - hides the old geometry pupil + catchlight spheres (collapsed behind the iris; the shader draws them)
  *   - adds fur-colored eyelid shells inside the eye outline, tucked behind the iris at blink 0,
- *     closing to a soft dark lash seam at blink 1, flush with the eye surface.
+ *     closing to a soft dark seam at blink 1, flush with the eye surface.
  * Vertex format [x,y,z, nx,ny,nz, u,v, reg, r,g,b, extra]:
  *   reg 11 extra -1: u,v = eye-local (ex, ey) in iris radii; r = pupil dilation; g = side
  *   reg 13 extra -2: u = blink, v = 0 lid root .. 1 lid margin; rgb = fur colour
@@ -54,7 +54,6 @@ function attach(model) {
   const CX = HC[0] + 43.25 * PX;
   const CY = base[1] + 6.206 * PX;
   const RX = 27 * PX, RY = 28 * PX;
-  const LASH = 2.625 * PX; // half of the previous 5.25 px upper rim
 
   // Rasterize the front of the head once; eyelids reuse this depth field every frame.
   const GN = 48, EXT = 1.15, GW = GN + 1;
@@ -112,7 +111,7 @@ function attach(model) {
     return [A[0]+t*D[0], A[1]+t*D[1]];
   }
 
-  const irisVerts = [], rims = [];
+  const irisVerts = [];
   const rimColor = Array.from(model.data.slice(eyes.start*13+9, eyes.start*13+12));
   const half = eyes.count / 2;
   // Clear the previous eye layers; the new ovals reuse the same eye-part slots.
@@ -150,27 +149,6 @@ function attach(model) {
       inner=outer;
     }
 
-    // Upper lash: centered 120 degree arc (one third of the perimeter), tapered at both ends.
-    // Its outer edge coincides with the iris outline, so there is no gap or side overhang.
-    const NL = 36, lash = [];
-    for (let j=0;j<=NL;j++) {
-      const s=lerp(-1,1,j/NL), a=s*Math.PI/3;
-      const ox=Math.sin(a), oy=Math.cos(a);
-      const len=Math.hypot(ox/RX, oy/RY);
-      const taper=Math.sqrt(Math.max(0, Math.cos(s*Math.PI/2)));
-      const th=LASH*taper;
-      const ix=ox-(ox/RX)/len*th/RX, iy=oy-(oy/RY)/len*th/RY;
-      lash.push([{ex:ox,ey:oy,outer:true,s,taper},{ex:ix,ey:iy,outer:false,s,taper}]);
-    }
-    const rimV = q => () => {
-      const k=vertex(point(sx,q.ex,q.ey,0.00115),normal(sx,q.ex,q.ey),[0,0.5],10);
-      rims.push({i:k,sx,...q});
-      return k;
-    };
-    for(let j=0;j<NL;j++){
-      const a=rimV(lash[j][0]),b=rimV(lash[j][1]),c=rimV(lash[j+1][0]),d=rimV(lash[j+1][1]);
-      emit(a,b,c,10); emit(c,b,d,10);
-    }
     const hidden=point(sx,0,0,-0.012);
     while(cursor<end) vertex(hidden,[0,0,1],[0,0],10);
   }
@@ -220,22 +198,12 @@ function attach(model) {
       const p=point(l.sx,ex*edge,ey*edge,lift),o=(start+l.i)*13;
       for(const buf of buffers){buf[o]=p[0];buf[o+1]=p[1];buf[o+2]=p[2];buf[o+6]=st.blink;}
     }
-    // Carry the lash down with the upper lid; at full closure it becomes a thin central seam.
-    for(const r of rims){
-      const c=Math.sqrt(Math.max(0,1-r.ex*r.ex));
-      const seam=(r.outer?1:-1)*0.5*LASH*r.taper/RY;
-      const ex=r.ex;
-      let ey=lerp(r.ey,clamp(seam,-c,c),bl);
-      ey=clamp(ey,-c,c);
-      const p=point(r.sx,ex,ey,0.00115),o=r.i*13;
-      for(const buf of buffers){buf[o]=p[0];buf[o+1]=p[1];buf[o+2]=p[2];}
-    }
   }
   function writePupil(){
     for(const buf of [...new Set([model.raw,model.data])]) for(const k of irisVerts) buf[k*13+9]=st.pupil;
   }
   const api={
-    setBlink(b){st.blink=clamp(+b||0,0,1);writeLids();if(applyLids)applyLids(st.blink);if(model.squint)model.squint.syncLash();return api;},
+    setBlink(b){st.blink=clamp(+b||0,0,1);writeLids();if(applyLids)applyLids(st.blink);return api;},
     setSquint(a){if(model.squint)model.squint.setSquint(a);return api;},
     lookAtCamera(on, amount){if(model.squint)model.squint.lookAtCamera(on, amount);if(model.gaze)model.gaze.lockCamera(!!on);return api;},
     setGaze(x, y){if(model.gaze)model.gaze.setGaze(x, y);return api;},

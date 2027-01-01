@@ -195,6 +195,7 @@ function attachGL(gl, prog, vao, model) {
   gl.bindVertexArray(null);
   return {
     partBuf,
+    model,
     staticUploaded: false,
     ranges: mutableRanges(model),
     shadow: null,
@@ -210,7 +211,7 @@ function attachGL(gl, prog, vao, model) {
 }
 
 
-// Ranges that other modules edit in place (blink lashes, hidden tube mouth, pupils).
+// Ranges that other modules edit in place (hidden tube mouth, pupils).
 function mutableRanges(model) {
   const names = new Set(["eyes", "faceDetails", "eyelids"]);
   const ranges = [];
@@ -266,6 +267,7 @@ function bindAndUpload(gl, gpu, data, frame) {
     } else {
       syncMutable(gl, gpu, data);
     }
+    if (window.KITTY_SHADOW) KITTY_SHADOW.syncGpu(gl, gpu, data, p.model);
     gl.uniform1f(p.uGpuParts, 1);
     gl.uniformMatrix4fv(p.uPart, false, frame.mats);
     gl.uniformMatrix3fv(p.uPartN, false, frame.norms);

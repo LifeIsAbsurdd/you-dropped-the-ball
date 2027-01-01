@@ -373,6 +373,7 @@ function apply(model, t, pose, data, opts) {
     minY: j.minY, mins: j.mins, planted: j.planted,
     paddle: j.paddle, limp: j.limp, pitch: j.pitch, tether: st.tether.report(),
   };
+  if (window.KITTY_SHADOW) out = KITTY_SHADOW.pickup(model, out, j.mins);
   return out;
 }
 

@@ -22,43 +22,11 @@ function removeDiscLids(model) {
 function attach(model) {
   removeDiscLids(model);
   const eyes = model.parts.find(p => p.name === "eyes");
-  const lash = [];
-  if (eyes) {
-    for (let v = eyes.start; v < eyes.start + eyes.count; v++) {
-      const o = v * 13;
-      if (Math.round(model.raw[o + 8]) !== 10) continue;
-      lash.push({
-        i: v,
-        raw: [model.raw[o], model.raw[o + 1], model.raw[o + 2]],
-        data: [model.data[o], model.data[o + 1], model.data[o + 2]],
-      });
-    }
-  }
   const st = { squint: 0, lookOn: false, look: 0 };
   const HC = model.meta.headCenter;
 
-  function hideLash(hide) {
-    const bufs = [...new Set([model.raw, model.data])];
-    for (const L of lash) {
-      const o = L.i * 13;
-      for (const buf of bufs) {
-        const src = buf === model.raw ? L.raw : L.data;
-        if (hide) {
-          buf[o] = HC[0]; buf[o + 1] = HC[1]; buf[o + 2] = HC[2] - 0.02;
-        } else {
-          buf[o] = src[0]; buf[o + 1] = src[1]; buf[o + 2] = src[2];
-        }
-      }
-    }
-  }
-
-  function syncLash() {
-    const blink = model.eyes ? model.eyes.getBlink() : 0;
-    hideLash(blink > 0.001 || st.squint > 0.001);
-  }
-
   const api = {
-    setSquint(a) { st.squint = clamp(+a || 0, 0, 1); syncLash(); return api; },
+    setSquint(a) { st.squint = clamp(+a || 0, 0, 1); return api; },
     lookAtCamera(on, amount) {
       st.lookOn = !!on;
       st.look = amount == null ? (on ? 1 : 0) : clamp(+amount || 0, 0, 1);
@@ -67,7 +35,6 @@ function attach(model) {
     },
     getSquint: () => st.squint,
     getLook: () => (st.lookOn ? smooth(st.look) : 0),
-    syncLash,
     // Rotate a copy of the drawn buffer. Never writes the stored model.
     applyLook(data, view) {
       const amt = api.getLook();
@@ -141,11 +108,6 @@ function attach(model) {
       const nl = Math.hypot(data[o + 3], data[o + 4], data[o + 5]) || 1;
       for (let k = 0; k < 3; k++)
         out[o + k] += (data[o + k] - data[c + k]) * overlap - data[o + 3 + k] / nl * sink;
-    }
-    // Coats and animation copy the buffer before the studio updates the squint.
-    for (const L of lash) {
-      const c = centers[L.i < centers[1] ? 0 : 1] * 13, o = L.i * 13;
-      for (let k = 0; k < 3; k++) out[o + k] = data[c + k] - 0.02 * data[c + 3 + k];
     }
     return lookTurn(out, view);
   };

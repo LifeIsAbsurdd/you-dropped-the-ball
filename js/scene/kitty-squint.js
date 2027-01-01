@@ -92,6 +92,7 @@ function attach(model) {
   }
   const lookTurn = api.applyLook;
   api.applyLook = function (data, view) {
+    if (typeof window !== "undefined" && window.KITTY_BLINK_GPU && KITTY_BLINK_GPU.enabled) return lookTurn(data, view);
     const bl = model.eyes ? model.eyes.getBlink() : 0, sq = st.squint;
     if (!eyes || (bl <= 0.001 && sq <= 0.001)) return lookTurn(data, view);
     const out = new Float32Array(data);

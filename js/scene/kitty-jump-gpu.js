@@ -57,7 +57,8 @@ function applyGpu(model, t, pose, data, opts) {
   if (name !== "stand" || !window.KITTY_GPU_PARTS) return null;
   const time = Number(t) || 0;
   const seed = opts && opts.seed != null ? opts.seed : 7;
-  const idleBase = data === model.data && KITTY_GPU_PARTS.snapshotBeforeEdit ? KITTY_GPU_PARTS.snapshotBeforeEdit(data) : data;
+  const gpuBlink = !!(window.KITTY_BLINK_GPU && KITTY_BLINK_GPU.enabled);
+  const idleBase = (!gpuBlink && data === model.data && KITTY_GPU_PARTS.snapshotBeforeEdit) ? KITTY_GPU_PARTS.snapshotBeforeEdit(data) : data;
   const st = KITTY_JUMP.stateFor(model, data);
   if (!st.gpuReady) {
     const P = KITTY_JUMP.partsOf(model);
@@ -108,15 +109,15 @@ function applyGpu(model, t, pose, data, opts) {
   const tMin = st.torsoC[1] + (st.torsoBottom - st.torsoC[1]) * p.sy + tr.torso.dy;
   if (tMin < 0) tr.torso.dy += -tMin;
   let outF = fillGpuFromTr(st.gpuJump, tr, st.tailRoot);
-  let base = st.rest;
+  let base = gpuBlink ? idleBase : st.rest;
   if (u < 0.06) {
     const w = KITTY_JUMP.smooth(u / 0.06);
     outF = KITTY_GPU_PARTS.blendFrames(st.gpuOut, idleGpuFrame(model, st, time, seed), outF, w);
-    base = blendBase(st, idleBase, st.rest, w);
+    if (!gpuBlink) base = blendBase(st, idleBase, st.rest, w);
   } else if (u > KITTY_JUMP.T_END - 0.12) {
     const w = KITTY_JUMP.smooth((u - (KITTY_JUMP.T_END - 0.12)) / 0.12);
     outF = KITTY_GPU_PARTS.blendFrames(st.gpuOut, outF, idleGpuFrame(model, st, time, seed), w);
-    base = blendBase(st, st.rest, idleBase, w);
+    if (!gpuBlink) base = blendBase(st, st.rest, idleBase, w);
   }
   outF.base = base;
   KITTY_JUMP.current = {

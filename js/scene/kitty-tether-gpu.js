@@ -181,36 +181,44 @@ function attach(tether, model, restData) {
 
       // Transform torso sample once for this piece
       const ts = piece.torsoSample, tb = piece.torsoBuf;
-      const tRot = tTr.rotZ || 0;
-      const tc = Math.cos(tRot), tsN = Math.sin(tRot);
+      const tRotX = tTr.rotX || 0, tRotZ = tTr.rotZ || 0;
+      const tcx = Math.cos(tRotX), tsx = Math.sin(tRotX);
+      const tcz = Math.cos(tRotZ), tsz = Math.sin(tRotZ);
       for (let i = 0; i < ts.length; i += 3) {
-        let x = pv[0] + (ts[i]     - pv[0]) * sx;
-        let y = pv[1] + (ts[i + 1] - pv[1]) * sy;
-        const z = pv[2] + (ts[i + 2] - pv[2]) * sz;
-        if (tRot) {
-          const dx = x - pv[0], dy = y - pv[1];
-          x = pv[0] + dx * tc - dy * tsN;
-          y = pv[1] + dx * tsN + dy * tc;
-        }
-        tb[i] = x + tTr.dx;
-        tb[i + 1] = y + tTr.dy;
-        tb[i + 2] = z + tTr.dz;
+        let x = (ts[i]     - pv[0]) * sx;
+        let y = (ts[i + 1] - pv[1]) * sy;
+        let z = (ts[i + 2] - pv[2]) * sz;
+        if (tRotX) { const y1 = y * tcx - z * tsx, z1 = y * tsx + z * tcx; y = y1; z = z1; }
+        if (tRotZ) { const x1 = x * tcz - y * tsz, y1 = x * tsz + y * tcz; x = x1; y = y1; }
+        tb[i] = pv[0] + x + tTr.dx;
+        tb[i + 1] = pv[1] + y + tTr.dy;
+        tb[i + 2] = pv[2] + z + tTr.dz;
       }
 
       const fillPiece = () => {
         const ps = piece.pieceSample, pb = piece.pieceBuf;
         const r = pTr.root || [0, 0, 0];
-        const hasPitch = name === "tail" && pTr.pitch;
+        const hasPitch = name === "tail" && (pTr.pitch || pTr.pitchBase);
+        const hasRoll = name === "tail" && pTr.roll;
         const hasYaw = name === "tail" && pTr.yaw;
+        const hasRotX = pTr.rotX && pTr.pivot;
+        const hasRotY = pTr.rotY && pTr.pivot;
         const hasRotZ = pTr.rotZ && pTr.pivot;
-        const rc = hasRotZ ? Math.cos(pTr.rotZ) : 1, rs = hasRotZ ? Math.sin(pTr.rotZ) : 0;
+        const rxc = hasRotX ? Math.cos(pTr.rotX) : 1, rxs = hasRotX ? Math.sin(pTr.rotX) : 0;
+        const ryc = hasRotY ? Math.cos(pTr.rotY) : 1, rys = hasRotY ? Math.sin(pTr.rotY) : 0;
+        const rzc = hasRotZ ? Math.cos(pTr.rotZ) : 1, rzs = hasRotZ ? Math.sin(pTr.rotZ) : 0;
+        const trc = hasRoll ? Math.cos(pTr.roll) : 1, trs = hasRoll ? Math.sin(pTr.roll) : 0;
         for (let i = 0, k = 0; i < ps.length; i += 3, k++) {
           let x = ps[i], y = ps[i + 1], z = ps[i + 2];
           if (hasPitch) {
-            const a = pTr.pitch * Math.min(1, Math.max(0, piece.pieceSampleUvY[k] / 0.28));
+            const a = (pTr.pitchBase || 0) + (pTr.pitch || 0) * Math.min(1, Math.max(0, piece.pieceSampleUvY[k] / (pTr.pitchDiv || 0.28)));
             const c = Math.cos(a), s = Math.sin(a);
             const dy = y - r[1], dz = z - r[2];
             y = r[1] + dy * c - dz * s; z = r[2] + dy * s + dz * c;
+          }
+          if (hasRoll) {
+            const dx = x - r[0], dy = y - r[1];
+            x = r[0] + dx * trc - dy * trs; y = r[1] + dx * trs + dy * trc;
           }
           if (hasYaw) {
             const a = pTr.yaw * Math.min(1, Math.max(0, piece.pieceSampleUvY[k] / (pTr.yawDiv || 0.35)));
@@ -218,10 +226,18 @@ function attach(tether, model, restData) {
             const dx = x - r[0], dz = z - r[2];
             x = r[0] + dx * c + dz * s; z = r[2] - dx * s + dz * c;
           }
+          if (hasRotX) {
+            const dy = y - pTr.pivot[1], dz = z - pTr.pivot[2];
+            y = pTr.pivot[1] + dy * rxc - dz * rxs; z = pTr.pivot[2] + dy * rxs + dz * rxc;
+          }
+          if (hasRotY) {
+            const dx = x - pTr.pivot[0], dz = z - pTr.pivot[2];
+            x = pTr.pivot[0] + dx * ryc + dz * rys; z = pTr.pivot[2] - dx * rys + dz * ryc;
+          }
           if (hasRotZ) {
             const dx = x - pTr.pivot[0], dy = y - pTr.pivot[1];
-            x = pTr.pivot[0] + dx * rc - dy * rs;
-            y = pTr.pivot[1] + dx * rs + dy * rc;
+            x = pTr.pivot[0] + dx * rzc - dy * rzs;
+            y = pTr.pivot[1] + dx * rzs + dy * rzc;
           }
           pb[i] = x + pTr.dx; pb[i + 1] = y + pTr.dy; pb[i + 2] = z + pTr.dz;
         }

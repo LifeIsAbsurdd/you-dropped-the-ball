@@ -203,12 +203,12 @@ function attach(model) {
     for(const buf of [...new Set([model.raw,model.data])]) for(const k of irisVerts) buf[k*13+9]=st.pupil;
   }
   const api={
-    setBlink(b){st.blink=clamp(+b||0,0,1);writeLids();if(applyLids)applyLids(st.blink);return api;},
+    setBlink(b){st.blink=clamp(+b||0,0,1);if(!(typeof window!=="undefined"&&window.KITTY_BLINK_GPU&&KITTY_BLINK_GPU.enabled)){writeLids();if(applyLids)applyLids(st.blink);}return api;},
     setSquint(a){if(model.squint)model.squint.setSquint(a);return api;},
     lookAtCamera(on, amount){if(model.squint)model.squint.lookAtCamera(on, amount);if(model.gaze)model.gaze.lockCamera(!!on);return api;},
     setGaze(x, y){if(model.gaze)model.gaze.setGaze(x, y);return api;},
     lookAt(p){if(model.gaze)model.gaze.lookAt(p);return api;},
-    setPupil(p){st.pupil=clamp(p==null?DEFAULT_PUPIL:+p,0,1);writePupil();return api;},
+    setPupil(p){st.pupil=clamp(p==null?DEFAULT_PUPIL:+p,0,1);if(!(typeof window!=="undefined"&&window.KITTY_BLINK_GPU&&KITTY_BLINK_GPU.enabled))writePupil();return api;},
     setGlow(g){st.glow=clamp(+g||0,0,1);return api;},
     setEyeTint(l,r){st.tintOn=true;if(l)st.tintL=l.slice();st.tintR=(r||l||st.tintR).slice();return api;},
     clearEyeTint(){st.tintOn=false;return api;},

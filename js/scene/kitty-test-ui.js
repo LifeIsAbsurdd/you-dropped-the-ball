@@ -75,6 +75,18 @@ for (const [label, items] of panelRows) {
   }
   panel.appendChild(row);
 }
+// Fur row is built with the other rows so a reload does not add it later and shift the buttons.
+{
+  const row = document.createElement("div"); row.className = "row";
+  const span = document.createElement("span"); span.textContent = "Fur"; row.appendChild(span);
+  const b = document.createElement("button");
+  b.type = "button"; b.id = "fur-mode";
+  const furMode = (window.KITTY_FUR_BAKE && KITTY_FUR_BAKE.mode) || "bake";
+  b.textContent = "Fur: " + furMode;
+  b.setAttribute("aria-label", "Fur " + furMode + ". Cycle bake, live, off");
+  row.appendChild(b);
+  panel.appendChild(row);
+}
 
 function baseCamera() {
   if (state.anim === "jump" || state.anim === "pickup") return { cx: 0, cy: .34, cz: -.015, ext: .43 };

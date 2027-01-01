@@ -38,6 +38,7 @@ const VS_GPU_PARTS = [
   "uniform vec3 uTailRoot;",
   "uniform float uTailPitch;",
   "uniform float uTailYaw;",
+  "uniform float uTailYawDiv;",
   "out vec3 vN; out vec3 vC; out float vReg; out vec2 vUv; out float vEx; out vec3 vPos; out vec3 vNm;",
   "void main(){",
   "  vec3 pos = aPos;",
@@ -55,7 +56,8 @@ const VS_GPU_PARTS = [
   "        pos.z = uTailRoot.z + y * s + z * c;",
   "      }",
   "      if (abs(uTailYaw) > 1e-6) {",
-  "        float w = clamp(aUV.y / 0.35, 0.0, 1.0);",
+  "        float yawDiv = uTailYawDiv > 0.0 ? uTailYawDiv : 0.35;",
+  "        float w = clamp(aUV.y / yawDiv, 0.0, 1.0);",
   "        float a = uTailYaw * w;",
   "        float c = cos(a), s = sin(a);",
   "        float x = pos.x - uTailRoot.x;",
@@ -207,6 +209,7 @@ function attachGL(gl, prog, vao, model) {
     uTailRoot: gl.getUniformLocation(prog, "uTailRoot"),
     uTailPitch: gl.getUniformLocation(prog, "uTailPitch"),
     uTailYaw: gl.getUniformLocation(prog, "uTailYaw"),
+    uTailYawDiv: gl.getUniformLocation(prog, "uTailYawDiv"),
   };
 }
 
@@ -274,6 +277,7 @@ function bindAndUpload(gl, gpu, data, frame) {
     gl.uniform3fv(p.uTailRoot, frame.tailRoot);
     gl.uniform1f(p.uTailPitch, frame.tailPitch);
     gl.uniform1f(p.uTailYaw, frame.tailYaw);
+    gl.uniform1f(p.uTailYawDiv, frame.tailYawDiv || 0.35);
   } else {
     p.staticUploaded = false;
     p.staticRef = null;

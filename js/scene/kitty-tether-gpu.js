@@ -153,7 +153,7 @@ function attach(tether, model, restData) {
             y = r[1] + dy * c - dz * s; z = r[2] + dy * s + dz * c;
           }
           if (pTr.yaw) {
-            const a = pTr.yaw * Math.min(1, Math.max(0, e.uvy / 0.35));
+            const a = pTr.yaw * Math.min(1, Math.max(0, e.uvy / (pTr.yawDiv || 0.35)));
             const c = Math.cos(a), s = Math.sin(a);
             const dx = x - r[0], dz = z - r[2];
             x = r[0] + dx * c + dz * s; z = r[2] - dx * s + dz * c;
@@ -181,10 +181,20 @@ function attach(tether, model, restData) {
 
       // Transform torso sample once for this piece
       const ts = piece.torsoSample, tb = piece.torsoBuf;
+      const tRot = tTr.rotZ || 0;
+      const tc = Math.cos(tRot), tsN = Math.sin(tRot);
       for (let i = 0; i < ts.length; i += 3) {
-        tb[i]     = pv[0] + (ts[i]     - pv[0]) * sx + tTr.dx;
-        tb[i + 1] = pv[1] + (ts[i + 1] - pv[1]) * sy + tTr.dy;
-        tb[i + 2] = pv[2] + (ts[i + 2] - pv[2]) * sz + tTr.dz;
+        let x = pv[0] + (ts[i]     - pv[0]) * sx;
+        let y = pv[1] + (ts[i + 1] - pv[1]) * sy;
+        const z = pv[2] + (ts[i + 2] - pv[2]) * sz;
+        if (tRot) {
+          const dx = x - pv[0], dy = y - pv[1];
+          x = pv[0] + dx * tc - dy * tsN;
+          y = pv[1] + dx * tsN + dy * tc;
+        }
+        tb[i] = x + tTr.dx;
+        tb[i + 1] = y + tTr.dy;
+        tb[i + 2] = z + tTr.dz;
       }
 
       const fillPiece = () => {
@@ -203,7 +213,7 @@ function attach(tether, model, restData) {
             y = r[1] + dy * c - dz * s; z = r[2] + dy * s + dz * c;
           }
           if (hasYaw) {
-            const a = pTr.yaw * Math.min(1, Math.max(0, piece.pieceSampleUvY[k] / 0.35));
+            const a = pTr.yaw * Math.min(1, Math.max(0, piece.pieceSampleUvY[k] / (pTr.yawDiv || 0.35)));
             const c = Math.cos(a), s = Math.sin(a);
             const dx = x - r[0], dz = z - r[2];
             x = r[0] + dx * c + dz * s; z = r[2] - dx * s + dz * c;

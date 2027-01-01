@@ -162,6 +162,23 @@ function bind(gl, prog) {
 function addButton() {
   const panel = document.getElementById("panel");
   if (!panel) return;
+  const existing = document.getElementById("fur-mode");
+  if (existing) {
+    const labelExisting = () => {
+      existing.textContent = "Fur: " + mode;
+      existing.setAttribute("aria-label", "Fur " + mode + ". Cycle bake, live, off");
+    };
+    existing.addEventListener("click", () => {
+      mode = mode === "bake" ? "live" : mode === "live" ? "off" : "bake";
+      const u = new URL(location.href);
+      u.searchParams.set("fur", mode);
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+      labelExisting();
+      if (window.KITTY_TEST) KITTY_TEST.renderAtCurrent();
+    });
+    labelExisting();
+    return;
+  }
   const row = document.createElement("div");
   row.className = "row";
   const span = document.createElement("span");

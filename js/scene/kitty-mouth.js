@@ -182,10 +182,12 @@ function attach(model,options){
      current=next;
      duration=Math.max(0,Number(fadeMs==null?150:fadeMs)||0);
      start=now();manual=null;
+     const shaderHide=!!(window.KITTY_TALK_GPU&&KITTY_TALK_GPU.zeroUpload);
      if(current==null){
-       previous=null;duration=0;model.setTubeMouthHidden(false);
+       previous=null;duration=0;
+       if(!shaderHide)model.setTubeMouthHidden(false);
      }else{
-       model.setTubeMouthHidden(true);
+       if(!shaderHide)model.setTubeMouthHidden(true);
        if(duration===0)settle();
      }
      return api;

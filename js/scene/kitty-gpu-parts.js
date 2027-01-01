@@ -30,6 +30,7 @@ function buildVS() {
   const earGL = window.KITTY_IDLE_GPU ? KITTY_IDLE_GPU.VS_GLSL : "void kittyEarGpuVS(int pid, inout vec3 pos, inout vec3 norm, vec2 uv, float reg) {}";
   const shadowGL = window.KITTY_PICKUP_GPU ? KITTY_PICKUP_GPU.VS_GLSL : "void kittyShadowGpuVS(inout vec3 pos, inout vec3 col) {}";
   const reactTailGL = window.KITTY_REACT_GPU ? KITTY_REACT_GPU.VS_GLSL : "void kittyReactTailGpuVS(inout vec3 pos, inout vec3 norm, vec2 uv, vec4 tailRing) {}";
+  const talkOn = !!(window.KITTY_TALK_GPU && KITTY_TALK_GPU.zeroUpload);
   return [
     "#version 300 es",
     "precision highp float;",
@@ -57,6 +58,7 @@ function buildVS() {
     earGL,
     shadowGL,
     reactTailGL,
+    talkOn ? KITTY_TALK_GPU.VS_GLSL : "",
     "out vec3 vN; out vec3 vC; out float vReg; out vec2 vUv; out float vEx; out vec3 vPos; out vec3 vNm;",
     "void main(){",
     "  vec3 pos = aPos;",
@@ -111,7 +113,7 @@ function buildVS() {
     "  vC = col;",
     "  vReg = aRegion;",
     "  vUv = aUV; vEx = aExtra.a; vPos = pos; vNm = norm;",
-    "  gl_Position = uMVP * vec4(pos, 1.0);",
+    talkOn ? "  gl_Position = kittyTalkMouthVS(uMVP * vec4(pos, 1.0), aRegion);" : "  gl_Position = uMVP * vec4(pos, 1.0);",
     "}"
   ].join("\n");
 }
@@ -381,6 +383,7 @@ function bindAndUpload(gl, gpu, data, frame) {
     if (window.KITTY_IDLE_GPU) KITTY_IDLE_GPU.bind(gl, p.earLocs, frame);
     if (window.KITTY_PICKUP_GPU) KITTY_PICKUP_GPU.bind(gl, p.shadowLocs, frame);
     if (window.KITTY_REACT_GPU) KITTY_REACT_GPU.bind(gl, p.reactLocs, frame);
+    if (window.KITTY_TALK_GPU) KITTY_TALK_GPU.bind(gl, p);
   } else {
     p.staticUploaded = false;
     p.staticRef = null;

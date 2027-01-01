@@ -46,6 +46,7 @@ if (root.KITTY_EYES) {
       source = swap(source,
         "float met = smoothstep(0.86, 0.98, bl);",
         "float met = smoothstep(0.80, 1.0, bl);");
+      source = patchPupilClip(source);
       return source;
     }
   });
@@ -132,9 +133,44 @@ if (root.KITTY_PAWS || root.KITTY_PAWS_B || root.KITTY_PAWS_C) {
           "float softClose = smoothstep(0.92, 1.0, clamp(uBlink, 0.0, 1.0));",
           "float softClose = smoothstep(0.80, 1.0, clamp(uBlink, 0.0, 1.0));");
         source = swap(source, sampleOld, sampleNew);
+        source = patchLidCoat(source);
         return source;
       }
     });
   }
 }
+
+// kt24: partial-blink lids sample the head coat at the eye's rest position on the head.
+// vPos includes the eye part transform, so vPos - headCenter is not the head-local
+// coordinate the head shader reads from its UVs. The closed lid already uses restH.
+function patchLidCoat(source) {
+  if (typeof source !== 'string' || !source.includes('vec3 face = kittyFur(alb * lightNow, n, h, 1.0);')) return source;
+  source = swap(source,
+    '    vec3 restH = h;\n    if (lidFull > 0.0) {',
+    '    vec3 restH = h;\n    if (uBlink > 0.001 || uSquint > 0.001) {');
+  source = swap(source, '    vec2 masks = kittyHeadMasks(h, uTabby);', '    vec2 masks = kittyHeadMasks(restH, uTabby);');
+  source = swap(source, '    vec3 face = kittyFur(alb * lightNow, n, h, 1.0);', '    vec3 face = kittyFur(alb * lightNow, n, restH, 1.0);');
+  source = swap(source, '    face = kittyHeadClumps(face, h, masks.y, uClump, vNm);', '    face = kittyHeadClumps(face, restH, masks.y, uClump, vNm);');
+  source = swap(source, '    face = kittyHeadStrands(face, n, h, masks.y, uStrand);', '    face = kittyHeadStrands(face, n, restH, masks.y, uStrand);');
+  return source;
+}
+
+
+// kt24: during blink and squint, keep the pupil inside the iris and the lid opening.
+function patchPupilClip(source) {
+  if (typeof source !== 'string') return source;
+  source = swap(source,
+    '  iris = mix(iris, vec3(0.012, 0.014, 0.022), pupil);',
+    '  vec3 irisNoPupil = iris;\n  iris = mix(iris, vec3(0.012, 0.014, 0.022), pupil);');
+  source = swap(source,
+    '    kittyFlattenLid(lid, seamLine, bl);',
+    '    kittyFlattenLid(lid, seamLine, bl);\n' +
+    '    float pupilRim = smoothstep(0.70, 0.84, r);\n' +
+    '    float pupilNearLow = step(lowerEdge, eyy) * (1.0 - smoothstep(0.0, 0.16, eyy - lowerEdge));\n' +
+    '    float pupilNearUp = step(eyy, upperEdge) * (1.0 - smoothstep(0.0, 0.14, upperEdge - eyy));\n' +
+    '    float pupilRestore = (1.0 - lid) * pupil * max(pupilRim, max(pupilNearLow, pupilNearUp));\n' +
+    '    eyeCol = mix(eyeCol, irisNoPupil, pupilRestore);');
+  return source;
+}
+
 })();

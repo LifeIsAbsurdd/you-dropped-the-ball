@@ -61,6 +61,44 @@ function toesUp(frame, id) {
 }
 
 
+
+// On each 0.42 s lick stroke the raised paw slides across in front of the mouth
+// and covers it at mid-stroke, then returns to its kt30 side position so the
+// cheek slide and wash start from the same place.
+function strokeCover(t) {
+  const g = window.KITTY_GROOM_GPU;
+  if (!g || !g.state || !g.F) return 0;
+  const ph = g.state.phase;
+  let t0 = null, n = 0;
+  if (ph === "lick paw") { t0 = g.F.lick0; n = 4; }
+  else if (ph === "re-lick") { t0 = g.F.re0; n = 2; }
+  else return 0;
+  const FACE = 0.42;
+  if (t < t0 || t >= t0 + n * FACE) return 0;
+  const v = ((t - t0) / FACE) % 1;
+  return Math.sin(Math.PI * v);
+}
+function coverMouth(frame, id) {
+  const g = KITTY_GROOM_GPU;
+  const k = strokeCover(g.state.time || 0);
+  if (k <= 0.001 || !frame || !frame.mats) return 0;
+  const M = frame.mats;
+  const pm = id * 16, hm = 2 * 16;
+  const localC = id === 4 ? [0.026, 0.0154, 0.07] : [-0.026, 0.0154, 0.07];
+  const pawC = [0,1,2].map(r => M[pm+r]*localC[0] + M[pm+4+r]*localC[1] + M[pm+8+r]*localC[2] + M[pm+12+r]);
+  const mouth = [0, 0.199, 0.151];
+  const mouthW = [0,1,2].map(r => M[hm+r]*mouth[0] + M[hm+4+r]*mouth[1] + M[hm+8+r]*mouth[2] + M[hm+12+r]);
+  // Slide in the face plane toward the mouth, and keep the paw in front of the face.
+  const dx = (mouthW[0] - pawC[0]) * k;
+  const dy = (mouthW[1] - pawC[1]) * k * 0.85;
+  let dz = (mouthW[2] - pawC[2]) * k;
+  // Do not pull the paw back into the face; keep or increase its forward offset.
+  if (dz < 0) dz = 0;
+  dz += 0.004 * k;
+  M[pm+12] += dx; M[pm+13] += dy; M[pm+14] += dz;
+  return k;
+}
+
 let curve = 0;
 let bend = [0, 1, 0];
 let flat = 1;
@@ -73,10 +111,15 @@ if (window.KITTY_GPU_PARTS) {
       get() {
         let src = desc.get.call(KITTY_GPU_PARTS);
         if (src.indexOf("uLickCurve") < 0) {
-          src = src.replace("uniform mat4 uMVP;", "uniform float uLickCurve;\n    uniform vec3 uLickBend;\n    uniform float uLickFlat;\n    uniform mat4 uMVP;");
+          src = src.replace("uniform mat4 uMVP;", "uniform float uLickCurve;\n    uniform vec3 uLickBend;\n    uniform float uLickFlat;\n    uniform float uLickHideW;\n    uniform mat4 uMVP;");
           const old = "pos = root + aUV.y * uGroomTarget + (off - aUV.y * uGroomAxis) * uGroomWidth;";
           const neu = "vec3 radial = (off - aUV.y * uGroomAxis) * uGroomWidth; vec3 thick = uLickBend * dot(radial, uLickBend); radial = (radial - thick) + thick * uLickFlat; pos = root + aUV.y * uGroomTarget + radial + uLickBend * (uLickCurve * sin(3.14159265 * aUV.y));";
           if (src.indexOf(old) >= 0) src = src.replace(old, neu);
+        }
+        if (src.indexOf("uLickHideW") >= 0 && src.indexOf("lickHideWDone") < 0) {
+          src = src.replace("void main() {", "void main() {\n  // lickHideWDone");
+          // Hide the closed tube smile (region 10) while the open mouth sprite is shown.
+          src = src.replace("gl_Position = ", "if (uLickHideW > 0.5 && abs(aRegion - 10.0) < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }\n  gl_Position = ");
         }
         return src;
       }
@@ -98,12 +141,11 @@ function applyMouth(model) {
   const ph = g && g.state ? g.state.phase : "idle";
   const licking = ph === "lick paw" || ph === "re-lick";
   const amt = lickAmount();
-  if (licking && amt > 0.18) {
+  if (licking) {
+    // Keep the dark open mouth with its pink tongue inside for the whole lick,
+    // including the stroke ends where the tongue amount drops to zero.
     model.setMouth("o_tongue", 0);
     state.mouth = "o_tongue";
-  } else if (licking) {
-    model.setMouth("mew", 0);
-    state.mouth = "mew";
   } else if (state.mouth) {
     model.setMouth(null, 0);
     state.mouth = null;
@@ -153,27 +195,31 @@ if (window.KITTY_GPU_PARTS && KITTY_GPU_PARTS.bindAndUpload) {
       const progs = gl.getParameter(gl.CURRENT_PROGRAM);
       program = lickProg || program;
     }
-    if (program) {
-      const lc = gl.getUniformLocation(program, "uLickCurve");
-      const lb = gl.getUniformLocation(program, "uLickBend");
-      const lf = gl.getUniformLocation(program, "uLickFlat");
-      if (lc) gl.uniform1f(lc, curve);
-      if (lb) gl.uniform3fv(lb, bend);
-      if (lf) gl.uniform1f(lf, flat);
-      const gw = gl.getUniformLocation(program, "uGroomWidth");
-      const gd = KITTY_GROOM_GPU.state && KITTY_GROOM_GPU.state.tongueDrag;
-      if (gd && gw) gl.uniform1f(gw, gd.width * 1.7);
-      const gt = gl.getUniformLocation(program, "uGroomTarget");
-      if (gd && gt && gd.target) gl.uniform3fv(gt, gd.target.map(v => v * 0.72));
-    }
     if (gpu && gpu.parts && gpu.parts.model) applyMouth(gpu.parts.model);
     if (frame && window.KITTY_GROOM_GPU && KITTY_GROOM_GPU.state) {
       const ph = KITTY_GROOM_GPU.state.phase;
       const held = ph === "paw up" || ph === "lick paw" || ph === "re-lick" || ph === "to ear" || ph === "face wash 1" || ph === "face wash 2" || ph === "back to mouth" || ph === "return";
       if (held) {
         const mir = KITTY_GROOM_GPU.state.mirror || 1;
-        const w = toesUp(frame, mir > 0 ? 4 : 3);
-        if (w > 0.001) orig.call(this, gl, gpu, data, frame);
+        const id = mir > 0 ? 4 : 3;
+        const w = toesUp(frame, id);
+        const c = coverMouth(frame, id);
+        if (w > 0.001 || c > 0.001) orig.call(this, gl, gpu, data, frame);
+      }
+    }
+    // Apply after any paw re-upload, because groom sets the tongue uniforms during bind.
+    if (gpu && gpu.parts && gpu.parts.model) applyMouth(gpu.parts.model);
+    {
+      let program = gl.getParameter(gl.CURRENT_PROGRAM);
+      if (!program || !gl.getUniformLocation(program, "uGroomDrag")) program = lickProg;
+      if (program) {
+        const gd0 = gl.getUniformLocation(program, "uGroomDrag");
+        const ge0 = gl.getUniformLocation(program, "uGroomTongue");
+        const licking = state.mouth === "o_tongue";
+        if (licking && gd0) gl.uniform1f(gd0, 0);
+        if (licking && ge0) gl.uniform1f(ge0, 0);
+        const hw = gl.getUniformLocation(program, "uLickHideW");
+        if (hw) gl.uniform1f(hw, licking ? 1 : 0);
       }
     }
     return result;

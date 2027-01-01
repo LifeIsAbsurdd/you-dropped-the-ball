@@ -266,7 +266,15 @@ function attach(model,options){
    const imageURL=opt.imageURL||new URL(meta.image,new URL(metaURL,location.href)).href;
    const img=new Image();img.src=imageURL;
    await img.decode();
-   pixels=prepareTexture(img);
+   if(window.KITTY_YAWN_GPU){
+     // New animation frames are added only on their own pages; existing sprites keep their geometry.
+     if(KITTY_YAWN_GPU.active("stand")){
+       const cv=document.createElement("canvas");cv.width=meta.width;cv.height=meta.height;
+       const ctx=cv.getContext("2d");ctx.drawImage(img,0,0);
+       KITTY_YAWN_GPU.addFrames(ctx,meta,cells,names);
+       pixels=prepareTexture(cv);
+     }else pixels=prepareTexture(img);
+   }else pixels=prepareTexture(img);
    geometry=buildGeometry();count=geometry.length/5;
    loaded=true;
    if(api.pending){const p=api.pending;api.pending=null;api.setMouth(p[0],p[1]);}

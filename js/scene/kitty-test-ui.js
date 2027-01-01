@@ -6,7 +6,7 @@ const choose = (v, list, fallback) => list.includes(v) ? v : fallback;
 const animFromURL = q.get("react") || q.get("anim") || "none";
 const state = {
   pose: choose(q.get("pose"), ["loaf", "donut", "lie", "sit"], "stand"),
-  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked"], "none"),
+  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked", "yawn", "blep"], "none"),
   life: q.get("life") === "1",
   breath: q.get("breath") === "1",
   coat: choose(q.get("coat"), ["orangeTabby", "blueTuxedo", "creamCalico"], "orangeTabby"),
@@ -58,12 +58,14 @@ function change(key, value) {
 const panelRows = [
   ["Pose", [["pose","stand","Stand"],["pose","loaf","Loaf"],["pose","donut","Donut"],["pose","lie","Lie"],["pose","sit","Sit"]]],
   ["Anim", [["anim","none","None"],["anim","jump","Jump"],["anim","pickup","Pickup"],["anim","walk","Walk"],["anim","happy","Happy"],["anim","shocked","Shocked"]]],
+  ["Reactions", [["anim","yawn","Yawn"],["anim","blep","Blep"]]],
   ["Coat", [["coat","orangeTabby","Orange tabby"],["coat","blueTuxedo","Blue tuxedo"],["coat","creamCalico","Cream calico"]]],
   ["More", [["life",true,"Life"],["breath",true,"Breath"],["paws","A","Paws A"],["paws","B","Paws B"]]]
 ];
 for (const [label, items] of panelRows) {
   const row = document.createElement("div"); row.className = "row";
   const span = document.createElement("span"); span.textContent = label; row.appendChild(span);
+  if (label === "Reactions") { span.style.flexBasis = "58px"; span.style.wordBreak = "normal"; span.style.fontSize = "10px"; }
   for (const [key, value, text] of items) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = text;

@@ -6,6 +6,7 @@
 "use strict";
 
 const CYCLE = 4.5;
+const FRONT_BEAN_TILT = 35 * Math.PI / 180;
 const GRAB = 0.30, UP = 0.70, LOWER = 3.30;
 const PAW_DOWN = 3.85, TORSO_DOWN = 3.93, HEAD_DOWN = 4.05, END = 4.25;
 const HEAD = ["head", "ears", "eyes", "faceDetails"];
@@ -308,9 +309,14 @@ function applyGpu(model, t, pose, data, opts) {
   if (window.KITTY_TAIL_FLOAT) KITTY_TAIL_FLOAT.pinTailToTorso(frame, st.tailRoot, tr.torso, G);
   else G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
   G.setShift(frame, 2, tr.head.dx, tr.head.dy, tr.head.dz);
+  // Tilt only the front paws around their own centers so the pink pads face +z (front camera).
+  // Applied after the anchor/floor clamp so the positions of every other part stay unchanged.
+  const beanEase = pawsPlanted ? 0 : smooth((u - (GRAB + 0.06)) / (UP - (GRAB + 0.06)))
+    * (u < LOWER ? 1 : 1 - smooth((u - LOWER) / (PAW_DOWN - 0.06 - LOWER)));
   for (let i = 0; i < 4; i++) {
     const p = tr[PAWS[i]];
-    G.setTRS(frame, 3 + i, p.pivot, 1, 1, 1, p.rotX, 0, p.rotZ, p.dx, p.dy, p.dz, "ZX");
+    const beanTilt = i < 2 ? -FRONT_BEAN_TILT * beanEase : 0;
+    G.setTRS(frame, 3 + i, p.pivot, 1, 1, 1, p.rotX + beanTilt, 0, p.rotZ, p.dx, p.dy, p.dz, "ZX");
   }
   frame.tailRoot[0] = st.tailRoot[0]; frame.tailRoot[1] = st.tailRoot[1]; frame.tailRoot[2] = st.tailRoot[2];
   if (window.KITTY_TAIL_FLOAT) {

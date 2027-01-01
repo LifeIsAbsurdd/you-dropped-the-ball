@@ -236,7 +236,7 @@ function applyGpu(model, t, pose, data, opts) {
       continue;
     }
     const c = st.pawC[n], front = i < 2, sign = c[0] < 0 ? -1 : 1;
-    const hangLocal = front ? [sign * 0.041, -0.032, 0.099] : [sign * 0.040, -0.137, 0.040];
+    const hangLocal = front ? [sign * 0.041, 0.033, 0.099] : [sign * 0.044, -0.082, 0.066];
     const pawSwing = pointRotate(hangLocal, swing * 0.5, side);
     const ph = ang + phases[i];
     const stroke = 0.0145 * paddle;

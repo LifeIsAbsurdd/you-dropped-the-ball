@@ -155,7 +155,7 @@ function applyGpu(model, t, pose, data, opts) {
     frontPawR: { dx: 0, dy: 0, dz: 0 },
     hindPawL: { dx: 0, dy: 0, dz: 0 },
     hindPawR: { dx: 0, dy: 0, dz: 0 },
-    tail: { root: st.tailRoot, pitch: 0, yaw: tailYaw, yawDiv: 0.35, dx: 0, dy: torsoDy * 0.55, dz: 0 },
+    tail: { root: st.tailRoot, pitch: 0, yaw: tailYaw, yawDiv: 0.35, dx: 0, dy: torsoDy, dz: 0 },
   };
   if (st.tether.resolveTransforms) st.tether.resolveTransforms(tr, { t: time, planted: PAWS });
 
@@ -188,7 +188,8 @@ function applyGpu(model, t, pose, data, opts) {
   if (model.eyes && model.eyes.setBlink) model.eyes.setBlink(blink);
 
   G.setShift(frame, 0, tr.torso.dx, tr.torso.dy, tr.torso.dz);
-  G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
+  if (window.KITTY_TAIL_FLOAT && st.pose === "stand") KITTY_TAIL_FLOAT.pinTailToTorso(frame, st.tailRoot, tr.torso, G);
+  else G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
   if (Math.abs(yawDeg) > 1e-6) {
     // RotZ(sway) * RotY(yaw) around headC, then translate by tr.head
     G.setTRS(frame, 2, st.headC, 1, 1, 1, 0, yawDeg * DEG, sway, tr.head.dx, tr.head.dy, tr.head.dz, "ZY");

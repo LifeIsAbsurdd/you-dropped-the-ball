@@ -305,18 +305,27 @@ function applyGpu(model, t, pose, data, opts) {
 
   const frame = G.setIdentity(st.frame);
   G.setTRS(frame, 0, st.torsoC, sxz, sy, sxz, pitch, 0, roll, tr.torso.dx, tr.torso.dy, tr.torso.dz, "ZX");
-  G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
+  if (window.KITTY_TAIL_FLOAT) KITTY_TAIL_FLOAT.pinTailToTorso(frame, st.tailRoot, tr.torso, G);
+  else G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
   G.setShift(frame, 2, tr.head.dx, tr.head.dy, tr.head.dz);
   for (let i = 0; i < 4; i++) {
     const p = tr[PAWS[i]];
     G.setTRS(frame, 3 + i, p.pivot, 1, 1, 1, p.rotX, 0, p.rotZ, p.dx, p.dy, p.dz, "ZX");
   }
   frame.tailRoot[0] = st.tailRoot[0]; frame.tailRoot[1] = st.tailRoot[1]; frame.tailRoot[2] = st.tailRoot[2];
-  frame.tailPitchBase = tailAngle;
-  frame.tailPitch = -1.45 * w;
-  frame.tailPitchDiv = 1.0;
-  frame.tailYaw = 0;
-  frame.tailRoll = roll;
+  if (window.KITTY_TAIL_FLOAT) {
+    frame.tailPitchBase = 0;
+    frame.tailPitch = -0.65 * w;
+    frame.tailPitchDiv = 0.85;
+    frame.tailYaw = 0;
+    frame.tailRoll = 0;
+  } else {
+    frame.tailPitchBase = tailAngle;
+    frame.tailPitch = -1.45 * w;
+    frame.tailPitchDiv = 1.0;
+    frame.tailYaw = 0;
+    frame.tailRoll = roll;
+  }
 
   // Shadow fade per paw height (kt3).
   const fades = [0, 0, 0, 0];

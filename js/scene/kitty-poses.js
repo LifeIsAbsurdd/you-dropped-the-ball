@@ -284,8 +284,9 @@ function applyPose(model, data, name) {
       [side + 0.004, 0.018, 0.055],
       [side - 0.010, 0.018, 0.078],
     ]);
-    const tailB = bounds(out, P.tail);
-    shiftY(out, P.tail, 0.0012 - tailB.minY);
+    const TF = typeof KITTY_TAIL_FLOAT !== "undefined" ? KITTY_TAIL_FLOAT : globalThis.KITTY_TAIL_FLOAT;
+    if (TF) TF.placePoseTail(model, src, out, "loaf");
+    else { const tailB = bounds(out, P.tail); shiftY(out, P.tail, 0.0012 - tailB.minY); }
   }
 
   if (name === "donut") {
@@ -349,7 +350,21 @@ function applyPose(model, data, name) {
       [0.1360, 0.0150, 0.0769]
     ];
     remapTailSmooth(src, out, P.tail, tailCtrl, 1.0);
-    {
+    const TFd = typeof KITTY_TAIL_FLOAT !== "undefined" ? KITTY_TAIL_FLOAT : globalThis.KITTY_TAIL_FLOAT;
+    if (TFd) {
+      const rings = tailFrames(src, P.tail);
+      for (let i = TFd.CAP_RINGS; i < rings.length; i++) {
+        const ring = rings[i], c = [0, 0, 0];
+        for (const v of ring.idx) for (let k = 0; k < 3; k++) c[k] += out[v*13+k] / ring.idx.length;
+        const t = (i - TFd.CAP_RINGS) / Math.max(1, rings.length - 1 - TFd.CAP_RINGS);
+        const radius = 0.0135 - 0.003 * t;
+        let avg = 0;
+        for (const v of ring.idx) avg += Math.hypot(out[v*13]-c[0], out[v*13+1]-c[1], out[v*13+2]-c[2]) / ring.idx.length;
+        const k = avg > 0 ? Math.min(1.15, radius / avg) : 1;
+        for (const v of ring.idx) for (let j = 0; j < 3; j++) out[v*13+j] = c[j] + (out[v*13+j] - c[j]) * k;
+      }
+      TFd.placePoseTail(model, src, out, "donut");
+    } else {
       // Narrow the tail evenly and round its root against the rear of the body.
       const rings = tailFrames(src, P.tail);
       for (let i = 0; i < rings.length; i++) {
@@ -368,7 +383,7 @@ function applyPose(model, data, name) {
         }
       }
     }
-    shiftY(out, P.tail, 0.0012 - bounds(out, P.tail).minY);
+    if (!TFd) shiftY(out, P.tail, 0.0012 - bounds(out, P.tail).minY);
 
     if (P.shadows) {
       for (let v = P.shadows.start; v < P.shadows.start + P.shadows.count; v++) {

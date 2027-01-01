@@ -127,9 +127,11 @@ function build(opts) {
   });
   smoothRange(torsoR.start, torsoR.end);
 
-  // 2. Seamless attached S-curve tail sweeping gently right (+x)
-  const TAIL_ROOT = [0.000, 0.102, -0.080];
+  // 2. Detached floating S-curve tail with smooth rounded base cap (via KITTY_TAIL_FLOAT)
+  let TAIL_ROOT = [0.000, 0.102, -0.080];
   const tailR = part("tail", () => {
+    const TF = typeof KITTY_TAIL_FLOAT !== "undefined" ? KITTY_TAIL_FLOAT : (typeof globalThis !== "undefined" ? globalThis.KITTY_TAIL_FLOAT : null);
+    if (TF) { const res = TF.buildTail({ emitGrid }); TAIL_ROOT = res.root; return; }
     const ctrl = [
       TAIL_ROOT,
       [0.010, 0.100, -0.114],

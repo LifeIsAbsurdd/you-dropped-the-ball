@@ -20,7 +20,8 @@ function fillGpuFromTr(frame, tr, tailRoot) {
   G.setIdentity(frame);
   const t = tr.torso;
   G.setScaleShift(frame, 0, t.pivot, t.sx, t.sy, t.sz, t.dx, t.dy, t.dz);
-  G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
+  if (window.KITTY_TAIL_FLOAT) KITTY_TAIL_FLOAT.pinTailToTorso(frame, tailRoot, tr.torso, G);
+  else G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
   if (tr.head.rotZ) G.setRotZShift(frame, 2, tr.head.pivot, tr.head.rotZ, tr.head.dx, tr.head.dy, tr.head.dz);
   else G.setShift(frame, 2, tr.head.dx, tr.head.dy, tr.head.dz);
   G.setShift(frame, 3, tr.frontPawL.dx, tr.frontPawL.dy, tr.frontPawL.dz);
@@ -46,7 +47,7 @@ function idleGpuFrame(model, st, time, seed) {
     frontPawR: { dx: 0, dy: 0, dz: 0 },
     hindPawL: { dx: 0, dy: 0, dz: 0 },
     hindPawR: { dx: 0, dy: 0, dz: 0 },
-    tail: { root: st.tailRoot, pitch: 0, yaw: tailYaw, dx: 0, dy: torsoDy * 0.55, dz: 0 },
+    tail: { root: st.tailRoot, pitch: 0, yaw: tailYaw, dx: 0, dy: torsoDy, dz: 0 },
   };
   st.idleTether.resolveTransforms(tr, { t: time, planted: KITTY_JUMP.PAWS });
   return fillGpuFromTr(st.gpuIdle, tr, st.tailRoot);
@@ -108,6 +109,7 @@ function applyGpu(model, t, pose, data, opts) {
   st.tether.resolveTransforms(tr, { t: time, planted: p.pawsPlanted ? KITTY_JUMP.PAWS : [] });
   const tMin = st.torsoC[1] + (st.torsoBottom - st.torsoC[1]) * p.sy + tr.torso.dy;
   if (tMin < 0) tr.torso.dy += -tMin;
+  if (window.KITTY_TAIL_FLOAT) { const td = KITTY_TAIL_FLOAT.followTorso(st.tailRoot, tr.torso); tr.tail.dx = td[0]; tr.tail.dy = td[1]; tr.tail.dz = td[2]; }
   let outF = fillGpuFromTr(st.gpuJump, tr, st.tailRoot);
   let base = gpuBlink ? idleBase : st.rest;
   if (u < 0.06) {

@@ -125,6 +125,7 @@ function applyGpu(model, t, pose, data, opts) {
     tail: { root: st.root, pitch: 0, yaw: tailYaw, yawDiv: 0.3, dx: tailD[0], dy: tailD[1], dz: tailD[2] },
   };
   if (st.tether.resolveTransforms) st.tether.resolveTransforms(tr, { t: time, planted });
+  if (window.KITTY_TAIL_FLOAT) { const td = KITTY_TAIL_FLOAT.followTorso(st.root, tr.torso); tr.tail.dx = td[0]; tr.tail.dy = td[1]; tr.tail.dz = td[2]; }
 
   G.setRotZShift(frame, 0, st.torsoC, torsoRoll, tr.torso.dx, tr.torso.dy, tr.torso.dz);
   G.setRotZShift(frame, 2, st.headC, headRoll, tr.head.dx, tr.head.dy, tr.head.dz);
@@ -132,7 +133,8 @@ function applyGpu(model, t, pose, data, opts) {
   G.setShift(frame, 4, tr.frontPawR.dx, tr.frontPawR.dy, tr.frontPawR.dz);
   G.setShift(frame, 5, tr.hindPawL.dx, tr.hindPawL.dy, tr.hindPawL.dz);
   G.setShift(frame, 6, tr.hindPawR.dx, tr.hindPawR.dy, tr.hindPawR.dz);
-  G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
+  if (window.KITTY_TAIL_FLOAT) KITTY_TAIL_FLOAT.pinTailToTorso(frame, st.root, tr.torso, G);
+  else G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
   frame.tailRoot[0] = st.root[0];
   frame.tailRoot[1] = st.root[1];
   frame.tailRoot[2] = st.root[2];

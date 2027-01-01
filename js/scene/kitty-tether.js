@@ -60,7 +60,6 @@ const PIECES = {
   frontPawR: ["frontPawR"],
   hindPawL: ["hindPawL"],
   hindPawR: ["hindPawR"],
-  tail: ["tail"],
 };
 
 function create(model, restData, poseName) {

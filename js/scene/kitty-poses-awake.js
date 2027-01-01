@@ -92,20 +92,27 @@ function apply({ src, out, P, pose, helpers: h }) {
   }
 
   h.remapTailSmooth(src, out, P.tail, pose.tail.points, 0.85);
-  // Keep the tail slender and round off its open root.
+  const TF = typeof KITTY_TAIL_FLOAT !== "undefined" ? KITTY_TAIL_FLOAT : globalThis.KITTY_TAIL_FLOAT;
   const rings = h.tailFrames(src, P.tail);
-  for (let i = 0; i < rings.length; i++) {
-    const c = [0, 0, 0];
-    for (const v of rings[i].idx) for (let k = 0; k < 3; k++) c[k] += out[v*13+k] / rings[i].idx.length;
-    const scale = i === 0 ? 0.45 : i === 1 ? 0.78 : 0.82;
-    for (const v of rings[i].idx) {
-      for (let k = 0; k < 3; k++) out[v*13+k] = c[k] + (out[v*13+k] - c[k]) * scale;
-      if (i === 0) {
-        for (let k = 0; k < 3; k++) out[v*13+k] += (pose.tail.points[0][k] - pose.tail.points[1][k]) * 0.18;
+  if (TF) {
+    for (let i = TF.CAP_RINGS; i < rings.length; i++) {
+      const c = [0, 0, 0];
+      for (const v of rings[i].idx) for (let k = 0; k < 3; k++) c[k] += out[v*13+k] / rings[i].idx.length;
+      for (const v of rings[i].idx) for (let k = 0; k < 3; k++) out[v*13+k] = c[k] + (out[v*13+k] - c[k]) * 0.82;
+    }
+    TF.placePoseTail({ parts: Object.values(P) }, src, out, pose === sit ? "sit" : "lie");
+  } else {
+    for (let i = 0; i < rings.length; i++) {
+      const c = [0, 0, 0];
+      for (const v of rings[i].idx) for (let k = 0; k < 3; k++) c[k] += out[v*13+k] / rings[i].idx.length;
+      const scale = i === 0 ? 0.45 : i === 1 ? 0.78 : 0.82;
+      for (const v of rings[i].idx) {
+        for (let k = 0; k < 3; k++) out[v*13+k] = c[k] + (out[v*13+k] - c[k]) * scale;
+        if (i === 0) for (let k = 0; k < 3; k++) out[v*13+k] += (pose.tail.points[0][k] - pose.tail.points[1][k]) * 0.18;
       }
     }
+    h.shiftY(out, P.tail, 0.0012 - h.bounds(out, P.tail).minY);
   }
-  h.shiftY(out, P.tail, 0.0012 - h.bounds(out, P.tail).minY);
 }
 
 KITTY_POSES.register("lie", lie, apply);

@@ -29,26 +29,6 @@ function closestSample(pts, target, limit) {
   }
   return out;
 }
-function tailUniqueWithUv(data, ranges) {
-  const map = new Map();
-  const list = [];
-  for (const [s, c] of ranges) {
-    for (let v = s; v < s + c; v++) {
-      const o = v * 13;
-      const key = data[o].toFixed(5) + "," + data[o + 1].toFixed(5) + "," + data[o + 2].toFixed(5);
-      let e = map.get(key);
-      if (!e) {
-        e = { x: data[o], y: data[o + 1], z: data[o + 2], uvy: data[o + 7], w: 0 };
-        map.set(key, e);
-        list.push(e);
-      }
-      e.w++;
-    }
-  }
-  return list;
-}
-
-
 function attach(tether, model, restData) {
   const P = Object.fromEntries(model.parts.map(p => [p.name, p]));
   const pieces = tether.pieces;
@@ -89,18 +69,8 @@ function attach(tether, model, restData) {
     piece.pieceSample = closestSample(pts, g.b, SAMPLE);
     piece.torsoBuf = new Float32Array(Math.min(SAMPLE, torsoPts.length) * 3);
     piece.pieceBuf = new Float32Array(Math.min(SAMPLE, pts.length) * 3);
-    if (name === "tail") {
-      const tu = tailUniqueWithUv(restData, piece.ranges);
-      const s = piece.pieceSample;
-      const uvy = new Float32Array(s.length / 3);
-      const m = new Map(tu.map(e => [e.x.toFixed(5)+","+e.y.toFixed(5)+","+e.z.toFixed(5), e.uvy]));
-      for (let k = 0; k < uvy.length; k++) uvy[k] = m.get(s[k*3].toFixed(5)+","+s[k*3+1].toFixed(5)+","+s[k*3+2].toFixed(5)) || 0;
-      piece.pieceSampleUvY = uvy;
-      piece.tailUnique = tu;
-    } else {
-      piece.pieceSampleUvY = null;
-      piece.tailUnique = null;
-    }
+    piece.pieceSampleUvY = null;
+    piece.tailUnique = null;
   }
 
   let clock = 0;

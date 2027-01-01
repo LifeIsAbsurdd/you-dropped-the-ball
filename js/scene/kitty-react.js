@@ -254,7 +254,7 @@ function apply(model,t,pose,data){
   td[2]+ry*si+rz*co-rootOffset[2]
  ]);
 
- for(const n of PIECES)st.tether.pieces[n].loose=null;
+ for(const n of PIECES)if(st.tether.pieces[n])st.tether.pieces[n].loose=null;
  if(kind==="happy"&&u>=.20&&u<1.55){
   const start=time-(u-.20);
   for(const n of PIECES)st.tether.loosen(n,PAWS.includes(n)?.075:.06,1.6,start);

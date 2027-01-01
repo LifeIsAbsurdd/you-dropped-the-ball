@@ -70,7 +70,7 @@ function buildVS() {
     "    if (pid == 1) {",
     "      if (abs(uTailPitch) > 1e-6 || abs(uTailPitchBase) > 1e-6) {",
     "        float pDiv = uTailPitchDiv > 0.0 ? uTailPitchDiv : 0.28;",
-    "        float w = clamp(aUV.y / pDiv, 0.0, 1.0);",
+    "        float w = clamp((aUV.y - 0.035) / pDiv, 0.0, 1.0);",
     "        float a = uTailPitchBase + uTailPitch * w;",
     "        float c = cos(a), s = sin(a);",
     "        float y = pos.y - uTailRoot.y, z = pos.z - uTailRoot.z;",
@@ -91,7 +91,7 @@ function buildVS() {
     "      }",
     "      if (abs(uTailYaw) > 1e-6) {",
     "        float yawDiv = uTailYawDiv > 0.0 ? uTailYawDiv : 0.35;",
-    "        float w = clamp(aUV.y / yawDiv, 0.0, 1.0);",
+    "        float w = clamp((aUV.y - 0.035) / yawDiv, 0.0, 1.0);",
     "        float a = uTailYaw * w;",
     "        float c = cos(a), s = sin(a);",
     "        float x = pos.x - uTailRoot.x, z = pos.z - uTailRoot.z;",
@@ -127,6 +127,7 @@ function buildPartIds(model) {
 }
 
 function tailRootOf(model, data) {
+  if (typeof window !== "undefined" && window.KITTY_TAIL_FLOAT) return KITTY_TAIL_FLOAT.basePivot(model, data);
   const tail = model.parts.find(p => p.name === "tail");
   if (!tail) return [0, 0, 0];
   let rx = 0, ry = 0, rz = 0, n = 0;

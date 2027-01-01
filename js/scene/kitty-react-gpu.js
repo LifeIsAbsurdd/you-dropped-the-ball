@@ -21,7 +21,7 @@ const VS_GLSL = [
   "uniform vec3 uTailDir;",
   "void kittyReactTailGpuVS(inout vec3 pos, inout vec3 norm, vec2 uv, vec4 tailRing) {",
   "  if (abs(uTailSwishAmp) > 1e-6) {",
-  "    float u = clamp(uv.y / 0.65, 0.0, 1.0);",
+  "    float u = clamp((uv.y - 0.035) / 0.65, 0.0, 1.0);",
   "    float w = u * u * (3.0 - 2.0 * u);",
   "    float a = uTailSwishAmp * w * sin(uTailSwishPhase - 0.8 * uv.y);",
   "    float c = cos(a), s = sin(a);",
@@ -33,12 +33,12 @@ const VS_GLSL = [
   "    norm.z = -nx * s + nz * c;",
   "  }",
   "  if (uTailPuff > 1e-6 || uTailStraight > 1e-6) {",
-  "    float u = clamp((uv.y - 0.02) / 0.35, 0.0, 1.0);",
+  "    float u = clamp((uv.y - 0.035) / 0.35, 0.0, 1.0);",
   "    float w = u * u * (3.0 - 2.0 * u);",
   "    float rad = 1.0 + 0.4 * uTailPuff * w;",
   "    vec3 gc = tailRing.xyz;",
   "    vec3 straight = uTailRoot + uTailDir * tailRing.w;",
-  "    vec3 c = mix(gc, straight, uTailStraight);",
+  "    vec3 c = mix(gc, straight, uTailStraight * w);",
   "    pos = c + (pos - gc) * rad;",
   "  }",
   "}"
@@ -113,7 +113,7 @@ function stateFor(model, data) {
     torsoC: center(data, P.torso),
     headC: center(data, P.head),
     tMin, tMax, bodyH: maxY - minY,
-    root: r0.c,
+    root: KITTY_GPU_PARTS.tailRootOf(model, data),
     tailDir: dir,
     ears,
     tether: KITTY_TETHER.create(model, data, "stand"),
@@ -199,7 +199,7 @@ function applyGpu(model, t, pose, data) {
     hindPawR: { dx: pawDelta[0], dy: pawDelta[1], dz: pawDelta[2] },
     tail: { root: st.root, pitch: 0, yaw: 0, dx: tailD[0], dy: tailD[1], dz: tailD[2] },
   };
-  for (const n of PIECES) st.tether.pieces[n].loose = null;
+  for (const n of PIECES) if (st.tether.pieces[n]) st.tether.pieces[n].loose = null;
   if (kind === "happy" && u >= 0.20 && u < 1.55) {
     const start = time - (u - 0.20);
     for (const n of PIECES) st.tether.loosen(n, PAWS.includes(n) ? 0.075 : 0.06, 1.6, start);
@@ -207,7 +207,8 @@ function applyGpu(model, t, pose, data) {
   if (st.tether.resolveTransforms) st.tether.resolveTransforms(tr, { t: time, planted: planted ? PAWS : [] });
 
   G.setTRS(frame, 0, st.torsoC, sxz, sy, sxz, bodyPitch, 0, 0, tr.torso.dx, tr.torso.dy, tr.torso.dz, "ZX");
-  G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
+  if (window.KITTY_TAIL_FLOAT) KITTY_TAIL_FLOAT.pinTailToTorso(frame, st.root, tr.torso, G);
+  else G.setShift(frame, 1, tr.tail.dx, tr.tail.dy, tr.tail.dz);
   G.setTRS(frame, 2, st.headC, 1, 1, 1, headPitch, 0, headRoll, tr.head.dx, tr.head.dy, tr.head.dz, "ZX");
   G.setShift(frame, 3, tr.frontPawL.dx, tr.frontPawL.dy, tr.frontPawL.dz);
   G.setShift(frame, 4, tr.frontPawR.dx, tr.frontPawR.dy, tr.frontPawR.dz);

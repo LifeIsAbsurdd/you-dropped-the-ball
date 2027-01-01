@@ -51,9 +51,7 @@ const VS_GLSL = [
   "    norm = normalize(vec3(norm.x / sx, norm.y / sy, norm.z / sz));",
   "    pos = p;",
   "  } else if (pid == 1) {",
-  "    float u = clamp(uv.y / 0.25, 0.0, 1.0);",
-  "    float w = 1.0 - u * u * (3.0 - 2.0 * u);",
-  "    vec3 p = pos + uBreathTail * (uBreath * w);",
+  "    vec3 p = pos + uBreathTail * uBreath;",
   "    if (pos.y >= 0.0 && p.y < 0.0) p.y = pos.y;",
   "    pos = p;",
   "  }",
@@ -120,12 +118,19 @@ function precompute(model, pose, data) {
   let tdUnit = [0, 0, 0];
   const tail = P.tail;
   if (tail) {
-    let tx = 0, ty = 0, tz = 0, count = 0;
+    let best = Infinity, ti = -1;
     for (let v = tail.start; v < tail.start + tail.count; v++) {
       const o = v * 13;
-      if (data[o+7] < 0.075) { tx += data[o]; ty += data[o+1]; tz += data[o+2]; count++; }
+      if (data[o+7] > 0.06) continue;
+      const x = data[o], y = data[o+1], z = data[o+2];
+      for (let u = T.start; u < T.start + T.count; u += 3) {
+        const q = u * 13;
+        const dx = data[q]-x, dy = data[q+1]-y, dz = data[q+2]-z;
+        const dd = dx*dx + dy*dy + dz*dz;
+        if (dd < best) { best = dd; ti = q; }
+      }
     }
-    if (count) tdUnit = dispUnit(tx/count, ty/count, tz/count);
+    if (ti >= 0) tdUnit = dispUnit(data[ti], data[ti+1], data[ti+2]);
   }
 
   const info = {

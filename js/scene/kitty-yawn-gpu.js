@@ -117,12 +117,12 @@ function addFrames(ctx, meta, cells, names) {
   const api = enabled || talking ? moduleApi : (window.KITTY_BLEP_GPU && KITTY_BLEP_GPU.enabled ? KITTY_BLEP_GPU : null);
   if (!api || !meta.cells) return;
   const positions = [meta.cells.empty_13, meta.cells.empty_14];
-  const list = enabled || talking ? ["yawn_half", "yawn_tall"] : ["blep_small"];
+  const list = enabled || talking ? ["yawn_half", "yawn_tall"] : ["blep_small", "blep_angled"];
   list.forEach((name, i) => {
     const p = positions[i];
     if (!p) throw new Error("Missing empty mouth atlas cell for " + name);
     if (enabled || talking) drawYawn(ctx, p.x, p.y, name === "yawn_tall");
-    else api.drawFrame(ctx, p.x, p.y, meta);
+    else api.drawFrame(ctx, p.x, p.y, meta, name === "blep_angled");
     cells[name] = { index: p.index, x: p.x, y: p.y, width: 256, height: 256, caption: name };
     names.push(name);
   });

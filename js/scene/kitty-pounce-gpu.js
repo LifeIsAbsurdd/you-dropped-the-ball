@@ -27,6 +27,7 @@ function geometry(model) {
     torso, tail,
     length: torso.hi[2] - torso.lo[2],
     height: box("ears").hi[1],
+    paws: ["frontPawL", "frontPawR", "hindPawL", "hindPawR"].map(n => box(n, model.data)),
     pawTop: Math.max(box("frontPawL").hi[1], box("hindPawL").hi[1]),
     rear: [0, torso.lo[1], torso.lo[2] + 0.02],
     tailRoot: [0, tail.lo[1] + 0.01, tail.hi[2]],
@@ -96,6 +97,31 @@ function xform(f, id, pivot, rx, ry, tx, ty, tz, sz) {
   }
 }
 
+// Paw tilt in degrees. Positive lowers the toes; negative raises them.
+// Hind paws: + pushes the pads backward and down. Front paws: - raises the toes and shows the pads forward.
+function pawTilt(t) {
+  const out = [0, 0, 0, 0];
+  if (t <= W1 || t >= L1 + 0.15) return out;
+  const u = t - W1;
+  let front, hind;
+  if (t < L1) {
+    // Hind paws kick back during the first 0.1 s and trail through the air.
+    hind = 62 * sm(u / 0.10);
+    hind = lerp(hind, 50, sm((u - 0.20) / 0.14));
+    // The cat cannot rotate paws into the floor, so both pairs reach the floor flat.
+    hind *= 1 - sm((u - 0.36) / 0.075);
+
+    front = -25 * sm(u / 0.10);
+    front = lerp(front, -42, sm((u - 0.10) / 0.10));
+    // Tip the front toes down just before touchdown.
+    front = lerp(front, 0, sm((u - 0.32) / 0.12));
+  } else {
+    front = 0; hind = 0;
+  }
+  out[0] = front; out[1] = front; out[2] = hind; out[3] = hind;
+  return out;
+}
+
 // Drop of the torso center, relative to full crouch, needed to meet the paw tops.
 // Interpolate pitch and height together so the torso never passes through a paw.
 function applyPose(model, t, f, yaw) {
@@ -146,8 +172,21 @@ function applyPose(model, t, f, yaw) {
     xform(f, 5, [0, 0, 0], 0, 0, 0, up, -0.040 * p.air, 1);
     xform(f, 6, [0, 0, 0], 0, 0, 0, up, -0.040 * p.air, 1);
   }
+  if (t > W1 && t < L1) {
+    const tilt = pawTilt(t);
+    const up = g.height * 0.45 * p.air;
+    for (let j = 0; j < 4; j++) {
+      const a = tilt[j];
+      if (a === 0) continue;
+      const c = g.paws[j].c;
+      const pivot = j < 2
+        ? [c[0], c[1] + up + 0.012 * p.air, c[2] + 0.045 * p.air]
+        : [c[0], c[1] + up, c[2] - 0.040 * p.air];
+      xform(f, 3 + j, pivot, a * D, 0, 0, 0, 0, 1);
+    }
+  }
   return p;
 }
 
-window.KITTY_POUNCE_GPU = { applyPose, poseAt, geometry, T_END: E1, C0, C1, W1, L1 };
+window.KITTY_POUNCE_GPU = { applyPose, pawTilt, poseAt, geometry, T_END: E1, C0, C1, W1, L1 };
 })();

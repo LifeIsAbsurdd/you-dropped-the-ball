@@ -10,7 +10,8 @@ const state = {
   life: q.get("life") === "1",
   breath: q.get("breath") === "1",
   coat: choose(q.get("coat"), ["orangeTabby", "blueTuxedo", "creamCalico"], "orangeTabby"),
-  paws: choose(q.get("paws"), ["A", "B"], "B")
+  paws: choose(q.get("paws"), ["A", "B"], "B"),
+  wall: choose(q.get("wall") || "none", ["none", "tail:rainbow", "tail:rainbow,body:stripes,paws:dots"], "none")
 };
 const cv = document.getElementById("c"), panel = document.getElementById("panel");
 const fps = document.getElementById("fps");
@@ -26,6 +27,7 @@ function paramsFor(s) {
   if (s.breath) p.set("breath", "1");
   if (s.coat !== "orangeTabby") p.set("coat", s.coat);
   if (s.paws !== "B") p.set("paws", s.paws);
+  if (s.wall !== "none") p.set("wall", s.wall);
   return p;
 }
 function change(key, value) {
@@ -60,12 +62,13 @@ const panelRows = [
   ["Anim", [["anim","none","None"],["anim","jump","Jump"],["anim","pickup","Pickup"],["anim","walk","Walk"],["anim","happy","Happy"],["anim","shocked","Shocked"]]],
   ["Reactions", [["anim","yawn","Yawn"],["anim","blep","Blep"],["anim","talk","Talk"]]],
   ["Coat", [["coat","orangeTabby","Orange tabby"],["coat","blueTuxedo","Blue tuxedo"],["coat","creamCalico","Cream calico"]]],
+  ["Wallpaper", [["wall","none","None"],["wall","tail:rainbow","Rainbow tail"],["wall","tail:rainbow,body:stripes,paws:dots","Demo"]]],
   ["More", [["life",true,"Life"],["breath",true,"Breath"],["paws","A","Paws A"],["paws","B","Paws B"]]]
 ];
 for (const [label, items] of panelRows) {
   const row = document.createElement("div"); row.className = "row";
   const span = document.createElement("span"); span.textContent = label; row.appendChild(span);
-  if (label === "Reactions") { span.style.flexBasis = "58px"; span.style.wordBreak = "normal"; span.style.fontSize = "10px"; }
+  if (label === "Reactions" || label === "Wallpaper") { span.style.flexBasis = "58px"; span.style.wordBreak = "normal"; span.style.fontSize = "10px"; }
   for (const [key, value, text] of items) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = text;

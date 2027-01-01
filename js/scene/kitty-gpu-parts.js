@@ -31,6 +31,7 @@ function buildVS() {
   const shadowGL = window.KITTY_PICKUP_GPU ? KITTY_PICKUP_GPU.VS_GLSL : "void kittyShadowGpuVS(inout vec3 pos, inout vec3 col) {}";
   const reactTailGL = window.KITTY_REACT_GPU ? KITTY_REACT_GPU.VS_GLSL : "void kittyReactTailGpuVS(inout vec3 pos, inout vec3 norm, vec2 uv, vec4 tailRing) {}";
   const talkOn = !!(window.KITTY_TALK_GPU && KITTY_TALK_GPU.zeroUpload);
+  const wallOn = !!(window.KITTY_WALLPAPER && KITTY_WALLPAPER.enabled);
   return [
     "#version 300 es",
     "precision highp float;",
@@ -59,6 +60,7 @@ function buildVS() {
     shadowGL,
     reactTailGL,
     talkOn ? KITTY_TALK_GPU.VS_GLSL : "",
+    wallOn ? KITTY_WALLPAPER.VS_GLSL : "",
     "out vec3 vN; out vec3 vC; out float vReg; out vec2 vUv; out float vEx; out vec3 vPos; out vec3 vNm;",
     "void main(){",
     "  vec3 pos = aPos;",
@@ -109,6 +111,7 @@ function buildVS() {
     "    pos = (uPart[pid] * vec4(pos, 1.0)).xyz;",
     "    norm = normalize(uPartN[pid] * norm);",
     "  }",
+    wallOn ? KITTY_WALLPAPER.VS_BODY : "",
     "  vN = normalize(uN * norm);",
     "  vC = col;",
     "  vReg = aRegion;",

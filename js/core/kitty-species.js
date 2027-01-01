@@ -197,6 +197,25 @@
           return b;
         }
       },
+      {
+        id: "knead", label: "Kneading", kind: "anim", anim: "knead", pose: "sit",
+        baseWeight: .02, minDurationSec: 4.8, maxDurationSec: 5.0,
+        needWeights: { affection: .30, energy: -.05 },
+        activeNeedRates: { affection: -.030, boredom: -.020 },
+        contextBonus: function(ctx,api) {
+          return curve(api.getNeeds().affection,.40,.80)*.55;
+        }
+      },
+      {
+        id: "tailchase", label: "Tail chase", kind: "anim", anim: "tailchase", pose: "stand",
+        baseWeight: .03, minDurationSec: 5.4, maxDurationSec: 5.6,
+        needWeights: { boredom: .35 },
+        activeNeedRates: { boredom: -.060, energy: -.015 },
+        contextBonus: function(ctx,api) {
+          const n=api.getNeeds();
+          return curve(n.boredom,.35,.75)*.70+(n.energy<.25?-.5:0);
+        }
+      },
     ]
   };
 

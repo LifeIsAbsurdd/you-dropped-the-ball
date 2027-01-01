@@ -81,6 +81,7 @@ function setAnim(id) {
       KITTY_EXTRAS_GPU.setDuration(Math.max(.1, (brain.getActionDurationSec() || 4.5) - (id === "bellynap" ? 0 : 0)));
     }
   }
+  if (window.KITTY_SG_GPU && KITTY_SG_GPU.enabled && id) KITTY_SG_GPU.begin(id);
   localT = 0;
   activeAnim = id || null;
   freshAnim = !!id;
@@ -129,6 +130,7 @@ function applyVisual(id) {
   const pose = b.pose || "stand";
   const animated = !(id === "stand" || id === "sit" || id === "loaf" || id === "donut" || id === "lie");
   if (window.KITTY_EXTRAS_GPU && KITTY_EXTRAS_GPU.enabled) KITTY_EXTRAS_GPU.begin(null);
+  if (window.KITTY_SG_GPU && KITTY_SG_GPU.enabled) KITTY_SG_GPU.begin(null);
   if (animated && (shownPose !== pose || blend)) {
     pendingReaction = id;
     setAnim(null);
@@ -168,6 +170,8 @@ function prepareFace() {
 }
 
 function noteEnd(prev, simT) {
+  gate.prevAction = prev;
+  gate.woke = prev === "loaf" || prev === "donut" || prev === "lie" || prev === "bellynap";
   const spec = behaviors[prev];
   if (spec) gate.cool[prev] = simT + (spec.cooldownSec || 4);
   if (REACTIONS[prev]) gate.lastReaction = prev;

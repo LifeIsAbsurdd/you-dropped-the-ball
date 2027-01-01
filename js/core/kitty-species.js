@@ -149,11 +149,11 @@
       },
       {
         id: "slowblink", label: "Slow blink at you", kind: "anim", anim: "slowblink", pose: "stand",
-        baseWeight: .04, minDurationSec: 3.0, maxDurationSec: 3.2,
-        needWeights: { affection: .35 },
+        baseWeight: .02, minDurationSec: 3.0, maxDurationSec: 3.2,
+        needWeights: { affection: .30, energy: .10 },
         activeNeedRates: { affection: -.070 },
         contextBonus: function(ctx,api) {
-          return curve(api.getNeeds().affection,.40,.80)*.85;
+          return curve(api.getNeeds().affection,.48,.82)*.62;
         }
       },
       {
@@ -175,6 +175,28 @@
           return curve(.38-e,.0,.28)*1.15;
         }
       },
+      {
+        id: "stretch", label: "Stretch", kind: "anim", anim: "stretch", pose: "stand",
+        baseWeight: -.05, minDurationSec: 2.6, maxDurationSec: 2.8,
+        activeNeedRates: { energy: .030, boredom: -.010 },
+        contextBonus: function(ctx,api) {
+          const g=(ctx&&ctx.gate)||KITTY_SPECIES.gate;
+          return g.woke ? .95 : -.4;
+        }
+      },
+      {
+        id: "groom", label: "Grooming", kind: "anim", anim: "groom", pose: "sit",
+        baseWeight: .02, minDurationSec: 4.0, maxDurationSec: 4.2,
+        needWeights: { boredom: .20 },
+        activeNeedRates: { boredom: -.040, affection: -.010 },
+        contextBonus: function(ctx,api) {
+          const g=(ctx&&ctx.gate)||KITTY_SPECIES.gate;
+          const n=api.getNeeds();
+          let b=curve(n.boredom,.35,.75)*.45;
+          if(g.prevAction==="startle") b+=.55;
+          return b;
+        }
+      },
     ]
   };
 
@@ -184,6 +206,7 @@
     const prevBonus = b.contextBonus;
     b.contextBonus = function (ctx, api) {
       const g = (ctx && ctx.gate) || KITTY_SPECIES.gate;
+      if(b.id==="stretch" && !g.woke) return false;
       let bonus = prevBonus ? prevBonus(ctx, api) : 0;
       const n = api.getNeeds();
       // Idle fillers rise when no need is pressing.
@@ -210,7 +233,7 @@
       }
       return bonus;
     };
-    b.cooldownSec=b.id==="zoomies"?120:(b.reaction?8:4);
+    b.cooldownSec=b.id==="zoomies"?120:(b.reaction||b.id==="slowblink"?8:4);
     b.canRun = function (ctx, api) {
       if(b.id==="startle") return false;
       const g = (ctx && ctx.gate) || KITTY_SPECIES.gate;

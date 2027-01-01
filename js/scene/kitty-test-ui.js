@@ -6,7 +6,7 @@ const choose = (v, list, fallback) => list.includes(v) ? v : fallback;
 const animFromURL = q.get("react") || q.get("anim") || "none";
 const state = {
   pose: choose(q.get("pose"), ["loaf", "donut", "lie", "sit"], "stand"),
-  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked", "yawn", "blep", "talk", "pounce", "startle", "slowblink", "zoomies", "bellynap"], "none"),
+  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked", "yawn", "blep", "talk", "pounce", "startle", "slowblink", "zoomies", "bellynap", "stretch", "groom"], "none"),
   life: q.get("life") === "1",
   breath: q.get("breath") === "1",
   coat: choose(q.get("coat"), ["orangeTabby", "blueTuxedo", "creamCalico"], "orangeTabby"),
@@ -64,7 +64,7 @@ const panelRows = [
   ["Pose", [["pose","stand","Stand"],["pose","loaf","Loaf"],["pose","donut","Donut"],["pose","lie","Lie"],["pose","sit","Sit"]]],
   ["Anim", [["anim","none","None"],["anim","jump","Jump"],["anim","pickup","Pickup"],["anim","walk","Walk"],["anim","happy","Happy"],["anim","shocked","Shocked"]]],
   ["Reactions", [["anim","yawn","Yawn"],["anim","blep","Blep"],["anim","talk","Talk"]]],
-  ["AI extras", [["anim","pounce","Pounce"],["anim","startle","Startle"],["anim","slowblink","Slow blink"],["anim","zoomies","Zoomies"],["anim","bellynap","Belly nap"]]],
+  ["AI extras", [["anim","pounce","Pounce"],["anim","startle","Startle"],["anim","slowblink","Slow blink"],["anim","zoomies","Zoomies"],["anim","bellynap","Belly nap"],["anim","stretch","Stretch"],["anim","groom","Groom"]]],
   ["Coat", [["coat","orangeTabby","Orange tabby"],["coat","blueTuxedo","Blue tuxedo"],["coat","creamCalico","Cream calico"]]],
   ["Wallpaper", [["wall","none","None"],["wall","tail:rainbow","Rainbow tail"],["wall","tail:rainbow,body:stripes,paws:dots","Demo"]]],
   ["More", [["life",true,"Life"],["breath",true,"Breath"],["paws","A","Paws A"],["paws","B","Paws B"]]]
@@ -137,6 +137,8 @@ for (const [label, items] of panelRows) {
 }
 
 function baseCamera() {
+  if (state.anim === "stretch") return { cx: 0, cy: .19, cz: 0, ext: .36 };
+  if (state.anim === "groom") return { cx: 0, cy: .18, cz: 0, ext: .34 };
   if (state.anim === "pounce" || state.anim === "zoomies") return { cx: 0, cy: .24, cz: 0, ext: .40 };
   if (state.anim === "bellynap") return { cx: 0, cy: .11, cz: 0, ext: .24 };
   if (state.anim === "startle") return { cx: 0, cy: .235, cz: -.015, ext: .32 };

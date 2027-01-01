@@ -36,10 +36,13 @@ function change(key, value) {
   } else if (key === "pose") {
     if (value !== "stand") s.anim = "none";
     if (value === "loaf" || value === "donut" || value === "lie") s.life = false;
-    if (value !== "loaf" && value !== "donut") s.breath = false;
+    if (value !== "loaf" && value !== "donut" && value !== "sit") s.breath = false;
   } else if (key === "life" && value) {
-    s.anim = "none"; s.breath = false;
+    s.anim = "none";
+    if (s.pose !== "sit") s.breath = false;
     if (s.pose !== "stand" && s.pose !== "sit") s.pose = "stand";
+  } else if (key === "breath" && value && s.pose === "sit") {
+    s.anim = "none";
   } else if (key === "breath" && value) {
     s.anim = "none"; s.life = false;
     if (s.pose !== "loaf" && s.pose !== "donut") s.pose = "loaf";
@@ -68,7 +71,7 @@ for (const [label, items] of panelRows) {
     const active = state[key] === value;
     b.classList.toggle("active", active);
     b.setAttribute("aria-pressed", String(active));
-    if (key === "breath") b.title = "Breathing works with loaf and donut";
+    if (key === "breath") b.title = "Breathing works with loaf, donut and sit";
     if (key === "life") b.title = "Small life works with stand and sit";
     b.addEventListener("click", () => change(key, key === "life" || key === "breath" ? !state[key] : value));
     row.appendChild(b);

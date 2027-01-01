@@ -210,6 +210,7 @@ function applyGpu(model, t, pose, data, opts) {
   if (window.KITTY_IDLE) {
     KITTY_IDLE.current = { t: time, pose: name, blink, torsoDy, headDy, tether: st.tether.report(), seed, gpu: true };
   }
+  if (name === "sit" && window.KITTY_SIT_SHAPE) KITTY_SIT_SHAPE.idle(frame, st, time, tr);
   if (lifeOn && window.KITTY_LIFE) {
     KITTY_LIFE.current = { t: time, pose: name, earL: earL * 25, earR: earR * 25, gaze, yaw: yawDeg, slowBlink, blink, tether: st.tether.report(), gpu: true };
   }

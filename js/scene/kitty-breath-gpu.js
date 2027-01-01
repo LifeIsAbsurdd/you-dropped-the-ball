@@ -144,6 +144,13 @@ function precompute(model, pose, data) {
 }
 
 function applyGpu(model, t, pose, data) {
+  if (pose === "sit" && window.KITTY_SIT_SHAPE && window.KITTY_GPU_PARTS) {
+    const withLifeOrIdle = (window.KITTY_IDLE && KITTY_IDLE.enabled) || (window.KITTY_LIFE && KITTY_LIFE.enabled);
+    const sitFrame = withLifeOrIdle && window.KITTY_IDLE_GPU
+      ? KITTY_IDLE_GPU.applyGpu(model, t, pose, data, { seed: KITTY_IDLE.seed, life: !!(window.KITTY_LIFE && KITTY_LIFE.enabled) })
+      : null;
+    return KITTY_SIT_SHAPE.addBreath(model, t, data, sitFrame);
+  }
   if ((pose !== "loaf" && pose !== "donut") || !window.KITTY_GPU_PARTS) return null;
   const b = amount(t) * GAIN;
   const info = precompute(model, pose, data);

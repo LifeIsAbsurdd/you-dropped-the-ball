@@ -33,36 +33,36 @@ const lie = {
 };
 
 const sit = {
-  // Tip the front end upward; the rear end becomes the base on the ground.
-  torso: { pivot: [0, 0.104, -0.002], rot: [-66, 0, 0], scale: [1, 1, 1], pos: [0, 0, -0.020], ground: 0.0012 },
-  head: { pivot: [0, 0.236, 0.072], rot: [0, 0, 0], scale: [1, 1, 1], gapAbove: { part: "torso", gap: 0.005 }, center: [0, 0.025] },
+  // Lean back slightly; the wide haunches rest near the ground.
+  torso: { pivot: [0, 0.102, -0.002], rot: [-98, 0, 0], scale: [1, 1, 1], pos: [0, 0, -0.020], ground: 0.0012 },
+  head: { pivot: [0, 0.236, 0.072], rot: [0, 0, 0], scale: [1, 1, 1], gapAbove: { part: "torso", gap: 0.006 }, center: [0, 0.010] },
   tail: {
     mode: "smooth",
     points: [
-      [0, 0.03, -0.091],
-      [0.039, 0.023, -0.111],
-      [0.079, 0.017, -0.108],
-      [0.112, 0.016, -0.082],
-      [0.128, 0.015, -0.041],
-      [0.127, 0.015, 0.007],
-      [0.111, 0.015, 0.05],
-      [0.081, 0.015, 0.08],
-      [0.04, 0.015, 0.096],
-      [-0.005, 0.015, 0.097],
-      [-0.047, 0.015, 0.085],
+      [-0.030, 0.030, -0.111],
+      [0.010, 0.026, -0.125],
+      [0.058, 0.020, -0.128],
+      [0.112, 0.016, -0.114],
+      [0.155, 0.015, -0.083],
+      [0.179, 0.015, -0.038],
+      [0.180, 0.015, 0.012],
+      [0.162, 0.015, 0.052],
+      [0.126, 0.015, 0.079],
+      [0.088, 0.015, 0.084],
     ],
   },
   paws: {
-    frontPawL: { pos: [-0.022, 0, 0.033], rot: [0, 0, 0], scale: [0.90, 1.10, 1.10] },
-    frontPawR: { pos: [0.022, 0, 0.033], rot: [0, 0, 0], scale: [0.90, 1.10, 1.10] },
-    hindPawL: { pos: [-0.069, 0, -0.043], rot: [0, -12, 0], scale: [0.90, 0.85, 1.05] },
-    hindPawR: { pos: [0.069, 0, -0.043], rot: [0, 12, 0], scale: [0.90, 0.85, 1.05] },
+    frontPawL: { pos: [-0.026, 0, 0.070], rot: [0, 0, 0], scale: [0.90, 1.10, 1.10] },
+    frontPawR: { pos: [0.026, 0, 0.070], rot: [0, 0, 0], scale: [0.90, 1.10, 1.10] },
+    hindPawL: { pos: [-0.108, 0, -0.006], rot: [0, -18, 0], scale: [0.90, 0.85, 1.12] },
+    hindPawR: { pos: [0.108, 0, -0.006], rot: [0, 18, 0], scale: [0.90, 0.85, 1.12] },
   },
   eyes: { blink: 0, gaze: [0, 0] },
   mouth: null,
 };
 
 function apply({ src, out, P, pose, helpers: h }) {
+  if (pose === sit && window.KITTY_SIT_SHAPE) KITTY_SIT_SHAPE.torso(out, P.torso);
   h.xformPart(out, P.torso, pose.torso);
   h.shiftY(out, P.torso, pose.torso.ground - h.bounds(out, P.torso).minY);
   const tb = h.bounds(out, P.torso);

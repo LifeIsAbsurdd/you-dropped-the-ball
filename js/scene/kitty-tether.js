@@ -229,7 +229,7 @@ function create(model, restData, poseName) {
     return out;
   }
 
-  return { resolve, loosen, report, limits, pieces };
+  return { resolve, loosen, report, limits, pieces, gpu: { torsoC, poseName, currentMax, setLast(r) { last = r; } } };
 }
 
 const api = { create, EPS, MARGIN };

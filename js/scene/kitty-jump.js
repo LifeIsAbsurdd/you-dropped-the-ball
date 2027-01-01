@@ -112,9 +112,7 @@ function squashTorso(data, part, pivot, sy) {
   scalePart(data, part, pivot, sxz, sy, sxz);
 }
 
-function jumpPose(model, st, u, time) {
-  const P = partsOf(model);
-  const out = st.rest.slice();
+function jumpParams(st, u) {
   const H = st.bodyH;
   const pivot = st.torsoC;
   const top = st.torsoTop - pivot[1];
@@ -204,17 +202,26 @@ function jumpPose(model, st, u, time) {
     if (sy > 1) torsoDy = 0.001 * q / -0.10;
     tailAng = -0.12 * Math.sin(Math.PI * clamp01(b)) * (1 - clamp01(b));
   }
+  const desiredRel = top * (sy - 1) + headRel;
+  const pawsPlanted = u < T_AIR || u >= T_PAW;
+  return { sy, torsoDy, headRel, pawLift, tailAng, phase, desiredRel, proposedRel: desiredRel / 0.82, pawsPlanted };
+}
+
+function jumpPose(model, st, u, time) {
+  const P = partsOf(model);
+  const out = st.rest.slice();
+  const pivot = st.torsoC;
+  const q = jumpParams(st, u);
+  const sy = q.sy, torsoDy = q.torsoDy, pawLift = q.pawLift, tailAng = q.tailAng, phase = q.phase;
+  const desiredRel = q.desiredRel, proposedRel = q.proposedRel, pawsPlanted = q.pawsPlanted;
   const sxz = 1 / Math.sqrt(sy);
 
   squashTorso(out, P.torso, pivot, sy);
   shift(out, P.torso, 0, torsoDy, 0);
 
   // Compensate for the tether's 18% pull so the resolved head follows the torso top.
-  const desiredRel = top * (sy - 1) + headRel;
-  const proposedRel = desiredRel / 0.82;
   for (const n of HEAD_PARTS) shift(out, P[n], 0, torsoDy + proposedRel, 0);
 
-  const pawsPlanted = u < T_AIR || u >= T_PAW;
   for (const n of PAWS) {
     if (pawsPlanted) continue;
     shift(out, P[n], 0, pawLift, 0);
@@ -318,7 +325,7 @@ function start(render) {
   requestAnimationFrame(frame);
 }
 
-const api = { apply, start, squashTorso, enabled, autoplay: true, current: null, CYCLE, T_PAW, T_TORSO, T_HEAD, T_END };
+const api = { apply, start, squashTorso, enabled, autoplay: true, current: null, CYCLE, T_PAW, T_TORSO, T_HEAD, T_END, jumpParams, stateFor, partsOf, bounds, smooth, PAWS, T_LAUNCH };
 if (typeof window !== "undefined") window.KITTY_JUMP = api;
 if (typeof globalThis !== "undefined") globalThis.KITTY_JUMP = api;
 })();

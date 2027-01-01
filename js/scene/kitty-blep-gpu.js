@@ -12,8 +12,9 @@ const sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 function sample(t) {
   const u = (Math.max(0, Number(t) || 0)) % CYCLE;
   let mouth = null, blink = 0;
-  if ((u >= .15 && u < .30) || (u >= 2.80 && u < 3.00)) mouth = "blep_small";
-  else if (u >= .30 && u < 2.80) mouth = "blep_angled";
+  // Full angled tongue by 0.10 s, after one brief partial sprite.
+  if ((u >= .05 && u < .10) || (u >= 2.80 && u < 2.85)) mouth = "blep_small";
+  else if (u >= .10 && u < 2.80) mouth = "blep_angled";
   if (u >= .95 && u < 1.43) blink = sm((u - .95) / .48);
   else if (u >= 1.43 && u < 1.53) blink = 1;
   else if (u >= 1.53 && u < 2.05) blink = 1 - sm((u - 1.53) / .52);

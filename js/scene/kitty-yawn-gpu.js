@@ -79,32 +79,16 @@ function drawYawn(ctx, x, y, full) {
   ctx.strokeStyle = LINE; ctx.lineWidth = 12;
   ctx.beginPath(); ctx.moveTo(128, 40); ctx.lineTo(128, top + 3); ctx.stroke();
 
+  // Match the dark interior of the shocked mouth (o_tongue).
   ellipse(ctx, 128, cy, rx, ry);
-  const inside = ctx.createLinearGradient(0, top, 0, bottom);
-  inside.addColorStop(0, "#C96580");
-  inside.addColorStop(.48, "#E58AA1");
-  inside.addColorStop(1, "#EC8AA0");
-  ctx.fillStyle = inside; ctx.fill();
+  ctx.fillStyle = "#422220"; ctx.fill();
   ctx.save();
   ellipse(ctx, 128, cy, rx, ry); ctx.clip();
 
-  // Small tongue resting at the bottom, with its tip curling upward.
-  ctx.translate(128, bottom);
-  if (!full) ctx.scale(.65, .55);
-  ctx.beginPath();
-  ctx.moveTo(-35, 3);
-  ctx.bezierCurveTo(-36, -24, -24, -34, -8, -34);
-  ctx.bezierCurveTo(5, -34, 5, -49, 17, -49);
-  ctx.bezierCurveTo(31, -49, 34, -33, 32, -18);
-  ctx.bezierCurveTo(31, -7, 30, 0, 28, 3);
-  ctx.closePath();
-  ctx.fillStyle = "#F5A8BC"; ctx.fill();
-  ctx.strokeStyle = "#A94E65"; ctx.lineWidth = 3.5; ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(4, -13);
-  ctx.bezierCurveTo(15, -13, 23, -23, 21, -34);
-  ctx.bezierCurveTo(20, -40, 14, -38, 15, -32);
-  ctx.stroke();
+  // Simple flat pink tongue resting at the bottom of the mouth.
+  ctx.fillStyle = "#F2A0B4";
+  ellipse(ctx, 128, bottom + 2, full ? 35 : 23, full ? 39 : 21);
+  ctx.fill();
   ctx.restore();
 
   ellipse(ctx, 128, cy, rx, ry);

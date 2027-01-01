@@ -199,7 +199,7 @@ if (window.KITTY_GPU_PARTS && KITTY_GPU_PARTS.bindAndUpload) {
     if (frame && window.KITTY_GROOM_GPU && KITTY_GROOM_GPU.state) {
       const ph = KITTY_GROOM_GPU.state.phase;
       const held = ph === "paw up" || ph === "lick paw" || ph === "re-lick" || ph === "to ear" || ph === "face wash 1" || ph === "face wash 2" || ph === "back to mouth" || ph === "return";
-      if (held) {
+      if (held && !window.__ktWipeUpload) {
         const mir = KITTY_GROOM_GPU.state.mirror || 1;
         const id = mir > 0 ? 4 : 3;
         const w = toesUp(frame, id);

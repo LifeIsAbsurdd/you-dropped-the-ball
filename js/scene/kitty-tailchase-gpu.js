@@ -564,6 +564,14 @@ function pose(model, t, data, baseFrame, g) {
   hookMouth(model);
   applyMouth(model, mouth);
   if (t >= T.land1 && model.squint) model.squint.setSquint(0);
+  // kt33: almond squint blends in at the chase start, holds through the pounce and grab,
+  // and eases open across the toss.
+  if (model.squint) {
+    let sq = 0;
+    if (t >= T.chase0 && t < T.shake1) sq = t < T.chase0 + 0.45 ? sm((t - T.chase0) / 0.45) : 1;
+    else if (t >= T.shake1 && t < T.toss1) sq = 1 - sm((t - T.shake1) / (T.toss1 - T.shake1));
+    model.squint.setSquint(sq);
+  }
 
   Object.assign(state, {
     phase, catX, catZ, catYaw,

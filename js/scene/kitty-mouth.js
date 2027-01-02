@@ -224,7 +224,13 @@ function attach(model,options){
        texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
-       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,meta.width,meta.height,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+       // kt54: upload at half size (a quarter of the memory). UVs are normalized, so nothing else changes.
+       // Alpha-weighted 2x2 average keeps the dark line edges from picking up dark/white fringes.
+       const hw=meta.width>>1,hh=meta.height>>1,half=new Uint8Array(hw*hh*4);
+       for(let y=0;y<hh;y++)for(let x=0;x<hw;x++){let r=0,g=0,b=0,a=0;
+         for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){const o=((2*y+dy)*meta.width+2*x+dx)*4,al=pixels[o+3];r+=pixels[o]*al;g+=pixels[o+1]*al;b+=pixels[o+2]*al;a+=al;}
+         const q=(y*hw+x)*4;if(a>0){half[q]=r/a;half[q+1]=g/a;half[q+2]=b/a;}half[q+3]=a/4;}
+       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,hw,hh,0,gl.RGBA,gl.UNSIGNED_BYTE,half);
        gl.generateMipmap(gl.TEXTURE_2D);
        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);

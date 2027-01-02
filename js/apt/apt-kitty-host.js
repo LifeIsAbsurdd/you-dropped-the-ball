@@ -218,6 +218,10 @@
     current = id;
     started = true;
     seen.add(id);
+    if (window.APT_KITTY_MOVE) {
+      if (id === "walk" || id === "zoomies") APT_KITTY_MOVE.startAIWalk(brain, id === "zoomies");
+      else APT_KITTY_MOVE.stop();
+    }
     applyVisual(id, false);
     const n = brain.getNeeds();
     log.push({
@@ -237,6 +241,13 @@
     if (window.KITTY_MOOD) KITTY_MOOD.step();
     if (window.KITTY_RHYTHM) KITTY_RHYTHM.driftEnergy();
     if (window.KITTY_STAMINA) KITTY_STAMINA.step(dtReal, current);
+    const wasMoving = !!(window.APT_KITTY_MOVE && APT_KITTY_MOVE.isMoving());
+    if (wasMoving) APT_KITTY_MOVE.step(dtReal * speed);
+    const nowMoving = !!(window.APT_KITTY_MOVE && APT_KITTY_MOVE.isMoving());
+    if (wasMoving && !nowMoving && wallNow < manualLockUntil && (current === "walk" || current === "zoomies")) {
+      // Manual goTo arrived: release lock so AI can resume in-place behaviors
+      manualLockUntil = 0;
+    }
     brain.step(dtReal, { gate });
     if (wallNow < manualLockUntil) {
       tickMs += performance.now() - t0;
@@ -255,7 +266,7 @@
       pendingNoise = false;
       lastNoise = simT;
       decide(simT, true);
-    } else if (!started || elapsed >= dur) {
+    } else if (!started || (wasMoving && !nowMoving && (current === "walk" || current === "zoomies")) || (!nowMoving && elapsed >= dur)) {
       decide(simT, false);
     }
     tickMs += performance.now() - t0;
@@ -357,7 +368,7 @@
       tick(dt, wall);
       if (manualFixedT != null) localT = manualFixedT;
       else if (freshAnim) { localT = 0; freshAnim = false; }
-      else localT += dt * speed;
+      else localT += dt * speed * (window.APT_KITTY_MOVE && APT_KITTY_MOVE.isMoving() ? APT_KITTY_MOVE.getAnimRate() : 1);
       if (blend && window.KITTY_POSES) KITTY_POSES.current = poseKey(blend.from);
       prepareFace();
       opts.t = localT;
@@ -381,6 +392,7 @@
       manualLockUntil = nowSec + holdSec;
       manualFixedT = opts.t != null ? opts.t : null;
       if (behaviors[id]) {
+        if (window.APT_KITTY_MOVE && id !== "walk" && id !== "zoomies") APT_KITTY_MOVE.stop();
         current = id;
         started = true;
         seen.add(id);
@@ -402,6 +414,44 @@
       manualLockUntil = 0;
       manualFixedT = null;
     },
+    goTo: function (x, z, opts) {
+      if (!window.APT_KITTY_MOVE) return false;
+      opts = opts || {};
+      const ok = APT_KITTY_MOVE.goTo(x, z, opts);
+      if (!ok) return false;
+      const id = opts.zoomies ? "zoomies" : "walk";
+      current = id;
+      started = true;
+      seen.add(id);
+      manualFixedT = null;
+      manualLockUntil = (performance.now() / 1000) + (opts.maxDuration || 25);
+      brain.forceBehavior(id, opts.maxDuration || 25);
+      applyVisual(id, !!opts.instant);
+      return true;
+    },
+    wander: function (opts) {
+      if (!window.APT_KITTY_MOVE) return false;
+      opts = opts || {};
+      const ok = APT_KITTY_MOVE.startAIWalk(brain, !!opts.zoomies);
+      if (!ok) return false;
+      const id = opts.zoomies ? "zoomies" : "walk";
+      current = id;
+      started = true;
+      seen.add(id);
+      manualFixedT = null;
+      manualLockUntil = (performance.now() / 1000) + 25;
+      brain.forceBehavior(id, 25);
+      applyVisual(id, !!opts.instant);
+      return true;
+    },
+    stopMove: function () {
+      if (window.APT_KITTY_MOVE) APT_KITTY_MOVE.stop();
+      manualLockUntil = 0;
+    },
+    moveState: function () {
+      return window.APT_KITTY_MOVE ? APT_KITTY_MOVE.getState() : null;
+    },
+    world: window.APT_KITTY_WORLD || null,
     setVisible: function (v) {
       if (window.APT_KITTY_DRAW) APT_KITTY_DRAW.state.visible = !!v;
     },

@@ -86,8 +86,8 @@
   const _KW = KITTY_WALK.create(_M);
   if (window.KITTY_MOUTH && KITTY_MOUTH.attach) {
     KITTY_MOUTH.attach(_M, {
-      metaURL: new URL("./assets/kitty/mouth_atlas.json?v=ak1", location.href).href,
-      imageURL: new URL("./assets/kitty/mouth_atlas.png?v=ak1", location.href).href
+      metaURL: new URL("./assets/kitty/mouth_atlas.json?v=ak2", location.href).href,
+      imageURL: new URL("./assets/kitty/mouth_atlas.png?v=ak2", location.href).href
     });
   }
 
@@ -268,7 +268,13 @@
           _renderOpts.coat = state.coat;
           _renderOpts.t = (params.now != null ? params.now : performance.now()) / 1000;
           window.renderKitty(_renderOpts);
+          if (window.APT_KITTY_WORLD && APT_KITTY_WORLD.debug) {
+            APT_KITTY_WORLD.drawDebug(_cachedGl, buildVP(params.cam));
+          }
         }
+      } else if (cv && params && params.cam && params.view !== "hallway" && window.APT_KITTY_WORLD && APT_KITTY_WORLD.debug) {
+        if (cv !== _cachedCanvas) { _cachedCanvas = cv; _cachedGl = cv.getContext("webgl2"); }
+        if (_cachedGl) APT_KITTY_WORLD.drawDebug(_cachedGl, buildVP(params.cam));
       }
       return cv;
     }

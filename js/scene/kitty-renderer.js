@@ -216,6 +216,7 @@ function setup(gl, model) {
   in vec3 vN; in vec3 vC; in float vReg; in vec2 vUv; in float vEx; in vec3 vPos; in vec3 vNm;
   uniform float uGlow; uniform float uTintOn; uniform vec3 uTintL; uniform vec3 uTintR;
   uniform float uBlink; uniform float uSquint; uniform vec2 uLook; uniform vec2 uLookR;
+  uniform vec3 uRoomLight; // ak8: apartment room light tint (0 = unset = studio look)
   out vec4 o;
   ${KITTY_EYES.EYE_GLSL}
   ${KITTY_PATTERN.PATTERN_GLSL}
@@ -275,6 +276,7 @@ function setup(gl, model) {
     c = kittyRimLight(c, n, vReg);
     float alpha = 1.0;
     if (vReg > 8.5 && vReg < 9.5 && vUv.x > 0.5) alpha = clamp(vEx, 0.0, 1.0);
+    if (uRoomLight.x + uRoomLight.y + uRoomLight.z > 0.0) { float eyeKeep = (vReg > 10.5 && vReg < 11.5 && vEx < -0.75) ? 1.0 : 0.0; c = min(c, vec3(1.0)) * mix(uRoomLight, vec3(1.0), eyeKeep); } // ak8 room light, eye glow kept
     o = vec4(min(c, vec3(1.0)), alpha);
   }`;
   function sh(t, s) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); const lg = gl.getShaderInfoLog(x); if (lg) console.error("shader: " + lg); return x; }

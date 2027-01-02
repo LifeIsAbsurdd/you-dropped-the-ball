@@ -251,6 +251,19 @@
     }
   }
 
+  // ak9: lets other test modules add buttons that use this panel's own click handling.
+  window.AK_TESTPANEL = { addButton: function (n, label, run) {
+    if (actions.some(function (x) { return x.n === n; })) return;
+    actions.push({ n: n, label: label, run: run });
+    if (panel) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("data-ak", n);
+      b.textContent = n + ". " + label;
+      panel.appendChild(b);
+    }
+  } };
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();

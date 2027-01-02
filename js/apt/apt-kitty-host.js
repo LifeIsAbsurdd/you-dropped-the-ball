@@ -346,6 +346,27 @@
     if (glState.loc) gl.uniform1f(glState.loc, w * w * (3 - 2 * w));
   }
 
+  // ak4b: the part-id (loc 5) and tail-ring (loc 6) buffers were sized for 29646 verts while the
+  // kitten draws 30006; phones that validate buffer ranges (Mali) reject the draw -> kitten vanishes.
+  const padded = new WeakMap();
+  function padOne(gl, buf, comps, n) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    const have = gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) / 4;
+    if (have >= n * comps) return;
+    const old = new Float32Array(have);
+    gl.getBufferSubData(gl.ARRAY_BUFFER, 0, old);
+    const out = new Float32Array(n * comps);
+    out.set(old);
+    gl.bufferData(gl.ARRAY_BUFFER, out, gl.STATIC_DRAW);
+  }
+  function padPartBufs(gl, gpu, n) {
+    const p = gpu && gpu.parts;
+    if (!p || !p.partBuf || (padded.get(p) || 0) >= n) return;
+    padOne(gl, p.partBuf, 1, n);
+    if (p.ringBuf) padOne(gl, p.ringBuf, 4, n);
+    padded.set(p, n);
+  }
+
   function hookUpload() {
     if (!window.KITTY_GPU_PARTS || !KITTY_GPU_PARTS.bindAndUpload || KITTY_GPU_PARTS.bindAndUpload._aptHost) return;
     const orig = KITTY_GPU_PARTS.bindAndUpload;
@@ -371,6 +392,7 @@
       }
       if (sleeping) gl.uniform1f(gl.getUniformLocation(gpu.prog, "uBlink"), _M.eyes.getBlink());
       orig(gl, gpu, data, frame);
+      padPartBufs(gl, gpu, (frame && frame.base ? frame.base : data).length / 13);
       bindBlend(gl);
     }
     wrapped._aptHost = true;

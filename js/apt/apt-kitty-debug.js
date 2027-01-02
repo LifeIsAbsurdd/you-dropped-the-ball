@@ -1,4 +1,4 @@
-/* ==== apt-kitty-debug.js — ak4 on-screen readout for the apartment kitten (test page only) ====
+/* ==== apt-kitty-debug.js — ak4b on-screen readout for the apartment kitten (test page only) ====
  * Shows: current move/pose/blend, whether renderKitty is called and draws, draw errors,
  * GL errors right after the kitten draw, bad (NaN) matrices, context loss, the phone's GPU,
  * and a short log of pose/move changes with times. Hide with ?akdbg=0.
@@ -21,19 +21,63 @@
   });
 
   let checkGl = 0;
+  // Probe: after the first GL error, wrap every GL call for one kitten draw and record the first
+  // call that raises an error (name + short args), so a phone recording names the exact culprit.
+  let probeArm = false, probing = null;
+  function argStr(a) {
+    return Array.prototype.map.call(a, function (v) {
+      if (typeof v === "number") return Math.abs(v) > 9999 ? "0x" + v.toString(16) : String(+v.toFixed(3));
+      if (v && v.length != null && typeof v !== "string") return "[" + v.length + "]";
+      return v == null ? String(v) : typeof v === "object" ? (v.constructor && v.constructor.name || "obj") : String(v).slice(0, 12);
+    }).join(",").slice(0, 70);
+  }
+  function startProbe(gl) {
+    gl.getError();
+    const saved = [];
+    const proto = Object.getPrototypeOf(gl);
+    Object.getOwnPropertyNames(proto).forEach(function (k) {
+      if (k === "getError" || k === "constructor") return;
+      let f; try { f = gl[k]; } catch (e) { return; }
+      if (typeof f !== "function") return;
+      saved.push(k);
+      gl[k] = function () {
+        const r = f.apply(gl, arguments);
+        if (!S.badCall) { const e = gl.getError(); if (e) { S.badCall = k + "(" + argStr(arguments) + ") -> 0x" + e.toString(16); push("BAD CALL " + S.badCall); } }
+        return r;
+      };
+    });
+    probing = { gl: gl, saved: saved };
+  }
+  function endProbe() {
+    const p = probing; probing = null; probeArm = false;
+    p.saved.forEach(function (k) { delete p.gl[k]; });
+    if (!S.badCall) { S.probeMisses = (S.probeMisses || 0) + 1; if (S.probeMisses < 5) probeArm = true; }
+  }
+  // Also note any shader program that fails to link on this GPU.
+  function hookLink(gl) {
+    if (gl._akLink) return; gl._akLink = true;
+    const lp = gl.linkProgram.bind(gl);
+    gl.linkProgram = function (pr) {
+      lp(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { S.linkFail = String(gl.getProgramInfoLog(pr) || "?").slice(0, 80); push("LINK FAIL " + S.linkFail); }
+    };
+  }
   function wrap() {
     if (typeof window.renderKitty !== "function" || window.renderKitty._akdbg) return false;
     const inner = window.renderKitty;
     const w = function (opts) {
       S.calls++; S._c++;
       let r = null;
+      const gl0 = opts && opts.gl;
+      if (probeArm && gl0 && !probing) startProbe(gl0);
       try { r = inner.apply(this, arguments); }
       catch (e) { S.throws++; S.lastThrow = String(e && e.message || e).slice(0, 90); push("DRAW THREW " + S.lastThrow); return null; }
+      finally { if (probing) endProbe(); }
       if (r) { S.draws++; S._d++; S.lastDrawAt = performance.now(); } else S.nulls++;
       const gl = opts && opts.gl;
       if (gl && ++checkGl % 15 === 0) {
         const e = gl.getError();
-        if (e) { S.glErrCount++; S.glErr = e; push("GL ERROR 0x" + e.toString(16)); }
+        if (e) { S.glErrCount++; S.glErr = e; push("GL ERROR 0x" + e.toString(16)); if (!S.badCall) probeArm = true; }
         if (gl.isContextLost && gl.isContextLost()) { S.ctxLost++; }
       }
       return r;
@@ -67,6 +111,7 @@
     const D = window.APT_KITTY_DRAW, gl = D && D.getGL && D.getGL();
     if (gl && S.gpu === "?") {
       S.gpu = gpuInfo(gl);
+      hookLink(gl);
       gl.canvas.addEventListener("webglcontextlost", function () { S.ctxLost++; push("CONTEXT LOST"); });
     }
     let st = {}, pos = {}, mv = "", js = "", ws = "";
@@ -79,13 +124,15 @@
     if (pos && [pos.x, pos.y, pos.z].some(function (v) { return typeof v === "number" && !isFinite(v); })) { S.nanMvp++; }
     const since = S.lastDrawAt ? ((now - S.lastDrawAt) / 1000).toFixed(1) + "s ago" : "never";
     el.textContent =
-      "KITTY DEBUG (ak4)  t=" + secs() + "s\n" +
+      "KITTY DEBUG (ak4b)  t=" + secs() + "s\n" +
       "move " + (st.action || "?") + "  pose " + (st.pose || "?") + (st.blending ? "  BLENDING" : "") + "  " + [mv, js, ws].filter(Boolean).join(" ") + "\n" +
       "visible " + (pos.visible !== false) + "  pos " + [pos.x, pos.y, pos.z].map(function (v) { return typeof v === "number" ? v.toFixed(2) : v; }).join(",") + "\n" +
       "draw calls/s " + S.callsPerSec + "  drawn/s " + S.drawsPerSec + "  last drawn " + since + "\n" +
       "culled " + (st.culledCount || 0) + "  empty " + S.nulls + "  threw " + S.throws + "  GL err " + S.glErrCount + (S.glErr ? " (0x" + S.glErr.toString(16) + ")" : "") +
       "  JS err " + S.jsErrCount + "  ctx lost " + S.ctxLost + "  bad pos " + S.nanMvp + "\n" +
-      "GPU " + S.gpu + "\n" + S.log.join("\n");
+      "GPU " + S.gpu + "\n" +
+      (S.badCall ? "FIRST BAD CALL " + S.badCall + "\n" : (S.probeMisses ? "probe: no bad call in kitten draw x" + S.probeMisses + "\n" : "")) +
+      (S.linkFail ? "LINK FAIL " + S.linkFail + "\n" : "") + S.log.join("\n");
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);

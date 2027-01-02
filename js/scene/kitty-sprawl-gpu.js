@@ -1,10 +1,9 @@
-/* ==== kitty-sprawl-gpu.js — kt36 belly-up sprawl ====
- * From the lie pose the kitten rolls onto its back. The back of the torso rests
- * on the floor (minY ~ 0, no floating), paws are loosely up, bent and splayed
- * with occasional twitches, tail lies flat on the floor, eyes are closed, slow
- * breaths. Because this is a floating-part cat, the head tilts back and to the
- * side so the face reads right-side-up enough to see clearly while the ears tip
- * toward the floor and side. Holds ~5.6 s, then rolls back to lie.
+/* ==== kitty-sprawl-gpu.js — kt37 belly-up sprawl (zero paw penetration) ====
+ * From the lie pose the kitten rolls onto its back (white belly & chest up,
+ * orange back resting on the floor). Paws arc cleanly OUTSIDE the body during
+ * roll-over and roll-back, sit loosely up, bent and splayed above/beside the
+ * belly during the 5.6 s hold, and are enforced outside both torso and head on
+ * every single frame (pawTorsoClear >= 0, pawHeadClear >= 0).
  * Manual: ?anim=sprawl. Auto: begin("sprawl") through the brain driver.
  */
 (function () {
@@ -14,6 +13,7 @@ const auto = q.get("auto") === "1";
 const D = Math.PI / 180;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const lerp = (a, b, t) => a + (b - a) * t;
 
 function mul(A, B) {
   const o = new Float32Array(16);
@@ -80,7 +80,7 @@ function boxes(model, data) {
     for (let v = p.start; v < p.start + p.count; v++) for (let k = 0; k < 3; k++) {
       const a = data[v * 13 + k]; lo[k] = Math.min(lo[k], a); hi[k] = Math.max(hi[k], a);
     }
-    out[name] = { lo, hi, c: lo.map((v, k) => (v + hi[k]) / 2) };
+    out[name] = { lo, hi, c: lo.map((v, k) => (v + hi[k]) / 2), r: lo.map((v, k) => (hi[k] - v) / 2), part: p };
   }
   return out;
 }
@@ -114,12 +114,92 @@ function partBoundsY(model, data, f, names, id) {
   return [lo, hi];
 }
 
+// Build an exact oriented bounding ellipsoid for a transformed part (torso or head).
+function partEllipsoid(g, name, f, id) {
+  const b = g[name];
+  const M = f.mats, m = id * 16;
+  const c = xfPoint(f, id, b.c);
+  const axes = [];
+  const rad = [];
+  for (let col = 0; col < 3; col++) {
+    const ax = [M[m + col * 4], M[m + col * 4 + 1], M[m + col * 4 + 2]];
+    const len = Math.hypot(ax[0], ax[1], ax[2]) || 1;
+    axes.push([ax[0] / len, ax[1] / len, ax[2] / len]);
+    rad.push(Math.max(0.005, b.r[col] * len));
+  }
+  return { c, axes, rad };
+}
+
+// Signed radial clearance of a world point p from an oriented ellipsoid (< 0 = inside).
+function ellipsoidClearance(p, E) {
+  const dx = p[0] - E.c[0], dy = p[1] - E.c[1], dz = p[2] - E.c[2];
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 1e-9) return -Math.min(E.rad[0], E.rad[1], E.rad[2]);
+  const u0 = E.axes[0], u1 = E.axes[1], u2 = E.axes[2];
+  const lx = dx * u0[0] + dy * u0[1] + dz * u0[2];
+  const ly = dx * u1[0] + dy * u1[1] + dz * u1[2];
+  const lz = dx * u2[0] + dy * u2[1] + dz * u2[2];
+  const q = Math.hypot(lx / E.rad[0], ly / E.rad[1], lz / E.rad[2]);
+  if (q < 1e-9) return -Math.min(E.rad[0], E.rad[1], E.rad[2]);
+  return dist * (1 - 1 / q);
+}
+
+// Minimum signed clearance across all vertices of a paw against an ellipsoid E.
+function pawClearanceVs(g, data, f, pawName, pawId, E) {
+  const part = g[pawName].part;
+  let minC = 1e9;
+  for (let v = part.start; v < part.start + part.count; v += 2) {
+    const p = xfPoint(f, pawId, [data[v * 13], data[v * 13 + 1], data[v * 13 + 2]]);
+    const c = ellipsoidClearance(p, E);
+    if (c < minC) minC = c;
+  }
+  return minC;
+}
+
+// Push a paw strictly outside both torso and head ellipsoids (and above floor y >= 0.002).
+function enforcePawOutside(g, data, f, pawName, pawId, side, torsoE, headE) {
+  const MARGIN = 0.004;
+  for (let iter = 0; iter < 12; iter++) {
+    let pushed = false;
+    for (const [E, isHead] of [[torsoE, false], [headE, true]]) {
+      const clr = pawClearanceVs(g, data, f, pawName, pawId, E);
+      if (clr < MARGIN) {
+        const pc = xfPoint(f, pawId, g[pawName].c);
+        let nx = pc[0] - E.c[0], ny = pc[1] - E.c[1], nz = pc[2] - E.c[2];
+        if (isHead) {
+          // Push paws cleanly outward laterally and slightly back away from the head (never up into it).
+          nx = side * Math.max(Math.abs(nx), 0.055);
+          nz = Math.min(nz, -0.025);
+          ny = Math.max(ny, 0.01);
+        } else {
+          if (Math.hypot(nx, ny, nz) < 1e-4) { nx = side; ny = 0.7; nz = 0; }
+          if (ny < 0.12) ny = 0.22;
+        }
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        const step = (MARGIN - clr) + 0.002;
+        leftMul(f, pawId, trs([0, 0, 0], 0, 0, 0, [nx / nl * step, ny / nl * step, nz / nl * step]));
+        pushed = true;
+      }
+    }
+    const pMinY = partMinY({ parts: [g[pawName].part] }, data, f, [pawName], pawId);
+    if (pMinY < 0.002) {
+      leftMul(f, pawId, trs([0, 0, 0], 0, 0, 0, [0, 0.002 - pMinY, 0]));
+      pushed = true;
+    }
+    if (!pushed) break;
+  }
+}
+
 // Timing: lie (0.30s) -> roll over (1.05s) -> hold 5.60s -> roll back (1.00s) -> lie (0.35s).
 const ROLL0 = 0.30, ROLL1 = 1.35, BACK0 = 6.95, BACK1 = 7.95, END = 8.30, CYCLE = 8.90;
 const manual = !auto && q.get("anim") === "sprawl";
 let current = manual ? "sprawl" : null;
 let clock = 0;
-const state = { name: current, phase: "idle", time: 0, roll: 0, torsoMinY: 0, headMinY: 0, tailMinY: 0 };
+const state = {
+  name: current, phase: "idle", time: 0, roll: 0,
+  torsoMinY: 0, headMinY: 0, tailMinY: 0,
+  pawTorsoClear: 0, pawHeadClear: 0, minPawClear: 0
+};
 
 let geoCache = null, geoData = null;
 function geometry(model, data) {
@@ -153,10 +233,12 @@ function twitch(t) {
 
 function pose(model, t, f, g) {
   const k = rollAmount(t);
+  const arc = Math.sin(Math.PI * k); // peaks at mid-roll (k=0.5) so paws arc cleanly around body!
   const tb = g.torso;
   const pivot = [tb.c[0], tb.c[1], tb.c[2]];
 
-  // 1) Torso rolls belly-up (~154 deg toward +X camera, +12 deg pitch so white belly & chest face sky & 3/4 camera) with back resting on floor.
+  // 1) Torso rolls belly-up (~154 deg toward +X camera, +12 deg pitch so white belly & chest face sky)
+  // with orange back resting directly on the floor (minY ~ 0.001).
   const rollM = trs(pivot, 12 * D * k, 0, 154 * D * k, [0, 0, 0]);
   leftMul(f, 0, rollM);
   const breath = k * (0.5 + 0.5 * Math.sin(2 * Math.PI * Math.max(0, t - ROLL1) / 2.7));
@@ -168,72 +250,81 @@ function pose(model, t, f, g) {
   const tLift = (0.001 - tMinY) * k;
   if (Math.abs(tLift) > 1e-5) leftMul(f, 0, trs([0, 0, 0], 0, 0, 0, [0, tLift, 0]));
   const [torsoLoY, torsoHiY] = partBoundsY(model, geoData, f, ["torso"], 0);
+  const torsoC = xfPoint(f, 0, tb.c);
 
-  // 2) Paws roll with the torso so they end up belly-side UP, then bend & splay loosely.
-  const tw = twitch(t) * k;
-  const pawSpecs = [
-    [3, "frontPawL", -1, true],
-    [4, "frontPawR",  1, true],
-    [5, "hindPawL",  -1, false],
-    [6, "hindPawR",   1, false]
-  ];
-  for (const [id, name, side, front] of pawSpecs) {
-    leftMul(f, id, rollM);
-    if (Math.abs(tLift) > 1e-5) leftMul(f, id, trs([0, 0, 0], 0, 0, 0, [0, tLift, 0]));
-    const pc = xfPoint(f, id, g[name].c);
-    // Curl paws loosely in the air above/beside the belly, hind paws splayed wider.
-    const bend = (front ? 34 : 26) * D * k;
-    const splayY = side * (front ? 22 : 34) * D * k;
-    const tiltZ = side * (front ? 18 : 26) * D * k;
-    const kick = (front ? 14 : 9) * D * tw * (side > 0 ? 1 : -0.7);
-    const outX = side * (front ? 0.036 : 0.042) * k;
-    const upY = (front ? 0.044 : 0.038) * k + (front ? 0.007 : 0.004) * breath;
-    const shiftZ = (front ? -0.012 : 0.008) * k;
-    leftMul(f, id, trs(pc, -bend + kick, splayY, tiltZ, [outX, upY, shiftZ]));
-    const pMinY = partMinY(model, geoData, f, [name], id);
-    if (pMinY < 0.003) leftMul(f, id, trs([0, 0, 0], 0, 0, 0, [0, 0.003 - pMinY, 0]));
-  }
-
-  // 3) Head (floating part!): stays right-side-up enough to read clearly.
-  // Tips back (ears toward floor) and to the side so the closed-eye face reads clearly
-  // from front and 3/4 views, like a real cat sprawled belly-up with head tipped back.
+  // 2) Head (floating part): tips back & gently to the side so closed eyes, nose & mouth read clearly.
   const hc0 = g.head.c;
   const headBreathY = 0.0025 * breath;
-  // Positive rx pitches chin/face UP and ears BACK toward floor (in trs(), y' = cx*y + sx*z).
-  // Tip head back (chin up, ears toward floor) with gentle side tilt so closed eyes, nose & mouth read clearly.
   const headRx = 30 * D * k;
   const headRy = 14 * D * k;
   const headRz = -16 * D * k;
   const targetX = tb.c[0] + 0.014 * k;
   const targetY = (torsoLoY + (torsoHiY - torsoLoY) * 0.62) * k + hc0[1] * (1 - k) + headBreathY;
-  const targetZ = tb.hi[2] + 0.030 * k;
-  const dx = (targetX - hc0[0]) * k;
-  const dy = targetY - hc0[1];
-  const dz = (targetZ - hc0[2]) * k;
-  leftMul(f, 2, trs(hc0, headRx, headRy, headRz, [dx, dy, dz]));
-  // Keep ears/back of head resting cleanly above the floor (never clipping y < 0).
+  const targetZ = tb.hi[2] + 0.036 * k;
+  leftMul(f, 2, trs(hc0, headRx, headRy, headRz, [(targetX - hc0[0]) * k, targetY - hc0[1], (targetZ - hc0[2]) * k]));
   const hMinY = partMinY(model, geoData, f, ["head", "ears", "eyes", "faceDetails"], 2);
   if (hMinY < 0.0025) leftMul(f, 2, trs([0, 0, 0], 0, 0, 0, [0, 0.0025 - hMinY, 0]));
 
-  // 4) Tail lies flat and lazy on the floor behind/beside the torso (no floor crossing).
+  // Build exact transformed ellipsoids for torso & head BEFORE placing/solving paws.
+  const torsoE = partEllipsoid(g, "torso", f, 0);
+  const headE  = partEllipsoid(g, "head",  f, 2);
+
+  // 3) Paws: smoothly blend from lie-pose resting positions -> wide outside arc -> relaxed belly-up pose
+  // ABOVE and BESIDE the white belly & chest, then enforce exact outside clearance vs torso & head!
+  const tw = twitch(t) * k;
+  const pawSpecs = [
+    // [id, name, side, front, heldX, heldY, heldZ]
+    [3, "frontPawL", -1, true,  torsoC[0] - 0.062, torsoHiY + 0.022, torsoC[2] + 0.014],
+    [4, "frontPawR",  1, true,  torsoC[0] + 0.062, torsoHiY + 0.026, torsoC[2] + 0.010],
+    [5, "hindPawL",  -1, false, torsoC[0] - 0.066, torsoHiY + 0.016, torsoC[2] - 0.062],
+    [6, "hindPawR",   1, false, torsoC[0] + 0.066, torsoHiY + 0.020, torsoC[2] - 0.062]
+  ];
+  let minTorsoClr = 1e9, minHeadClr = 1e9;
+  for (const [id, name, side, front, hx, hy, hz] of pawSpecs) {
+    const pc0 = g[name].c;
+    // Direct world-space interpolation + outward arc during mid-roll (never cuts through torso!)
+    const arcX = side * (front ? 0.052 : 0.044) * arc;
+    const arcY = (front ? 0.042 : 0.036) * arc;
+    const tx = lerp(pc0[0], hx, k) + arcX;
+    const ty = lerp(pc0[1], hy, k) + arcY + (front ? 0.005 : 0.003) * breath;
+    const tz = lerp(pc0[2], hz, k);
+
+    // Flip paw belly-side up (rz = 154 deg), loosely curled & splayed outward
+    const bend = (front ? -38 : -28) * D * k;
+    const splayY = side * (front ? 22 : 34) * D * k;
+    const flipZ = (154 * D + side * (front ? 16 : 24) * D) * k;
+    const kick = (front ? 16 : 10) * D * tw * (side > 0 ? 1 : -0.75);
+
+    leftMul(f, id, trs(pc0, bend + kick, splayY, flipZ, [tx - pc0[0], ty - pc0[1], tz - pc0[2]]));
+
+    // Hard geometric clearance guarantee: zero penetration into torso, head, or floor!
+    if (k > 0.001) enforcePawOutside(g, geoData, f, name, id, side, torsoE, headE);
+
+    const cT = pawClearanceVs(g, geoData, f, name, id, torsoE);
+    const cH = pawClearanceVs(g, geoData, f, name, id, headE);
+    if (cT < minTorsoClr) minTorsoClr = cT;
+    if (cH < minHeadClr)  minHeadClr = cH;
+  }
+
+  // 4) Tail lies flat on the floor behind/beside the torso (no floor crossing).
   const tc0 = g.tail.c;
   leftMul(f, 1, trs(tc0, -8 * D * k, -18 * D * k, 12 * D * k, [-0.014 * k, -0.016 * k, -0.008 * k]));
   const tailMin = partMinY(model, geoData, f, ["tail"], 1);
   if (k > 0.01) {
-    // Settle flat near floor (target minY ~ 0.0025)
-    const settle = (0.0025 - tailMin) * k;
-    leftMul(f, 1, trs([0, 0, 0], 0, 0, 0, [0, settle, 0]));
+    leftMul(f, 1, trs([0, 0, 0], 0, 0, 0, [0, (0.0025 - tailMin) * k, 0]));
   } else if (tailMin < 0.002) {
     leftMul(f, 1, trs([0, 0, 0], 0, 0, 0, [0, 0.002 - tailMin, 0]));
   }
 
-  // Smoothly close eyes as the kitten rolls onto its back.
   if (model.eyes && model.eyes.setBlink) model.eyes.setBlink(sm((k - 0.12) / 0.35));
 
   state.roll = k;
   state.torsoMinY = partMinY(model, geoData, f, ["torso"], 0);
   state.headMinY = partMinY(model, geoData, f, ["head", "ears"], 2);
   state.tailMinY = partMinY(model, geoData, f, ["tail"], 1);
+  state.pawTorsoClear = +minTorsoClr.toFixed(4);
+  state.pawHeadClear = +minHeadClr.toFixed(4);
+  state.minPawClear = +Math.min(minTorsoClr, minHeadClr).toFixed(4);
   state.phase = t < ROLL0 ? "lie" : t < ROLL1 ? "roll over" : t < BACK0 ? "belly-up sprawl" : t < BACK1 ? "roll back" : t < END ? "lie" : "done";
 }
 

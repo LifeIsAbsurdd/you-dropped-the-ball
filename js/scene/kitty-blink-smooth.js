@@ -108,8 +108,8 @@ const sampleNew = `    vec3 restH = h;
       vec3 faceR = kittyFur(albR * lightR, n, restH, 1.0);
       faceR = kittyHeadClumps(faceR, restH, masksR.y, uClump, vNm);
       faceR = kittyHeadStrands(faceR, n, restH, masksR.y, uStrand);
-      vec3 matte = kittyFur(albR * min(lightR, 1.0), vec3(0.0, 0.0, 1.0), restH, 1.0);
-      faceR = mix(faceR, matte, lidFull);
+      vec3 matte = kittyFur(albR * min(lightR, 1.0), n, restH, 1.0);
+      faceR = mix(faceR, matte, lidFull * 0.15);
       face = mix(face, faceR, lidFull);
     }`;
 

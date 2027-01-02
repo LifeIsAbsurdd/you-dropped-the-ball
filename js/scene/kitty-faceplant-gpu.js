@@ -147,15 +147,30 @@ function startleCurve(t) {
   const u = (t - 7.60) / 0.80;
   return Math.sin(Math.PI * sm(u)) * (1 - 0.35 * u);
 }
+// Staged heavy eyelids: droop heavily on each nod, fight to open only partway,
+// then close slowly over ~1.10 s (2.45..3.55 s) into sleep; snap wide open on startle.
 function blinkCurve(t) {
-  if (t >= 3.30 && t < 7.60) return 1;
-  if (t >= 7.60) return 0; // eyes snap wide open on startle
-  let b = 0;
-  for (const [t0, w, peak] of [[0.40, 0.68, 0.90], [1.35, 0.78, 0.95], [2.45, 1.00, 1.00]]) {
-    const u = (t - t0) / w;
-    if (u > 0 && u < 1) b = Math.max(b, peak * Math.sin(Math.PI * u));
+  if (t < 0.30) return 0;
+  if (t < 0.96) return 0.74 * sm((t - 0.30) / 0.66);                 // Nod 1: lids droop heavy
+  if (t < 1.32) return 0.74 - 0.40 * sm((t - 0.96) / 0.36);          // Fight to open -> 0.34
+  if (t < 2.02) return 0.34 + 0.52 * sm((t - 1.32) / 0.70);          // Nod 2: droop heavier -> 0.86
+  if (t < 2.42) return 0.86 - 0.34 * sm((t - 2.02) / 0.40);          // Fight to open -> 0.52
+  if (t < 3.55) {                                                     // Slow heavy close (1.13 s)
+    const u = sm((t - 2.42) / 1.13);
+    return 0.52 + 0.48 * (0.4 * u + 0.6 * u * u);
   }
-  return b;
+  if (t < 7.60) return 1.0;                                           // Asleep
+  if (t < 7.72) return 1.0 - sm((t - 7.60) / 0.12);                  // Startle snap open
+  return 0;
+}
+function tiredMouthCurve(t) {
+  if (t < 0.30) return 0;
+  if (t < 1.25) return 0.55 * sm((t - 0.30) / 0.95);                 // Sleepy downturned line
+  if (t < 2.45) return 0.55 + 0.35 * sm((t - 1.25) / 1.20);          // Deeper slack droop
+  if (t < 3.55) return 0.90 + 0.10 * sm((t - 2.45) / 1.10);          // Full slack sleepy mouth
+  if (t < 7.60) return 1.0;
+  if (t < 7.76) return 1.0 - sm((t - 7.60) / 0.16);                  // Awake on startle
+  return 0;
 }
 
 function pose(model, t, f, g) {
@@ -217,7 +232,11 @@ function pose(model, t, f, g) {
   const tailMin = partMinY(model, geoData, f, ["tail"], 1);
   if (tailMin < 0.004) leftMul(f, 1, trs([0, 0, 0], 0, 0, 0, [0, 0.004 - tailMin, 0]));
 
-  if (model.eyes && model.eyes.setBlink) model.eyes.setBlink(blinkCurve(t));
+  const bk = blinkCurve(t);
+  const tm = tiredMouthCurve(t);
+  if (model.eyes && model.eyes.setBlink) model.eyes.setBlink(bk);
+  if (model.squint && model.squint.setSquint) model.squint.setSquint(t >= 0.30 && t < 3.55 ? 0.28 * sm((t - 0.30) / 1.2) : 0);
+  if (window.KITTY_TIRED_MOUTH) KITTY_TIRED_MOUTH.setLevel(model, tm);
 
   state.droop = droop;
   state.headMinY = partMinY(model, geoData, f, ["head", "ears", "eyes", "faceDetails"], 2);
@@ -275,7 +294,12 @@ if (window.KITTY_GPU_PARTS && KITTY_GPU_PARTS.bindAndUpload) {
   KITTY_GPU_PARTS.bindAndUpload = function (gl, gpu, data, frame) {
     if (current === "faceplant" && gpu && gpu.parts && gpu.parts.model) {
       const poseName = (window.KITTY_POSES && KITTY_POSES.current) || "stand";
-      frame = apply(gpu.parts.model, clock, poseName, data, frame);
+      const posed = apply(gpu.parts.model, clock, poseName, data, frame);
+      if (frame && frame.mats && posed && posed.mats && frame !== posed) frame.mats.set(posed.mats);
+      window.__ktFaceplantLastFrame = posed;
+      frame = posed;
+    } else {
+      window.__ktFaceplantLastFrame = null;
     }
     return origBind.call(this, gl, gpu, data, frame);
   };

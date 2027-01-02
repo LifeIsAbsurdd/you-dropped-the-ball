@@ -17,8 +17,9 @@ function torso(out, part) {
     const ds = (z > -R && z < R) ? 6 * t * (1 - t) / L : 0;
 
     // Rounded pear: broad lower haunches, softer narrower chest at the top.
-    const width = 1.64 - 0.30 * s;
-    const a = -0.30 * ds;
+    const SLIM = 0.92; // user 1/1 10:21 PM: a little skinnier, same shape
+    const width = (1.64 - 0.30 * s) * SLIM;
+    const a = -0.30 * ds * SLIM;
     const depth = 1.35 - 0.22 * s;
     const dd = -0.22 * ds;
 

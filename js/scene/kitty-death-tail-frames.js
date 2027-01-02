@@ -34,9 +34,18 @@ function local(frames, L, off) {
   const X = norm([1 - T[0]*T[0], -T[1]*T[0], -T[2]*T[0]]);
   const N = [T[1]*X[2]-T[2]*X[1], T[2]*X[0]-T[0]*X[2], T[0]*X[1]-T[1]*X[0]];
   const len = frames.list.length ? frames.list[frames.list.length-1].L : 1;
-  const u = Math.min(1, Math.max(0, (L / Math.max(len, 1e-4) - 0.10) / 0.90));
-  const taper = 1 - 0.30 * u * u * (3 - 2 * u);   // matches the shader's smoothstep taper
-  return [(off[0]*X[0]+off[1]*X[1]+off[2]*X[2]) * taper, (off[0]*N[0]+off[1]*N[1]+off[2]*N[2]) * taper];
+  const ss = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const u = L / Math.max(len, 1e-4), R0 = 0.0162;
+  let prof = 1 + (0.70 - 1) * ss(0.10, 0.80, u);
+  prof = prof + (0.30 - prof) * ss(0.62, 0.95, u);
+  const Rt = R0 * 0.30;
+  let r = R0 * prof;
+  const capStart = len - 3 * Rt;
+  if (L > capStart) { const z = (L - capStart) / (len - capStart); r = Rt * Math.sqrt(Math.max(1 - z * z, 0)); }
+  const a0 = off[0]*X[0]+off[1]*X[1]+off[2]*X[2], b0 = off[0]*N[0]+off[1]*N[1]+off[2]*N[2];
+  const l0 = Math.hypot(a0, b0);
+  const rr = u < 0.5 ? l0 * prof : r;   // mirrors the shader: gentle taper, hard end taper, round cap
+  return l0 > 1e-6 ? [a0 / l0 * rr, b0 / l0 * rr] : [0, 0];
 }
 window.KITTY_DEATH_TAIL_FRAMES = { build, local, MAX };
 })();

@@ -142,6 +142,31 @@ for (const [label, items] of panelRows) {
   moodEl.textContent = window.KITTY_MOOD ? KITTY_MOOD.formatReadout() : "mood: neutral 0.00, energy 0.65";
   moodRow.appendChild(moodEl);
   panel.appendChild(moodRow);
+  const timeRow = document.createElement("div");
+  timeRow.className = "row";
+  const timeEl = document.createElement("span");
+  timeEl.id = "kitty-time-readout";
+  timeEl.style.cssText = "font-size:10px;opacity:.85;white-space:nowrap;flex:0 0 auto;";
+  const hourSlider = document.createElement("input");
+  hourSlider.type = "range"; hourSlider.id = "kitty-hour";
+  hourSlider.min = "0"; hourSlider.max = "23.9"; hourSlider.step = "0.1";
+  hourSlider.setAttribute("aria-label", "Hour of day");
+  hourSlider.style.cssText = "flex:1;min-height:28px;";
+  const updateTime = () => {
+    if (!window.KITTY_RHYTHM) return;
+    timeEl.textContent = KITTY_RHYTHM.formatReadout();
+    if (document.activeElement !== hourSlider) hourSlider.value = String(KITTY_RHYTHM.getHour().toFixed(1));
+  };
+  hourSlider.addEventListener("input", () => {
+    if (!window.KITTY_RHYTHM) return;
+    KITTY_RHYTHM.setHour(hourSlider.value);
+    timeEl.textContent = KITTY_RHYTHM.formatReadout();
+  });
+  timeRow.appendChild(timeEl);
+  timeRow.appendChild(hourSlider);
+  panel.appendChild(timeRow);
+  updateTime();
+  setInterval(updateTime, 1000);
 }
 
 function baseCamera() {

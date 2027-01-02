@@ -233,6 +233,7 @@ function decide(simT, noise) {
 function tick(dtReal) {
   const t0 = performance.now();
   if (window.KITTY_MOOD) KITTY_MOOD.step();
+  if (window.KITTY_RHYTHM) KITTY_RHYTHM.driftEnergy();
   brain.step(dtReal, { gate });
   const th = brain.getThoughts();
   const simT = th.simTimeSec;
@@ -243,7 +244,7 @@ function tick(dtReal) {
     scheduleNoise(simT);
   }
   const elapsed = th.chosen.elapsedSec;
-  const dur = th.chosen.durationSec + extraDuration;
+  const dur = th.chosen.durationSec * (window.KITTY_RHYTHM ? KITTY_RHYTHM.durationScale(current) : 1) + extraDuration;
   // Noise interrupts only once the current action has finished its main motion.
   if (pendingNoise && started && !blend && current !== "startle" && simT-lastNoise > 90 &&
       ((current !== "pounce" && current !== "zoomies" && elapsed >= 1.5) || elapsed >= dur)) {

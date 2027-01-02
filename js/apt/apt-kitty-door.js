@@ -133,8 +133,10 @@
         if (!fromFurniture && phaseT < 0.45) { // small hop back, away from the door
           const u = Math.sin(Math.min(1, phaseT / 0.45) * Math.PI);
           const dx = backX0 - DOOR_X, dz = backZ0 - DOOR_Z, L = Math.sqrt(dx * dx + dz * dz) || 1;
-          s.x = backX0 + dx / L * 0.16 * u;
-          s.z = backZ0 + dz / L * 0.16 * u;
+          let hop = 0.16;
+          while (hop > 0 && !window.APT_KITTY_WORLD.isSegmentClear(backX0, backZ0, backX0 + dx / L * hop, backZ0 + dz / L * hop, window.APT_KITTY_WORLD.KITTY_RADIUS)) hop = hop > 0.04 ? hop - 0.04 : 0;
+          s.x = backX0 + dx / L * hop * u;
+          s.z = backZ0 + dz / L * hop * u;
           s.y = 0.002 + 0.05 * u;
         } else if (!fromFurniture && s.y > 0.002) { s.y = 0.002; s.x = backX0; s.z = backZ0; }
         if (phaseT > 0.35) faceDoor(dt);

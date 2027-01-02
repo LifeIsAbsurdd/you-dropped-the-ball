@@ -101,8 +101,8 @@
   const MAX_WP = 256;
   const rawX = new Float32Array(MAX_WP);
   const rawZ = new Float32Array(MAX_WP);
-  const wpX = new Float32Array(MAX_WP);
-  const wpZ = new Float32Array(MAX_WP);
+  const wpX = new Float64Array(MAX_WP);
+  const wpZ = new Float64Array(MAX_WP);
   let wpCount = 0;
   let wpIdx = 0;
 
@@ -113,6 +113,8 @@
   function findPath(sx, sz, tx, tz) {
     wpCount = 0;
     wpIdx = 0;
+    const U = window.APT_KITTY_UNSTUCK;
+    if (U) { U.reset(); if (U.needsEscape(sx, sz)) return U.plan(NAV, sx, sz, tx, tz); }
 
     // Snap target to nearest clear floor point if requested inside a solid/wall
     const clearT = W.nearestClearFloor(tx, tz, NAV_RADIUS);
@@ -216,7 +218,8 @@
       wpCount++;
       anchor = far;
     }
-    wpIdx = wpCount > 1 ? 1 : 0;
+    wpIdx = wpCount > 1 && W.isSegmentClear(sx, sz, wpX[1], wpZ[1], W.KITTY_RADIUS) ? 1 : 0;
+    if (wpCount > 1 && wpIdx === 0 && Math.hypot(sx - wpX[0], sz - wpZ[0]) < 1e-6) wpIdx = 1;
     return wpCount >= 2;
   }
 
@@ -249,6 +252,13 @@
     return a;
   }
 
+  const NAV = {
+    x: wpX, z: wpZ, max: MAX_WP, radius: NAV_RADIUS, find: findPath, stop: function () { stop(); },
+    get count() { return wpCount; }, set count(v) { wpCount = v; },
+    get index() { return wpIdx; }, set index(v) { wpIdx = v; },
+    destination: function () { destX = wpX[wpCount - 1]; destZ = wpZ[wpCount - 1]; },
+    label: function (v) { destLabel = v; }
+  };
   function goTo(x, z, opts) {
     const st = window.APT_KITTY_DRAW && APT_KITTY_DRAW.state;
     if (!st) return false;
@@ -259,6 +269,7 @@
       curSpeed = 0;
       return false;
     }
+    if (window.APT_KITTY_UNSTUCK) APT_KITTY_UNSTUCK.begin(x, z);
     moving = true;
     zoomies = !!opts.zoomies;
     curSpeed = 0;
@@ -351,7 +362,8 @@
       while (wpIdx < wpCount - 1) {
         const wdx = wpX[wpIdx] - st.x;
         const wdz = wpZ[wpIdx] - st.z;
-        if (wdx * wdx + wdz * wdz < 0.09 * 0.09) wpIdx++;
+        if (wdx * wdx + wdz * wdz < 0.09 * 0.09 && (wdx * wdx + wdz * wdz < 1e-10 ||
+            (window.APT_KITTY_UNSTUCK ? APT_KITTY_UNSTUCK.canSkip(st, wpX[wpIdx + 1], wpZ[wpIdx + 1], wpIdx) : W.isSegmentClear(st.x, st.z, wpX[wpIdx + 1], wpZ[wpIdx + 1], W.KITTY_RADIUS)))) wpIdx++;
         else break;
       }
 
@@ -390,12 +402,11 @@
       const nz = st.z + dz * invD * stepDist;
 
       // Hard clearance guard: never step into a solid or outside the room
-      if (W.isFloorClear(nx, nz, W.KITTY_RADIUS)) {
+      if (window.APT_KITTY_UNSTUCK ? APT_KITTY_UNSTUCK.allowed(st, nx, nz, wpIdx) : W.isFloorClear(nx, nz, W.KITTY_RADIUS)) {
         st.x = nx;
         st.z = nz;
       } else {
-        stop();
-        break;
+        if (!(window.APT_KITTY_UNSTUCK && APT_KITTY_UNSTUCK.blocked(NAV, st))) break;
       }
     }
     return moving;

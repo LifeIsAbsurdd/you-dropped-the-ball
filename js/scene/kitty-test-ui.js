@@ -6,7 +6,7 @@ const choose = (v, list, fallback) => list.includes(v) ? v : fallback;
 const animFromURL = q.get("react") || q.get("anim") || "none";
 const state = {
   pose: choose(q.get("pose"), ["loaf", "donut", "lie", "sit"], "stand"),
-  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked", "yawn", "blep", "talk", "pounce", "startle", "slowblink", "zoomies", "bellynap", "stretch", "groom", "groombody", "knead", "tailchase", "sprawl", "faceplant", "stare", "headwhip"], "none"),
+  anim: choose(animFromURL, ["jump", "pickup", "walk", "happy", "shocked", "yawn", "blep", "talk", "pounce", "startle", "slowblink", "zoomies", "bellynap", "stretch", "groom", "groombody", "knead", "tailchase", "sprawl", "faceplant", "stare", "headwhip", "dead"], "none"),
   life: q.get("life") === "1",
   breath: q.get("breath") === "1",
   coat: choose(q.get("coat"), ["orangeTabby", "blueTuxedo", "creamCalico"], "orangeTabby"),
@@ -64,7 +64,7 @@ const panelRows = [
   ["Pose", [["pose","stand","Stand"],["pose","loaf","Loaf"],["pose","donut","Donut"],["pose","lie","Lie"],["pose","sit","Sit"]]],
   ["Anim", [["anim","none","None"],["anim","jump","Jump"],["anim","pickup","Pickup"],["anim","walk","Walk"],["anim","happy","Happy"],["anim","shocked","Shocked"]]],
   ["Reactions", [["anim","yawn","Yawn"],["anim","blep","Blep"],["anim","talk","Talk"]]],
-  ["AI extras", [["anim","pounce","Pounce"],["anim","startle","Startle"],["anim","slowblink","Slow blink"],["anim","zoomies","Zoomies"],["anim","bellynap","Belly nap"],["anim","stretch","Stretch"],["anim","groom","Groom"],["anim","knead","Knead"],["anim","tailchase","Tail chase"],["anim","sprawl","Sprawl"],["anim","faceplant","Face plant"],["anim","stare","Stare"],["anim","headwhip","Head whip"]]],
+  ["AI extras", [["anim","pounce","Pounce"],["anim","startle","Startle"],["anim","slowblink","Slow blink"],["anim","zoomies","Zoomies"],["anim","bellynap","Belly nap"],["anim","stretch","Stretch"],["anim","groom","Groom"],["anim","knead","Knead"],["anim","tailchase","Tail chase"],["anim","sprawl","Sprawl"],["anim","faceplant","Face plant"],["anim","stare","Stare"],["anim","headwhip","Head whip"],["anim","dead","Dead"]]],
   ["Coat", [["coat","orangeTabby","Orange tabby"],["coat","blueTuxedo","Blue tuxedo"],["coat","creamCalico","Cream calico"]]],
   ["Wallpaper", [["wall","none","None"],["wall","tail:rainbow","Rainbow tail"],["wall","tail:rainbow,body:stripes,paws:dots","Demo"]]],
   ["More", [["life",true,"Life"],["breath",true,"Breath"],["paws","A","Paws A"],["paws","B","Paws B"]]]
@@ -180,6 +180,34 @@ for (const [label, items] of panelRows) {
   panel.appendChild(stamRow);
   updateStam();
   setInterval(updateStam, 500);
+  const lifeRow = document.createElement("div");
+  lifeRow.className = "row";
+  const lifeBar = document.createElement("div");
+  lifeBar.id = "kitty-life-bar";
+  lifeBar.style.cssText = "flex:1;height:8px;background:#3a3f4d;border-radius:4px;overflow:hidden;min-width:40px;";
+  const lifeFill = document.createElement("div");
+  lifeFill.id = "kitty-life-fill";
+  lifeFill.style.cssText = "height:100%;width:100%;background:#7fd18b;";
+  lifeBar.appendChild(lifeFill);
+  const lifeEl = document.createElement("span");
+  lifeEl.id = "kitty-life-readout";
+  lifeEl.style.cssText = "font-size:10px;opacity:.85;white-space:nowrap;";
+  const mk = (id, text, fn) => { const b = document.createElement("button"); b.type = "button"; b.id = id; b.textContent = text; b.style.cssText = "font-size:10px;min-height:24px;"; b.addEventListener("click", fn); return b; };
+  const updateLife = () => {
+    if (!window.KITTY_LIFESPAN) return;
+    const s = KITTY_LIFESPAN.get();
+    lifeEl.textContent = KITTY_LIFESPAN.formatReadout();
+    lifeFill.style.width = (100 * Math.max(0, s.remaining) / s.max).toFixed(1) + "%";
+    lifeFill.style.background = s.remaining <= 0 ? "#888" : s.frozen ? "#9fb7d8" : "#7fd18b";
+  };
+  lifeRow.appendChild(lifeBar);
+  lifeRow.appendChild(lifeEl);
+  lifeRow.appendChild(mk("kitty-life-minus", "-10 days", () => { KITTY_LIFESPAN.loseDays(10, "button"); updateLife(); }));
+  lifeRow.appendChild(mk("kitty-life-kill", "Kill", () => { KITTY_LIFESPAN.loseDays(KITTY_LIFESPAN.get().remaining, "kill"); updateLife(); }));
+  lifeRow.appendChild(mk("kitty-life-start", "Start life", () => { if (KITTY_LIFESPAN.isRunning()) KITTY_LIFESPAN.freeze(); else KITTY_LIFESPAN.start(); updateLife(); }));
+  panel.appendChild(lifeRow);
+  updateLife();
+  setInterval(updateLife, 500);
   updateTime();
   setInterval(updateTime, 1000);
 }

@@ -1,4 +1,4 @@
-/* ==== apt-kitty-footprint.js — ak13: room check before spread-out actions, plus perch dwell ====
+/* ==== apt-kitty-footprint.js — ak13: room check before spread-out actions ====
  * Footprints are local-space boxes (metres, already scaled by 1.08) measured from the drawn
  * part extents of each action, or a circle for the tail chase spin. Before a spread-out action
  * starts, the footprint is checked on her current surface. If it does not fit she turns, then
@@ -29,7 +29,7 @@
   };
   const TURN = [0, 0.785, -0.785, 1.571, -1.571, 2.356, -2.356, 3.1416];
   const OVERHANG = 0.08;
-  const stats = { checked: 0, turned: 0, scooted: 0, downgraded: 0, perchDown: 0 };
+  const stats = { checked: 0, turned: 0, scooted: 0, downgraded: 0 };
   const S = new Float32Array(96 * 2);
   let nS = 0;
 
@@ -206,22 +206,5 @@
   }
   function busy() { return !!(slide || walkScoot); }
 
-  // Perch dwell: after a while on the desk/CRT she heads down to the floor.
-  let perchT = 0, perchGroup = "";
-  function groupOf(surf) {
-    if (surf === "desk_top_front" || surf === "desk_top_back" || surf === "crt_top") return "desk";
-    return surf === "floor" ? "" : surf;
-  }
-  function perchCheck(dt, jumping) {
-    const g = groupOf(surface());
-    if (g !== perchGroup) { perchGroup = g; perchT = 0; }
-    if (!g || jumping) return false;
-    perchT += dt;
-    if (perchT < 45) return false;
-    perchT = 20; // retry later if the jump cannot start
-    if (window.APT_KITTY_JUMP && APT_KITTY_JUMP.jumpTo("floor")) { stats.perchDown++; perchT = 0; return true; }
-    return false;
-  }
-
-  window.APT_KITTY_FOOTPRINT = { beforeAction, step, busy, perchCheck, fits: fits, FP, stats };
+  window.APT_KITTY_FOOTPRINT = { beforeAction, step, busy, fits: fits, FP, stats };
 })();

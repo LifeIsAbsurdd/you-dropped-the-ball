@@ -271,10 +271,6 @@
     if (window.APT_KITTY_FOOTPRINT) {
       const fpDone = APT_KITTY_FOOTPRINT.step(dtReal * speed);
       if (fpDone && behaviors[fpDone]) { current = fpDone; applyVisual(fpDone, false); }
-      if (!APT_KITTY_FOOTPRINT.busy() && wallNow >= manualLockUntil && APT_KITTY_FOOTPRINT.perchCheck(dtReal * speed, nowJumping || wasJumping)) {
-        current = "stand";
-        applyVisual("stand", false);
-      }
     }
     let wasMoving = false, nowMoving = false;
     if (!nowJumping && !nowWinPaws) {

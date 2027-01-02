@@ -215,7 +215,7 @@ function chaseProgress(u) {
 const NOSE_BL = 0.82; // nose/mouth offset from torso center in body lengths
 function gapInBL(u) {
   const s = chaseProgress(u);
-  return lerp(0.90, 0.15, s);
+  return lerp(0.90, 0.50, s);   // kt51: min gap 0.50 so the head never runs into the tail
 }
 
 // Cat world position on the chase spiral+circle for t in [chase0, chase1].
@@ -429,7 +429,7 @@ function pose(model, t, data, baseFrame, g) {
   const tapRx = 78 * D, tapRy = -14 * D, tapRz = 0;
   const tapTipOff = tipOffset(g, tapRx, tapRy, tapRz);
   const hoverTip = [0, 0.256, g.head.lo[2] - 0.036];
-  const touchTip = [0, 0.256, g.head.lo[2] - 0.002];
+  const touchTip = [0, 0.256, g.head.lo[2] - 0.010];   // kt51: tap stops at the fur, not inside
   const hoverBase = [hoverTip[0] - tapTipOff[0], hoverTip[1] - tapTipOff[1], hoverTip[2] - tapTipOff[2]];
   const touchBase = [touchTip[0] - tapTipOff[0], touchTip[1] - tapTipOff[1], touchTip[2] - tapTipOff[2]];
   const pullBase = [hoverBase[0] + 0.02, hoverBase[1] + 0.01, hoverBase[2] - 0.045];
@@ -450,7 +450,7 @@ function pose(model, t, data, baseFrame, g) {
   // Head world yaw + roll for tail held in teeth.
   const headFwd = [HM[8], HM[9], HM[10]];
   const headWorldYaw = Math.atan2(headFwd[0], headFwd[2]);
-  const grabRx = 110 * D, grabRy = headWorldYaw + 35 * D, grabRz = -18 * D + headExtraRoll;
+  const grabRx = 140 * D, grabRy = headWorldYaw + 0 * D   /* kt51: held out the side and drooping, clear of the head */, grabRz = -18 * D + headExtraRoll;
 
   let tailPos = restBase.slice(), trx = 0, try_ = 0, trz = 0, tailWag = 0;
   let gapBL = 0, lap = 0;
@@ -538,9 +538,10 @@ function pose(model, t, data, baseFrame, g) {
       const v = 1 - su;
       const bz = k => v * v * v * P0[k] + 3 * v * v * su * P1[k] + 3 * v * su * su * P2[k] + su * su * su * P3[k];
       tailPos = [bz(0), lerp(0.220, restBase[1], su) + 0.10 * Math.sin(Math.PI * u), bz(1)];
-      const flat = sm(u / 0.12), home = sm((u - 0.80) / 0.20);
+      // kt51: keep the held angle until it clears the head, then flatten and spin.
+      const flat = sm((u - 0.10) / 0.15), home = sm((u - 0.80) / 0.20), spin = sm((u - 0.12) / 0.68);
       trx = lerp(lerp(grabRx, 90 * D, flat), 0, home);
-      try_ = lerpAng(grabRy + TAU * 3 * su, 0, home);
+      try_ = lerpAng(grabRy + TAU * 3 * spin, 0, home);
       trz = lerp(lerp(grabRz, 0, flat), 0, home);
       tailWag = 0;
     } else {

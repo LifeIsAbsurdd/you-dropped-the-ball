@@ -3,7 +3,8 @@
  * needs each vertex's offset measured in that ring's own frame (lateral X and in-plane N),
  * or the rings get squeezed and the tail pinches (the kt42 bug: only off.x/off.z were kept).
  * build(rings, part) -> { list:[{L,T}], uniform: Float32Array(32*4) of (L, Tx, Ty, Tz) }
- * local(frames, L, off) -> [a, b] offset in the straight tail's x/z.
+ * local(frames, L, off) -> [a, b] offset in the straight tail's x/z, with the kt46 taper
+ * (full radius at the base easing to 70% near the tip, rounded cap kept).
  */
 (function () {
 "use strict";
@@ -32,7 +33,10 @@ function local(frames, L, off) {
   for (const r of frames.list) { const d = Math.abs(r.L - L); if (d < best) { best = d; T = r.T; } }
   const X = norm([1 - T[0]*T[0], -T[1]*T[0], -T[2]*T[0]]);
   const N = [T[1]*X[2]-T[2]*X[1], T[2]*X[0]-T[0]*X[2], T[0]*X[1]-T[1]*X[0]];
-  return [off[0]*X[0]+off[1]*X[1]+off[2]*X[2], off[0]*N[0]+off[1]*N[1]+off[2]*N[2]];
+  const len = frames.list.length ? frames.list[frames.list.length-1].L : 1;
+  const u = Math.min(1, Math.max(0, (L / Math.max(len, 1e-4) - 0.10) / 0.90));
+  const taper = 1 - 0.30 * u * u * (3 - 2 * u);   // matches the shader's smoothstep taper
+  return [(off[0]*X[0]+off[1]*X[1]+off[2]*X[2]) * taper, (off[0]*N[0]+off[1]*N[1]+off[2]*N[2]) * taper];
 }
 window.KITTY_DEATH_TAIL_FRAMES = { build, local, MAX };
 })();

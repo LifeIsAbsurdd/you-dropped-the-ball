@@ -255,7 +255,6 @@ function pose(model,g,data,f,t) {
   const face=sm((t-0.25)/0.45);
   state.face=face;
   f.deathFace=face;
-  f.deathShade=sm(t/0.12);
   if(model.eyes&&model.eyes.setBlink)model.eyes.setBlink(0);
   if(model.squint&&model.squint.setSquint)model.squint.setSquint(0);
   if(model.setMouth&&face>0.5)model.setMouth(null,0);

@@ -1,4 +1,4 @@
-/* kt42 death shaders: straight tail, flat face markings, stable fill light. */
+/* kt42 death shaders: straight tail, flat face markings, (fill light removed 1/1). */
 (function () {
 "use strict";
 const tailGLSL = [
@@ -17,15 +17,10 @@ const tailGLSL = [
 
 const faceGLSL = [
 "uniform float uDeathFace;",
-"uniform float uDeathShade;",
 "in vec3 vDeathRest;",
 "float deathSeg(vec2 p, vec2 a, vec2 b) {",
 " vec2 pa=p-a, ba=b-a;",
 " return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0));",
-"}",
-"float deathFillLight(float light, vec3 n) {",
-" float fill=0.80+0.10*max(n.y,0.0);",
-" return mix(light,max(light,fill),uDeathShade);",
 "}",
 "vec3 deathFaceColor(vec3 c) {",
 " if(uDeathFace<=0.0 || abs(vReg-1.0)>0.5 || vDeathRest.z<0.09) return c;",
@@ -58,15 +53,8 @@ function patch(src) {
    // Hide the rounded eye surfaces once the flat X marks appear on the head.
    const end=src.lastIndexOf("}");
    src=src.slice(0,end)+"\nif(uDeathFace>=0.5 && abs(aPartId-2.0)<0.5 && abs(aRegion-11.0)<0.5){ gl_Position=vec4(2.0,2.0,2.0,1.0); }\n"+src.slice(end);
- } else if (src.includes("uniform float uGlow; uniform float uTintOn;") && src.includes("vec3 c = vC * (amb + 0.60 * d + 0.18 * d2);") && !src.includes("uDeathShade")) {
+ } else if (src.includes("uniform float uGlow; uniform float uTintOn;") && src.includes("vec3 c = vC * (amb + 0.60 * d + 0.18 * d2);") && !src.includes("deathFaceColor")) {
    src=src.replace("void main(){",faceGLSL+"\nvoid main(){");
-   src=src.replace("vec3 c = vC * (amb + 0.60 * d + 0.18 * d2);",
-      "float deathBase=amb + 0.60 * d + 0.18 * d2;\n"+
-      "deathBase=(vReg<0.5 || (vReg>2.5 && vReg<9.5)) ? deathFillLight(deathBase,n) : deathBase;\n"+
-      "amb += deathBase-(amb + 0.60 * d + 0.18 * d2);\n"+
-      "vec3 c = vC * (amb + 0.60 * d + 0.18 * d2);");
-   src=src.replace("float light = amb + 0.60 * d + 0.18 * d2;",
-      "float light = deathFillLight(amb + 0.60 * d + 0.18 * d2,n);");
    src=src.replace("o = vec4(min(c, vec3(1.0)), alpha);","c=deathFaceColor(c);\no = vec4(min(c, vec3(1.0)), alpha);");
  }
  return src;
@@ -84,7 +72,6 @@ window.KITTY_DEATH_SHADER={
    const set=(name,value)=>{const l=gl.getUniformLocation(prog,name);if(l)gl.uniform1f(l,value);};
    set("uDeathTail",death&&frame?(frame.tailStraightDeath||0):0);
    set("uDeathFace",death&&frame?(frame.deathFace||0):0);
-   set("uDeathShade",death&&frame?(frame.deathShade||0):0);
    const rl=gl.getUniformLocation(prog,"uDeathTailRoot");
    if(rl&&frame&&frame.tailRoot)gl.uniform3fv(rl,frame.tailRoot);
    if(prev&&prev!==prog)gl.useProgram(prev);

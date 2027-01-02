@@ -236,6 +236,25 @@
           return curve(.60-n.energy,.10,.55)*.70;
         }
       },
+      {
+        id: "stare", label: "Stare at nothing", kind: "anim", anim: "stare", pose: "stand",
+        baseWeight: .02, minDurationSec: 3.6, maxDurationSec: 4.8,
+        needWeights: { boredom: .10 },
+        contextBonus: function(ctx,api) {
+          // Low-weight quirk. Dusk/night lift comes from KITTY_RHYTHM.biasFor.
+          return -0.85;
+        }
+      },
+      {
+        id: "headwhip", label: "Head whip", kind: "anim", anim: "headwhip", pose: "stand",
+        baseWeight: .02, minDurationSec: 1.6, maxDurationSec: 3.2,
+        needWeights: {},
+        contextBonus: function(ctx,api) {
+          // Low-weight quirk; more likely when energy is high.
+          const e = root.KITTY_MOOD ? root.KITTY_MOOD.getState().energy : 0.65;
+          return -0.55 + 2.2 * Math.max(0, e - 0.45);
+        }
+      },
     ]
   };
 
@@ -274,7 +293,7 @@
       }
       return bonus;
     };
-    b.cooldownSec=b.id==="zoomies"?120:(b.id==="sprawl"||b.id==="faceplant"?24:(b.reaction||b.id==="slowblink"?8:4));
+    b.cooldownSec=b.id==="zoomies"?120:(b.id==="sprawl"||b.id==="faceplant"?24:(b.id==="stare"||b.id==="headwhip"?55:(b.reaction||b.id==="slowblink"?8:4)));
     b.canRun = function (ctx, api) {
       if(b.id==="startle") return false;
       const g = (ctx && ctx.gate) || KITTY_SPECIES.gate;
@@ -284,6 +303,10 @@
       let count = 0;
       for (let i = 0; i < recent.length; i++) if (recent[i] === b.id) count++;
       if (count >= 3) return false;
+      if (b.id === "stare" || b.id === "headwhip") {
+        const tot = g.total || 0, cc = (g.counts && g.counts[b.id]) || 0;
+        if (tot >= 12 && (cc + 1) / (tot + 1) > 0.035) return false;
+      }
       if(b.id==="zoomies" && api && api.getNeeds) {
         const n=api.getNeeds();
         if(n.energy<.55 || n.boredom<.35) return false;

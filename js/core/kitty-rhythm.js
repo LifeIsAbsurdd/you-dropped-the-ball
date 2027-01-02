@@ -58,6 +58,13 @@ function multiplierFor(id, h) {
   if (REST[id]) return Math.exp(-1.15 * a);
   if (SLEEPY_FACE[id]) return Math.exp(-0.75 * a);
   if (id === "life" || id === "stand") return Math.exp(-0.15 * a);
+  // kt40 quirks: stares weigh more at dusk (17..21) and night (23..4).
+  if (id === "stare") {
+    const hh = wrap24(h == null ? getHour() : h);
+    const dusk = hh >= 17 && hh < 21 ? 1 : 0;
+    const night = (hh >= 23 || hh < 4) ? 1 : 0;
+    return Math.exp(1.1 * Math.max(dusk, night * 0.85));
+  }
   return 1;
 }
 // Additive score bonus equal to log(multiplier), so scores scale like multiplied weights.

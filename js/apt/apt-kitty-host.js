@@ -54,10 +54,12 @@
   const isSleep = function (p) { return p === "loaf" || p === "donut"; };
   const poseKey = function (name) { return name && name !== "stand" ? name : null; };
 
-  function cachedPose(name) {
-    const coat = (window.APT_KITTY_DRAW && APT_KITTY_DRAW.state.coat) || "orangeTabby";
+  function cachedPose(name, otherCoat) {
+    const coat = otherCoat || (window.APT_KITTY_DRAW && APT_KITTY_DRAW.state.coat) || "orangeTabby";
     const key = coat + ":" + (name || "stand");
     if (!window._poseBaseCache) window._poseBaseCache = new Map();
+    const hit = window._poseBaseCache.get(key);
+    if (hit && hit.length / 13 !== _M.data.length / 13) window._poseBaseCache.delete(key);
     if (!window._poseBaseCache.has(key)) {
       let base = _M.data;
       if (coat !== "orangeTabby" && window.KITTY_COAT && KITTY_COAT.COATS[coat]) {
@@ -67,6 +69,12 @@
       window._poseBaseCache.set(key, base);
     }
     return window._poseBaseCache.get(key);
+  }
+  // apt-kitty-draw reads the shared cache directly, so refresh every stale pose before it renders.
+  function refreshPoseCache(base, key) {
+    if (base.length / 13 === _M.data.length / 13) return;
+    const cut = key.indexOf(":");
+    cachedPose(key.slice(cut + 1), key.slice(0, cut));
   }
 
   function setAnim(id) {
@@ -300,16 +308,22 @@
 
   // GPU pose-blend buffers (per GL context)
   const poseBufs = new Map();
+  const poseBufCounts = new Map();
   let preloadDone = false;
   function poseNameOf(name) { return name && name !== "stand" ? name : "stand"; }
   function ensurePoseBuf(gl, name) {
     const key = poseNameOf(name);
-    if (poseBufs.has(key)) return poseBufs.get(key);
+    if (poseBufs.has(key)) {
+      if (poseBufCounts.get(key) === _M.data.length / 13) return poseBufs.get(key);
+      gl.deleteBuffer(poseBufs.get(key));
+      poseBufs.delete(key);
+    }
     const data = cachedPose(key);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     poseBufs.set(key, buf);
+    poseBufCounts.set(key, data.length / 13);
     return buf;
   }
   function bindSourceAttribs(gl, buf) {
@@ -419,6 +433,7 @@
       if (blend && window.KITTY_POSES) KITTY_POSES.current = poseKey(blend.from);
       prepareFace();
       opts.t = localT;
+      if (window._poseBaseCache) window._poseBaseCache.forEach(refreshPoseCache);
       const result = orig(opts);
       lastBlink = _M.eyes ? _M.eyes.getBlink() : 0;
       return result;

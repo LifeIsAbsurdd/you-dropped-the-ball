@@ -124,7 +124,7 @@
     if (pos && [pos.x, pos.y, pos.z].some(function (v) { return typeof v === "number" && !isFinite(v); })) { S.nanMvp++; }
     const since = S.lastDrawAt ? ((now - S.lastDrawAt) / 1000).toFixed(1) + "s ago" : "never";
     el.textContent =
-      "KITTY DEBUG (ak4b)  t=" + secs() + "s\n" +
+      "KITTY DEBUG (ak11)  t=" + secs() + "s\n" +
       "move " + (st.action || "?") + "  pose " + (st.pose || "?") + (st.blending ? "  BLENDING" : "") + "  " + [mv, js, ws].filter(Boolean).join(" ") + "\n" +
       "visible " + (pos.visible !== false) + "  pos " + [pos.x, pos.y, pos.z].map(function (v) { return typeof v === "number" ? v.toFixed(2) : v; }).join(",") + "\n" +
       "draw calls/s " + S.callsPerSec + "  drawn/s " + S.drawsPerSec + "  last drawn " + since + "\n" +

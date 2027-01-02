@@ -117,11 +117,11 @@ function copyFrame(src,data) {
 
 function blinkCurve(t) {
   // Twice the normal closing and opening time, with a 0.4 s closed hold.
-  const u=t-.8, close=.24, hold=.4, open=.30;
+  const u=t-.8, close=.24, hold=.4, open=.22;   // kt49: faster finish, no lid sliver lingering
   if(u<0)return 0;
   if(u<close)return sm(u/close);
   if(u<close+hold)return 1;
-  if(u<close+hold+open){ const p=(u-close-hold)/open; return Math.pow(1-p, 1.5); }
+  if(u<close+hold+open){ const p=(u-close-hold)/open; return Math.max(0,(Math.pow(1-p, 1.5)-.15)/.85); }
   return 0;
 }
 

@@ -216,6 +216,26 @@
           return curve(n.boredom,.35,.75)*.70+(n.energy<.25?-.5:0);
         }
       },
+      {
+        id: "sprawl", label: "Belly-up sprawl", kind: "anim", anim: "sprawl", pose: "lie",
+        baseWeight: .04, minDurationSec: 8.3, maxDurationSec: 8.6,
+        needWeights: { energy: -.45, boredom: -.10 },
+        activeNeedRates: { energy: .055, boredom: -.005 },
+        contextBonus: function(ctx,api) {
+          const n=api.getNeeds();
+          return curve(.65-n.energy,.10,.55)*.65;
+        }
+      },
+      {
+        id: "faceplant", label: "Face-plant nap", kind: "anim", anim: "faceplant", pose: "sit",
+        baseWeight: .04, minDurationSec: 9.0, maxDurationSec: 9.3,
+        needWeights: { energy: -.50, boredom: -.05 },
+        activeNeedRates: { energy: .058, boredom: -.004 },
+        contextBonus: function(ctx,api) {
+          const n=api.getNeeds();
+          return curve(.60-n.energy,.10,.55)*.70;
+        }
+      },
     ]
   };
 
@@ -252,7 +272,7 @@
       }
       return bonus;
     };
-    b.cooldownSec=b.id==="zoomies"?120:(b.reaction||b.id==="slowblink"?8:4);
+    b.cooldownSec=b.id==="zoomies"?120:(b.id==="sprawl"||b.id==="faceplant"?24:(b.reaction||b.id==="slowblink"?8:4));
     b.canRun = function (ctx, api) {
       if(b.id==="startle") return false;
       const g = (ctx && ctx.gate) || KITTY_SPECIES.gate;

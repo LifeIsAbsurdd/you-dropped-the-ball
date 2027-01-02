@@ -380,12 +380,14 @@ function pose(model, t, data, baseFrame, g) {
     } else {
       phase = "toss";
       const u = (t - T.shake1) / (T.toss1 - T.shake1);
-      const flick = Math.sin(Math.PI * u);
-      headExtraPitch = -24 * D * flick;
-      mouth = u > 0.35 ? "mew" : "flat";
+      // kt52: last shake becomes a side whip: small wind-up, then a hard whip; the tail lets go mid-whip.
+      headExtraYaw = (u < 0.2 ? -18 * sm(u / 0.2) : lerp(-18, 48, sm((u - 0.2) / 0.6))) * D;
+      headExtraPitch = -6 * D * Math.sin(Math.PI * u);
+      mouth = u > 0.55 ? "mew" : "flat";
     }
   } else {
     phase = t < T.end ? "return" : "done";
+    headExtraYaw = 48 * D * (1 - sm((t - T.toss1) / 0.40));   // kt52: ease out of the whip
     const u = clamp((t - T.toss1) / (8.15 - T.toss1));
     const su = sm(u);
     const p0 = catchLand;
@@ -534,15 +536,22 @@ function pose(model, t, data, baseFrame, g) {
       const su = sm(u);
       const fw = [Math.sin(catchYaw), Math.cos(catchYaw)], rt = [Math.cos(catchYaw), -Math.sin(catchYaw)];
       const at = (a, b) => [catchLand[0] + fw[0] * a + rt[0] * b, catchLand[1] + fw[1] * a + rt[1] * b];
-      const P0 = at(0.155, 0), P1 = at(0.55, 0.30), P2 = at(-0.20, 0.50), P3 = [restBase[0], restBase[2]];
-      const v = 1 - su;
-      const bz = k => v * v * v * P0[k] + 3 * v * v * su * P1[k] + 3 * v * su * su * P2[k] + su * su * su * P3[k];
-      tailPos = [bz(0), lerp(0.220, restBase[1], su) + 0.10 * Math.sin(Math.PI * u), bz(1)];
-      // kt51: keep the held angle until it clears the head, then flatten and spin.
-      const flat = sm((u - 0.10) / 0.15), home = sm((u - 0.80) / 0.20), spin = sm((u - 0.12) / 0.68);
+      // kt52: thrown off the whip. Already spinning (fast at first), it spins around its middle
+      // like a boomerang, flies out to the whip side, swings behind and lands at its rest spot.
+      const flat = sm(u / 0.10), home = sm((u - 0.80) / 0.20);
+      const sp = clamp(u / 0.80), spin = 1 - (1 - sp) * (1 - sp);
       trx = lerp(lerp(grabRx, 90 * D, flat), 0, home);
       try_ = lerpAng(grabRy + TAU * 3 * spin, 0, home);
       trz = lerp(lerp(grabRz, 0, flat), 0, home);
+      const half0 = tipOffset(g, grabRx, grabRy, grabRz), halfR = tipOffset(g, 0, 0, 0);
+      const C0 = [mouthWorld[0] + 0.5 * half0[0], mouthWorld[1] + 0.5 * half0[1], mouthWorld[2] + 0.5 * half0[2]];
+      const C3 = [restBase[0] + 0.5 * halfR[0], restBase[1] + 0.5 * halfR[1], restBase[2] + 0.5 * halfR[2]];
+      const P0 = [C0[0], C0[2]], P1 = at(0.30, 0.60), P2 = at(-0.35, 0.50), P3 = [C3[0], C3[2]];
+      const v = 1 - su;
+      const bz = k => v * v * v * P0[k] + 3 * v * v * su * P1[k] + 3 * v * su * su * P2[k] + su * su * su * P3[k];
+      const cen = [bz(0), lerp(C0[1], C3[1], su) + 0.10 * Math.sin(Math.PI * u), bz(1)];
+      const off = tipOffset(g, trx, try_, trz);
+      tailPos = [cen[0] - 0.5 * off[0], cen[1] - 0.5 * off[1], cen[2] - 0.5 * off[2]];
       tailWag = 0;
     } else {
       const u = clamp((t - tLand) / (T.end - tLand));

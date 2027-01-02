@@ -216,7 +216,8 @@
         }
       }
     }
-    const id = brain.getCurrentBehavior() || "stand";
+    let id = brain.getCurrentBehavior() || "stand";
+    if (window.APT_KITTY_FOOTPRINT && !APT_KITTY_FOOTPRINT.busy()) id = APT_KITTY_FOOTPRINT.beforeAction(id);
     gate.counts = gate.counts || {};
     gate.counts[id] = (gate.counts[id] || 0) + 1;
     gate.total = (gate.total || 0) + 1;
@@ -239,7 +240,7 @@
       }
     } else if (surf === "window_sill" && window.APT_KITTY_WINDOW && (id === "stare" || id === "headwhip" || id === "stand") && brain.getNeeds().boredom > 0.35) {
       APT_KITTY_WINDOW.start({ pane: APT_KITTY_JUMP.getPane(), duration: 5.0, reason: "ai_curious" });
-    } else if (window.APT_KITTY_MOVE) {
+    } else if (window.APT_KITTY_MOVE && !(window.APT_KITTY_FOOTPRINT && APT_KITTY_FOOTPRINT.busy())) {
       APT_KITTY_MOVE.stop();
     }
     applyVisual(id, false);
@@ -267,6 +268,14 @@
     const wasWinPaws = !!(window.APT_KITTY_WINDOW && APT_KITTY_WINDOW.isActive());
     if (wasWinPaws) APT_KITTY_WINDOW.step(dtReal * speed);
     const nowWinPaws = !!(window.APT_KITTY_WINDOW && APT_KITTY_WINDOW.isActive());
+    if (window.APT_KITTY_FOOTPRINT) {
+      const fpDone = APT_KITTY_FOOTPRINT.step(dtReal * speed);
+      if (fpDone && behaviors[fpDone]) { current = fpDone; applyVisual(fpDone, false); }
+      if (!APT_KITTY_FOOTPRINT.busy() && wallNow >= manualLockUntil && APT_KITTY_FOOTPRINT.perchCheck(dtReal * speed, nowJumping || wasJumping)) {
+        current = "stand";
+        applyVisual("stand", false);
+      }
+    }
     let wasMoving = false, nowMoving = false;
     if (!nowJumping && !nowWinPaws) {
       wasMoving = !!(window.APT_KITTY_MOVE && APT_KITTY_MOVE.isMoving());
@@ -282,6 +291,7 @@
       }
     }
     brain.step(dtReal, { gate });
+    if (window.APT_KITTY_FOOTPRINT && APT_KITTY_FOOTPRINT.busy()) { tickMs += performance.now() - t0; tickCount++; return; }
     if (wallNow < manualLockUntil || nowJumping || nowWinPaws) {
       tickMs += performance.now() - t0;
       tickCount++;
@@ -454,7 +464,8 @@
       manualLockUntil = nowSec + holdSec;
       manualFixedT = opts.t != null ? opts.t : null;
       if (behaviors[id]) {
-        if (window.APT_KITTY_MOVE && id !== "walk" && id !== "zoomies") APT_KITTY_MOVE.stop();
+        if (window.APT_KITTY_FOOTPRINT) id = APT_KITTY_FOOTPRINT.beforeAction(id);
+        if (window.APT_KITTY_MOVE && id !== "walk" && id !== "zoomies" && !(window.APT_KITTY_FOOTPRINT && APT_KITTY_FOOTPRINT.busy())) APT_KITTY_MOVE.stop();
         current = id;
         started = true;
         seen.add(id);

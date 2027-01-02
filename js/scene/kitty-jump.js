@@ -83,6 +83,7 @@ function rotateTailDown(data, part, angle) {
 const states = new Map();
 function stateFor(model, data) {
   let st = states.get("stand");
+  if (st && st.rest.length !== data.length) { states.delete("stand"); st = null; } // ak13: rebuild if vertex count changed
   if (st) return st;
   const rest = data.slice();
   const P = partsOf(model);

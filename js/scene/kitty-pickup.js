@@ -53,6 +53,7 @@ function pointRotate(p, ax, az) {
 
 let st = null;
 function stateFor(model, data) {
+  if (st && st.rest.length !== data.length) st = null; // ak13: rebuild if vertex count changed
   if (st) return st;
   const rest = data.slice();
   const P = Object.fromEntries(model.parts.map(p => [p.name, p]));

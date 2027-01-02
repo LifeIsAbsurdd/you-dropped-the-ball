@@ -130,7 +130,8 @@
     const strand = opts.strand == null ? 0.5 : opts.strand;
     const gpuOn = !!(window.KITTY_GPU_PARTS && KITTY_GPU_PARTS.enabled);
     const nowT = opts.t != null ? opts.t : performance.now() / 1000;
-    const poseName = (window.KITTY_POSES && KITTY_POSES.current) || "stand";
+    let poseName = (window.KITTY_POSES && KITTY_POSES.current) || "stand";
+    if (window.APT_KITTY_GRAB && APT_KITTY_GRAB.poseTime() != null && window.KITTY_POSES) { KITTY_POSES.current = null; poseName = "stand"; } // ak5: dangle uses the stand base
     const mode = opts.mode || null;
 
     let data = _M.data;
@@ -225,6 +226,8 @@
     if (gpuOn && !mode && window.APT_KITTY_WINDOW && APT_KITTY_WINDOW.isActive()) {
       gpuFrame = APT_KITTY_WINDOW.applyGpu(_M, nowT, poseName, data, gpuFrame);
     }
+
+    if (window.APT_KITTY_GRAB) { gpuFrame = APT_KITTY_GRAB.applyPose(_M, gpuFrame, data, gpuOn, view) || gpuFrame; } // ak5 grab dangle
 
     if (!_gpu || _gpu.gl !== gl) _gpu = KITTY_RENDERER.setup(gl, _M);
 

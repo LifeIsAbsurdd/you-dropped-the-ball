@@ -156,13 +156,17 @@ function tailGeometry(model,g,data) {
   const verts=[];
   let length=0,radius=0;
   const p=g.tail;
+  // kt44: per-ring tangent frames, so the straight tail keeps each ring's true
+  // round cross-section (the old xz projection squeezed rings where the rest tail curved).
+  const frames=KITTY_DEATH_TAIL_FRAMES.build(rings,p);
   if(rings)for(let v=p.start;v<p.start+p.count;v++){
     const len=rings[v*4+3];
     const off=[0,1,2].map(k=>data[v*13+k]-rings[v*4+k]);
     length=Math.max(length,len);radius=Math.max(radius,Math.hypot(...off));
-    verts.push([root[0]+off[0],root[1]+len,root[2]+off[2]]);
+    const ab=KITTY_DEATH_TAIL_FRAMES.local(frames,len,off);
+    verts.push([root[0]+ab[0],root[1]+len,root[2]+ab[1]]);
   }
-  g.tailStraight={root,verts:verts.length?verts:partVerts(g,"tail",data,1),length,radius};
+  g.tailStraight={root,verts:verts.length?verts:partVerts(g,"tail",data,1),length,radius,frames:frames.uniform};
   return g.tailStraight;
 }
 
@@ -248,6 +252,7 @@ function pose(model,g,data,f,t) {
   for(const v of tailVerts)low=Math.min(low,xf(f,1,v)[1]);
   f.mats[16+13]+=Math.max(0,desired)-low;
   f.tailStraightDeath=straight;
+  f.tailFrames=tg.frames;
   f.tailYaw=0;f.tailPitch=0;f.tailPitchBase=0;f.tailRoll=0;
   f.reactTail=null;f.breath=null;f.ear=null;
   f.tailRoot[0]=li[0];f.tailRoot[1]=li[1];f.tailRoot[2]=li[2];

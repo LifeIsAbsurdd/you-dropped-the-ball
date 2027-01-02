@@ -4,14 +4,20 @@
 const tailGLSL = [
 "uniform float uDeathTail;",
 "uniform vec3 uDeathTailRoot;",
+"uniform vec4 uDeathTailFrame[32];",
 "uniform float uDeathFace;",
 "out vec3 vDeathRest;",
 "void kittyDeathTailVS(inout vec3 pos, inout vec3 norm, vec4 ring) {",
 "  if (uDeathTail <= 0.0) return;",
 "  vec3 off = pos - ring.xyz;",
-"  vec3 straight = uDeathTailRoot + vec3(off.x, ring.w, off.z);",
+"  vec3 T = vec3(0.0, 1.0, 0.0); float best = 1e9;",
+"  for (int i = 0; i < 32; i++) { float dl = abs(uDeathTailFrame[i].x - ring.w); if (dl < best) { best = dl; T = uDeathTailFrame[i].yzw; } }",
+"  vec3 X = normalize(vec3(1.0, 0.0, 0.0) - T * T.x);",
+"  vec3 N = cross(T, X);",
+"  vec3 straight = uDeathTailRoot + vec3(dot(off, X), ring.w, dot(off, N));",
 "  pos = mix(pos, straight, uDeathTail);",
-"  if (length(off.xz) > 0.00001) norm = normalize(mix(norm, normalize(vec3(off.x, 0.0, off.z)), uDeathTail));",
+"  vec2 ab = vec2(dot(off, X), dot(off, N));",
+"  if (length(ab) > 0.00001) norm = normalize(mix(norm, normalize(vec3(ab.x, 0.0, ab.y)), uDeathTail));",
 "}"
 ].join("\n");
 
@@ -74,6 +80,8 @@ window.KITTY_DEATH_SHADER={
    set("uDeathFace",death&&frame?(frame.deathFace||0):0);
    const rl=gl.getUniformLocation(prog,"uDeathTailRoot");
    if(rl&&frame&&frame.tailRoot)gl.uniform3fv(rl,frame.tailRoot);
+   const fl=gl.getUniformLocation(prog,"uDeathTailFrame[0]")||gl.getUniformLocation(prog,"uDeathTailFrame");
+   if(fl&&frame&&frame.tailFrames)gl.uniform4fv(fl,frame.tailFrames);
    if(prev&&prev!==prog)gl.useProgram(prev);
  }
 };

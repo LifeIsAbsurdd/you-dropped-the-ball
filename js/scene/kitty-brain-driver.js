@@ -232,6 +232,7 @@ function decide(simT, noise) {
 
 function tick(dtReal) {
   const t0 = performance.now();
+  if (window.KITTY_MOOD) KITTY_MOOD.step();
   brain.step(dtReal, { gate });
   const th = brain.getThoughts();
   const simT = th.simTimeSec;
@@ -421,6 +422,9 @@ window.KITTY_BRAIN_DRIVER = {
   log,
   seen,
   speed,
+  triggerReaction(id) {
+    if (behaviors[id]) { current = id; setAnim(id); }
+  },
   stats() {
     return {
       tickMs: tickCount ? tickMs / tickCount : 0,

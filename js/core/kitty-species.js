@@ -247,6 +247,7 @@
       const g = (ctx && ctx.gate) || KITTY_SPECIES.gate;
       if(b.id==="stretch" && !g.woke) return false;
       let bonus = prevBonus ? prevBonus(ctx, api) : 0;
+      if (root.KITTY_MOOD) bonus += root.KITTY_MOOD.biasFor(b.id);
       const n = api.getNeeds();
       // Idle fillers rise when no need is pressing.
       if (b.id === "life" || b.id === "stand") {

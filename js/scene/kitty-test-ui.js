@@ -134,6 +134,14 @@ for (const [label, items] of panelRows) {
   });
   row.appendChild(autoBtn);
   panel.appendChild(row);
+  const moodRow = document.createElement("div");
+  moodRow.className = "row";
+  const moodEl = document.createElement("span");
+  moodEl.id = "kitty-mood-readout";
+  moodEl.style.cssText = "flex:1;font-size:10px;opacity:.85;white-space:nowrap;";
+  moodEl.textContent = window.KITTY_MOOD ? KITTY_MOOD.formatReadout() : "mood: neutral 0.00, energy 0.65";
+  moodRow.appendChild(moodEl);
+  panel.appendChild(moodRow);
 }
 
 function baseCamera() {

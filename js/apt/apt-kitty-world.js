@@ -172,7 +172,7 @@
     { id: "stool_top",          label: "Stool top",        type: "perch", x:  1.71,  y: 0.810, z: 3.24,  yaw: Math.PI*0.5,  radius: 0.18, walkable: false, jumpTarget: true, tags: ["perch", "stool", "window", "nap"] },
     { id: "desk_top_front",     label: "Desk top (front)", type: "perch", x: -1.62,  y: 0.780, z: 2.26,  yaw: Math.PI*0.5,  radius: 0.16, walkable: false, jumpTarget: true, tags: ["perch", "desk", "nap"] },
     { id: "desk_top_back",      label: "Desk top (back)",  type: "perch", x: -1.66,  y: 0.780, z: 3.36,  yaw: Math.PI*0.5,  radius: 0.15, walkable: false, jumpTarget: true, tags: ["perch", "desk"] },
-    { id: "window_sill",        label: "Window sill",      type: "perch", x:  2.06,  y: 1.020, z: 3.24,  yaw: Math.PI*0.5,  radius: 0.09, walkable: false, jumpTarget: true, tags: ["perch", "window", "glass", "nap"] },
+    { id: "window_sill",        label: "Window sill",      type: "perch", x:  2.025, y: 1.020, z: 3.64,  yaw: Math.PI*0.5,  radius: 0.09, walkable: false, jumpTarget: true, tags: ["perch", "window", "glass", "nap"] },
     { id: "end_table_top",      label: "End table top",    type: "perch", x: -1.586, y: 0.640, z: 4.446, yaw: Math.PI*0.75, radius: 0.16, walkable: false, jumpTarget: true, tags: ["perch", "table"] },
     { id: "crt_top",            label: "Computer top",     type: "perch", x: -1.71,  y: 1.332, z: 2.78,  yaw: Math.PI*0.5,  radius: 0.14, walkable: false, jumpTarget: true, tags: ["perch", "crt", "warm"] },
     { id: "wall_shelf_top",     label: "Wall shelf (hold)",type: "perch", x: -1.63,  y: 1.380, z: 4.49,  yaw: Math.PI*0.75, radius: 0.10, walkable: false, jumpTarget: false, onHold: true, tags: ["perch", "shelf", "hold"] }
@@ -264,6 +264,68 @@
     }
     _nearOut.x = 0.12; _nearOut.z = 3.35; _nearOut.ok = false;
     return _nearOut;
+  }
+
+
+  const KITTY_HEIGHT = 0.38;
+  const KITTY_AIR_RADIUS = 0.14;
+  const JUMP_SPOTS = SPOTS.filter(function (s) { return s.jumpTarget && !s.onHold; });
+  const _spotById = Object.create(null);
+  for (let i = 0; i < SPOTS.length; i++) _spotById[SPOTS[i].id] = SPOTS[i];
+  const _solidById = Object.create(null);
+  for (let i = 0; i < SOLIDS.length; i++) _solidById[SOLIDS[i].id] = SOLIDS[i];
+
+  function getSpotById(id) { return _spotById[id] || null; }
+  function getSolidById(id) { return _solidById[id] || null; }
+
+  // Dynamic card packs on end table (0..9 packs from A.heldPackCount()), OBB aligned to end table
+  const _packsSolid = makeDiagBLBox("end_table_packs", "Card packs", 0.21, 0.34, 0.11, 0.27, 0.640, 0.640, {
+    blocksFloor: false, blocksAir: true, standableTop: null, tags: ["prop", "packs"]
+  });
+  function getEndTablePacksSolid() {
+    const A = window._YDTB_APT;
+    const count = A && typeof A.heldPackCount === "function" ? A.heldPackCount() : 0;
+    if (!count || count <= 0) return null;
+    _packsSolid.yMax = 0.640 + Math.min(9, count) * 0.018;
+    return _packsSolid;
+  }
+
+  // 3D solid overlap: vertical capsule [y + 0.01, y + h] with horizontal radius r.
+  // Resting cleanly on top of a surface (y >= s.yMax - 0.008) does not count as clipping its interior.
+  function overlapsSolid3D(x, y, z, radius, height, ignoreId1, ignoreId2) {
+    const r = radius == null ? KITTY_AIR_RADIUS : radius;
+    const h = height == null ? KITTY_HEIGHT : height;
+    const yBot = y + 0.010;
+    const yTop = y + h;
+    for (let i = 0; i < SOLIDS.length; i++) {
+      const s = SOLIDS[i];
+      if (!s.blocksAir) continue;
+      if (s.id === ignoreId1 || s.id === ignoreId2) continue;
+      if (yTop <= s.yMin + 0.005 || yBot >= s.yMax - 0.005) continue;
+      if (circleOverlapsSolid2D(x, z, r, s)) return s;
+    }
+    const packs = getEndTablePacksSolid();
+    if (packs && packs.id !== ignoreId1 && packs.id !== ignoreId2) {
+      if (yTop > packs.yMin + 0.005 && yBot < packs.yMax - 0.005) {
+        if (circleOverlapsSolid2D(x, z, r, packs)) return packs;
+      }
+    }
+    return null;
+  }
+
+  // Full 3D clearance: floor, ceiling, walls (allowing window sill recess up to glass x=2.176), and all 3D solids
+  function isPointClear3D(x, y, z, radius, height, allowWindowRecess, ignoreId1, ignoreId2) {
+    const r = radius == null ? KITTY_AIR_RADIUS : radius;
+    const h = height == null ? KITTY_HEIGHT : height;
+    if (y < FLOOR_Y - 0.005) return false;
+    if (y + h > CEIL_Y - 0.025) return false;
+    const inWinOpening = allowWindowRecess && y >= 1.005 && (y + h) <= 2.38 && z >= 2.40 + r && z <= 4.08 - r;
+    if (inWinOpening) {
+      if (x < -2.05 + r || x > 2.176 - r * 0.65) return false;
+    } else {
+      if (!inRoom(x, z, r)) return false;
+    }
+    return !overlapsSolid3D(x, y, z, r, h, ignoreId1, ignoreId2);
   }
 
   // Sunny floor patch from A.getTimeInfo() (matches apt-shaders.js:539-566 projection)
@@ -446,6 +508,16 @@
       }
     }
 
+    // Active jump arc from APT_KITTY_JUMP (bright cyan-yellow)
+    if (window.APT_KITTY_JUMP && APT_KITTY_JUMP.getDebugArc) {
+      const arc = APT_KITTY_JUMP.getDebugArc();
+      if (arc && arc.length >= 2) {
+        for (let i = 0; i < arc.length - 1; i++) {
+          pushLine(arc[i][0], arc[i][1] + 0.02, arc[i][2], arc[i + 1][0], arc[i + 1][1] + 0.02, arc[i + 1][2], 0.2, 0.95, 1.0);
+        }
+      }
+    }
+
     const prevProg = gl.getParameter(gl.CURRENT_PROGRAM);
     const prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
     const prevBuf = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
@@ -465,12 +537,15 @@
     CEIL_Y,
     BASEBOARD_T,
     KITTY_RADIUS,
+    KITTY_HEIGHT,
+    KITTY_AIR_RADIUS,
     ROOM_POLY,
     WALLS,
     SOLIDS,
     FLOOR_SOLIDS,
     SPOTS,
     FLOOR_SPOTS,
+    JUMP_SPOTS,
     WINDOW_PANES,
     inRoom,
     overlapsSolid2D,
@@ -478,6 +553,11 @@
     isSegmentClear,
     nearestClearFloor,
     getSunnyFloorPatch,
+    getSpotById,
+    getSolidById,
+    getEndTablePacksSolid,
+    overlapsSolid3D,
+    isPointClear3D,
     get debug() { return debugOn; },
     setDebug: function (v) { debugOn = !!v; },
     drawDebug

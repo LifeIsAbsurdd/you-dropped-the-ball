@@ -86,8 +86,8 @@
   const _KW = KITTY_WALK.create(_M);
   if (window.KITTY_MOUTH && KITTY_MOUTH.attach) {
     KITTY_MOUTH.attach(_M, {
-      metaURL: new URL("./assets/kitty/mouth_atlas.json?v=ak2", location.href).href,
-      imageURL: new URL("./assets/kitty/mouth_atlas.png?v=ak2", location.href).href
+      metaURL: new URL("./assets/kitty/mouth_atlas.json?v=ak3", location.href).href,
+      imageURL: new URL("./assets/kitty/mouth_atlas.png?v=ak3", location.href).href
     });
   }
 
@@ -218,6 +218,12 @@
     if (window.KITTY_SG_GPU && KITTY_SG_GPU.enabled && gpuOn && !mode) {
       gpuFrame = KITTY_SG_GPU.apply(_M, nowT, poseName, data, gpuFrame, opts);
       KITTY_SG_GPU.mouth(_M);
+    }
+    if (gpuOn && !mode && window.APT_KITTY_JUMP && APT_KITTY_JUMP.isActive()) {
+      gpuFrame = APT_KITTY_JUMP.applyGpu(_M, nowT, poseName, data, gpuFrame);
+    }
+    if (gpuOn && !mode && window.APT_KITTY_WINDOW && APT_KITTY_WINDOW.isActive()) {
+      gpuFrame = APT_KITTY_WINDOW.applyGpu(_M, nowT, poseName, data, gpuFrame);
     }
 
     if (!_gpu || _gpu.gl !== gl) _gpu = KITTY_RENDERER.setup(gl, _M);

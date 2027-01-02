@@ -218,9 +218,21 @@
     current = id;
     started = true;
     seen.add(id);
-    if (window.APT_KITTY_MOVE) {
-      if (id === "walk" || id === "zoomies") APT_KITTY_MOVE.startAIWalk(brain, id === "zoomies");
-      else APT_KITTY_MOVE.stop();
+    if (window.APT_KITTY_WINDOW && APT_KITTY_WINDOW.isActive()) APT_KITTY_WINDOW.stop();
+    const surf = window.APT_KITTY_JUMP ? APT_KITTY_JUMP.getSurface() : "floor";
+    if (window.APT_KITTY_JUMP && (id === "walk" || id === "zoomies")) {
+      const nextTarget = APT_KITTY_JUMP.chooseAITarget(brain);
+      if (nextTarget && nextTarget !== surf) {
+        APT_KITTY_JUMP.jumpTo(nextTarget);
+      } else if (surf !== "floor") {
+        APT_KITTY_JUMP.jumpTo("floor");
+      } else if (window.APT_KITTY_MOVE) {
+        APT_KITTY_MOVE.startAIWalk(brain, id === "zoomies");
+      }
+    } else if (surf === "window_sill" && window.APT_KITTY_WINDOW && (id === "stare" || id === "headwhip" || id === "stand") && brain.getNeeds().boredom > 0.35) {
+      APT_KITTY_WINDOW.start({ pane: APT_KITTY_JUMP.getPane(), duration: 5.0, reason: "ai_curious" });
+    } else if (window.APT_KITTY_MOVE) {
+      APT_KITTY_MOVE.stop();
     }
     applyVisual(id, false);
     const n = brain.getNeeds();
@@ -241,15 +253,28 @@
     if (window.KITTY_MOOD) KITTY_MOOD.step();
     if (window.KITTY_RHYTHM) KITTY_RHYTHM.driftEnergy();
     if (window.KITTY_STAMINA) KITTY_STAMINA.step(dtReal, current);
-    const wasMoving = !!(window.APT_KITTY_MOVE && APT_KITTY_MOVE.isMoving());
-    if (wasMoving) APT_KITTY_MOVE.step(dtReal * speed);
-    const nowMoving = !!(window.APT_KITTY_MOVE && APT_KITTY_MOVE.isMoving());
-    if (wasMoving && !nowMoving && wallNow < manualLockUntil && (current === "walk" || current === "zoomies")) {
-      // Manual goTo arrived: release lock so AI can resume in-place behaviors
-      manualLockUntil = 0;
+    const wasJumping = !!(window.APT_KITTY_JUMP && APT_KITTY_JUMP.isActive());
+    if (wasJumping) APT_KITTY_JUMP.step(dtReal * speed);
+    const nowJumping = !!(window.APT_KITTY_JUMP && APT_KITTY_JUMP.isActive());
+    const wasWinPaws = !!(window.APT_KITTY_WINDOW && APT_KITTY_WINDOW.isActive());
+    if (wasWinPaws) APT_KITTY_WINDOW.step(dtReal * speed);
+    const nowWinPaws = !!(window.APT_KITTY_WINDOW && APT_KITTY_WINDOW.isActive());
+    let wasMoving = false, nowMoving = false;
+    if (!nowJumping && !nowWinPaws) {
+      wasMoving = !!(window.APT_KITTY_MOVE && APT_KITTY_MOVE.isMoving());
+      if (wasMoving) APT_KITTY_MOVE.step(dtReal * speed);
+      nowMoving = !!(window.APT_KITTY_MOVE && APT_KITTY_MOVE.isMoving());
+      if (wasMoving && !nowMoving && wallNow < manualLockUntil && (current === "walk" || current === "zoomies")) {
+        manualLockUntil = 0;
+      }
+    }
+    if ((wasJumping && !nowJumping && !nowWinPaws) || (wasWinPaws && !nowWinPaws)) {
+      if (wallNow < manualLockUntil && (current === "walk" || current === "stand" || current === "sit")) {
+        manualLockUntil = 0;
+      }
     }
     brain.step(dtReal, { gate });
-    if (wallNow < manualLockUntil) {
+    if (wallNow < manualLockUntil || nowJumping || nowWinPaws) {
       tickMs += performance.now() - t0;
       tickCount++;
       return;
@@ -450,6 +475,51 @@
     },
     moveState: function () {
       return window.APT_KITTY_MOVE ? APT_KITTY_MOVE.getState() : null;
+    },
+    jumpTo: function (spotName, opts) {
+      if (!window.APT_KITTY_JUMP) return false;
+      opts = opts || {};
+      const ok = APT_KITTY_JUMP.jumpTo(spotName, opts);
+      if (!ok) return false;
+      current = "stand";
+      started = true;
+      manualFixedT = null;
+      manualLockUntil = (performance.now() / 1000) + (opts.maxDuration || 30);
+      applyVisual("stand", true);
+      return true;
+    },
+    windowPaws: function (opts) {
+      if (!window.APT_KITTY_WINDOW) return false;
+      opts = opts || {};
+      const pane = opts.pane === "front" ? "front" : "back";
+      manualFixedT = null;
+      manualLockUntil = (performance.now() / 1000) + (opts.duration || 8) + 20;
+      current = "stand";
+      started = true;
+      applyVisual("stand", true);
+      if (window.APT_KITTY_JUMP && APT_KITTY_JUMP.getSurface() !== "window_sill") {
+        return APT_KITTY_JUMP.jumpTo("window_sill", {
+          pane,
+          thenWindowPaws: true,
+          windowPawsOpts: Object.assign({ pane }, opts)
+        });
+      }
+      return APT_KITTY_WINDOW.start(Object.assign({ pane }, opts));
+    },
+    triggerWindowEvent: function (eventInfo) {
+      if (!window.APT_KITTY_WINDOW) return false;
+      manualFixedT = null;
+      manualLockUntil = (performance.now() / 1000) + ((eventInfo && eventInfo.duration) || 8) + 20;
+      current = "stand";
+      started = true;
+      applyVisual("stand", true);
+      return APT_KITTY_WINDOW.notifyOutsideEvent(eventInfo);
+    },
+    jumpState: function () {
+      return window.APT_KITTY_JUMP ? APT_KITTY_JUMP.getState() : null;
+    },
+    windowState: function () {
+      return window.APT_KITTY_WINDOW ? APT_KITTY_WINDOW.getState() : null;
     },
     world: window.APT_KITTY_WORLD || null,
     setVisible: function (v) {

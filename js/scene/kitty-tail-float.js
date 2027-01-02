@@ -74,7 +74,8 @@ function buildTail(ctx) {
       const pt = [0, 1, 2].map(k => 0.5 * ((2*p1[k]) + (-p0[k]+p2[k])*s + (2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*s2 + (-p0[k]+3*p1[k]-3*p2[k]+p3[k])*s3));
       const u = (i + s) / (ctrl.length - 1);
       pts.push(pt);
-      rads.push(BASE_RADIUS - 0.0022 * sm((u - 0.72) / 0.28));
+      const tq = Math.min(1, Math.max(0, (u - 0.40) / 0.60));   // even taper (same curve as KITTY_TAIL_PROFILE, cap at u=1)
+      rads.push(BASE_RADIUS * (1 - 0.70 * ((tq < 0.2 ? tq * tq / 0.4 : tq - 0.1) / 0.9)));
     }
   }
 
@@ -121,7 +122,7 @@ function buildTail(ctx) {
   const tangL = v3norm(v3sub(pL, pts[pts.length - 2]));
   const fL = frameFromTang(tangL, prevUp);
   for (const [kR, kZ, vv] of [[0.86, 0.42, 0.978], [0.52, 0.78, 0.990], [0.0, 0.98, 1.0]]) {
-    const cP = v3add(pL, v3scale(tangL, rL * kZ));
+    const cP = v3add(pL, v3scale(tangL, rL * kZ * 3.0));   // elongated round bullet tip
     const ring = [];
     for (let j = 0; j < ns; j++) {
       const a = (j / ns) * Math.PI * 2;

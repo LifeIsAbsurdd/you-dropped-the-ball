@@ -36,9 +36,8 @@ function local(frames, L, off) {
   const len = frames.list.length ? frames.list[frames.list.length-1].L : 1;
   const ss = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   const u = L / Math.max(len, 1e-4), R0 = 0.0162;
-  let prof = 1 + (0.70 - 1) * ss(0.10, 0.80, u);
-  prof = prof + (0.30 - prof) * ss(0.62, 0.95, u);
   const Rt = R0 * 0.30;
+  const prof = KITTY_TAIL_PROFILE(u, (len - 3 * Rt) / Math.max(len, 1e-4));
   let r = R0 * prof;
   const capStart = len - 3 * Rt;
   if (L > capStart) { const z = (L - capStart) / (len - capStart); r = Rt * Math.sqrt(Math.max(1 - z * z, 0)); }
@@ -47,5 +46,11 @@ function local(frames, L, off) {
   const rr = u < 0.5 ? l0 * prof : r;   // mirrors the shader: gentle taper, hard end taper, round cap
   return l0 > 1e-6 ? [a0 / l0 * rr, b0 / l0 * rr] : [0, 0];
 }
+// Even taper: full radius to 40%, short eased start, then a straight line down to 30% at the cap.
+function KITTY_TAIL_PROFILE(u, capU) {
+  const t = Math.min(1, Math.max(0, (u - 0.40) / Math.max(capU - 0.40, 1e-4)));
+  return 1 - 0.70 * ((t < 0.2 ? t * t / 0.4 : t - 0.1) / 0.9);
+}
+window.KITTY_TAIL_PROFILE = KITTY_TAIL_PROFILE;
 window.KITTY_DEATH_TAIL_FRAMES = { build, local, MAX };
 })();

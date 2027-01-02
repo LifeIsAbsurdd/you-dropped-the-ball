@@ -152,7 +152,7 @@ function geometry(model, data) {
 }
 
 const manual = !auto && q.get("anim") === "tailchase";
-// Timeline (seconds): total 8.40 s, cycle 9.00 s.
+// Timeline (seconds): total 8.95 s, cycle 9.55 s (kt50: boomerang return).
 const T = {
   detach1: 0.45,
   tap1End: 0.85,
@@ -165,9 +165,9 @@ const T = {
   land1: 6.70,
   shake1: 7.20,
   toss1: 7.45,
-  end: 8.40
+  end: 8.95
 };
-const CYCLE = 9.00;
+const CYCLE = 9.55;
 const LAPS = 2.0;
 const RADIUS_BL = 1.35; // circle radius in body lengths (1.2 - 1.6)
 const THETA0 = -0.35;
@@ -450,7 +450,7 @@ function pose(model, t, data, baseFrame, g) {
   // Head world yaw + roll for tail held in teeth.
   const headFwd = [HM[8], HM[9], HM[10]];
   const headWorldYaw = Math.atan2(headFwd[0], headFwd[2]);
-  const grabRx = 62 * D, grabRy = headWorldYaw - 78 * D, grabRz = -18 * D + headExtraRoll;
+  const grabRx = 110 * D, grabRy = headWorldYaw + 35 * D, grabRz = -18 * D + headExtraRoll;
 
   let tailPos = restBase.slice(), trx = 0, try_ = 0, trz = 0, tailWag = 0;
   let gapBL = 0, lap = 0;
@@ -525,27 +525,24 @@ function pose(model, t, data, baseFrame, g) {
     tailWag = 16 * D * Math.sin(TAU * 5 * t);
     lap = LAPS;
   } else {
-    // Released at head flick: high arc back to rest spot behind the kitten, then small bounce settle!
+    // kt50: released at head flick, flung out front-right spinning flat like a boomerang,
+    // swings wide around the kitten and comes back in from behind to its rest spot.
     const tRel = T.toss1 - 0.08;
-    const tLand = 8.18;
+    const tLand = 8.75;
     if (t < tLand) {
       const u = clamp((t - tRel) / (tLand - tRel));
       const su = sm(u);
-      const relPos = [
-        catchLand[0] + Math.sin(catchYaw) * 0.155,
-        0.220,
-        catchLand[1] + Math.cos(catchYaw) * 0.155
-      ];
-      const arcY = 0.22 * Math.sin(Math.PI * u);
-      tailPos = [
-        lerp(relPos[0], restBase[0], su),
-        lerp(relPos[1], restBase[1], su) + arcY,
-        lerp(relPos[2], restBase[2], su)
-      ];
-      trx = lerp(grabRx, 0, su);
-      try_ = lerpAng(grabRy, 0, su);
-      trz = lerp(grabRz, 0, su);
-      tailWag = 18 * D * Math.sin(TAU * 2.5 * u) * (1 - u);
+      const fw = [Math.sin(catchYaw), Math.cos(catchYaw)], rt = [Math.cos(catchYaw), -Math.sin(catchYaw)];
+      const at = (a, b) => [catchLand[0] + fw[0] * a + rt[0] * b, catchLand[1] + fw[1] * a + rt[1] * b];
+      const P0 = at(0.155, 0), P1 = at(0.55, 0.30), P2 = at(-0.20, 0.50), P3 = [restBase[0], restBase[2]];
+      const v = 1 - su;
+      const bz = k => v * v * v * P0[k] + 3 * v * v * su * P1[k] + 3 * v * su * su * P2[k] + su * su * su * P3[k];
+      tailPos = [bz(0), lerp(0.220, restBase[1], su) + 0.10 * Math.sin(Math.PI * u), bz(1)];
+      const flat = sm(u / 0.12), home = sm((u - 0.80) / 0.20);
+      trx = lerp(lerp(grabRx, 90 * D, flat), 0, home);
+      try_ = lerpAng(grabRy + TAU * 3 * su, 0, home);
+      trz = lerp(lerp(grabRz, 0, flat), 0, home);
+      tailWag = 0;
     } else {
       const u = clamp((t - tLand) / (T.end - tLand));
       const bounce = 0.016 * Math.sin(Math.PI * 2 * u) * (1 - u);

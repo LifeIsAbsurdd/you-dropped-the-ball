@@ -14,9 +14,9 @@
 
   const DOOR_X = 0.0, DOOR_Z = 5.355;       // inner face of the closed leaf (world map door_closed zMin)
   const PEEK_Z = 4.92;                      // peek spot: body front stays well inside the doorway
-  const AUTO_SCRATCH = false;              // off until a real raised-paw scratch pose works
-  const SCRATCH_Z = 5.02;                   // scratch spot
-  const MAX_Z = 5.02;                       // hard clamp while this module drives her
+  const AUTO_SCRATCH = true;
+  const SCRATCH_Z = 5.19;                   // scratch spot
+  const MAX_Z = 5.19;                       // hard clamp while this module drives her
   const CLOSE_DIST = 1.7;
   const SLEEP = { loaf: 1, donut: 1, bellynap: 1, sprawl: 1, faceplant: 1 };
 
@@ -165,27 +165,40 @@
         if (!moving() || phaseT > 16) { play("stand", 30); setPhase("scratch_rise"); }
         break;
       case "scratch_rise":
-        if (action() !== "knead") play("knead", 30);
+        if (action() !== "sit") play("sit", 30);
+        if (surface() === "floor") { s.z += (SCRATCH_Z - s.z) * Math.min(1, dt * 8); s.x += (DOOR_X - s.x) * Math.min(1, dt * 8); } // pathing stops ~5.08 short of the door, so slide the last bit
         faceDoor(dt);
         scratchAmt = Math.min(1, phaseT / 0.45);
         if (phaseT >= 0.45) setPhase("scratch");
         break;
       case "scratch":
         faceDoor(dt);
+        if (surface() === "floor") { s.z = SCRATCH_Z; s.x = DOOR_X; }
         scratchAmt = 1;
         scratchT += dt;
         if (phaseT >= 4.0) setPhase("scratch_drop");
         break;
       case "scratch_drop":
         faceDoor(dt);
-        scratchAmt = Math.max(0, 1 - phaseT / 0.4);
-        if (phaseT >= 0.4) {
+        // Keep her seated and still until both paws are back down; only then start the walk.
+        if (moving() || action() !== "sit") play("sit", 30);
+        {
+          const u = Math.min(1, phaseT / 0.6);
+          scratchAmt = 1 - u * u * (3 - 2 * u);
+        }
+        // Step back to walkable floor as the paws come down; the close scratch spot blocks walking.
+        if (surface() === "floor") { s.z = 5.02 + (SCRATCH_Z - 5.02) * scratchAmt; s.x = DOOR_X; }
+        if (phaseT >= 0.6) {
           scratchAmt = 0;
-          scratchCd = 90;
-          if (goTo(s.x + (s.x >= 0 ? 0.5 : -0.5), Math.max(2.6, s.z - 1.4))) setPhase("leave"); else release();
+          if (phaseT >= 0.7) { // one fully lowered frame before walking
+            scratchCd = 90;
+            setPhase("leave");
+            if (!goTo(s.x + (s.x >= 0 ? 0.5 : -0.5), Math.max(2.6, s.z - 1.4))) release();
+          }
         }
         break;
       case "leave":
+        scratchAmt = 0;
         if (!moving() || phaseT > 14) release();
         break;
     }
@@ -199,39 +212,85 @@
     }
   }
 
-  // ---- scratch pose (GPU parts) ----
+  // ---- scratch pose (GPU parts), same approach as the window paws (apt-kitty-window.js applyGpu) ----
+  // Written into the frame the kitten renderer draws (no extra draws, no per-frame allocations).
   let scratchAmt = 0, scratchT = 0;
-  let scratchFrame = null;
+  let scratchFrame = null, _pm = null;
   const TORSO_PIV = [0, 0.102, -0.002];
   const HEAD_PIV = [0, 0.236, 0.072];
   const FP_L = [-0.038, 0.014, 0.066];
   const FP_R = [0.038, 0.014, 0.066];
+  const PAW_UP = 0.30;       // local height of the raised paw center (world ~0.33 above the floor)
+  const STROKE = 0.075;      // how far a paw pulls down on its scratch stroke
+
+  function measurePaws(model) {
+    if (_pm) return _pm;
+    const d = model.data;
+    function b(name, fb) {
+      const p = model.parts && model.parts.find(function (pp) { return pp.name === name; });
+      if (!p) return fb;
+      let minY = 1e9, maxY = -1e9, minZ = 1e9, maxZ = -1e9, minX = 1e9, maxX = -1e9;
+      for (let v = p.start; v < p.start + p.count; v++) {
+        const o = v * 13, x = d[o], y = d[o + 1], z = d[o + 2];
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      return { cx: (minX + maxX) * 0.5, cy: (minY + maxY) * 0.5, cz: (minZ + maxZ) * 0.5, minY: minY };
+    }
+    _pm = { L: b("frontPawL", { cx: -0.038, cy: 0.014, cz: 0.066, minY: 0 }), R: b("frontPawR", { cx: 0.038, cy: 0.014, cz: 0.066, minY: 0 }) };
+    return _pm;
+  }
+
+  // One paw scratches at a time: quick pull down, slower lift back up.
+  function strokeOf(t) {
+    const u = t - Math.floor(t);
+    if (u < 0.35) return u / 0.35;
+    if (u < 0.8) return 1 - (u - 0.35) / 0.45;
+    return 0;
+  }
 
   function applyScratch(gpuFrame, data) {
     if (scratchAmt <= 0) return gpuFrame;
     const G = window.KITTY_GPU_PARTS;
-    if (!G) return gpuFrame;
+    const s0 = st();
+    const model = window.APT_KITTY_DRAW && APT_KITTY_DRAW.model;
+    if (!G || !s0 || !model) return gpuFrame;
     if (!scratchFrame) scratchFrame = G.makeIdentity();
-    if (!gpuFrame) { G.setIdentity(scratchFrame); scratchFrame.base = data; gpuFrame = scratchFrame; }
+    G.setIdentity(scratchFrame);
+    scratchFrame.base = gpuFrame && gpuFrame.base ? gpuFrame.base : data;
     const b = scratchAmt;
-    const cyc = scratchT * 2.6 * Math.PI * 2 / 2.6; // ~1.0 Hz per paw pair
-    const lL = Math.max(0, Math.sin(scratchT * 7.0));
-    const lR = Math.max(0, Math.sin(scratchT * 7.0 + Math.PI));
-    const s = (st() && st().scale) || 1.08;
-    // reach so the paw tips land just in front of the door face
-    const sState = st();
-    const reach = sState ? Math.max(0.10, Math.min(0.30, (DOOR_Z - 0.012 - sState.z) / s - 0.10)) : 0.2;
+    const s = s0.scale || 1.08;
+    const m = measurePaws(model);
+    const scratching = phase === "scratch";
+    const rate = 1.6; // scratch cycles per second, paws alternate
+    const dL = (scratching || phase === "scratch_drop") ? strokeOf(scratchT * rate) : 0;
+    const dR = (scratching || phase === "scratch_drop") ? strokeOf(scratchT * rate + 0.5) : 0;
 
-    G.setTRS(gpuFrame, 0, TORSO_PIV, 1, 1 + 0.05 * b, 1, -0.80 * b, 0, 0, 0, 0.045 * b, 0.004 * b);
-    G.setShift(gpuFrame, 1, 0, 0, -0.012 * b);
-    gpuFrame.tailRoot[0] = 0; gpuFrame.tailRoot[1] = 0.118; gpuFrame.tailRoot[2] = -0.095;
-    gpuFrame.tailPitch = -0.25 * b;
-    gpuFrame.tailYaw = Math.sin(scratchT * 1.7) * 0.25 * b;
-    G.setTRS(gpuFrame, 2, HEAD_PIV, 1, 1, 1, -0.10 * b, Math.sin(scratchT * 1.1) * 0.06 * b, 0, 0, 0.03 * b, -0.01 * b, "ZY");
-    const pawRx = -1.25 * b;
-    G.setTRS(gpuFrame, 3, FP_L, 1, 1, 1, pawRx, 0, 0, -0.006 * b, (0.20 + 0.035 * lL) * b, (reach - 0.03 * (1 - lL)) * b);
-    G.setTRS(gpuFrame, 4, FP_R, 1, 1, 1, pawRx, 0, 0,  0.006 * b, (0.20 + 0.035 * lR) * b, (reach - 0.03 * (1 - lR)) * b);
-    return gpuFrame;
+    // Sit tall, leaning a little toward the door, head tipped up to look at the paws
+    G.setTRS(scratchFrame, 0, TORSO_PIV, 1, 1 + 0.06 * b, 1, 0.16 * b, 0, 0, 0, 0.03 * b, 0.012 * b);
+    G.setShift(scratchFrame, 1, 0, 0.01 * b, -0.012 * b);
+    scratchFrame.tailRoot[0] = 0; scratchFrame.tailRoot[1] = 0.118; scratchFrame.tailRoot[2] = -0.095;
+    scratchFrame.tailPitch = -0.2 * b;
+    scratchFrame.tailYaw = Math.sin(scratchT * 1.7) * 0.3 * b;
+    G.setTRS(scratchFrame, 2, HEAD_PIV, 1, 1, 1, -0.22 * b, 0, 0, 0, 0.035 * b, 0.0, "ZY");
+
+    // Front paws: rotate -90 deg about X so the pads face the door (+Z local), placed just short of the door face
+    const targetLocalZ = (DOOR_Z - 0.004 - s0.z) / s;
+    const pawRx = -Math.PI * 0.5 * b;
+    const spread = 0.006 * b;
+    FP_L[0] = m.L.cx; FP_L[1] = m.L.cy; FP_L[2] = m.L.cz;
+    FP_R[0] = m.R.cx; FP_R[1] = m.R.cy; FP_R[2] = m.R.cz;
+    function paw(id, fp, down, side) {
+      const tzFull = targetLocalZ - (fp.cz + (fp.cy - fp.minY));
+      const tyFull = (PAW_UP - STROKE * down) - fp.cy;
+      // blend from the sit pose (identity) to the raised pose
+      G.setTRS(scratchFrame, id, id === 3 ? FP_L : FP_R, 1, 1, 1, pawRx, 0, 0, side * spread, tyFull * b, tzFull * b);
+    }
+    paw(3, m.L, dL, -1);
+    paw(4, m.R, dR, 1);
+    // hind paws stay planted
+    return scratchFrame;
   }
 
   function hookRenderer() {
@@ -239,7 +298,8 @@
     if (!R || !R.draw || R.draw._akDoor) return !!R;
     const orig = R.draw;
     function wrapped(renderer, M, N, frame) {
-      if (scratchAmt > 0 && frame) frame.gpuFrame = applyScratch(frame.gpuFrame, frame.data) || frame.gpuFrame;
+      if (scratchAmt > 0 && frame && (phase === "scratch_rise" || phase === "scratch" || phase === "scratch_drop"))
+        frame.gpuFrame = applyScratch(frame.gpuFrame, frame.data) || frame.gpuFrame;
       return orig.call(this, renderer, M, N, frame);
     }
     wrapped._akDoor = true;
@@ -292,7 +352,7 @@
   function addButtons() {
     if (!window.AK_TESTPANEL) return false;
     AK_TESTPANEL.addButton("16", "Door opens", testDoorOpen);
-    AK_TESTPANEL.addButton("17", "Scratch door (WIP)", testScratch);
+    AK_TESTPANEL.addButton("17", "Scratch door", testScratch);
     return true;
   }
   let tries = 0;

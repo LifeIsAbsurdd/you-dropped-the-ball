@@ -268,6 +268,7 @@
       let bonus = prevBonus ? prevBonus(ctx, api) : 0;
       if (root.KITTY_MOOD) bonus += root.KITTY_MOOD.biasFor(b.id);
       if (root.KITTY_RHYTHM) bonus += root.KITTY_RHYTHM.biasFor(b.id);
+      if (root.KITTY_STAMINA) bonus += root.KITTY_STAMINA.biasFor(b.id);
       const n = api.getNeeds();
       // Idle fillers rise when no need is pressing.
       if (b.id === "life" || b.id === "stand") {

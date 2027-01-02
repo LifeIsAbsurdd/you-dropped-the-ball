@@ -234,6 +234,7 @@ function tick(dtReal) {
   const t0 = performance.now();
   if (window.KITTY_MOOD) KITTY_MOOD.step();
   if (window.KITTY_RHYTHM) KITTY_RHYTHM.driftEnergy();
+  if (window.KITTY_STAMINA) KITTY_STAMINA.step(dtReal, current);
   brain.step(dtReal, { gate });
   const th = brain.getThoughts();
   const simT = th.simTimeSec;

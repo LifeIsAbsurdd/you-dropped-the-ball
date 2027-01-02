@@ -30,7 +30,7 @@ function blinkSchedule(seed) {
 }
 
 function blinkAmount(t, events) {
-  const close = 0.12, hold = 0.05, open = 0.15;
+  const close = 0.12, hold = 0.05, open = 0.11;
   const one = close + hold + open;
   function pulse(u) {
     if (u < 0 || u > one) return 0;

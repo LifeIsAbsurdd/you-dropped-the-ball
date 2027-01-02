@@ -191,6 +191,12 @@ function triggerReaction(part, side, nowMs) {
   else if (part === "tail") res = KITTY_MOOD.onTailTap(nowMs);
   else return null;
 
+  // kt41 stamina: every play tap costs stamina; a tired kitten reacts lazily.
+  if (window.KITTY_STAMINA) {
+    KITTY_STAMINA.spend(KITTY_STAMINA.tapCost(res.reaction), "tap:" + part);
+    if (KITTY_STAMINA.shouldIgnoreTap()) { updateReadout(); return Object.assign(res, { ignored: true }); }
+  }
+
   active = {
     kind: res.reaction,
     startT: lastClock,
@@ -224,19 +230,38 @@ function applyOverlay(model, data, frame) {
   const g = getBoxes(model, data);
   const f = copyFrame(frame, data);
   const hc = g.head.c, tc = g.torso.c, tailC = g.tail.c;
-  const env = sm(u / 0.18) * (1 - sm((u - 0.72) / 0.28));
+  let env = sm(u / 0.18) * (1 - sm((u - 0.72) / 0.28));
+  const lazy = window.KITTY_STAMINA ? KITTY_STAMINA.laziness() : 0;
+  env *= 1 - 0.55 * lazy;
   const kind = active.kind;
   const s = active.side;
 
   if (kind === "pet") {
     // Happy squint + lean into the tap.
-    if (model.squint && model.squint.setSquint) model.squint.setSquint(0.88 * env);
+    // kt41: squint reopen is decoupled from the head lean. Opens in ~0.18 s
+    // with remaining = (1 - p)^1.5 (fast start, ends exactly at 0).
+    let sqEnv = env;
+    {
+      const tSec = u * active.dur;
+      const openStart = 0.90, openDur = 0.18;
+      if (tSec >= openStart) {
+        const p = clamp((tSec - openStart) / openDur);
+        const held = 0.88 * (sm(openStart / active.dur / 0.18) * (1 - sm((openStart / active.dur - 0.72) / 0.28)));
+        sqEnv = held * Math.pow(1 - p, 1.5) / 0.88;
+        sqEnv *= (1 - 0.55 * lazy);
+      }
+    }
+    if (model.squint && model.squint.setSquint) model.squint.setSquint(0.88 * sqEnv);
     leftMul(f, 2, trs(hc, 8 * D * env, -10 * D * s * env, 14 * D * s * env, [0.014 * s * env, 0.008 * env, 0.008 * env]));
     leftMul(f, 0, trs(tc, 0, 0, 4 * D * s * env, [0.004 * s * env, 0.003 * env, 0]));
     leftMul(f, 1, trs(tailC, 8 * D * env, 12 * D * Math.sin(u * Math.PI * 3) * env, 0, [0, 0.004 * env, 0]));
   } else if (kind === "slowblink") {
     // Slow affectionate blink + happy squint + soft head lean.
-    const blink = u < 0.22 ? sm(u / 0.22) : u < 0.62 ? 1 : 1 - sm((u - 0.62) / 0.30);
+    // kt41: opening ends cleanly; remaining = (1 - p)^1.5 reaches exactly 0.
+    let blink;
+    if (u < 0.22) blink = sm(u / 0.22);
+    else if (u < 0.62) blink = 1;
+    else { const p = clamp((u - 0.62) / 0.22); blink = Math.pow(1 - p, 1.5); }
     if (model.eyes && model.eyes.setBlink) model.eyes.setBlink(blink);
     if (model.squint && model.squint.setSquint) model.squint.setSquint(0.75 * env);
     leftMul(f, 2, trs(hc, -6 * D * env, 0, 8 * D * s * env, [0.006 * s * env, -0.004 * env, 0.005 * env]));

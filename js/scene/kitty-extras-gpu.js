@@ -121,7 +121,7 @@ function blinkCurve(t) {
   if(u<0)return 0;
   if(u<close)return sm(u/close);
   if(u<close+hold)return 1;
-  if(u<close+hold+open)return 1-sm((u-close-hold)/open);
+  if(u<close+hold+open){ const p=(u-close-hold)/open; return Math.pow(1-p, 1.5); }
   return 0;
 }
 

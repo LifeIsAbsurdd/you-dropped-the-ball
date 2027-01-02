@@ -165,6 +165,21 @@ for (const [label, items] of panelRows) {
   timeRow.appendChild(timeEl);
   timeRow.appendChild(hourSlider);
   panel.appendChild(timeRow);
+  const stamRow = document.createElement("div");
+  stamRow.className = "row";
+  const stamEl = document.createElement("span");
+  stamEl.id = "kitty-stamina-readout";
+  stamEl.style.cssText = "flex:1;font-size:10px;opacity:.85;white-space:nowrap;";
+  const drainBtn = document.createElement("button");
+  drainBtn.type = "button"; drainBtn.id = "kitty-stamina-drain"; drainBtn.textContent = "Drain stamina";
+  drainBtn.style.cssText = "font-size:10px;min-height:24px;";
+  const updateStam = () => { if (window.KITTY_STAMINA) stamEl.textContent = KITTY_STAMINA.formatReadout(); };
+  drainBtn.addEventListener("click", () => { if (window.KITTY_STAMINA) { KITTY_STAMINA.drain(); updateStam(); } });
+  stamRow.appendChild(stamEl);
+  stamRow.appendChild(drainBtn);
+  panel.appendChild(stamRow);
+  updateStam();
+  setInterval(updateStam, 500);
   updateTime();
   setInterval(updateTime, 1000);
 }

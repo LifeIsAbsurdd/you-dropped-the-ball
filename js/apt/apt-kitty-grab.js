@@ -43,6 +43,34 @@
   const _land = { y: FLOOR_Y, surface: "floor" };
   const _vel = { x: 0, y: 0, z: 0 };
   const releaseHooks = [];
+  // ak6: finger swipe samples (world space on the drag plane), fixed ring, no allocations
+  const SW_N = 24, swT = new Float64Array(SW_N), swX = new Float64Array(SW_N), swY = new Float64Array(SW_N), swZ = new Float64Array(SW_N);
+  let swCount = 0, swHead = 0;
+  const _swipe = { x: 0, y: 0, z: 0, speed: 0, samples: 0 };
+  function swReset() { swCount = 0; swHead = 0; }
+  function swPush() {
+    const i = swHead;
+    swT[i] = performance.now(); swX[i] = S.tx; swY[i] = S.ty; swZ[i] = S.tz;
+    swHead = (swHead + 1) % SW_N; if (swCount < SW_N) swCount++;
+  }
+  function swipeVelocity() {
+    _swipe.x = _swipe.y = _swipe.z = _swipe.speed = 0; _swipe.samples = 0;
+    if (swCount < 2) return _swipe;
+    const now = performance.now();
+    const li = (swHead - 1 + SW_N) % SW_N;
+    if (now - swT[li] > 120) return _swipe;          // finger had stopped before letting go
+    let oi = li, n = 1;
+    while (n < swCount) {
+      const pi = (oi - 1 + SW_N) % SW_N;
+      if (swT[li] - swT[pi] > 100) break;            // last ~100 ms
+      oi = pi; n++;
+    }
+    const dt = (swT[li] - swT[oi]) / 1000;
+    if (n < 2 || dt < 0.008) return _swipe;
+    _swipe.x = (swX[li] - swX[oi]) / dt; _swipe.y = (swY[li] - swY[oi]) / dt; _swipe.z = (swZ[li] - swZ[oi]) / dt;
+    _swipe.speed = Math.hypot(_swipe.x, _swipe.y, _swipe.z); _swipe.samples = n;
+    return _swipe;
+  }
 
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
   function smooth(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
@@ -282,6 +310,7 @@
     S.heldT = 0; S.struggleT = 0; S.liftT = 0; S.brokeFree = false;
     S.holdLimit = HOLD_MIN + Math.random() * (HOLD_MAX - HOLD_MIN);
     S.dx = S.dz = S.dvx = S.dvz = 0;
+    swReset(); swPush();
     // pickup: rise a little off the surface right away
     const lb = surfaceBelow(s.x, s.z, s.y);
     S.tx = s.x; S.tz = s.z; S.ty = Math.max(s.y, lb.y) + 0.22;
@@ -289,10 +318,14 @@
 
   function release(velocity, brokeFree) {
     if (S.phase !== "held" && S.phase !== "struggle") return false;
-    _vel.x = S.vx; _vel.y = S.vy; _vel.z = S.vz;
+    // ak6: hooks get the finger swipe velocity (explicit velocity wins, e.g. AK.throwTest)
+    const sw = velocity || (brokeFree ? _vel : swipeVelocity());
+    if (brokeFree && !velocity) { _vel.x = _vel.y = _vel.z = 0; }
+    let taken = false;
     for (let i = 0; i < releaseHooks.length; i++) {
-      try { releaseHooks[i](velocity || _vel, { brokeFree: !!brokeFree }); } catch (e) {}
+      try { if (releaseHooks[i](sw, { brokeFree: !!brokeFree }) === true) taken = true; } catch (e) {}
     }
+    if (taken) { S.phase = "thrown"; S.pointerId = null; return true; } // ak6: throw module owns the kitten
     // ak5: velocity ignored (throw comes later) -> simple gravity drop
     S.phase = "fall";
     S.vy = Math.min(0, S.vy * 0.2); S.vx *= 0.2; S.vz *= 0.2;
@@ -352,7 +385,7 @@
   }
 
   function step(dtReal, wall) {
-    if (S.phase === "idle") return;
+    if (S.phase === "idle" || S.phase === "thrown") return;
     const dt = clamp(dtReal || 0.016, 0.001, 0.05);
     const s = st();
     if (S.phase === "held" || S.phase === "struggle") {
@@ -498,6 +531,7 @@
     S.tx = _ray.ox + _ray.dx * t + S.off[0];
     S.ty = _ray.oy + _ray.dy * t + S.off[1] - 0.18;
     S.tz = _ray.oz + _ray.dz * t + S.off[2];
+    swPush();
   }
 
   function onDown(ev) {
@@ -553,7 +587,7 @@
       if (opts && opts.cam) st().cam = opts.cam;
       if (S.phase !== "idle") step(dt, wall);
       const r = orig.apply(this, arguments);
-      if (S.phase !== "idle") { const s = st(); s.x = S.px; s.y = S.py; s.z = S.pz; }
+      if (S.phase !== "idle" && S.phase !== "thrown") { const s = st(); s.x = S.px; s.y = S.py; s.z = S.pz; }
       return r;
     };
     w._grabWrapped = true;
@@ -588,7 +622,10 @@
       return true;
     },
     release: function (v) { return release(v || null, false); },
-    setHoldLimit: function (t) { S.holdLimit = t; }
+    setHoldLimit: function (t) { S.holdLimit = t; },
+    // ak6: throw module hands the kitten back after it lands
+    endThrow: function () { if (S.phase === "thrown") S.phase = "idle"; },
+    isThrown: function () { return S.phase === "thrown"; }
   };
   api.applyPose = applyPose;
   window.APT_KITTY_GRAB = api;
